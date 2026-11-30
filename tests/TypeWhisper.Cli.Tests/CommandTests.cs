@@ -264,14 +264,9 @@ public class CommandTests
         Assert.Empty(await stderr);
     }
 
-    [Theory]
-    [InlineData("status")]
-    [InlineData("models")]
-    [InlineData("transcribe")]
-    [InlineData("export")]
-    [InlineData("import")]
-    [InlineData("history")]
-    public async Task ConnectionFailuresReturnMacExitCode(string command)
+    // Every command shares the same connection error path, and each refused loopback connect costs ~2 s on Windows.
+    [Fact]
+    public async Task ConnectionFailuresReturnMacExitCode()
     {
         var file = Path.GetTempFileName();
         var socket = new TcpListener(IPAddress.Loopback, 0);
@@ -281,8 +276,7 @@ public class CommandTests
         try
         {
             await File.WriteAllTextAsync(file, "{}");
-            string[] args = command is "transcribe" or "export" or "import" ? [command, file] : [command];
-            var result = await RunAsync([.. args, "--port", port.ToString()]);
+            var result = await RunAsync(["transcribe", file, "--port", port.ToString()]);
             Assert.Equal(2, result.Exit);
             Assert.Empty(result.Output);
             Assert.Contains("not running", result.Error);

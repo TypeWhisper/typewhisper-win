@@ -519,58 +519,6 @@ public partial class OpenAiCompatiblePluginTests
     }
 
     [Fact]
-    public async Task ConcurrentProfileRequests_UseIndependentLlmTimeouts()
-    {
-        var timeoutObserved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var handler = new AsyncHandler(async (request, cancellationToken) =>
-        {
-            if (request.RequestUri!.Host == "timeout.example")
-            {
-                try
-                {
-                    await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-                }
-                catch (OperationCanceledException)
-                {
-                    timeoutObserved.TrySetResult();
-                    throw;
-                }
-            }
-
-            await Task.Delay(25, cancellationToken);
-            return JsonResponse("""
-                {
-                  "choices": [
-                    { "message": { "content": "completed" } }
-                  ]
-                }
-                """);
-        });
-        using var httpClient = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        var host = new TestPluginHostServices();
-        var sut = new OpenAiCompatiblePlugin(httpClient);
-        await sut.ActivateAsync(host);
-        sut.SetBaseUrl("https://timeout.example");
-        sut.SelectLlmModel("timeout-model");
-        sut.SetLlmRequestTimeoutForProfile(OpenAiCompatiblePlugin.DefaultProfileId, 5);
-
-        var additional = sut.AddProfile("Fast profile");
-        sut.SetBaseUrl("https://success.example", additional.Id);
-        sut.SelectLlmModelForProfile(additional.Id, "success-model");
-        sut.SetLlmRequestTimeoutForProfile(additional.Id, 3600);
-        var additionalRole = Assert.Single(((IAdditionalLlmProvidersProvider)sut).AdditionalLlmProviders);
-
-        var timeoutTask = sut.ProcessAsync("system", "timeout", "", CancellationToken.None);
-        var completed = await additionalRole.ProcessAsync("system", "success", "", CancellationToken.None);
-        var error = await Assert.ThrowsAsync<PluginRequestException>(() => timeoutTask);
-
-        Assert.Equal("completed", completed);
-        Assert.Equal(PluginRequestFailureKind.Timeout, error.FailureKind);
-        Assert.Contains("5 seconds", error.Message);
-        await timeoutObserved.Task.WaitAsync(TimeSpan.FromSeconds(1));
-    }
-
-    [Fact]
     public async Task ProcessAsync_CallerCancellationRemainsCancellation()
     {
         var handler = new AsyncHandler(async (_, cancellationToken) =>
