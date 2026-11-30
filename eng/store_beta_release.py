@@ -227,7 +227,8 @@ def inspect_store(store, identities):
                 if status in FAILURES:
                     details = failure_details(submission.get("statusDetails"))
                     if writable and status in DISCARDABLE and automation_draft(submission, published):
-                        print(f"{label}: failed automation draft {reference['id']} ({status}) will be deleted. {details}")
+                        print(f"{label}: failed automation draft {reference['id']} ({status}) is eligible for deletion; "
+                              f"the next submission deletes it. {details}")
                         discard.append({"label": label, "path": f"{path}/submissions/{reference['id']}",
                                         "submissionId": reference["id"]})
                         continue
@@ -494,7 +495,7 @@ def main():
                 summary.write("## Store beta plan\n\n" + plan["reason"] + "\n\n")
                 summary.write(f"- Daily run: {plan['dailyRunId']}\n- Source: {plan['sourceRevision']}\n")
                 for item in plan.get("discard", []):
-                    summary.write(f"- Delete failed automation draft: {item['label']} {item['submissionId']}\n")
+                    summary.write(f"- Failed automation draft, deleted when a submission runs: {item['label']} {item['submissionId']}\n")
                 if plan["publish"]:
                     summary.write(f"- Version: {plan['version']}\n- Destinations: {', '.join(plan['destinations'])}\n")
     else:
