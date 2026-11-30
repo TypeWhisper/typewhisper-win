@@ -13,6 +13,10 @@ internal static class FileReplacement
     // About 0.9 seconds in all. In stress runs under heavy load, a held settings file was free again within 0.3 seconds.
     private static readonly int[] RetryDelaysMilliseconds = [10, 20, 50, 100, 200, 500];
 
+    // Tests: called on the moving thread before each wait, so a test can let go of the file it holds at that point
+    // instead of guessing how long the retries take.
+    [ThreadStatic] internal static Action? WaitingForHeldFile;
+
     internal static void Move(string source, string destination)
     {
         foreach (var delay in RetryDelaysMilliseconds)
@@ -24,6 +28,7 @@ internal static class FileReplacement
             }
             catch (Exception ex) when (IsHeldOpen(ex))
             {
+                WaitingForHeldFile?.Invoke();
                 Thread.Sleep(delay);
             }
         }
