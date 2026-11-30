@@ -66,6 +66,11 @@ function dotnet {
         $projects = Get-FixtureSolutionProjects $target
         foreach ($project in $projects) {
             if ($project -in $headlessFixtureState.missing) { continue }
+            if ($project -in $headlessFixtureState.truncated) {
+                # VSTest interrupted while writing the file.
+                Set-Content -LiteralPath (Join-Path $resultsDirectory "$([IO.Path]::GetFileNameWithoutExtension($project)).trx") -Value '<TestRun><Times start="2026-01-01'
+                continue
+            }
             $failedCount = [int]($project -in $headlessFixtureState.failures)
             $outcome = if ($failedCount) { 'Failed' } else { 'Completed' }
             Set-Content -LiteralPath (Join-Path $resultsDirectory "$([IO.Path]::GetFileNameWithoutExtension($project)).trx") -Value @(
@@ -76,7 +81,7 @@ function dotnet {
             )
         }
         $headlessFixtureState.calls.Add("test $($projects -join ' ')")
-        $failing = @($projects | Where-Object { $_ -in $headlessFixtureState.failures -or $_ -in $headlessFixtureState.missing })
+        $failing = @($projects | Where-Object { $_ -in $headlessFixtureState.failures -or $_ -in $headlessFixtureState.missing -or $_ -in $headlessFixtureState.truncated })
         $global:LASTEXITCODE = if ($failing.Count -gt 0 -or $headlessFixtureState.runFailure) { 1 } else { 0 }
         return
     }
@@ -88,9 +93,9 @@ function dotnet {
 }
 
 function Expect-Run([string]$Suite, [string[]]$Expected, [string[]]$Failures = @(), [string]$BuildFailure = '',
-    [bool]$Coverage = $false, [string[]]$Missing = @(), [bool]$RunFailure = $false) {
+    [bool]$Coverage = $false, [string[]]$Missing = @(), [bool]$RunFailure = $false, [string[]]$Truncated = @()) {
     $headlessFixtureState = @{
-        calls = [Collections.Generic.List[string]]::new(); failures = $Failures; missing = $Missing
+        calls = [Collections.Generic.List[string]]::new(); failures = $Failures; missing = $Missing; truncated = $Truncated
         buildFailure = $BuildFailure; coverage = $Coverage; runFailure = $RunFailure
     }
     $resultsDirectory = Join-Path $fixture ('results-' + [guid]::NewGuid().ToString('N'))
@@ -112,7 +117,7 @@ function Expect-Run([string]$Suite, [string[]]$Expected, [string[]]$Failures = @
     if (($headlessFixtureState.calls -join '|') -cne ($Expected -join '|')) {
         throw "Wrong dotnet calls for '$Suite': $($headlessFixtureState.calls -join ', ')"
     }
-    $expectedFailures = @($Failures) + @($Missing)
+    $expectedFailures = @($Failures) + @($Missing) + @($Truncated)
     $expectsFailure = $expectedFailures.Count -gt 0 -or $BuildFailure -ne '' -or $RunFailure
     if (-not $expectsFailure -and $null -ne $failure) { throw $failure }
     if ($BuildFailure -like '* AppTests.slnx' -and $failure -notlike 'App test build failed*') {
@@ -124,8 +129,9 @@ function Expect-Run([string]$Suite, [string[]]$Expected, [string[]]$Failures = @
     if (-not $BuildFailure -and $expectedFailures.Count -gt 0 -and $failure -notlike 'Headless checks failed:*') {
         throw "The runner must report failed suites after running every project; got '$failure'."
     }
-    if ($RunFailure -and $expectedFailures.Count -eq 0 -and $failure -notlike 'Plugin test run failed*') {
-        throw "The runner must fail when the parallel run fails without a failed project; got '$failure'."
+    $failedParallel = @($expectedFailures | Where-Object { $_ -in $parallelPluginProjects })
+    if ($RunFailure -and $failedParallel.Count -eq 0 -and $failure -notlike '*Plugin test run failed*') {
+        throw "The runner must report a failed parallel run that no failed plugin project explains; got '$failure'."
     }
     $summary = Get-Content -LiteralPath (Join-Path $resultsDirectory 'summary.json') -Raw | ConvertFrom-Json
     $expectedSuite = if ($Suite) { $Suite } else { 'All' }
@@ -175,6 +181,8 @@ try {
     Expect-Run 'Plugins' $pluginRun @($parallelPluginProjects[1])
     Expect-Run 'Plugins' $pluginRun -Missing @($parallelPluginProjects[0])
     Expect-Run 'Plugins' $pluginRun -RunFailure $true
+    Expect-Run 'All' ($appRun + $pluginRun) @($appProjects[0]) -RunFailure $true
+    Expect-Run 'Plugins' $pluginRun -Truncated @($parallelPluginProjects[1])
     Expect-Run 'Plugins' @($pluginBuild[0]) -BuildFailure 'restore PluginTests.slnx'
     Expect-Run 'App' @($appRun[0], $appRun[1]) -BuildFailure 'build AppTests.slnx'
     Expect-Run 'All' (@($appRun[0], $appRun[1]) + $pluginRun) -BuildFailure 'build AppTests.slnx'

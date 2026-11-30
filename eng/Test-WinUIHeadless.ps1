@@ -99,13 +99,22 @@ function Test-Solution([string]$Solution, [object[]]$Checks) {
         $exitCode = 1
         $duration = $null
         if (Test-Path -LiteralPath $trx -PathType Leaf) {
-            $testRun = ([xml](Get-Content -LiteralPath $trx -Raw)).TestRun
-            $counters = $testRun.ResultSummary.Counters
-            $problems = 0
-            foreach ($counter in @('failed', 'error', 'timeout', 'aborted')) { $problems += [int]$counters.GetAttribute($counter) }
-            if ($problems -eq 0 -and $testRun.ResultSummary.outcome -notin @('Failed', 'Error', 'Aborted', 'Timeout')) { $exitCode = 0 }
-            $times = $testRun.Times
-            $duration = ([DateTimeOffset]::Parse($times.finish) - [DateTimeOffset]::Parse($times.start)).TotalSeconds
+            try {
+                $testRun = ([xml](Get-Content -LiteralPath $trx -Raw)).TestRun
+                $counters = $testRun.ResultSummary.Counters
+                $problems = 0
+                foreach ($counter in @('failed', 'error', 'timeout', 'aborted')) { $problems += [int]$counters.GetAttribute($counter) }
+                if ($problems -eq 0 -and $testRun.ResultSummary.outcome -notin @('Failed', 'Error', 'Aborted', 'Timeout')) { $exitCode = 0 }
+                $times = $testRun.Times
+                $duration = ([DateTimeOffset]::Parse($times.finish) - [DateTimeOffset]::Parse($times.start)).TotalSeconds
+            }
+            catch {
+                # An interrupted VSTest can leave a truncated TRX. Count it as failed and keep going so the
+                # serial suites and summary.json still run.
+                Write-Warning "Could not read $trx`: $($_.Exception.Message)"
+                $exitCode = 1
+                $duration = $null
+            }
         }
         $results.Add([pscustomobject]@{ name = $check.Name; exitCode = $exitCode; durationSeconds = $duration })
     }
@@ -153,6 +162,8 @@ $problems = @()
 if ($appBuildFailed) { $problems += "App test build failed (exit code $($appBuild.exitCode))" }
 if ($buildFailed) { $problems += "Plugin test build failed (exit code $($build.exitCode))" }
 if ($failed.Count -gt 0) { $problems += "Headless checks failed: $($failed.name -join ', ')" }
-elseif ($pluginRunFailed) { $problems += "Plugin test run failed (exit code $($pluginRun.exitCode))" }
+# A failed plugin check already explains a non-zero parallel run; report the run only when none does.
+$failedParallelPlugins = @($failed | Where-Object { $_.name -in $pluginChecks.Name -and $_.name -notin $serialPluginTests })
+if ($pluginRunFailed -and $failedParallelPlugins.Count -eq 0) { $problems += "Plugin test run failed (exit code $($pluginRun.exitCode))" }
 if ($problems.Count -gt 0) { throw "$($problems -join '. '). See $ResultsDirectory" }
 Write-Host "Headless checks passed. Results: $ResultsDirectory"
