@@ -34,7 +34,7 @@ provider Python tests or the browser experiment automatically.
 
 Use `-Suite App` for application, plugin host/SDK and Windows platform tests, or
 `-Suite Plugins` for plugin-owned tests only. The default `-Suite All` keeps the
-complete local and Candidate check. CI runs `App` on Windows and Linux; the
+complete local check. CI runs `App` on Windows and Linux; the
 Plugins workflow runs `Plugins` on both systems, including after shared SDK or
 host changes. These plugin tests use fake providers and local endpoints, not
 live services or provider credentials. The runner restores and builds all plugin
