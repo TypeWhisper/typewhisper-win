@@ -49,13 +49,13 @@ The **Store Beta Daily** workflow runs after **Candidate** completes on `main`. 
 
 The automation then:
 
-1. Reads the two Store products and all flights on TypeWhisper. An existing submission or draft makes the run wait without changing it; a failed submission requires review. The first submissions must finish publishing before automatic updates can start.
+1. Reads the two Store products and all flights on TypeWhisper. An existing submission or draft makes the run wait without changing it; a failed submission requires review. The exception is a beta draft this automation created whose commit failed (`CommitFailed`, recognized by its provenance marker with a source other than the published one): the plan lists it, and the submission job deletes it before creating new drafts. The first submissions must finish publishing before automatic updates can start.
 2. Compares the Daily source with each beta's last published source. Unchanged destinations are skipped, and an older or diverged source cannot replace a newer beta.
 3. Allocates a version on the release line of `main` (`RELEASE_LINE` in `eng/store_beta_release.py`, currently `1.3`) above the packages currently visible in the regular submission, all flights, and public beta. The fourth component remains zero. Exhausting the numeric build component requires deliberately updating the release line.
 4. Calls **Store** to build x64 packages for the selected destinations at the exact Daily commit. The receipts record the checked-out source, not the newer workflow commit.
 5. Verifies receipts, hashes, manifest identities, architectures and required payloads, then rechecks Store state before writing. It creates new submissions, retains listing/rating/availability data, replaces the packages, and requests publication after certification.
 
-The workflow uses one concurrency group and never cancels an in-progress upload to make room for the next Daily. It never deletes existing drafts, submits a regular stable update, or modifies tester groups. There is no guaranteed daily publication time: every update still goes through Microsoft certification and Store delivery.
+The workflow uses one concurrency group and never cancels an in-progress upload to make room for the next Daily. Apart from its own `CommitFailed` beta drafts, it never deletes existing drafts; it never submits a regular stable update or modifies tester groups. There is no guaranteed daily publication time: every update still goes through Microsoft certification and Store delivery.
 
 ### One-time API setup
 
@@ -77,7 +77,7 @@ For a read-only check, run **Store Beta Daily** on `main`, supply the numeric ID
 
 Each run retains a plan, the package artifacts, and `store-beta-submission-receipt` when a submission job starts. The receipt identifies every newly created submission and its last observed status, including partial failures. It contains no access tokens or upload SAS URLs. Certification notes retain the source SHA and Daily run URL for future duplicate and rollback checks.
 
-If a build fails, nothing is submitted. If Store state changes during a build, the submission job stops before creating a draft. If upload or commit fails after draft creation, inspect the receipt and Partner Center; the draft remains available for diagnosis. Do not automatically delete it or repeatedly retry a commit whose outcome is unknown.
+If a build fails, nothing is submitted. If Store state changes during a build, the submission job stops before creating a draft. If upload fails after draft creation, or certification-side processing fails, inspect the receipt and Partner Center; the draft remains available for diagnosis. If the commit itself ends in `CommitFailed`, the log shows Partner Center's error codes and details, the job deletes that draft (it never reached certification) and retries once with a fresh draft. A second `CommitFailed` deletes that draft too and fails the run, so the next Daily starts clean. A commit whose outcome is unknown is never retried.
 
 For submissions created through the API, make further edits through the API. Microsoft warns that mixing dashboard edits into an API-created submission can prevent subsequent API commits. Resolve a failed or abandoned submission deliberately before rerunning. Once a partially successful destination has published, a later run skips that source there and can update the other destination.
 

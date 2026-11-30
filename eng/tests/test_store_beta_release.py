@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -37,7 +37,9 @@ class FakeStore:
         self.calls = []
         self.resources = {}
         self.status = "PreProcessing"
+        self.status_details = None
         self.after_commit = None
+        self.next_id = 2
         for product, path in (("stable", STABLE), ("beta", BETA)):
             identity = IDENTITIES[product]
             self.resources[path] = {
@@ -64,15 +66,27 @@ class FakeStore:
     def call(self, method, path, body=None):
         self.calls.append((method, path, copy.deepcopy(body)))
         if method == "GET":
-            return {"status": self.status} if path.endswith("/status") else copy.deepcopy(self.resources[path])
+            if path.endswith("/status"):
+                status = self.status.pop(0) if isinstance(self.status, list) else self.status
+                return {"status": status, "statusDetails": self.status_details}
+            return copy.deepcopy(self.resources[path])
         if method == "POST" and path.endswith("/submissions"):
             root = path.removesuffix("/submissions")
             key = "pendingFlightSubmission" if "/flights/" in path else "pendingApplicationSubmission"
-            self.resources[root][key] = {"id": "2"}
+            draft_id = str(self.next_id)
+            self.next_id += 1
+            self.resources[root][key] = {"id": draft_id}
             draft = copy.deepcopy(self.resources[path + "/1"])
-            draft.update({"id": "2", "status": "PendingCommit", "fileUploadUrl": "https://store.blob.core.windows.net/upload?secret=sas"})
-            self.resources[path + "/2"] = draft
+            draft.update({"id": draft_id, "status": "PendingCommit", "fileUploadUrl": "https://store.blob.core.windows.net/upload?secret=sas"})
+            self.resources[path + "/" + draft_id] = draft
             return copy.deepcopy(draft)
+        if method == "DELETE":
+            root, _, draft_id = path.rpartition("/submissions/")
+            del self.resources[path]
+            key = "pendingFlightSubmission" if "/flights/" in path else "pendingApplicationSubmission"
+            if self.resources[root].get(key, {}).get("id") == draft_id:
+                del self.resources[root][key]
+            return {}
         if method == "PUT":
             self.resources[path] = copy.deepcopy(body)
             return {}
@@ -82,10 +96,12 @@ class FakeStore:
             return {}
         raise AssertionError((method, path))
 
-    def pending(self, path, status="Certification"):
+    def pending(self, path, status="Certification", notes="", draft_id="pending"):
         key = "pendingFlightSubmission" if "/flights/" in path else "pendingApplicationSubmission"
-        self.resources[path][key] = {"id": "pending"}
-        self.resources[path + "/submissions/pending"] = {"id": "pending", "status": status}
+        self.resources[path][key] = {"id": draft_id}
+        self.resources[path + "/submissions/" + draft_id] = {
+            "id": draft_id, "status": status, "notesForCertification": notes,
+            "statusDetails": {"errors": [{"code": "InvalidState", "details": "Fixture commit error"}]}}
 
 
 def make_packages(root, plan):
@@ -238,12 +254,82 @@ class StoreBetaReleaseTests(unittest.TestCase):
         self.assertFalse(any(method == "POST" and path == BETA + "/submissions" for method, path, _ in self.store.calls))
         self.assertEqual(json.loads(self.receipt.read_text())["submissions"][0]["status"], "PreProcessing")
 
-    def test_failed_commit_is_not_reported_as_published(self):
+    def test_failed_review_status_is_not_reported_as_published(self):
+        make_packages(self.packages, self.plan)
+        self.store.status = "PreProcessingFailed"
+        self.store.status_details = {"errors": [{"code": "InvalidPackage", "details": "Fixture\npackage error"}]}
+        with self.assertRaisesRegex(release.ReleaseError, "PreProcessingFailed .*InvalidPackage: Fixture package error"):
+            release.submit(self.store, self.github, self.plan, IDENTITIES, self.packages, self.receipt, upload=lambda *_: None)
+        self.assertEqual(json.loads(self.receipt.read_text())["submissions"][0]["status"], "PreProcessingFailed")
+        self.assertFalse(any(method == "DELETE" for method, _, _ in self.store.calls))
+
+    def test_commit_failure_deletes_the_draft_and_retries_once(self):
+        make_packages(self.packages, self.plan)
+        self.store.status = ["PreProcessing", "CommitFailed", "PreProcessing"]
+        result = release.submit(self.store, self.github, self.plan, IDENTITIES, self.packages, self.receipt, upload=lambda *_: None)
+        statuses = [(item["destination"], item["submissionId"], item["status"]) for item in result["submissions"]]
+        self.assertEqual(statuses, [("internal-flight", "2", "PreProcessing"), ("public-beta", "3", "CommitFailed (deleted)"),
+                                    ("public-beta", "4", "PreProcessing")])
+        deletes = [path for method, path, _ in self.store.calls if method == "DELETE"]
+        self.assertEqual(deletes, [BETA + "/submissions/3"])
+        self.assertEqual(self.store.resources[BETA]["pendingApplicationSubmission"], {"id": "4"})
+
+    def test_repeated_commit_failure_deletes_both_drafts_and_fails(self):
         make_packages(self.packages, self.plan)
         self.store.status = "CommitFailed"
-        with self.assertRaisesRegex(release.ReleaseError, "CommitFailed"):
+        self.store.status_details = {"errors": [{"code": "InvalidState", "details": "Fixture commit error"}]}
+        with self.assertRaisesRegex(release.ReleaseError, "internal-flight commit failed 2 times .*InvalidState"):
             release.submit(self.store, self.github, self.plan, IDENTITIES, self.packages, self.receipt, upload=lambda *_: None)
-        self.assertEqual(json.loads(self.receipt.read_text())["submissions"][0]["status"], "CommitFailed")
+        deletes = [path for method, path, _ in self.store.calls if method == "DELETE"]
+        self.assertEqual(deletes, [FLIGHT + "/submissions/2", FLIGHT + "/submissions/3"])
+        self.assertNotIn("pendingFlightSubmission", self.store.resources[FLIGHT])
+        self.assertFalse(any(path == BETA + "/submissions" for _, path, _ in self.store.calls))
+        receipt = json.loads(self.receipt.read_text())
+        self.assertEqual([item["status"] for item in receipt["submissions"]], ["CommitFailed (deleted)"] * 2)
+
+    def test_plan_marks_own_commit_failed_draft_for_deletion_without_writing(self):
+        for path in (BETA, FLIGHT):
+            with self.subTest(path=path):
+                store = FakeStore()
+                store.pending(path, "CommitFailed", release.certification_notes("", PREVIOUS[:-1] + "c", "1.3.15.0", "122"), "77")
+                result = release.make_plan(store, self.github, "123", IDENTITIES)
+                self.assertTrue(result["publish"])
+                self.assertEqual(result["discard"], [{"label": ANY, "path": path + "/submissions/77", "submissionId": "77"}])
+                self.assertTrue(all(method == "GET" for method, _, _ in store.calls))
+
+    def test_submit_deletes_the_planned_draft_before_creating_new_ones(self):
+        notes = release.certification_notes("", PREVIOUS[:-1] + "c", "1.3.15.0", "122")
+        self.store.pending(BETA, "CommitFailed", notes, "77")
+        plan = release.make_plan(self.store, self.github, "123", IDENTITIES)
+        make_packages(self.packages, plan)
+        self.store.calls.clear()
+        result = release.submit(self.store, self.github, plan, IDENTITIES, self.packages, self.receipt, upload=lambda *_: None)
+        writes = [(method, path) for method, path, _ in self.store.calls if method != "GET"]
+        self.assertEqual(writes[0], ("DELETE", BETA + "/submissions/77"))
+        self.assertEqual([item["status"] for item in result["submissions"]], ["PreProcessing", "PreProcessing"])
+
+    def test_foreign_or_unrelated_failed_drafts_still_require_review(self):
+        published_copy = "Test dictation. Source revision: " + PREVIOUS
+        own = release.certification_notes("", PREVIOUS[:-1] + "c", "1.3.15.0", "122")
+        cases = ((BETA, "CommitFailed", "Manual draft"), (BETA, "CommitFailed", release.certification_notes(published_copy, PREVIOUS, "1.3.15.0", "122")),
+                 (BETA, "CertificationFailed", own), (STABLE, "CommitFailed", own))
+        for path, status, notes in cases:
+            with self.subTest(path=path, status=status, notes=notes[:20]):
+                store = FakeStore()
+                store.pending(path, status, notes)
+                with self.assertRaisesRegex(release.ReleaseError, "InvalidState: Fixture commit error.*review"):
+                    release.make_plan(store, self.github, "123", IDENTITIES)
+                self.assertTrue(all(method == "GET" for method, _, _ in store.calls))
+
+    def test_unconfirmed_commit_stops_after_polling_and_keeps_the_draft(self):
+        make_packages(self.packages, self.plan)
+        self.store.status = "CommitStarted"
+        sleeps = []
+        with self.assertRaisesRegex(release.ReleaseError, "not confirmed yet"):
+            release.submit(self.store, self.github, self.plan, IDENTITIES, self.packages, self.receipt,
+                           upload=lambda *_: None, sleep=sleeps.append)
+        self.assertEqual(sleeps, [10] * 18)
+        self.assertFalse(any(method == "DELETE" for method, _, _ in self.store.calls))
 
     def test_upload_failure_preserves_draft_and_does_not_commit(self):
         make_packages(self.packages, self.plan)
