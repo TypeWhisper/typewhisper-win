@@ -37,10 +37,14 @@ Use `-Suite App` for application, plugin host/SDK and Windows platform tests, or
 complete local check. CI runs `App` on Windows and Linux; the
 Plugins workflow runs `Plugins` on both systems, including after shared SDK or
 host changes. These plugin tests use fake providers and local endpoints, not
-live services or provider credentials. The runner restores and builds all plugin
-test projects once through a generated `PluginTests.slnx` in the results
-directory and then runs each project with `--no-build`; `summary.json` records
-that shared build under `pluginBuild`.
+live services or provider credentials. The runner restores and builds the app
+and plugin test projects once each through generated `AppTests.slnx` and
+`PluginTests.slnx` files in the results directory, and the tests then reuse that
+output with `--no-build`. App projects run one after another. Plugin projects run
+together in one `dotnet test` call over `PluginTests.Parallel.slnx`, each writing
+`<project>.trx`; suites with short process or socket deadlines (listed in the
+script) run alone afterwards. `summary.json` records the builds under `appBuild`
+and `pluginBuild` and the parallel run under `pluginTestRun`.
 
 Use `-CollectCoverage` with `-Suite App` to write Cobertura reports for Core and
 Presentation alongside the test results. CI collects these reports on both

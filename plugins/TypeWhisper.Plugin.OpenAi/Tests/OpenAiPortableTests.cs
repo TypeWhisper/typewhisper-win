@@ -90,10 +90,11 @@ public partial class OpenAiPluginTests
         ws.Receive("""{"type":"session.updated"}""");
         await session.StartAsync("gpt-live-transcribe", [], null, default);
         var finish = session.FinalizeAsync(default);
-        await ws.CommitSent.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        // Generous limits: they only bound a hang, and the parallel plugin run can starve the thread pool.
+        await ws.CommitSent.Task.WaitAsync(TimeSpan.FromSeconds(10));
         ws.Receive("""{"type":"conversation.item.input_audio_transcription.delta","item_id":"final","delta":"Partial"}""");
         ws.Receive(message);
-        var error = await Assert.ThrowsAsync<IOException>(() => finish.WaitAsync(TimeSpan.FromSeconds(2)));
+        var error = await Assert.ThrowsAsync<IOException>(() => finish.WaitAsync(TimeSpan.FromSeconds(10)));
         Assert.DoesNotContain("private payload", error.ToString());
     }
 
