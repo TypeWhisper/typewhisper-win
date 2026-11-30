@@ -57,17 +57,20 @@ public sealed class PluginSettingsPersistenceTests : IDisposable
     // Any open handle on the file, even one that shares everything like a virus scanner's, makes Windows refuse to
     // replace it. A scanner checking the last write holds the file for a few milliseconds.
     [WindowsFact]
-    public async Task SaveWaitsForAScannerThatBrieflyHoldsTheSettingsFile()
+    public void SaveWaitsForAScannerThatBrieflyHoldsTheSettingsFile()
     {
         var host = new VocabularyHostServices(_root);
         host.SetSetting("Model", "a");
         var file = Path.Combine(_root, "settings.json");
         var scanner = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        var scanned = Task.Run(async () => { await Task.Delay(100); await scanner.DisposeAsync(); });
+        // The scanner lets go once the save has found the file held, however slowly the test machine runs.
+        var waits = 0;
+        FileReplacement.WaitingForHeldFile = () => { waits++; scanner.Dispose(); };
+        try { host.SetSetting("Model", "b"); }
+        finally { FileReplacement.WaitingForHeldFile = null; scanner.Dispose(); }
 
-        host.SetSetting("Model", "b");
-
-        await scanned;
+        Assert.True(waits > 0);
+        Assert.Equal("b", host.GetSetting<string>("Model"));
         Assert.Contains("\"Model\":\"b\"", File.ReadAllText(file));
     }
 

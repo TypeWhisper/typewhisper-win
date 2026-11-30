@@ -191,6 +191,9 @@ internal sealed class AssemblyAiStreamingSession : IStreamingSession
             var text = root.GetProperty("transcript").GetString() ?? "";
             var final = root.GetProperty("end_of_turn").GetBoolean() && root.GetProperty("turn_is_formatted").GetBoolean();
             var wordEnd = final && !string.IsNullOrWhiteSpace(text) ? LastWordEnd(root) : null;
+            // An open turn holds FinalizeAsync back before the host sees it: a stop right after the partial text
+            // would otherwise find only the previous final turn and finish without the words still to come.
+            if (!final) lock (_gate) { _lastTurn = order; _lastTurnFinal = false; }
             TranscriptReceived?.Invoke(new(text, final) { DetectedLanguage = AssemblyAiPlugin.OptionalString(root, "language_code") });
             // FinalizeAsync may only see the turn once the host has its text, or it could finish without it.
             lock (_gate)

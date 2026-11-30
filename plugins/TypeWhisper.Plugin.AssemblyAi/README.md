@@ -1,6 +1,6 @@
 # AssemblyAI for the portable host
 
-Portable .NET 11 implementation of `com.typewhisper.assemblyai`, version `1.4.0`, requiring host `1.3.1` or later.
+Portable .NET 11 implementation of `com.typewhisper.assemblyai`, version `1.4.1`, requiring host `1.3.1` or later.
 
 ## Features
 
