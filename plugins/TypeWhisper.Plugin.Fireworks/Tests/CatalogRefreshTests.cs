@@ -389,9 +389,12 @@ public sealed partial class ProviderTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            // Picks this request's wait before signalling, so a request the test sends after Started cannot take the
+            // first request's place when this thread is preempted in between.
+            var pending = wait(request);
             _started.TrySetResult();
             // Ignores cancellation, so the answer can arrive after deactivation or a key change, like a slow server.
-            await wait(request);
+            await pending;
             return respond(request);
         }
     }
