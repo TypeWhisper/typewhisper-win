@@ -25,9 +25,9 @@ public sealed class PortablePackageTests
     public async Task Package_LoadsInIsolationWithItsPackagedFiles()
     {
         using var fixture = new PortableFixture();
-        var project = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        var project = Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", ".."));
         var manifest = PortablePluginPackage.ReadManifest(project);
-        var source = Path.Combine(project, "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", manifest.Id);
+        var source = Path.Join(project, "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", manifest.Id);
         await Assert.ThrowsAsync<InvalidDataException>(() => PortablePluginPackage.LoadAsync(source, fixture.Host, new(1, 1, 5)));
         await using var package = await PortablePluginPackage.LoadAsync(source, fixture.Host, new(1, 3, 0));
         Assert.Equal(manifest.Id, package.Plugin.PluginId);

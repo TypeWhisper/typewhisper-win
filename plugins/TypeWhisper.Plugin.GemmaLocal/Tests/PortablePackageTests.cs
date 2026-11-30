@@ -25,9 +25,9 @@ public sealed class PortablePackageTests
     public async Task Package_LoadsInIsolationWithItsPackagedFiles()
     {
         using var fixture = new PortableFixture();
-        var project = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
+        var project = Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", ".."));
         var manifest = PortablePluginPackage.ReadManifest(project);
-        var source = Path.Combine(project, "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", manifest.Id);
+        var source = Path.Join(project, "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", manifest.Id);
         foreach (var license in new[] { "LLamaSharp-LICENSE.txt", "llama.cpp-LICENSE.txt", "CommunityToolkit-LICENSE.md", "DotNet-LICENSE.txt", "DotNetExtensions-LICENSE.txt" })
             Assert.Contains("Permission is hereby granted", File.ReadAllText(Path.Combine(source, "Licenses", license)));
         await Assert.ThrowsAsync<InvalidDataException>(() => PortablePluginPackage.LoadAsync(source, fixture.Host, new(1, 1, 2)));
