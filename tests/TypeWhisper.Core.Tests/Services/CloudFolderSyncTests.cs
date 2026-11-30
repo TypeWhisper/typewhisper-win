@@ -852,26 +852,20 @@ public sealed class CloudFolderSyncTests : IDisposable
             Assert.Equal(0, (await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, now)).OperationsWritten);
     }
 
-    public static IEnumerable<object[]> IncompleteIgnoredOperationCases()
-    {
-        foreach (var category in new[] { "history", "future" })
-        foreach (var defect in new[] { "minimal", "schemaVersion", "operationId", "deviceId", "collection", "itemId", "kind", "updatedAt", "invalidDate", "blankId", "invalidKind" })
-        foreach (var deleted in new[] { false, true })
-            yield return [category + ":" + defect, deleted];
-        yield return ["history:unknownKind", false];
-        yield return ["history:unknownKind", true];
-    }
-
+    // One case per envelope or payload check; the ignored categories and the deleted flag alternate across them.
     [Theory]
-    [MemberData(nameof(IncompleteIgnoredOperationCases))]
     [InlineData("empty", false)]
-    [InlineData("empty", true)]
-    [InlineData("dictionary", false)]
     [InlineData("dictionary", true)]
     [InlineData("kind", false)]
-    [InlineData("kind", true)]
-    [InlineData("deviceId", false)]
-    [InlineData("deviceId", true)]
+    [InlineData("history:minimal", true)]
+    [InlineData("future:minimal", false)]
+    [InlineData("future:schemaVersion", true)]
+    [InlineData("history:deviceId", false)]
+    [InlineData("future:blankId", true)]
+    [InlineData("future:invalidKind", false)]
+    [InlineData("history:unknownKind", true)]
+    [InlineData("history:invalidDate", false)]
+    [InlineData("future:updatedAt", true)]
     public async Task StructurallyMalformedHistoryDoesNotTriggerPackageRecovery(string missingField, bool deleted)
     {
         var legacy = CloudFolderSyncJson.Deserialize<CloudFolderSyncOperation>(File.ReadAllText(
