@@ -409,6 +409,8 @@ def submit_destination(store, plan, destination, target, product, packages, rece
     write_json(receipt_path, receipt)
     store.call("POST", submission_path + "/commit")
     for attempt in range(19):
+        if attempt:
+            sleep(10)
         response = store.call("GET", submission_path + "/status")
         status = response["status"]
         entry["status"] = status
@@ -422,9 +424,7 @@ def submit_destination(store, plan, destination, target, product, packages, rece
             return entry, submission_path, ""
         if status not in ("CommitStarted", "PendingCommit"):
             raise ReleaseError(f"Unexpected submission status: {status}.")
-        if attempt == 18:
-            raise ReleaseError(f"{destination} commit is not confirmed yet; inspect submission {draft['id']} before retrying.")
-        sleep(10)
+    raise ReleaseError(f"{destination} commit is not confirmed yet; inspect submission {draft['id']} before retrying.")
 
 
 def submit(store, github, plan, identities, package_dir, receipt_path, upload=upload_archive, sleep=time.sleep):

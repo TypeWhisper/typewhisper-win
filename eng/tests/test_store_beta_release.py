@@ -321,6 +321,16 @@ class StoreBetaReleaseTests(unittest.TestCase):
                     release.make_plan(store, self.github, "123", IDENTITIES)
                 self.assertTrue(all(method == "GET" for method, _, _ in store.calls))
 
+    def test_unconfirmed_commit_stops_after_polling_and_keeps_the_draft(self):
+        make_packages(self.packages, self.plan)
+        self.store.status = "CommitStarted"
+        sleeps = []
+        with self.assertRaisesRegex(release.ReleaseError, "not confirmed yet"):
+            release.submit(self.store, self.github, self.plan, IDENTITIES, self.packages, self.receipt,
+                           upload=lambda *_: None, sleep=sleeps.append)
+        self.assertEqual(sleeps, [10] * 18)
+        self.assertFalse(any(method == "DELETE" for method, _, _ in self.store.calls))
+
     def test_upload_failure_preserves_draft_and_does_not_commit(self):
         make_packages(self.packages, self.plan)
         def fail(*_):
