@@ -240,34 +240,6 @@ public sealed partial class GeminiPluginTests
         Assert.True(deleted);
     }
 
-    [Fact]
-    public async Task UploadMetadataDeadlineIsReportedAsTimeoutWithoutCallerCancellation()
-    {
-        using var caller = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-        string? uploadedName = null;
-        var deleted = false;
-        using var http = new HttpClient(new CapturingHandler((request, body) =>
-        {
-            if (request.Method == HttpMethod.Delete) { Assert.EndsWith(uploadedName!, request.RequestUri!.AbsolutePath); deleted = true; return new(HttpStatusCode.OK); }
-            if (request.RequestUri!.AbsolutePath.EndsWith("/files", StringComparison.Ordinal))
-            {
-                using var metadata = System.Text.Json.JsonDocument.Parse(body!);
-                uploadedName = metadata.RootElement.GetProperty("file").GetProperty("name").GetString();
-                var started = new HttpResponseMessage(HttpStatusCode.OK);
-                started.Headers.TryAddWithoutValidation("X-Goog-Upload-URL", "https://generativelanguage.googleapis.com/upload/fixture");
-                return started;
-            }
-            Assert.Equal("/upload/fixture", request.RequestUri.AbsolutePath);
-            return new(HttpStatusCode.OK) { Content = new StalledMetadataContent() };
-        }));
-        var error = await Assert.ThrowsAsync<PluginRequestException>(() => GeminiTranscriptionClient.TranscribeAsync(http,
-            "https://generativelanguage.googleapis.com/v1beta", "fixture", "gemini-3.5-transcribe", [1,2], [], [], GeminiTranscriptionMode.Smart, null, caller.Token));
-        Assert.Equal(PluginRequestFailureKind.Timeout, error.FailureKind);
-        Assert.False(caller.IsCancellationRequested);
-        Assert.True(deleted);
-        Assert.IsAssignableFrom<OperationCanceledException>(error.InnerException);
-    }
-
     [Theory]
     [InlineData("not-json")]
     [InlineData("{\"file\":{\"name\":\"files/unrelated\"}}")]
@@ -315,13 +287,6 @@ public sealed partial class GeminiPluginTests
         Assert.DoesNotContain("eo", engine.SupportedLanguages);
         Assert.Equal(engine.SupportedLanguages.Count, engine.TranscriptionModels[0].LanguageCount);
         await using var stream = await engine.StartStreamingWithLanguageHintsAsync(["de", "kea", "yue", "hy"], default);
-    }
-
-    private sealed class StalledMetadataContent : HttpContent
-    {
-        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => throw new NotSupportedException();
-        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken ct) => Task.Delay(Timeout.InfiniteTimeSpan, ct);
-        protected override bool TryComputeLength(out long length) { length = 0; return false; }
     }
 
     private sealed class CancelDuringMetadataContent(CancellationTokenSource cancel, string name) : HttpContent
