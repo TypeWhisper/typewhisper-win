@@ -49,7 +49,7 @@ public sealed partial class AssemblyAiPlugin : ITranscriptionEnginePlugin, IApiK
     /// <inheritdoc />
     public string PluginName => "AssemblyAI";
     /// <inheritdoc />
-    public string PluginVersion => "1.4.0";
+    public string PluginVersion => "1.4.1";
     /// <inheritdoc />
     public string ProviderId => "assemblyai";
     /// <inheritdoc />
