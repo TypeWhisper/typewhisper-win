@@ -175,6 +175,7 @@ try {
     Expect-Run '' ($appRun + $pluginRun)
     Expect-Run 'All' ($appRun + $pluginRun)
     Expect-Run 'App' $appRun
+    Expect-Run 'App' $appRun @($appProjects[0])
     Expect-Run 'All' ($appRun + $pluginRun) -Coverage $true
     Expect-Run 'Plugins' $pluginRun
     Expect-Run 'All' ($appRun + $pluginRun) @($appProjects[0], $parallelPluginProjects[0], $serialPluginProject)

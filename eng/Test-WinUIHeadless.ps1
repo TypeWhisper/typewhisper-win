@@ -163,7 +163,9 @@ if ($appBuildFailed) { $problems += "App test build failed (exit code $($appBuil
 if ($buildFailed) { $problems += "Plugin test build failed (exit code $($build.exitCode))" }
 if ($failed.Count -gt 0) { $problems += "Headless checks failed: $($failed.name -join ', ')" }
 # A failed plugin check already explains a non-zero parallel run; report the run only when none does.
-$failedParallelPlugins = @($failed | Where-Object { $_.name -in $pluginChecks.Name -and $_.name -notin $serialPluginTests })
+# Strict mode rejects .Name on an empty array, which an App-only run has.
+$pluginNames = @($pluginChecks | ForEach-Object { $_.Name })
+$failedParallelPlugins = @($failed | Where-Object { $_.name -in $pluginNames -and $_.name -notin $serialPluginTests })
 if ($pluginRunFailed -and $failedParallelPlugins.Count -eq 0) { $problems += "Plugin test run failed (exit code $($pluginRun.exitCode))" }
 if ($problems.Count -gt 0) { throw "$($problems -join '. '). See $ResultsDirectory" }
 Write-Host "Headless checks passed. Results: $ResultsDirectory"
