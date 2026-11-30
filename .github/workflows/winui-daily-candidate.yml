@@ -148,7 +148,8 @@ jobs:
           fi
           echo "policy=$policy" >> "$GITHUB_OUTPUT"
   # Tests run repository and dependency code. They run in a job of their own, outside the signpath environment,
-  # so that code never shares a runner with the signing credential.
+  # so that code never shares a runner with the signing credential. The .NET application and plugin suites are not
+  # repeated here: CI and Plugins run them on every push to main and release/**, the only refs that may publish.
   candidate-tests:
     needs: version
     runs-on: windows-latest
@@ -162,17 +163,6 @@ jobs:
           node --test eng/signpath/sign.test.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./eng/signpath/Verify-Signatures.Tests.ps1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '11.0.x'
-          cache: true
-          cache-dependency-path: |
-            **/*.csproj
-            Directory.Build.props
-            Directory.Packages.props
-      - name: Test portable host and application logic
-        shell: pwsh
-        run: ./eng/Test-WinUIHeadless.ps1 -Configuration Release
       - name: Test candidate rejection checks
         shell: pwsh
         run: |

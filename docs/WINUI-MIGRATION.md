@@ -46,6 +46,6 @@ bundled native SQLite.
 
 Use the [current build instructions](../README.md#build) and [test guide](../TESTING_GUIDE.md); the maintainer's helper script is described in [Maintainer's local setup](../TESTING_GUIDE.md#maintainers-local-setup).
 
-`CI` builds the WinUI solution and runs `eng/Test-WinUIHeadless.ps1 -Suite App` for application and plugin host/SDK tests on Windows and Linux. Windows also runs the platform-service tests without a desktop UI framework. `Plugins` runs the plugin-owned tests on both systems with `-Suite Plugins`. The script defaults to all suites for local checks and `Candidate`. `Packaging`, `Candidate` and `Store` all target the WinUI application.
+`CI` builds the WinUI solution and runs `eng/Test-WinUIHeadless.ps1 -Suite App` for application and plugin host/SDK tests on Windows and Linux. Windows also runs the platform-service tests without a desktop UI framework. `Plugins` runs the plugin-owned tests on both systems with `-Suite Plugins`. The script defaults to all suites for local checks. `Candidate` does not repeat these suites; it builds commits that `CI` and `Plugins` already tested on push. `Packaging`, `Candidate` and `Store` all target the WinUI application.
 
 For supported profile import and package compatibility, see [Daily delivery and migration](DAILY-1.1-CANDIDATE.md) and the [plugin package contract](PLUGIN-PACKAGES-1.1.md).
