@@ -23,6 +23,8 @@ public sealed class PortablePackageTests
         }
         finally { await plugin.DeactivateAsync(); }
     }
+    // The one full real-package lifecycle (zip, install, enable, restart, uninstall, reinstall) kept among the
+    // templated plugin package tests; the other plugins only check their package particularities.
     [Fact]
     public async Task Package_InstallsLoadsRestartsAndUninstallsIndependently()
     {
