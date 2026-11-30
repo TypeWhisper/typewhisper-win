@@ -1,7 +1,8 @@
 """Submit verified Daily sources to the two Microsoft Store beta destinations.
 
-Uses the documented Store submission API, never deletes a pending submission, and
-keeps upload URLs and credentials out of receipts and logs. No app build is run here.
+Uses the documented Store submission API and keeps upload URLs and credentials out of
+receipts and logs. The only drafts it deletes are its own beta submissions whose commit
+failed (CommitFailed); every other pending submission is left alone. No app build is run here.
 """
 
 import argparse
@@ -37,6 +38,9 @@ FAILURES = {"Canceled", "CommitFailed", "PreProcessingFailed", "CertificationFai
             "ReleaseFailed", "PublishFailed"}
 ACTIVE = {"CommitStarted", "PreProcessing", "Certification", "Release",
           "PendingPublication", "Publishing"}
+# A failed commit never reached certification. The automation may delete its own such drafts.
+DISCARDABLE = {"CommitFailed"}
+SUBMISSION_ATTEMPTS = 2
 
 
 class ReleaseError(RuntimeError):
@@ -183,11 +187,29 @@ def certification_notes(previous, source, version, daily_run):
     return marker + "\n\n" + previous
 
 
+def failure_details(details):
+    """Summarize Partner Center errors and warnings for logs, without unbounded text."""
+    lines = []
+    for kind in ("errors", "warnings"):
+        for item in (details or {}).get(kind) or []:
+            code = " ".join(str(item.get("code") or "Unknown").split())[:80]
+            text = " ".join(str(item.get("details") or "").split())[:400]
+            lines.append(f"{kind[:-1]} {code}" + (f": {text}" if text else ""))
+    return "; ".join(lines[:10]) or "Partner Center reported no error details"
+
+
+def automation_draft(submission, published):
+    """True for a draft this automation wrote, not a copy of the published submission."""
+    source = source_from_notes(submission)
+    return (MARKER_START in submission.get("notesForCertification", "")
+            and source is not None and source != source_from_notes(published or {}))
+
+
 def inspect_store(store, identities):
     """Read all version floors, while limiting write destinations to our two betas."""
-    versions, blockers, targets = [], [], {}
+    versions, blockers, targets, discard = [], [], {}, []
 
-    def submissions(resource, path, flight=False, label=""):
+    def submissions(resource, path, flight=False, label="", writable=False):
         refs = ("lastPublishedFlightSubmission", "pendingFlightSubmission") if flight else (
             "lastPublishedApplicationSubmission", "pendingApplicationSubmission")
         published = None
@@ -203,7 +225,13 @@ def inspect_store(store, identities):
             else:
                 status = submission.get("status", "Unknown")
                 if status in FAILURES:
-                    raise ReleaseError(f"{label}: submission {reference['id']} is {status}; review it in Partner Center.")
+                    details = failure_details(submission.get("statusDetails"))
+                    if writable and status in DISCARDABLE and automation_draft(submission, published):
+                        print(f"{label}: failed automation draft {reference['id']} ({status}) will be deleted. {details}")
+                        discard.append({"label": label, "path": f"{path}/submissions/{reference['id']}",
+                                        "submissionId": reference["id"]})
+                        continue
+                    raise ReleaseError(f"{label}: submission {reference['id']} is {status} ({details}); review it in Partner Center.")
                 blockers.append(f"{label}: existing submission {reference['id']} ({status})")
         return published
 
@@ -214,7 +242,7 @@ def inspect_store(store, identities):
         app = store.call("GET", path)
         if app.get("packageIdentityName") != identity["packageIdentityName"] or app.get("publisherName") != identity["packagePublisher"]:
             raise ReleaseError(f"Store identity mismatch for {product}.")
-        published = submissions(app, path, label=identity["displayName"])
+        published = submissions(app, path, label=identity["displayName"], writable=product == "beta")
         if product == "beta":
             targets["public-beta"] = {"path": path, "published": published, "productId": beta_id}
     matches = []
@@ -224,7 +252,8 @@ def inspect_store(store, identities):
             raise ReleaseError("Invalid flight ID.")
         path = f"applications/{stable_id}/flights/{flight_id}"
         current = store.call("GET", path)
-        published = submissions(current, path, flight=True, label=current["friendlyName"])
+        published = submissions(current, path, flight=True, label=current["friendlyName"],
+                                writable=current["friendlyName"] == FLIGHT_NAME)
         if current["friendlyName"] == FLIGHT_NAME:
             if not current.get("groupIds"):
                 raise ReleaseError("Internal Beta has no tester group.")
@@ -232,7 +261,7 @@ def inspect_store(store, identities):
     if len(matches) != 1:
         raise ReleaseError("Expected exactly one existing Internal Beta flight.")
     targets["internal-flight"] = matches[0]
-    return versions, blockers, targets
+    return versions, blockers, targets, discard
 
 
 def make_plan(store, github, run_id, identities, release_line=RELEASE_LINE):
@@ -241,7 +270,8 @@ def make_plan(store, github, run_id, identities, release_line=RELEASE_LINE):
             "publish": False, "destinations": []}
     if not source:
         return {**plan, "reason": "Daily did not publish a release (validation-only run)."}
-    versions, blockers, targets = inspect_store(store, identities)
+    versions, blockers, targets, discard = inspect_store(store, identities)
+    plan["discard"] = discard
     if blockers:
         return {**plan, "reason": "Waiting for existing Store submissions. " + "; ".join(blockers)}
     selected = {}
@@ -328,6 +358,75 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
+def discard_draft(store, identities, item):
+    """Delete a failed automation draft that the plan found and the fresh plan confirmed."""
+    beta = re.escape(identities["beta"]["storeProductId"])
+    stable = re.escape(identities["stable"]["storeProductId"])
+    match = re.fullmatch(rf"applications/(?:{beta}|{stable}/flights/[a-zA-Z0-9-]+)/submissions/([0-9]+)",
+                         item.get("path", ""))
+    if not match or match[1] != item.get("submissionId"):
+        raise ReleaseError("Refusing to delete a draft outside the beta destinations.")
+    if store.call("GET", item["path"]).get("status") not in DISCARDABLE:
+        raise ReleaseError(f"{item['label']}: draft {item['submissionId']} changed; it was preserved.")
+    store.call("DELETE", item["path"])
+    print(f"{item['label']}: deleted failed automation draft {item['submissionId']}.")
+
+
+def submit_destination(store, plan, destination, target, product, packages, receipt, receipt_path, upload, sleep):
+    path = target["path"]
+    # Guard again between destinations against a concurrent manual submission.
+    live = store.call("GET", path)
+    pending_key = "pendingFlightSubmission" if destination == "internal-flight" else "pendingApplicationSubmission"
+    published_key = "lastPublishedFlightSubmission" if destination == "internal-flight" else "lastPublishedApplicationSubmission"
+    if live.get(pending_key) or live.get(published_key, {}).get("id") != target["lastPublishedId"]:
+        raise ReleaseError(f"{destination} changed before submission; existing drafts were preserved.")
+    draft = store.call("POST", path + "/submissions")
+    submission_path = path + "/submissions/" + draft["id"]
+    entry = {"destination": destination, "productId": product, "submissionId": draft["id"],
+             "status": "DraftCreated", "packages": [p.name for p in packages]}
+    receipt["submissions"].append(entry)
+    write_json(receipt_path, receipt)
+    payload = copy.deepcopy(draft)
+    key = "flightPackages" if destination == "internal-flight" else "applicationPackages"
+    for package in payload.get(key, []):
+        package["fileStatus"] = "PendingDelete"
+    payload.setdefault(key, []).extend({"fileName": package.name, "fileStatus": "PendingUpload",
+                                       "minimumDirectXVersion": "None", "minimumSystemRam": "None"}
+                                      for package in packages)
+    payload["targetPublishMode"] = "Immediate"
+    payload["targetPublishDate"] = ""
+    payload["notesForCertification"] = certification_notes(
+        draft.get("notesForCertification", ""), plan["sourceRevision"], plan["version"], plan["dailyRunId"])
+    # Listings, IARC ratings, pricing, visibility and audiences remain inherited.
+    store.call("PUT", submission_path, payload)
+    with tempfile.TemporaryDirectory(prefix="store-beta-") as temporary:
+        archive = Path(temporary) / "packages.zip"
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as output:
+            for package in packages:
+                output.write(package, package.name)
+        upload(draft["fileUploadUrl"], archive)
+    entry["status"] = "CommitRequested"
+    write_json(receipt_path, receipt)
+    store.call("POST", submission_path + "/commit")
+    for attempt in range(19):
+        response = store.call("GET", submission_path + "/status")
+        status = response["status"]
+        entry["status"] = status
+        write_json(receipt_path, receipt)
+        if status in DISCARDABLE:
+            return entry, submission_path, failure_details(response.get("statusDetails"))
+        if status in FAILURES:
+            raise ReleaseError(f"{destination} submission {draft['id']} failed: {status} "
+                               f"({failure_details(response.get('statusDetails'))}). Review Partner Center.")
+        if status in ACTIVE - {"CommitStarted"} or status == "Published":
+            return entry, submission_path, ""
+        if status not in ("CommitStarted", "PendingCommit"):
+            raise ReleaseError(f"Unexpected submission status: {status}.")
+        if attempt == 18:
+            raise ReleaseError(f"{destination} commit is not confirmed yet; inspect submission {draft['id']} before retrying.")
+        sleep(10)
+
+
 def submit(store, github, plan, identities, package_dir, receipt_path, upload=upload_archive, sleep=time.sleep):
     if not plan.get("publish"):
         raise ReleaseError("Release plan has no submissions to publish.")
@@ -339,6 +438,8 @@ def submit(store, github, plan, identities, package_dir, receipt_path, upload=up
     receipt = {"sourceRevision": plan["sourceRevision"], "version": plan["version"],
                "dailyRunId": plan["dailyRunId"], "submissions": []}
     write_json(receipt_path, receipt)
+    for item in plan.get("discard", []):
+        discard_draft(store, identities, item)
     for destination in plan["destinations"]:
         target = plan["targets"][destination]
         path = target["path"]
@@ -348,54 +449,21 @@ def submit(store, github, plan, identities, package_dir, receipt_path, upload=up
             expected_path += "/flights/" + target["flightId"]
         if path != expected_path or (destination == "internal-flight" and "/flights/" not in path):
             raise ReleaseError("Refusing to submit to an unexpected Store destination.")
-        # Guard again between destinations against a concurrent manual submission.
-        live = store.call("GET", path)
-        pending_key = "pendingFlightSubmission" if destination == "internal-flight" else "pendingApplicationSubmission"
-        published_key = "lastPublishedFlightSubmission" if destination == "internal-flight" else "lastPublishedApplicationSubmission"
-        if live.get(pending_key) or live.get(published_key, {}).get("id") != target["lastPublishedId"]:
-            raise ReleaseError(f"{destination} changed before submission; existing drafts were preserved.")
-        draft = store.call("POST", path + "/submissions")
-        submission_path = path + "/submissions/" + draft["id"]
-        entry = {"destination": destination, "productId": product, "submissionId": draft["id"],
-                 "status": "DraftCreated", "packages": [p.name for p in packages[destination]]}
-        receipt["submissions"].append(entry)
-        write_json(receipt_path, receipt)
-        payload = copy.deepcopy(draft)
-        key = "flightPackages" if destination == "internal-flight" else "applicationPackages"
-        for package in payload.get(key, []):
-            package["fileStatus"] = "PendingDelete"
-        payload.setdefault(key, []).extend({"fileName": package.name, "fileStatus": "PendingUpload",
-                                           "minimumDirectXVersion": "None", "minimumSystemRam": "None"}
-                                          for package in packages[destination])
-        payload["targetPublishMode"] = "Immediate"
-        payload["targetPublishDate"] = ""
-        payload["notesForCertification"] = certification_notes(
-            draft.get("notesForCertification", ""), plan["sourceRevision"], plan["version"], plan["dailyRunId"])
-        # Listings, IARC ratings, pricing, visibility and audiences remain inherited.
-        store.call("PUT", submission_path, payload)
-        with tempfile.TemporaryDirectory(prefix="store-beta-") as temporary:
-            archive = Path(temporary) / "packages.zip"
-            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as output:
-                for package in packages[destination]:
-                    output.write(package, package.name)
-            upload(draft["fileUploadUrl"], archive)
-        entry["status"] = "CommitRequested"
-        write_json(receipt_path, receipt)
-        store.call("POST", submission_path + "/commit")
-        for attempt in range(19):
-            status = store.call("GET", submission_path + "/status")["status"]
-            entry["status"] = status
-            write_json(receipt_path, receipt)
-            if status in FAILURES:
-                raise ReleaseError(f"{destination} submission {draft['id']} failed: {status}. Review Partner Center.")
-            if status in ACTIVE - {"CommitStarted"} or status == "Published":
+        for attempt in range(1, SUBMISSION_ATTEMPTS + 1):
+            entry, submission_path, details = submit_destination(
+                store, plan, destination, target, product, packages[destination], receipt, receipt_path, upload, sleep)
+            if entry["status"] not in DISCARDABLE:
                 break
-            if status not in ("CommitStarted", "PendingCommit"):
-                raise ReleaseError(f"Unexpected submission status: {status}.")
-            if attempt == 18:
-                raise ReleaseError(f"{destination} commit is not confirmed yet; inspect submission {draft['id']} before retrying.")
-            sleep(10)
-        print(f"{destination}: submission {draft['id']} is {entry['status']}.")
+            # A failed commit never reaches certification. Delete our own draft so it cannot
+            # block later Dailies, then retry once with a fresh draft.
+            print(f"{destination}: submission {entry['submissionId']} is {entry['status']}. {details}")
+            store.call("DELETE", submission_path)
+            entry["status"] += " (deleted)"
+            write_json(receipt_path, receipt)
+            if attempt == SUBMISSION_ATTEMPTS:
+                raise ReleaseError(f"{destination} commit failed {attempt} times ({details}); the drafts were deleted. "
+                                   "The next Daily retries automatically.")
+        print(f"{destination}: submission {entry['submissionId']} is {entry['status']}.")
     return receipt
 
 
@@ -425,6 +493,8 @@ def main():
             with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
                 summary.write("## Store beta plan\n\n" + plan["reason"] + "\n\n")
                 summary.write(f"- Daily run: {plan['dailyRunId']}\n- Source: {plan['sourceRevision']}\n")
+                for item in plan.get("discard", []):
+                    summary.write(f"- Delete failed automation draft: {item['label']} {item['submissionId']}\n")
                 if plan["publish"]:
                     summary.write(f"- Version: {plan['version']}\n- Destinations: {', '.join(plan['destinations'])}\n")
     else:
