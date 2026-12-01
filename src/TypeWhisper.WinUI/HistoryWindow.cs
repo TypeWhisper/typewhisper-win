@@ -38,6 +38,9 @@ public sealed partial class HistoryWindow : Window
     private readonly DropDownButton _filterButton = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly DropDownButton _sortButton = new() { Content = Text(Loc.T("Sort"), 12), VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _toolbarActions = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+    // The whole title bar row moves the window, as on macOS; the entry actions in it stay clickable.
+    private readonly Border _titleBar = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+    private RectInt32[] _titleBarButtons = [];
     private readonly Border _detailHost = new();
     private readonly TextBlock _notice = Text("", 12, muted: true);
     private IReadOnlyList<TranscriptionRecord> _records = [];
@@ -84,6 +87,8 @@ public sealed partial class HistoryWindow : Window
         var sidebarSurface = new Border { Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(0, 0, 1, 0) };
         Grid.SetRowSpan(sidebarSurface, 2);
         root.Children.Add(sidebarSurface);
+        Grid.SetColumnSpan(_titleBar, 3);
+        root.Children.Add(_titleBar);
         var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(20, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         brand.Children.Add(Glyph("history", 16));
         brand.Children.Add(Text(Loc.T("History"), 13, bold: true));
@@ -145,7 +150,8 @@ public sealed partial class HistoryWindow : Window
         _search.TextChanged += async (_, _) => { if (_search.Text != _filteredSearch && await ConfirmLeaveEditAsync()) { _shown = PageSize; Refilter(); } };
         root.KeyDown += Root_KeyDown;
         ExtendsContentIntoTitleBar = true;
-        SetTitleBar(brand);
+        SetTitleBar(_titleBar);
+        _toolbarActions.LayoutUpdated += (_, _) => KeepTitleBarButtonsClickable();
         NativeWindowAppearance.ApplyAppTitleBar(this);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
@@ -172,6 +178,26 @@ public sealed partial class HistoryWindow : Window
         BuildMenus();
         SubscribeGroups();
         Render();
+    }
+
+    // The title bar takes every click in its row; the entry actions there are let through, in window pixels.
+    private void KeepTitleBarButtonsClickable()
+    {
+        if (_closing || Content?.XamlRoot is not { } xamlRoot) return;
+        var scale = xamlRoot.RasterizationScale;
+        var buttons = _toolbarActions.Children.OfType<FrameworkElement>()
+            .Where(child => child.Visibility == Visibility.Visible && child.ActualWidth > 0 && child.ActualHeight > 0)
+            .Select(child =>
+            {
+                var bounds = child.TransformToVisual(null).TransformBounds(new global::Windows.Foundation.Rect(0, 0, child.ActualWidth, child.ActualHeight));
+                return new RectInt32((int)Math.Floor(bounds.X * scale), (int)Math.Floor(bounds.Y * scale),
+                    (int)Math.Ceiling(bounds.Width * scale), (int)Math.Ceiling(bounds.Height * scale));
+            })
+            .ToArray();
+        if (buttons.SequenceEqual(_titleBarButtons)) return;
+        _titleBarButtons = buttons;
+        Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
+            .SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, buttons);
     }
 
     internal void ShowOn(DisplayArea area)
