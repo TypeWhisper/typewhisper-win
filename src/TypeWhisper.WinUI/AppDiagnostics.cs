@@ -46,7 +46,7 @@ internal static class AppDiagnostics
         try { File.Delete(WinUIProfile.LegacyErrorLogPath); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         Write($"app.start version={WindowsApplicationUpdates.CurrentVersion} os={Environment.OSVersion.Version} " +
-            $"arch={RuntimeInformation.ProcessArchitecture} build={(WinUIProfile.DevelopmentBuild ? "debug" : "release")}");
+            $"arch={RuntimeInformation.ProcessArchitecture} build={(WinUIProfile.DevelopmentBuild ? "debug" : "release")} portable={WinUIProfile.IsPortableData}");
     }
 
     internal static string? Configure(DiagnosticLogPreferences preferences)
