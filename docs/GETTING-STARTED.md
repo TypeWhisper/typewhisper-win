@@ -17,6 +17,39 @@ Existing 1.0 installations and early 1.1 installations have different package
 identities. The [upgrade guide](DAILY-1.1-CANDIDATE.md) explains which update feed
 applies, what is copied and what remains in the previous profile.
 
+### Keep your data with the portable ZIP
+
+Like the installed app, the portable ZIP stores its profile in
+`%LOCALAPPDATA%\TypeWhisper-WinUI`. To keep settings, history, dictionary, snippets,
+workflows, plugins and downloaded models with the app instead, for example on a USB
+drive, create a folder named `Data` next to `TypeWhisper.exe` in the extracted folder:
+
+```text
+TypeWhisper/
+├── TypeWhisper.exe
+├── Update.exe
+├── current/
+└── Data/
+```
+
+TypeWhisper uses that folder from its next start. App updates replace only `current`,
+so `Data` stays. Installed copies (Setup, MSI and Microsoft Store) ignore it.
+
+- A new `Data` folder starts an empty profile. To take your existing profile along,
+  quit TypeWhisper, copy the contents of `%LOCALAPPDATA%\TypeWhisper-WinUI` into
+  `Data`, then start the portable copy.
+- API keys, licenses and your account sign-in are encrypted for your Windows user
+  account. On another computer or user account, TypeWhisper cannot read them, so
+  enter them again there.
+- Start with Windows and the command line tool apply to the computer where you turn
+  them on.
+- Run one TypeWhisper at a time: quit an installed copy before you start the
+  portable one.
+- Drives formatted with exFAT or FAT32, as most USB drives are, have no Windows file
+  permissions. Anyone who can open the drive can read your history and settings,
+  and while the HTTP API is on, its access token. FAT32 also cannot hold files
+  larger than 4 GB, which some local models need.
+
 ## Complete your first dictation
 
 1. Follow the setup wizard to install a transcription plugin and select a model.

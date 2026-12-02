@@ -37,7 +37,9 @@ Select an application installer for your architecture from GitHub Releases.
 Plugin ZIPs are separate downloads. Setup installs the .NET Runtime when missing
 (.NET 11 from TypeWhisper 1.3, .NET 10 for 1.2.x); the portable ZIP requires it
 separately. First setup needs internet access to install a plugin and download
-model assets where applicable.
+model assets where applicable. To keep all data next to the portable app, create a
+`Data` folder beside its `TypeWhisper.exe`; see
+[Getting started](docs/GETTING-STARTED.md#keep-your-data-with-the-portable-zip).
 
 The source and the Store packages configure a minimum Windows build of 19041.
 Native acceptance on older Windows remains pending. TypeWhisper
