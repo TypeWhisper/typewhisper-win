@@ -57,8 +57,8 @@ internal static class WinUIProfile
         var current = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(processPath));
         if (!string.Equals(System.IO.Path.GetFileName(current), "current", StringComparison.OrdinalIgnoreCase)) return null;
         var folder = System.IO.Path.GetDirectoryName(current);
-        if (folder is null || !System.IO.File.Exists(System.IO.Path.Combine(folder, ".portable"))) return null;
-        var data = System.IO.Path.Combine(folder, "Data");
+        if (folder is null || !System.IO.File.Exists(System.IO.Path.Join(folder, ".portable"))) return null;
+        var data = System.IO.Path.Join(folder, "Data");
         return System.IO.Directory.Exists(data) ? data : null;
     }
 

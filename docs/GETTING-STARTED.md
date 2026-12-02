@@ -33,7 +33,9 @@ TypeWhisper/
 ```
 
 TypeWhisper uses that folder from its next start. App updates replace only `current`,
-so `Data` stays. Installed copies (Setup, MSI and Microsoft Store) ignore it.
+so `Data` stays. Installed copies (Setup, MSI and Microsoft Store) ignore it. The
+update component (Velopack) still writes a small log of its own to
+`%LOCALAPPDATA%\velopack` on each computer.
 
 - A new `Data` folder starts an empty profile. To take your existing profile along,
   quit TypeWhisper, copy the contents of `%LOCALAPPDATA%\TypeWhisper-WinUI` into
