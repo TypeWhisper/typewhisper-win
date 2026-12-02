@@ -38,9 +38,17 @@ internal static class WinUIPremiumAccount
             var id = File.Exists(devicePath) ? File.ReadAllText(devicePath).Trim() : Guid.NewGuid().ToString();
             if (!Guid.TryParse(id, out _)) throw new InvalidDataException(Loc.T("Invalid account device identifier."));
             if (!File.Exists(devicePath)) File.WriteAllText(devicePath, id);
-            var saved = File.Exists(SessionPath) ? Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(SessionPath), null, DataProtectionScope.CurrentUser)) : null;
-            return _client = new(Http, id, Save, saved);
+            return _client = new(Http, id, Save, ReadSavedSession());
         }
+    }
+    // A session saved by another Windows user or computer, such as a portable profile that moved (#834), cannot be
+    // decrypted here and counts as signed out. The file stays until a new sign-in replaces it, so the original
+    // computer keeps its session.
+    private static string? ReadSavedSession()
+    {
+        if (!File.Exists(SessionPath)) return null;
+        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(SessionPath), null, DataProtectionScope.CurrentUser)); }
+        catch (CryptographicException) { return null; }
     }
     // Reads the saved session without a request, so Settings opened before the startup refresh shows whether
     // this device is signed in.
