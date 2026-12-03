@@ -491,6 +491,27 @@
       "locality": "cloud"
     },
     {
+      "id": "com.typewhisper.microsoft-ai",
+      "name": "Microsoft AI",
+      "version": "1.1.0",
+      "minHostVersion": "1.3.2",
+      "author": "TypeWhisper",
+      "description": "Cloud transcription with Microsoft MAI Transcribe 2.5 and 2 through Azure Speech: 65 languages with language detection, dictionary terms, transcript styles, optional speaker diarization and a backup endpoint. Requires an Azure Speech endpoint and API key.",
+      "categories": [
+        "transcription"
+      ],
+      "locality": "cloud",
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-microsoft-ai-v1.1.0/com.typewhisper.microsoft-ai-1.1.0-win-x64.zip",
+      "sha256": "4ba0be49a3495b852736c37f49f600ea68532cf9d5a32d340c6a1d1f1527c515",
+      "size": 34858,
+      "platforms": [
+        "windows"
+      ],
+      "supportedArchitectures": [
+        "x64"
+      ]
+    },
+    {
       "id": "com.typewhisper.voxtral",
       "name": "Mistral",
       "version": "1.4.0",
