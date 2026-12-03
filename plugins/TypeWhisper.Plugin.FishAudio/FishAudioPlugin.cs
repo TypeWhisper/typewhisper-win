@@ -100,6 +100,14 @@ public sealed partial class FishAudioPlugin : ITranscriptionEnginePlugin, IApiKe
     }
 
     /// <inheritdoc />
+    /// <remarks>A live session takes fewer and shorter terms than Transcribe 2 Pro, so a larger dictionary keeps every term through the recording.</remarks>
+    public bool SupportsStreamingForPrompt(string? prompt) => SupportsStreaming && FishAudioKeyterms.FitLiveSession(FishAudioKeyterms.Terms(prompt));
+
+    /// <inheritdoc />
+    /// <remarks>Such a dictation still shows live text; its final text comes from the complete recording with every term.</remarks>
+    public bool SupportsStreamingPreviewForPrompt(string? prompt) => SupportsStreaming && !SupportsStreamingForPrompt(prompt);
+
+    /// <inheritdoc />
     public Task<IStreamingSession> StartStreamingAsync(string? language, CancellationToken ct) => StartStreamAsync([language], null, ct);
     /// <inheritdoc />
     public Task<IStreamingSession> StartStreamingWithLanguageHintsAndPromptAsync(IReadOnlyList<string> languageHints, string? prompt, CancellationToken ct) =>
@@ -110,7 +118,9 @@ public sealed partial class FishAudioPlugin : ITranscriptionEnginePlugin, IApiKe
         ct.ThrowIfCancellationRequested();
         var key = RequireKey();
         if (!SupportsStreaming) throw new NotSupportedException("Live transcription is off in the Fish Audio settings.");
-        var request = new FishAudioStreamRequest(FishAudioModels.LanguageCodes(languageHints), FishAudioKeyterms.StreamTerms(FishAudioKeyterms.Terms(prompt)));
+        var terms = FishAudioKeyterms.Terms(prompt);
+        if (!FishAudioKeyterms.FitLiveSession(terms)) throw new NotSupportedException("These dictionary terms need the complete recording.");
+        var request = new FishAudioStreamRequest(FishAudioModels.LanguageCodes(languageHints), terms);
         try { return await _connectLive(key, request, ct).ConfigureAwait(false); }
         catch (FishAudioConfigRejectedException) when (request.Terms.Count > 0)
         {

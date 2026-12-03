@@ -55,7 +55,14 @@ public partial class FishAudioTests
         Assert.Contains("de", plugin.SupportedLanguages); Assert.Contains("tl", plugin.SupportedLanguages); Assert.DoesNotContain("uk", plugin.SupportedLanguages);
         Assert.True(plugin.IsConfigured); Assert.True(plugin.SupportsStreaming); Assert.True(plugin.SupportsStreamingCompletion);
         Assert.True(plugin.SupportsDictionaryTerms); Assert.True(plugin.SupportsStructuredDictionaryTerms); Assert.False(plugin.SupportsTranslation);
-        Assert.True(((ITranscriptionEnginePlugin)plugin).SupportsStreamingForPrompt("TypeWhisper"));
+        Assert.True(plugin.SupportsStreamingForPrompt("TypeWhisper")); Assert.False(plugin.SupportsStreamingPreviewForPrompt("TypeWhisper"));
+        Assert.True(plugin.SupportsStreamingForPrompt(null)); Assert.True(plugin.SupportsStreamingForPrompt(new string('a', 32)));
+        Assert.True(plugin.SupportsStreamingForPrompt(string.Join(", ", Enumerable.Range(0, 100).Select(i => "T" + i))));
+        // A dictionary a live session cannot take whole streams only for the preview; the recording keeps every term.
+        foreach (var larger in new[] { string.Join(", ", Enumerable.Range(0, 101).Select(i => "T" + i)), "TypeWhisper, " + new string('a', 33) })
+        {
+            Assert.False(plugin.SupportsStreamingForPrompt(larger)); Assert.True(plugin.SupportsStreamingPreviewForPrompt(larger));
+        }
         Assert.Equal(new DictionaryTermsBudget(MaxTerms: 128, MaxCharsPerTerm: 50, MaxWordsPerTerm: 8, MaxTotalChars: 1000), plugin.DictionaryTermsBudget);
         Assert.Equal(44 + 600 * 32000, plugin.MaximumAudioUploadBytes);
         Assert.Equal(2, plugin.TextSettings.Count); Assert.Single(plugin.SettingsActions);
@@ -93,10 +100,11 @@ public partial class FishAudioTests
         var long40 = FishAudioKeyterms.Terms(string.Join(", ", Enumerable.Range(0, 40).Select(i => i.ToString("D2") + new string('z', 38))));
         Assert.Equal(23, long40.Count); Assert.True(long40.Sum(t => t.Length) + 2 * (long40.Count - 1) <= 1000);
         Assert.Empty(FishAudioKeyterms.Terms(null)); Assert.Empty(FishAudioKeyterms.Terms(" "));
-        // Live sessions take the first 100 terms of up to 32 characters.
-        var stream = FishAudioKeyterms.StreamTerms([.. Enumerable.Range(0, 120).Select(i => "S" + i), new string('a', 33), new string('b', 32)]);
-        Assert.Equal(100, stream.Count); Assert.Equal("S99", stream[^1]);
-        Assert.Equal([new string('b', 32)], FishAudioKeyterms.StreamTerms([new string('a', 33), new string('b', 32)]));
+        // Live sessions take up to 100 terms of up to 32 characters.
+        Assert.True(FishAudioKeyterms.FitLiveSession([.. Enumerable.Range(0, 100).Select(i => "S" + i)]));
+        Assert.False(FishAudioKeyterms.FitLiveSession([.. Enumerable.Range(0, 101).Select(i => "S" + i)]));
+        Assert.True(FishAudioKeyterms.FitLiveSession([new string('b', 32)])); Assert.False(FishAudioKeyterms.FitLiveSession([new string('a', 33)]));
+        Assert.True(FishAudioKeyterms.FitLiveSession([]));
     }
 
     private const string GermanResponse = """
@@ -289,11 +297,15 @@ public partial class FishAudioTests
         using var plugin = Plugin((_, _) => throw new Xunit.Sdk.XunitException("Unexpected network call"),
             (k, request, _) => { key = k; opened.Add(request); return Task.FromException<IStreamingSession>(new IOException("fixture")); });
         await plugin.ActivateAsync(Host());
-        await Assert.ThrowsAsync<IOException>(() => plugin.StartStreamingWithLanguageHintsAndPromptAsync([" ", "de-DE", "xx", "de", "en"],
+        // A term too long for a live session needs the complete recording, so no session opens with a shortened list.
+        await Assert.ThrowsAsync<NotSupportedException>(() => plugin.StartStreamingWithLanguageHintsAndPromptAsync(["de"],
             PluginDictionaryTerms.CreateStructuredPrompt(["TypeWhisper", new string('x', 40)]), default));
+        Assert.Empty(opened);
+        await Assert.ThrowsAsync<IOException>(() => plugin.StartStreamingWithLanguageHintsAndPromptAsync([" ", "de-DE", "xx", "de", "en"],
+            PluginDictionaryTerms.CreateStructuredPrompt(["TypeWhisper", new string('x', 32)]), default));
         Assert.Equal("fixture-key", key);
         Assert.Equal(["de", "en"], opened[0].LanguageHints); Assert.Null(opened[0].PinnedLanguage);
-        Assert.Equal(["TypeWhisper"], opened[0].Terms);
+        Assert.Equal(["TypeWhisper", new string('x', 32)], opened[0].Terms);
 
         await Assert.ThrowsAsync<IOException>(() => plugin.StartStreamingAsync("auto", default));
         Assert.Empty(opened[1].LanguageHints); Assert.Empty(opened[1].Terms);
@@ -301,7 +313,8 @@ public partial class FishAudioTests
         Assert.Equal("fr", opened[2].PinnedLanguage);
 
         await plugin.SaveTextSettingAsync("transcriptionMode", "batch", default);
-        Assert.False(plugin.SupportsStreaming); Assert.False(((ITranscriptionEnginePlugin)plugin).SupportsStreamingForPrompt(null));
+        Assert.False(plugin.SupportsStreaming); Assert.False(plugin.SupportsStreamingForPrompt(null));
+        Assert.False(plugin.SupportsStreamingPreviewForPrompt(new string('a', 33)));
         await Assert.ThrowsAsync<NotSupportedException>(() => plugin.StartStreamingAsync("fr", default));
         Assert.Equal(3, opened.Count);
     }

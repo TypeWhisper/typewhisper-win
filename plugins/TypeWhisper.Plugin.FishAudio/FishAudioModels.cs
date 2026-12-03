@@ -87,9 +87,9 @@ internal static class FishAudioKeyterms
         return PluginDictionaryTerms.Clip(accepted, Budget);
     }
 
-    /// <summary>The terms a live session takes: the first 100 of up to 32 characters.</summary>
-    internal static IReadOnlyList<string> StreamTerms(IReadOnlyList<string> terms) =>
-        terms.Where(term => term.Length <= MaximumStreamTermLength).Take(MaximumStreamTermCount).ToArray();
+    /// <summary>Whether a live session takes all <paramref name="terms"/>: at most 100, each of up to 32 characters.</summary>
+    internal static bool FitLiveSession(IReadOnlyList<string> terms) =>
+        terms.Count <= MaximumStreamTermCount && terms.All(term => term.Length <= MaximumStreamTermLength);
 }
 
 /// <summary>The settings of one Transcribe Stream 2 session.</summary>
