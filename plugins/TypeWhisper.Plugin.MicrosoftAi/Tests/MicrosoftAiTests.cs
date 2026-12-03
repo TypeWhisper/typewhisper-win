@@ -71,7 +71,7 @@ public partial class MicrosoftAiTests
         using var plugin = Offline();
         var host = Host();
         await plugin.ActivateAsync(host);
-        Assert.Equal(("com.typewhisper.microsoft-ai", "microsoft-ai", "1.0.0"), (plugin.PluginId, plugin.ProviderId, plugin.PluginVersion));
+        Assert.Equal(("com.typewhisper.microsoft-ai", "microsoft-ai", "1.1.0"), (plugin.PluginId, plugin.ProviderId, plugin.PluginVersion));
         Assert.Equal(new[] { ("MAI-Transcribe-2.5", "MAI Transcribe 2.5", 65, true), ("MAI-Transcribe-2", "MAI Transcribe 2", 60, false) },
             plugin.TranscriptionModels.Select(m => (m.Id, m.DisplayName, m.LanguageCount, m.IsRecommended)));
         Assert.Equal("MAI-Transcribe-2.5", plugin.SelectedModelId);
@@ -108,6 +108,47 @@ public partial class MicrosoftAiTests
         Assert.False(fresh.IsConfigured);
         var error = await Assert.ThrowsAsync<PluginRequestException>(() => fresh.TranscribeAsync(Wav(1), "de", false, null, default));
         Assert.Equal(PluginRequestFailureKind.Configuration, error.FailureKind);
+    }
+
+    [Fact]
+    public async Task ActivationAdoptsTheSettingsOfTheFormerWpfPlugin()
+    {
+        // A profile migrated from the WPF app keeps that plugin's separate settings and its secret "api-key".
+        using var plugin = Offline();
+        var host = new TestPluginHostServices();
+        host.Secrets["api-key"] = "primary-key";
+        host.SetSetting("endpoint", "https://westeurope.api.cognitive.microsoft.com");
+        host.SetSetting("selectedModel", "MAI-Transcribe-2");
+        host.SetSetting("transcriptStyle", "Verbatim");
+        host.SetSetting("speakerDiarizationEnabled", true);
+        await plugin.ActivateAsync(host);
+        Assert.True(plugin.IsConfigured);
+        Assert.Equal("MAI-Transcribe-2", plugin.SelectedModelId);
+        var saved = host.GetSetting<JsonElement>("configuration");
+        Assert.Equal(("https://westeurope.api.cognitive.microsoft.com", "verbatim", true, "api-key"),
+            (saved.GetProperty("Endpoint").GetString(), saved.GetProperty("TranscriptStyle").GetString(),
+             saved.GetProperty("SpeakerDiarizationEnabled").GetBoolean(), saved.GetProperty("SecretName").GetString()));
+
+        // MAI-Transcribe-1.5 is no longer offered, so it becomes the default; a saved configuration wins over the old keys.
+        using var older = Offline();
+        var oldHost = new TestPluginHostServices();
+        oldHost.SetSetting("endpoint", "my-speech");
+        oldHost.SetSetting("selectedModel", "MAI-Transcribe-1.5");
+        await older.ActivateAsync(oldHost);
+        Assert.Equal("MAI-Transcribe-2.5", older.SelectedModelId);
+        using var current = Offline();
+        var currentHost = Host();
+        currentHost.SetSetting("selectedModel", "MAI-Transcribe-2");
+        currentHost.SettingWrites = 0;
+        await current.ActivateAsync(currentHost);
+        Assert.Equal("MAI-Transcribe-2.5", current.SelectedModelId);
+        Assert.Equal(0, currentHost.SettingWrites);
+
+        // Without old settings nothing is written.
+        var empty = new TestPluginHostServices();
+        using var fresh = Offline();
+        await fresh.ActivateAsync(empty);
+        Assert.Equal(0, empty.SettingWrites);
     }
 
     [Theory]
