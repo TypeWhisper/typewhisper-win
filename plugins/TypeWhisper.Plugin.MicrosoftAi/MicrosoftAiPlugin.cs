@@ -42,7 +42,7 @@ public sealed partial class MicrosoftAiPlugin : ITranscriptionEnginePlugin, IApi
     /// <inheritdoc />
     public string PluginName => "Microsoft AI";
     /// <inheritdoc />
-    public string PluginVersion => "1.0.0";
+    public string PluginVersion => "1.1.0";
     /// <inheritdoc />
     public string ProviderId => "microsoft-ai";
     /// <inheritdoc />
@@ -78,15 +78,35 @@ public sealed partial class MicrosoftAiPlugin : ITranscriptionEnginePlugin, IApi
     /// <inheritdoc />
     public async Task ActivateAsync(IPluginHostServices host)
     {
-        var saved = host.GetSetting<Configuration>("configuration") ?? Configuration.Initial;
+        var stored = host.GetSetting<Configuration>("configuration");
+        var saved = stored ?? Legacy(host) ?? Configuration.Initial;
         var normalized = Normalize(saved);
         var key = normalized.SecretName is null ? null : await host.LoadSecretAsync(normalized.SecretName);
         var backupKey = normalized.BackupSecretName is null ? null : await host.LoadSecretAsync(normalized.BackupSecretName);
-        if (saved != normalized) host.SetSetting("configuration", normalized);
+        if (saved != normalized || stored is null && saved != Configuration.Initial) host.SetSetting("configuration", normalized);
         _configuration = normalized;
         _apiKey = NormalizeKey(key);
         _backupApiKey = NormalizeKey(backupKey);
         _host = host;
+    }
+
+    /// <summary>
+    /// The settings of the former WPF plugin (1.0.0), which the profile migration copies unchanged: separate keys for
+    /// the endpoint, model, style and diarization, and the key as the secret <c>api-key</c>. Null when there are none.
+    /// MAI-Transcribe-1.5, which the WPF plugin also offered, becomes the default model in <see cref="Normalize"/>.
+    /// </summary>
+    private static Configuration? Legacy(IPluginHostServices host)
+    {
+        var endpoint = host.GetSetting<string>("endpoint");
+        var model = host.GetSetting<string>("selectedModel");
+        if (string.IsNullOrWhiteSpace(endpoint) && string.IsNullOrWhiteSpace(model)) return null;
+        return Configuration.Initial with
+        {
+            Endpoint = endpoint?.Trim() ?? "",
+            Model = model?.Trim() ?? Configuration.Initial.Model,
+            TranscriptStyle = host.GetSetting<string>("transcriptStyle")?.Trim().ToLowerInvariant() ?? Configuration.Initial.TranscriptStyle,
+            SpeakerDiarizationEnabled = host.GetSetting<bool?>("speakerDiarizationEnabled") ?? false
+        };
     }
 
     /// <summary>A saved configuration with a known model and style; an unknown model falls back to the default.</summary>

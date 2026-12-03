@@ -1,6 +1,6 @@
 # Microsoft AI for the portable host
 
-Portable .NET 11 implementation of `com.typewhisper.microsoft-ai`, version `1.0.0`, requiring host `1.3.2` or later. It follows the macOS plugin (1.1.0) and adds MAI-Transcribe-2.5. Users connect their own Azure Speech resource with its endpoint and API key; Azure bills the transcription to that resource.
+Portable .NET 11 implementation of `com.typewhisper.microsoft-ai`, version `1.1.0`, requiring host `1.3.2` or later. It follows the macOS plugin (1.1.0) and adds MAI-Transcribe-2.5. Users connect their own Azure Speech resource with its endpoint and API key; Azure bills the transcription to that resource.
 
 ## Features
 
@@ -18,6 +18,8 @@ Portable .NET 11 implementation of `com.typewhisper.microsoft-ai`, version `1.0.
 | Settings | Endpoint, encrypted API key, model, transcript style, speaker diarization, backup endpoint and encrypted backup key; English/German copy. **Check connection** sends half a second of silence with the selected model to the entered endpoint, and to the backup endpoint when one is entered, without saving. That checks the key, the region and the model, and bills half a second of audio. |
 
 All configuration fields and both encrypted-key references commit together; failed writes keep the preceding configuration. Opening settings performs no requests. Credentials and settings remain after uninstall.
+
+Version 1.0.0 was the plugin of the former WPF app, released in September 2026, so this implementation starts at 1.1.0. A profile migrated from that app keeps the old plugin's settings and its key `api-key`; on first activation the plugin takes over the endpoint, model, transcript style and speaker diarization from them (MAI-Transcribe-1.5 becomes MAI Transcribe 2.5).
 
 Errors keep Azure's error `code` when it is an identifier (such as `invalid_language`) and leave out Azure's free-text message, so no request content reaches logs. Azure answers with `{"error":{"code","message"}}`, with `{"code","message"}`, or with text followed by that JSON; all three are read. A 400 about enhanced mode names the regions that offer MAI Transcribe, and for a regional endpoint the region it was sent to. 401 means the key does not belong to the endpoint's resource. Free (F0) resources accepted about 20 requests a minute in a test on December 3, 2026 and answer 429 beyond that. Translation and live streaming are not advertised.
 

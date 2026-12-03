@@ -23,7 +23,7 @@ public partial class MicrosoftAiTests
             PortablePluginStore Store() => new(Path.Join(root, "store"), new(1, 3, 2), http, _ => host);
             var entry = new PortableCatalogEntry
             {
-                Id = "com.typewhisper.microsoft-ai", Name = "Microsoft AI", Version = "1.0.0", MinHostVersion = "1.3.2",
+                Id = "com.typewhisper.microsoft-ai", Name = "Microsoft AI", Version = "1.1.0", MinHostVersion = "1.3.2",
                 DownloadUrl = "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-fixture-v1.0.0/microsoft-ai.zip", Size = bytes.Length, Sha256 = Convert.ToHexString(SHA256.HashData(bytes)),
                 SupportedArchitectures = [PortablePluginCatalog.Architecture]
             };
