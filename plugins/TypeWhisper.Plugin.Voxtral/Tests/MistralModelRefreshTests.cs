@@ -275,19 +275,22 @@ public sealed partial class ProviderTests
     public async Task BackgroundRefreshKeepsSavedModelsThatTheNewListLacks()
     {
         var clock = new TestClock(RefreshNow);
-        var response = """
+        var shortList = """
             {"data":[
               {"id":"voxtral-mini-transcribe-3-0","capabilities":{"audio_transcription":true}},
               {"id":"mistral-small-2603","capabilities":{"completion_chat":true}}
             ]}
             """;
-        using var http = new HttpClient(new Handler((_, _) => Json(response)));
+        // The background refresh waits for Release, so it cannot apply the short list before the first assert.
+        var handler = new GatedHandler(_ => shortList, blockFirstRequestOnly: true, laterJson: LiveCatalog);
         var host = HostWithCatalog("fixture-key", LiveCatalog, clock.Now.AddDays(-1),
             new() { ["model"] = "voxtral-small-transcribe-3-0", ["llmModel"] = "ministral-14b-2512" });
 
-        using var plugin = new VoxtralPlugin(http, refreshModelsAutomatically: true, clock: clock);
+        using var plugin = new VoxtralPlugin(new HttpClient(handler), refreshModelsAutomatically: true, clock: clock);
         await plugin.ActivateAsync(host);
+        await handler.Started;
         Assert.Equal("voxtral-small-transcribe-3-0", plugin.SelectedModelId);
+        handler.Release();
         await plugin.ModelCatalogRefreshTask;
 
         // The new list lacks both saved models: the defaults apply, and the saved values stay.
@@ -298,7 +301,6 @@ public sealed partial class ProviderTests
         Assert.Equal("ministral-14b-2512", values.GetProperty("llmModel").GetString());
 
         // Once a list offers them again, they apply again.
-        response = LiveCatalog;
         await plugin.ExecuteSettingsActionAsync("refreshModels", default);
         Assert.Equal("voxtral-small-transcribe-3-0", plugin.SelectedModelId);
         Assert.Equal("ministral-14b-2512", plugin.TextSettings.Single(s => s.Id == "llmModel").Value);
