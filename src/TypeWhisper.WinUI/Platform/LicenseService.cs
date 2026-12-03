@@ -19,8 +19,9 @@ namespace TypeWhisper.WinUI.Platform;
 public sealed class LicenseService
 {
     private const string BaseUrl = "https://api.polar.sh/v1/customer-portal/license-keys";
-    // Temporary compatibility pin. See docs/POLAR-API-VERSION-MAINTENANCE.md before upgrading.
-    private const string PolarApiVersion = "2026-04";
+    // Polar answers a removed version with a bare 404, so this pin must move before Polar drops it.
+    // 2026-10 is served until Polar's April 2027 release. See docs/POLAR-API-VERSION-MAINTENANCE.md before changing it.
+    private const string PolarApiVersion = "2026-10";
     private const string OrganizationId = "96de503c-3c8b-4d08-9ded-c7f6e20fdde4";
     private const string CredentialStoreFileName = "licenses.dat";
     private const string LegacyCredentialFileName = "license.json";
