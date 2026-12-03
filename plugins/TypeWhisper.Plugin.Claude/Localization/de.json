@@ -11,5 +11,6 @@
   "Test the entered key before saving.": "Den eingegebenen Key vor dem Speichern prüfen.",
   "Refresh models": "Modelle aktualisieren",
   "Fetch available text models. Save settings to keep the list.": "Verfügbare Textmodelle laden. Zum Übernehmen die Einstellungen speichern.",
-  "Connection verified. No changes saved.": "Verbindung geprüft. Keine Änderungen gespeichert."
+  "Connection verified. No changes saved.": "Verbindung geprüft. Keine Änderungen gespeichert.",
+  "This API key isn't assigned to a workspace. In the Claude Console, create a key in a workspace such as Default.": "Dieser API-Schlüssel gehört zu keinem Arbeitsbereich. Erstelle in der Claude Console einen Schlüssel in einem Arbeitsbereich wie Default."
 }

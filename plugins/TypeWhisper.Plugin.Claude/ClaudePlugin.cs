@@ -60,7 +60,7 @@ public sealed partial class ClaudePlugin : ILlmProviderPlugin, ILlmRequestHedgin
     /// <inheritdoc />
     public string ProviderName => PluginName;
     /// <inheritdoc />
-    public string PluginVersion => "1.2.0";
+    public string PluginVersion => "1.2.1";
     /// <inheritdoc />
     public bool IsAvailable => _host is not null && _apiKey is not null;
     /// <inheritdoc />
@@ -305,19 +305,74 @@ public sealed partial class ClaudePlugin : ILlmProviderPlugin, ILlmRequestHedgin
         return request;
     }
 
+    /// <summary>
+    /// Sends <paramref name="request"/> and classifies a failed response like the SDK's <see cref="OpenAiApiHelper"/>.
+    /// Claude reads the error body itself because a key without a workspace shows only in the error's type and message.
+    /// </summary>
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        try { return await OpenAiApiHelper.SendWithErrorHandlingAsync(_http, request, ct); }
-        catch (PluginRequestException ex) when (ex.HttpStatusCode == 413)
+        HttpResponseMessage response;
+        try { response = await _http.SendAsync(request, ct); }
+        catch (HttpRequestException ex)
         {
-            throw new PluginRequestException("Claude rejected the request because it is too large.",
-                PluginRequestFailureKind.RequestTooLarge, 413, ex.RetryAfter);
+            ct.ThrowIfCancellationRequested();
+            throw new PluginRequestException($"Network error: {ex.Message}", PluginRequestFailureKind.Network, innerException: ex);
         }
-        catch (PluginRequestException ex) when (ex.HttpStatusCode == 404 && request.Method == HttpMethod.Post)
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
-            throw new PluginRequestException("Claude could not find the selected model. Refresh models and choose an available model in the workflow.",
-                PluginRequestFailureKind.InvalidRequest, 404, ex.RetryAfter);
+            throw new PluginRequestException("API request timed out.", PluginRequestFailureKind.Timeout, innerException: ex);
         }
+        if (response.IsSuccessStatusCode) return response;
+        var status = (int)response.StatusCode;
+        var retryAfter = response.Headers.RetryAfter?.Delta ?? response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow;
+        string body;
+        using (response) body = await response.Content.ReadAsStringAsync(ct);
+        throw status switch
+        {
+            400 when IsUnscopedKeyError(body) => new PluginRequestException(L(UnscopedKeyMessage,
+                "Dieser API-Schlüssel gehört zu keinem Arbeitsbereich. Erstelle in der Claude Console einen Schlüssel in einem Arbeitsbereich wie Default."),
+                PluginRequestFailureKind.Configuration, status),
+            401 => new PluginRequestException("Invalid API key", PluginRequestFailureKind.Authentication, status, retryAfter),
+            404 when request.Method == HttpMethod.Post => new PluginRequestException(
+                "Claude could not find the selected model. Refresh models and choose an available model in the workflow.",
+                PluginRequestFailureKind.InvalidRequest, status, retryAfter),
+            413 => new PluginRequestException("Claude rejected the request because it is too large.",
+                PluginRequestFailureKind.RequestTooLarge, status, retryAfter),
+            429 => new PluginRequestException("Rate limit reached, please wait", PluginRequestFailureKind.RateLimit, status, retryAfter),
+            _ => new PluginRequestException($"API error {status}: {OpenAiApiHelper.ExtractErrorMessage(body)}", status switch
+            {
+                403 => PluginRequestFailureKind.Permission,
+                408 => PluginRequestFailureKind.Timeout,
+                >= 500 and <= 599 => PluginRequestFailureKind.ServerError,
+                >= 400 and <= 499 => PluginRequestFailureKind.InvalidRequest,
+                _ => PluginRequestFailureKind.Unknown
+            }, status, retryAfter)
+        };
+    }
+
+    private const string UnscopedKeyMessage =
+        "This API key isn't assigned to a workspace. In the Claude Console, create a key in a workspace such as Default.";
+
+    /// <summary>
+    /// Whether Anthropic refused a request because the key belongs to the whole organization (<c>sk-ant-usr-…</c>) rather
+    /// than to a workspace. Such a key works only with an <c>anthropic-workspace-id</c> header, which TypeWhisper does not
+    /// send, so the user needs a key created in a workspace.
+    /// </summary>
+    internal static bool IsUnscopedKeyError(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("error", out var error)
+                || error.ValueKind != JsonValueKind.Object) return false;
+            return error.TryGetProperty("type", out var type) && type.ValueKind == JsonValueKind.String
+                && type.GetString() == "invalid_request_error"
+                && error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String
+                && message.GetString() is { } text
+                && (text.Contains("anthropic-workspace-id", StringComparison.OrdinalIgnoreCase)
+                    || text.Contains("not scoped to a workspace", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (JsonException) { return false; }
     }
 
     private static bool IsModelId(string? id) => !string.IsNullOrWhiteSpace(id) && id.Length <= 256 && !id.Any(char.IsWhiteSpace) && !id.Any(char.IsControl);
