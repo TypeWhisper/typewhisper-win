@@ -33,4 +33,6 @@ Gemma: `gemma-color.svg` from [Lobe Icons](https://github.com/lobehub/lobe-icons
 
 - Fish Audio: the whale icon from the [Fish Audio brand guidelines](https://docs.fish.audio/brand) (`branding/light/fish-clearspace.svg` and `branding/dark/fish-clearspace.svg`), retrieved December 3, 2026. The clearspace guides are removed and the view box contains the icon; the style classes are written as explicit fill colors for native rendering. Paths and colors are unchanged.
 
+- Microsoft AI: the Microsoft Azure icon reused unchanged from the TypeWhisper website brand assets (`public/brand-logos/microsoft-ai/logo.svg`), which the macOS Microsoft AI plugin also bundles as `azure.svg`.
+
 - Zoom Scribe: the official SVG website icon of [Zoom AI Services](https://www.zoom.com/en/products/ai-services/), retrieved November 20, 2026. Paths, gradient and colors are unchanged; the gradient definition moved before the paths and `white` is written as `#FFFFFF` for native rendering.

@@ -53,6 +53,7 @@ public sealed class PluginBrandIcon : UserControl
             "com.typewhisper.gigaam" => "sber",
             "com.typewhisper.gladia" => "gladia",
             "com.typewhisper.meta" => "meta",
+            "com.typewhisper.microsoft-ai" => "azure",
             "com.typewhisper.linear" => "linear",
             "com.typewhisper.xai" => "xai",
             "com.typewhisper.groq" => "groq",

@@ -249,6 +249,7 @@ whatever endpoint the user enters.
 | Gladia | `api.gladia.io`, `files.gladia.io` |
 | Groq | `api.groq.com` |
 | Meta | `api.meta.ai` |
+| Microsoft AI | the configured Azure Speech endpoint, such as `<region>.api.cognitive.microsoft.com` or `<resource>.cognitiveservices.azure.com`, and the backup endpoint if one is set |
 | OpenAI | `api.openai.com`; `auth.openai.com` and `chatgpt.com` for ChatGPT sign-in |
 | OpenAI Compatible | the configured endpoint |
 | OpenRouter | `openrouter.ai` |

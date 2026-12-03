@@ -282,6 +282,16 @@ internal sealed partial class LivePluginTextSettings
                 editor.Tag = position;
                 input = editor;
             }
+            else if (field.Kind == PluginTextSettingKind.Secret)
+            {
+                // A secret starts empty and never shows the plugin's value (plugin API 1.3.2); an empty field keeps the stored
+                // secret, so only typing makes the page dirty.
+                var secret = new PasswordBox { Password = _drafts.TryGetValue(field.Id, out var typed) ? typed : "",
+                    MaxLength = Math.Clamp(field.MaxLength, 1, 32768), PlaceholderText = field.Placeholder ?? "", MinHeight = 40,
+                    BorderThickness = new(0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+                secret.PasswordChanged += (_, _) => { values[field.Id] = secret.Password; _drafts[field.Id] = secret.Password; UpdateDirty(); };
+                input = secret;
+            }
             else
             {
                 var text = new TextBox { Text = values[field.Id], MaxLength = Math.Clamp(field.MaxLength, 1, 32768), PlaceholderText = field.Placeholder ?? "",
