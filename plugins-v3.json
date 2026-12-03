@@ -257,6 +257,27 @@
       "locality": "cloud"
     },
     {
+      "id": "com.typewhisper.fish-audio",
+      "name": "Fish Audio",
+      "version": "1.0.0",
+      "minHostVersion": "1.3.0",
+      "author": "TypeWhisper",
+      "description": "Cloud transcription with Fish Audio: Transcribe 2 Pro for recordings and files, Transcribe Stream 2 for live dictation, in 29 languages with dictionary terms. Requires an API key from Fish Audio.",
+      "categories": [
+        "transcription"
+      ],
+      "locality": "cloud",
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-fish-audio-v1.0.0/com.typewhisper.fish-audio-1.0.0-win-x64.zip",
+      "sha256": "d581d82b3405c9b541562163d0af2f7f22c3838613d91a2c264dfcbbdad6d6dc",
+      "size": 34464,
+      "platforms": [
+        "windows"
+      ],
+      "supportedArchitectures": [
+        "x64"
+      ]
+    },
+    {
       "id": "com.typewhisper.gemma-local",
       "name": "Gemma 3 (Local)",
       "version": "1.2.5",
