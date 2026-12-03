@@ -1,0 +1,15 @@
+{
+  "id": "com.typewhisper.fish-audio",
+  "locality": "cloud",
+  "name": "Fish Audio",
+  "version": "1.0.0",
+  "minHostVersion": "1.3.0",
+  "author": "TypeWhisper",
+  "description": "Cloud transcription with Fish Audio: Transcribe 2 Pro for recordings and files, Transcribe Stream 2 for live dictation, in 29 languages with dictionary terms. Requires an API key from Fish Audio.",
+  "descriptions": { "de": "Cloud-Transkription mit Fish Audio: Transcribe 2 Pro für Aufnahmen und Dateien, Transcribe Stream 2 für Live-Diktate, in 29 Sprachen mit Wörterbuchbegriffen. Erfordert einen API-Schlüssel von Fish Audio." },
+  "categories": ["transcription"],
+  "requiresApiKey": true,
+  "iconSystemName": "waveform.badge.mic",
+  "assemblyName": "TypeWhisper.Plugin.FishAudio.dll",
+  "pluginClass": "TypeWhisper.Plugin.FishAudio.FishAudioPlugin"
+}
