@@ -147,6 +147,21 @@ a choice that only applies to another choice hides with it.
 Plugins that read the purpose or set `FormerIds` declare `minHostVersion` `1.3.1`; older hosts
 lack these members.
 
+## Secret text settings (plugin API 1.3.2)
+
+The host renders one masked API key field per plugin. A plugin that needs a second secret,
+such as the API key of Microsoft AI's backup endpoint, returns a `PluginTextSetting` with
+`Kind = PluginTextSettingKind.Secret`:
+
+- The host shows a masked field that starts empty and never displays the setting's `Value`,
+  so the plugin returns an empty value and keeps the secret with `StoreSecretAsync`.
+- A save passes what the user typed. An empty value means the user typed nothing, and the
+  stored secret stays; the plugin offers its own settings action to remove it.
+- `Placeholder` can say that a secret is stored, for example "Saved securely".
+
+Plugins that use it declare `minHostVersion` `1.3.2`, because older hosts show the field as
+plain text.
+
 ## Lifecycle
 
 `ITypeWhisperPlugin.ActivateAsync(host)` loads resources when the provider is enabled.

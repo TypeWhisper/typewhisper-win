@@ -44,6 +44,7 @@ if ($Suite -in @('All', 'Plugins')) {
 $serialPluginTests = @(
     'TypeWhisper.Plugin.AuthenticatedCli.Portable.Tests',
     'TypeWhisper.Plugin.FishAudio.Portable.Tests',
+    'TypeWhisper.Plugin.MicrosoftAi.Portable.Tests',
     'TypeWhisper.Plugin.Zoom.Portable.Tests'
 )
 $results = [System.Collections.Generic.List[object]]::new()

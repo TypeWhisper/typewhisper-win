@@ -12,7 +12,8 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
     // which run on .NET 10 and cannot load them, refuse to install them.
     // 1.3.1: the purpose of a transcription (TranscriptionRequestContext), former model IDs (PluginModelInfo.FormerIds)
     // and settings hidden with the setting their condition reads.
-    internal static readonly Version HostVersion = new(1, 3, 1);
+    // 1.3.2: masked secret text settings (PluginTextSettingKind.Secret), such as a backup endpoint's API key.
+    internal static readonly Version HostVersion = new(1, 3, 2);
     internal event Action? Changed;
     internal bool Busy { get; private set; }
     internal string? Status { get; private set; }

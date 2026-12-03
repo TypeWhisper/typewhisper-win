@@ -33,7 +33,16 @@ public enum PluginTextSettingKind
     /// <summary>Plain text.</summary>
     Text,
     /// <summary>The full path of a folder. The host offers its folder picker beside the field.</summary>
-    Folder
+    Folder,
+    /// <summary>
+    /// A secret such as a second API key. The host shows a masked field that starts empty and never displays
+    /// <see cref="PluginTextSetting.Value"/>, so the plugin returns an empty value and keeps the secret in the host's secret
+    /// store. A save passes what the user typed; an empty value means the user typed nothing and the stored secret stays.
+    /// The plugin offers its own action to remove the secret, and may set <see cref="PluginTextSetting.Placeholder"/> to say
+    /// that one is stored. Fields with choices or suggestions ignore it. Plugin API 1.3.2: a plugin that uses it needs a
+    /// <c>minHostVersion</c> of at least 1.3.2, since older hosts show the field as plain text.
+    /// </summary>
+    Secret
 }
 
 /// <summary>A setting is shown when another setting has one of the given values.</summary>
