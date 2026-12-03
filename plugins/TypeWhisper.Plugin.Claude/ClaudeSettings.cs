@@ -189,7 +189,14 @@ public sealed partial class ClaudePlugin
         if (actionId == "refreshModels") _modelRefresh.Cancel();
         var generation = Interlocked.Increment(ref _generation);
         var key = NormalizeKey(apiKey) ?? _apiKey;
-        var models = await FetchModelsAsync(key, cancellationToken);
+        string[] models;
+        try { models = await FetchModelsAsync(key, cancellationToken); }
+        // Settings show only an ArgumentException's text, and this one says which key to create instead. Only a key
+        // without a workspace fails as Configuration with an HTTP status.
+        catch (PluginRequestException ex) when (ex.FailureKind == PluginRequestFailureKind.Configuration && ex.HttpStatusCode == 400)
+        {
+            throw new ArgumentException(ex.Message, ex);
+        }
         cancellationToken.ThrowIfCancellationRequested();
         if (_host is null || generation != Interlocked.Read(ref _generation))
             throw new OperationCanceledException("The Claude configuration changed during model discovery.");

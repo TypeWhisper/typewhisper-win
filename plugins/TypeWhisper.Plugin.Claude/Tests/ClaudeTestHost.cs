@@ -57,13 +57,13 @@ public partial class ClaudeTests {
         public IReadOnlyList<string> AvailableProfileNames => [];
         public void Log(PluginLogLevel level, string message) => Logs.Enqueue((level, message));
         public void NotifyCapabilitiesChanged() => Interlocked.Increment(ref _notifyCapabilitiesChangedCount);
-        public IPluginLocalization Localization { get; } = new TestPluginLocalization();
+        public IPluginLocalization Localization { get; init; } = new TestPluginLocalization();
     }
 
-    private sealed class TestPluginLocalization : IPluginLocalization
+    private sealed class TestPluginLocalization(string language = "en") : IPluginLocalization
     {
-        public string CurrentLanguage => "en";
-        public IReadOnlyList<string> AvailableLanguages => ["en"];
+        public string CurrentLanguage => language;
+        public IReadOnlyList<string> AvailableLanguages => [language];
         public string GetString(string key) => key;
         public string GetString(string key, params object[] args) => string.Format(key, args);
     }
