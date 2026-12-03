@@ -11,6 +11,11 @@ namespace TypeWhisper.Platform.Tests;
 
 public sealed class LicenseServiceTests : IDisposable
 {
+    // The Polar API version every license request must send, and the version a confirming response carries.
+    private const string PinnedPolarVersion = "2026-10";
+    // The version earlier builds pinned. A response labelled with it was not handled by the pinned contract.
+    private const string PreviousPolarVersion = "2026-04";
+
     private readonly List<string> _tempDirs = [];
 
     [Theory]
@@ -27,7 +32,7 @@ public sealed class LicenseServiceTests : IDisposable
                 return Json(HttpStatusCode.OK, "{}");
             }
 
-            Assert.Equal("2026-04", Assert.Single(request.Headers.GetValues("Polar-Version")));
+            Assert.Equal(PinnedPolarVersion, Assert.Single(request.Headers.GetValues("Polar-Version")));
             Assert.Equal(HttpMethod.Post, request.Method);
             var operation = request.RequestUri.Segments.Last();
             operations.Add(operation);
@@ -59,25 +64,78 @@ public sealed class LicenseServiceTests : IDisposable
         Assert.False(service.HasSupporterActivation);
     }
 
+    // Response bodies shaped like the 2026-10 reference, which adds member_id and member to license keys.
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, "2027-12-03T00:00:00Z")]
+    public async Task PinnedVersionResponses_ActivateCommercialLicense(bool seatMember, string? expiresAt)
+    {
+        var member = seatMember
+            ? new { id = "7f1c2a9e-0d4b-4e8a-9c61-3b5d2e8f4a10", email = "seat@example.com", external_id = (string?)null }
+            : null;
+        var licenseKey = new Dictionary<string, object?>
+        {
+            ["id"] = "license-key-1",
+            ["organization_id"] = "96de503c-3c8b-4d08-9ded-c7f6e20fdde4",
+            ["customer_id"] = "customer-1",
+            ["member_id"] = member?.id,
+            ["member"] = member,
+            ["benefit_id"] = "5138b20a-57ba-48aa-a664-2139cd6df0de",
+            ["key"] = "TEST-ONLY",
+            ["display_key"] = "****-ONLY",
+            ["status"] = "granted",
+            ["limit_activations"] = 10,
+            ["usage"] = 0,
+            ["limit_usage"] = null,
+            ["validations"] = 1,
+            ["last_validated_at"] = "2026-12-03T10:00:00Z",
+            ["expires_at"] = expiresAt,
+        };
+        var activation = new Dictionary<string, object?>
+        {
+            ["id"] = "test-activation",
+            ["license_key_id"] = "license-key-1",
+            ["label"] = "PC",
+            ["meta"] = new { platform = "windows" },
+            ["created_at"] = "2026-12-03T10:00:00Z",
+            ["modified_at"] = null,
+        };
+        var service = CreateService((request, _) =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/activate"))
+                return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new Dictionary<string, object?>(activation) { ["license_key"] = licenseKey }));
+            var response = Json(HttpStatusCode.OK, JsonSerializer.Serialize(new Dictionary<string, object?>(licenseKey) { ["activation"] = activation }));
+            response.Headers.Add("Polar-Version", PinnedPolarVersion);
+            return response;
+        });
+
+        var entitlement = await service.ActivateAnyLicenseKeyAsync("TEST-ONLY");
+
+        Assert.Equal(ActivatedLicenseEntitlement.Commercial(CommercialLicenseTier.Team, isLifetime: expiresAt is null), entitlement);
+        Assert.Equal(LicenseStatus.Active, service.CommercialStatus);
+        Assert.True(service.HasCommercialActivation);
+    }
+
     public static IEnumerable<object?[]> AmbiguousPolarErrors()
     {
         var errors = new (string Body, string? Version, HttpStatusCode Status)[]
         {
-            // Observed sandbox response for both malformed and unknown versions.
+            // Observed response for malformed and unknown versions, without Polar-Version. Polar documents the same 404 for removed versions.
             ("""{"detail":"Not Found"}""", null, HttpStatusCode.NotFound),
             ("""{"error":"UnsupportedAPIVersion","detail":"Version not found"}""", null, HttpStatusCode.NotFound),
             ("""{"error":"RemovedAPIVersion","detail":"Version does not exist"}""", null, HttpStatusCode.NotFound),
-            ("""{"detail":"Not found"}""", "2026-04", HttpStatusCode.NotFound),
-            ("""{"type":"ResourceNotFound","detail":"Not found"}""", "2026-04", HttpStatusCode.NotFound),
+            ("""{"detail":"Not found"}""", PinnedPolarVersion, HttpStatusCode.NotFound),
+            ("""{"type":"ResourceNotFound","detail":"Not found"}""", PinnedPolarVersion, HttpStatusCode.NotFound),
             ("""{"error":"ResourceNotFound","detail":"Not found"}""", null, HttpStatusCode.NotFound),
-            ("""{"error":"ResourceNotFound","detail":"Not found"}""", "2026-10", HttpStatusCode.NotFound),
+            ("""{"error":"ResourceNotFound","detail":"Not found"}""", PreviousPolarVersion, HttpStatusCode.NotFound),
+            ("""{"error":"ResourceNotFound","detail":"Not found"}""", "2027-01", HttpStatusCode.NotFound),
             ("""{"detail":[{"type":"unknown_version"}]}""", null, HttpStatusCode.NotFound),
             ("<html>Not found</html>", null, HttpStatusCode.NotFound),
             ("", null, HttpStatusCode.NotFound),
             ("", null, HttpStatusCode.TemporaryRedirect),
             ("", null, HttpStatusCode.PermanentRedirect),
-            ("""{"error":"ResourceNotFound","detail":"Not found"}""", "2026-04", HttpStatusCode.InternalServerError),
-            ("""{"detail":"No LicenseKeyActivation does not exist"}""", "2026-04", HttpStatusCode.BadRequest),
+            ("""{"error":"ResourceNotFound","detail":"Not found"}""", PinnedPolarVersion, HttpStatusCode.InternalServerError),
+            ("""{"detail":"No LicenseKeyActivation does not exist"}""", PinnedPolarVersion, HttpStatusCode.BadRequest),
         };
         foreach (var supporter in new[] { false, true })
         foreach (var error in errors)
@@ -153,7 +211,7 @@ public sealed class LicenseServiceTests : IDisposable
     {
         var fail = false;
         using var client = new HttpClient(new CapturingHandler((request, _) => fail
-            ? PolarError(HttpStatusCode.NotFound, JsonSerializer.Serialize(new { error = "ResourceNotFound", detail }), "2026-04")
+            ? PolarError(HttpStatusCode.NotFound, JsonSerializer.Serialize(new { error = "ResourceNotFound", detail }), PinnedPolarVersion)
             : request.RequestUri!.AbsolutePath.EndsWith("/activate")
                 ? Json(HttpStatusCode.OK, """{"id":"test-activation"}""")
                 : GrantedLicense(supporter)));
@@ -559,7 +617,7 @@ public sealed class LicenseServiceTests : IDisposable
     {
         var service = CreateService((request, _) => PolarError(
             HttpStatusCode.NotFound,
-            """{"error":"ResourceNotFound","detail":"Not found"}""", "2026-04"));
+            """{"error":"ResourceNotFound","detail":"Not found"}""", PinnedPolarVersion));
         SetPrivateField(service, "_supporterLicenseKey", "TYPEWHISPER-SUP-999");
         SetPrivateField(service, "_supporterActivationId", "activation-999");
         service.SupporterStatus = LicenseStatus.Active;
@@ -577,7 +635,7 @@ public sealed class LicenseServiceTests : IDisposable
     {
         var service = CreateService((request, _) => PolarError(
             HttpStatusCode.NotFound,
-            """{"error":"ResourceNotFound","detail":"Not found"}""", "2026-04"));
+            """{"error":"ResourceNotFound","detail":"Not found"}""", PinnedPolarVersion));
         SetPrivateField(service, "_commercialLicenseKey", "TYPEWHISPER-COM-123");
         SetPrivateField(service, "_commercialActivationId", "activation-123");
         service.CommercialStatus = LicenseStatus.Active;
