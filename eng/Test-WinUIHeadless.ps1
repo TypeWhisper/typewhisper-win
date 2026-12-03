@@ -43,6 +43,7 @@ if ($Suite -in @('All', 'Plugins')) {
 # so they run one at a time after the parallel plugin run instead of competing with it.
 $serialPluginTests = @(
     'TypeWhisper.Plugin.AuthenticatedCli.Portable.Tests',
+    'TypeWhisper.Plugin.FishAudio.Portable.Tests',
     'TypeWhisper.Plugin.Zoom.Portable.Tests'
 )
 $results = [System.Collections.Generic.List[object]]::new()

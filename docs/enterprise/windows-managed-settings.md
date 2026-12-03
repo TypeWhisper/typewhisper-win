@@ -244,6 +244,7 @@ whatever endpoint the user enters.
 | Deepgram | `api.deepgram.com` |
 | ElevenLabs | `api.elevenlabs.io` |
 | Fireworks | `api.fireworks.ai` |
+| Fish Audio | `api.fish.audio` |
 | Gemini | `generativelanguage.googleapis.com` |
 | Gladia | `api.gladia.io`, `files.gladia.io` |
 | Groq | `api.groq.com` |

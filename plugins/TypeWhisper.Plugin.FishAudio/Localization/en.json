@@ -1,0 +1,9 @@
+{
+  "Transcription": "Transcription",
+  "Live streams dictations to Transcribe Stream 2 while you speak and shows a live preview; the final text is usually ready a fraction of a second after you stop. Recordings, files and dictations without a preview go to Transcribe 2 Pro when they end. After recording sends every recording to Transcribe 2 Pro when you stop. No live preview from Fish Audio.": "Live streams dictations to Transcribe Stream 2 while you speak and shows a live preview; the final text is usually ready a fraction of a second after you stop. Recordings, files and dictations without a preview go to Transcribe 2 Pro when they end. After recording sends every recording to Transcribe 2 Pro when you stop. No live preview from Fish Audio.",
+  "Live": "Live",
+  "After recording": "After recording",
+  "Check connection": "Check connection",
+  "Verify the entered key without sending audio or saving changes. Create a key at fish.audio under API Keys; Fish Audio bills transcription from your API credit.": "Verify the entered key without sending audio or saving changes. Create a key at fish.audio under API Keys; Fish Audio bills transcription from your API credit.",
+  "Connection verified. No changes saved.": "Connection verified. No changes saved."
+}

@@ -47,6 +47,7 @@ public sealed class PluginBrandIcon : UserControl
             "com.typewhisper.deepgram" => "deepgram",
             "com.typewhisper.elevenlabs" => "elevenlabs",
             "com.typewhisper.fireworks" => "fireworks",
+            "com.typewhisper.fish-audio" => "fishaudio",
             "com.typewhisper.gemini" => "gemini",
             "com.typewhisper.gemma-local" => "gemma",
             "com.typewhisper.gigaam" => "sber",
@@ -73,6 +74,7 @@ public sealed class PluginBrandIcon : UserControl
         var file = brand switch
         {
             "assemblyai" => light ? "assemblyai-light" : "assemblyai-dark",
+            "fishaudio" => light ? "fishaudio-light" : "fishaudio-dark",
             "xai" => light ? "xai-light" : "xai-dark",
             "openai" => light ? "openai-light" : "openai-dark",
             "github-copilot" => light ? "github-copilot-light" : "github-copilot-dark",
