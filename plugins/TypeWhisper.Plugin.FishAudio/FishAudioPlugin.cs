@@ -100,11 +100,11 @@ public sealed partial class FishAudioPlugin : ITranscriptionEnginePlugin, IApiKe
     }
 
     /// <inheritdoc />
-    /// <remarks>A live session takes fewer and shorter terms than Transcribe 2 Pro, so a larger dictionary keeps every term through the recording.</remarks>
+    /// <remarks>A live session takes fewer and shorter terms than Transcribe 2 Pro, so a larger dictionary keeps its terms through the recording.</remarks>
     public bool SupportsStreamingForPrompt(string? prompt) => SupportsStreaming && FishAudioKeyterms.FitLiveSession(FishAudioKeyterms.Terms(prompt));
 
     /// <inheritdoc />
-    /// <remarks>Such a dictation still shows live text; its final text comes from the complete recording with every term.</remarks>
+    /// <remarks>Such a dictation still shows live text; its final text comes from the complete recording with the terms Transcribe 2 Pro takes.</remarks>
     public bool SupportsStreamingPreviewForPrompt(string? prompt) => SupportsStreaming && !SupportsStreamingForPrompt(prompt);
 
     /// <inheritdoc />

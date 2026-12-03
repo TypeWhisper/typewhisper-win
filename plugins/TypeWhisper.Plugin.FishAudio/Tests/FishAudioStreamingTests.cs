@@ -208,7 +208,15 @@ public sealed class FishAudioStreamingTests
         var (socket, session) = await StartedAsync();
         await using var owned = session;
         socket.Server(Map(("type", "session_done")));
-        await Task.Delay(50);
+        // Audio keeps going until the receiver has read the early session_done; from then on the session refuses it.
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        IOException? refused = null;
+        while (refused is null && waited.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            try { await session.SendAudioAsync(new byte[3200], default); await Task.Delay(10); }
+            catch (IOException ex) { refused = ex; }
+        }
+        Assert.NotNull(refused);
         await Assert.ThrowsAsync<IOException>(() => session.SendAudioAsync(new byte[3200], default));
         await Assert.ThrowsAsync<IOException>(() => session.FinalizeAsync(default));
     }
