@@ -61,7 +61,7 @@ public sealed partial class MicrosoftAiPlugin
             "", MaxLength: 1024)
         {
             Section = PluginSettingsSection.General, Kind = PluginTextSettingKind.Secret,
-            Placeholder = _backupApiKey is null ? null : L("Key saved - enter a replacement", "Schlüssel gespeichert - neuen eingeben")
+            Placeholder = _backupApiKey is null ? null : L("Key saved - enter a replacement", "Schlüssel gespeichert – Ersatz eingeben")
         }
     ];
 

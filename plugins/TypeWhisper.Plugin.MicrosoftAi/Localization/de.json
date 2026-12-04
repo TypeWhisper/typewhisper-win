@@ -15,7 +15,7 @@
   "Optional. When the first endpoint refuses a request (HTTP 429 or 5xx) or does not answer in time, TypeWhisper sends it to this endpoint right away. Use a Speech resource in another region. Leave the field empty to remove the backup endpoint and its key.": "Optional. Lehnt der erste Endpunkt eine Anfrage ab (HTTP 429 oder 5xx) oder antwortet nicht rechtzeitig, schickt TypeWhisper sie sofort an diesen Endpunkt. Nimm eine Speech-Ressource in einer anderen Region. Leere das Feld, um den Backup-Endpunkt und seinen Schlüssel zu entfernen.",
   "Backup API key": "Backup-API-Schlüssel",
   "The API key of the backup endpoint's Speech resource. It is stored encrypted.": "Der API-Schlüssel der Speech-Ressource des Backup-Endpunkts. Er wird verschlüsselt gespeichert.",
-  "Key saved - enter a replacement": "Schlüssel gespeichert - neuen eingeben",
+  "Key saved - enter a replacement": "Schlüssel gespeichert – Ersatz eingeben",
   "Check connection": "Verbindung prüfen",
   "Send half a second of silence to the entered endpoint with the selected model, without saving changes. This checks the key, the region and the model, and the backup endpoint when one is entered.": "Schickt eine halbe Sekunde Stille mit dem gewählten Modell an den eingegebenen Endpunkt, ohne Änderungen zu speichern. Das prüft Schlüssel, Region und Modell, und den Backup-Endpunkt, wenn einer eingetragen ist.",
   "Enter the https endpoint of an Azure Speech resource, such as https://westeurope.api.cognitive.microsoft.com, or its resource name.": "Gib den https-Endpunkt einer Azure-Speech-Ressource ein, etwa https://westeurope.api.cognitive.microsoft.com, oder ihren Ressourcennamen.",
