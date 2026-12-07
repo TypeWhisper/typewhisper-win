@@ -20,9 +20,17 @@ public sealed partial class CoherePlugin : ITranscriptionEnginePlugin, ILlmProvi
     /// <inheritdoc />
     public string PluginName => "Cohere";
     /// <inheritdoc />
-    public string PluginVersion => "1.1.4";
+    public string PluginVersion => "1.2.0";
     /// <inheritdoc />
-    public Task ActivateAsync(IPluginHostServices host) => Connection.ActivateAsync(host);
+    /// <remarks>
+    /// On the first start of 1.2.0, a Cohere Transcribe 03-2026 choice saved by an older version moves to Cohere Transcribe 2;
+    /// choosing 03-2026 afterwards keeps it.
+    /// </remarks>
+    public async Task ActivateAsync(IPluginHostServices host)
+    {
+        await Connection.ActivateAsync(host).ConfigureAwait(false);
+        await Connection.MigrateSavedModelAsync(CohereModels.Transcribe032026, CohereModels.Transcribe2).ConfigureAwait(false);
+    }
     /// <inheritdoc />
     public Task DeactivateAsync() { Connection.Deactivate(); return Task.CompletedTask; }
     /// <inheritdoc />
@@ -68,21 +76,22 @@ public sealed partial class CoherePlugin : ITranscriptionEnginePlugin, ILlmProvi
     /// <inheritdoc />
     public string ProviderDisplayName => PluginName;
     /// <inheritdoc />
-    public IReadOnlyList<PluginModelInfo> TranscriptionModels { get; } = [new("cohere-transcribe-03-2026", "Cohere Transcribe")];
+    public IReadOnlyList<PluginModelInfo> TranscriptionModels => CohereModels.All;
     /// <inheritdoc />
-    public string? SelectedModelId => TranscriptionModels.Any(m => m.Id == Connection.Get("model")) ? Connection.Get("model") : TranscriptionModels[0].Id;
+    /// <remarks>A missing or unknown saved ID resolves to Cohere Transcribe 2.</remarks>
+    public string? SelectedModelId => CohereModels.Resolve(Connection.Get("model"));
     /// <inheritdoc />
     public void SelectModel(string modelId)
     {
         // Hosts that predate SelectModelAsync call this member and still block on the save.
-        if (!TranscriptionModels.Any(m => m.Id == modelId)) throw new ArgumentException("Unknown transcription model.");
+        if (!CohereModels.IsKnown(modelId)) throw new ArgumentException("Unknown transcription model.");
         Connection.SaveAsync("model", modelId, default).GetAwaiter().GetResult();
     }
     // Implemented implicitly: an explicit interface implementation would reference a member older SDKs lack and fail to load there.
     /// <inheritdoc />
     public Task SelectModelAsync(string modelId, CancellationToken ct)
     {
-        if (!TranscriptionModels.Any(m => m.Id == modelId)) throw new ArgumentException("Unknown transcription model.");
+        if (!CohereModels.IsKnown(modelId)) throw new ArgumentException("Unknown transcription model.");
         return Connection.SaveAsync("model", modelId, ct);
     }
 }
