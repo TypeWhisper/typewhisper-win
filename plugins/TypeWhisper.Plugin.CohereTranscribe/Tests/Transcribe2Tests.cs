@@ -162,8 +162,8 @@ public sealed partial class CohereTranscribePluginTests
                 CrispAsrBackend.Cuda,
                 "cuda",
                 "crispasr-windows-x86_64-cuda.zip",
-                0,
-                "RELEASE-DAY-cuda-archive-sha256"),
+                838_953_975,
+                "4b05f79318c5938f476ff850b4493b21ea30dd1200d9fc4ff2c0a857d004df6a"),
             (
                 CrispAsrBackend.Vulkan,
                 "vulkan",

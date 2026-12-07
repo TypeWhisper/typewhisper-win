@@ -304,7 +304,7 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         35_580_185,
         "70956638045042b49f61f9f04ee9ceae9fc8b450f6f56a10fc98c2088207628a");
 
-    // RELEASE-DAY 2026-12-07: archive names, sizes and SHA-256 of the Transcribe 2 CrispASR release.
+    // The Windows archives of CrispASR 0.8.57, which runs Cohere Transcribe 2 and 2 Nano.
     internal static readonly RuntimePackage Transcribe2CpuRuntime = CreateRuntime(
         CrispAsrBackend.Cpu,
         Transcribe2CrispAsrVersion,
@@ -316,8 +316,8 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         CrispAsrBackend.Cuda,
         Transcribe2CrispAsrVersion,
         "crispasr-windows-x86_64-cuda.zip",
-        0,
-        "RELEASE-DAY-cuda-archive-sha256");
+        838_953_975,
+        "4b05f79318c5938f476ff850b4493b21ea30dd1200d9fc4ff2c0a857d004df6a");
 
     internal static readonly RuntimePackage Transcribe2VulkanRuntime = CreateRuntime(
         CrispAsrBackend.Vulkan,
