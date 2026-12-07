@@ -1,16 +1,15 @@
 {
-  "Settings.HuggingFaceToken": "Hugging-Face-Token (optional)",
-  "Settings.HuggingFaceTokenHint": "Wird sicher per Windows-DPAPI gespeichert und nur für Modell-Downloads an huggingface.co gesendet. Öffentliche Downloads funktionieren auch ohne Token. Die Anmeldung kann Rate-Limits zuverlässiger machen, garantiert aber keine höhere Übertragungsgeschwindigkeit.",
-  "Settings.Save": "Speichern",
-  "Settings.Remove": "Entfernen",
-  "Settings.Saved": "Token sicher gespeichert.",
-  "Settings.Removed": "Token entfernt.",
-  "Settings.InvalidToken": "Der Hugging-Face-Token ist ungültig.",
-  "Settings.SaveFailed": "Der Token konnte nicht sicher gespeichert werden. Bitte erneut versuchen.",
   "Discard incomplete downloads": "Unvollständige Downloads verwerfen",
   "Removes unfinished model and runtime downloads. Completed models are kept.": "Entfernt unvollständige Modell- und Laufzeitdownloads. Vollständige Modelle bleiben erhalten.",
   "Incomplete downloads removed.": "Unvollständige Downloads entfernt.",
   "Processing device": "Verarbeitungsgerät",
   "Transcription and live preview run locally. Choose the processor used when the model next loads.": "Transkription und Live-Vorschau laufen lokal. Wähle den Prozessor für das nächste Laden des Modells.",
-  "Automatic": "Automatisch"
+  "Automatic": "Automatisch",
+  "Remove Hugging Face token": "Hugging-Face-Token entfernen",
+  "Model downloads continue without a token.": "Modelldownloads laufen danach ohne Token weiter.",
+  "Hugging Face token removed.": "Hugging-Face-Token entfernt.",
+  "Hugging Face token (optional)": "Hugging-Face-Token (optional)",
+  "Not needed, the models are public. A token from your Hugging Face account can help when downloads are rate limited. It is checked with Hugging Face, stored encrypted and sent only to huggingface.co.": "Nicht nötig, die Modelle sind öffentlich. Ein Token aus deinem Hugging-Face-Konto kann helfen, wenn Downloads gebremst werden. Er wird bei Hugging Face geprüft, verschlüsselt gespeichert und nur an huggingface.co geschickt.",
+  "Token saved - enter a replacement": "Token gespeichert – Ersatz eingeben",
+  "Hugging Face did not accept this token.": "Hugging Face hat diesen Token nicht angenommen."
 }

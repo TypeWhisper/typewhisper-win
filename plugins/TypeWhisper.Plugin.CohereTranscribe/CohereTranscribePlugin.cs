@@ -11,11 +11,10 @@ namespace TypeWhisper.Plugin.CohereTranscribe;
 /// <summary>
 /// Provides fully local Cohere Transcribe inference on Windows through CrispASR.
 /// </summary>
-public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlugin, IModelDownloadRequirementsProvider, IPluginTextSettings, IPluginSettingsActions
+public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlugin, IPluginTextSettings, IPluginSettingsActions
 {
     internal const string ModelId = CohereModelCatalog.DefaultModelId;
     internal const string HuggingFaceTokenSecretName = PluginHuggingFaceTokenHelper.StorageKey;
-    internal const string HuggingFaceTokenRequirementId = "hugging-face-token";
 
     private static readonly IReadOnlyList<string> Languages =
         ["en", "de", "fr", "it", "es", "pt", "el", "nl", "pl", "vi", "zh", "ar", "ja", "ko"];
@@ -36,9 +35,6 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         TranscriptionAccelerationBackend.Cpu,
         "Not loaded",
         "The best available local runtime will be selected when the model loads.");
-
-    /// <summary>Raised when optional model download authentication changes.</summary>
-    public event EventHandler? ModelDownloadRequirementsChanged;
 
     /// <summary>
     /// Initializes a new instance of the Cohere Transcribe plugin.
@@ -130,26 +126,6 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
     /// Gets whether individual Cohere model quantizations can be removed.
     /// </summary>
     public bool SupportsModelRemoval => true;
-
-    /// <summary>
-    /// Gets the optional Hugging Face authentication requirement for each model.
-    /// </summary>
-    public IReadOnlyList<PluginModelDownloadRequirement> ModelDownloadRequirements =>
-        TranscriptionModels
-            .Select(model => new PluginModelDownloadRequirement(
-                model.Id,
-                model.DisplayName,
-                HuggingFaceTokenRequirementId,
-                PluginModelDownloadRequirementKind.Credential,
-                Loc?.GetString("Settings.HuggingFaceToken") ?? "Hugging Face token (optional)",
-                Loc?.GetString("Settings.HuggingFaceTokenHint")
-                    ?? "Optional authentication for Hugging Face model downloads.",
-                IsRequired: false,
-                IsSatisfied: _huggingFaceToken is not null)
-            {
-                MoreInfoUri = new Uri("https://huggingface.co/settings/tokens")
-            })
-            .ToArray();
 
     /// <summary>
     /// Gets the language codes supported by Cohere Transcribe.
@@ -687,8 +663,6 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
 
     internal string? HuggingFaceToken => _huggingFaceToken;
 
-    internal IPluginLocalization? Loc => PortableLocalization.TryGet(_host);
-
     internal async Task SetHuggingFaceTokenAsync(string? token)
     {
         var normalized = PluginHuggingFaceTokenHelper.NormalizeToken(token);
@@ -709,56 +683,6 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
 
     internal static string? NormalizeHuggingFaceToken(string? token)
         => PluginHuggingFaceTokenHelper.NormalizeToken(token);
-
-    /// <summary>Validates and stores the optional Hugging Face token.</summary>
-    public async Task<PluginModelDownloadRequirementResult> SaveModelDownloadCredentialAsync(
-        string modelId,
-        string requirementId,
-        string credential,
-        CancellationToken ct)
-    {
-        if (!CohereModelCatalog.Contains(modelId)
-            || !string.Equals(requirementId, HuggingFaceTokenRequirementId, StringComparison.Ordinal))
-        {
-            return new PluginModelDownloadRequirementResult(false, "Unknown model download requirement.");
-        }
-
-        var isValid = await PluginHuggingFaceTokenHelper.ValidateTokenAsync(
-            credential,
-            _huggingFaceTokenValidationClient,
-            ct);
-        if (!isValid)
-        {
-            return new PluginModelDownloadRequirementResult(
-                false,
-                Loc?.GetString("Settings.InvalidToken") ?? "The Hugging Face token is invalid.");
-        }
-
-        await SetHuggingFaceTokenAsync(credential);
-        _host?.NotifyCapabilitiesChanged();
-        ModelDownloadRequirementsChanged?.Invoke(this, EventArgs.Empty);
-        return new PluginModelDownloadRequirementResult(
-            true,
-            Loc?.GetString("Settings.Saved") ?? "Token saved securely.");
-    }
-
-    /// <summary>Clears the optional Hugging Face token.</summary>
-    public async Task ClearModelDownloadCredentialAsync(
-        string modelId,
-        string requirementId,
-        CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        if (!CohereModelCatalog.Contains(modelId)
-            || !string.Equals(requirementId, HuggingFaceTokenRequirementId, StringComparison.Ordinal))
-        {
-            throw new ArgumentException("Unknown model download requirement.");
-        }
-
-        await SetHuggingFaceTokenAsync(null);
-        _host?.NotifyCapabilitiesChanged();
-        ModelDownloadRequirementsChanged?.Invoke(this, EventArgs.Empty);
-    }
 
     internal static bool IsExpectedSecretStorageFailure(Exception exception) =>
         exception is InvalidOperationException

@@ -1,11 +1,15 @@
 using System.Buffers.Binary;
 using TypeWhisper.PluginSDK;
+using TypeWhisper.PluginSDK.Helpers;
 using TypeWhisper.PluginSDK.Models;
 
 namespace TypeWhisper.Plugin.CohereTranscribe;
 
 public sealed partial class CohereTranscribePlugin
 {
+    internal const string HuggingFaceTokenSettingId = "huggingFaceToken";
+    internal const string RemoveHuggingFaceTokenActionId = "remove-hugging-face-token";
+
     private string L(string en, string de) => PluginLocalization.Get(_host, en, de);
 
     /// <inheritdoc />
@@ -19,6 +23,10 @@ public sealed partial class CohereTranscribePlugin
                     L("Removes unfinished model and runtime downloads. Completed models are kept.",
                       "Entfernt unvollständige Modell- und Laufzeitdownloads. Vollständige Modelle bleiben erhalten."))
                     { Section = PluginSettingsSection.Transcription });
+            if (_huggingFaceToken is not null)
+                actions.Add(new(RemoveHuggingFaceTokenActionId, L("Remove Hugging Face token", "Hugging-Face-Token entfernen"),
+                    L("Model downloads continue without a token.", "Modelldownloads laufen danach ohne Token weiter."))
+                    { Section = PluginSettingsSection.Transcription });
             // The host's model rows remove downloaded models, including the selected one.
             return actions;
         }
@@ -27,6 +35,13 @@ public sealed partial class CohereTranscribePlugin
     /// <inheritdoc />
     public async Task<string?> ExecuteSettingsActionAsync(string id, CancellationToken cancellationToken)
     {
+        if (id == RemoveHuggingFaceTokenActionId)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await SetHuggingFaceTokenAsync(null);
+            _host?.NotifyCapabilitiesChanged();
+            return L("Hugging Face token removed.", "Hugging-Face-Token entfernt.");
+        }
         if (id != "discard-partial-downloads") throw new InvalidOperationException("Unknown Cohere Transcribe settings action.");
         await _gate.WaitAsync(cancellationToken);
         try { await GetAssets().DiscardPartialDownloadsAsync(cancellationToken); }
@@ -44,20 +59,41 @@ public sealed partial class CohereTranscribePlugin
         {
             Section = PluginSettingsSection.Transcription,
             Choices = [new("Auto", L("Automatic", "Automatisch")), new("Cpu", "CPU"), new("NvidiaCuda", "NVIDIA CUDA"), new("AmdVulkan", "Vulkan")]
+        },
+        // The host shows a masked field that starts empty (plugin API 1.3.2); an empty field keeps the stored token.
+        new(HuggingFaceTokenSettingId, L("Hugging Face token (optional)", "Hugging-Face-Token (optional)"),
+            L("Not needed, the models are public. A token from your Hugging Face account can help when downloads are rate limited. " +
+              "It is checked with Hugging Face, stored encrypted and sent only to huggingface.co.",
+              "Nicht nötig, die Modelle sind öffentlich. Ein Token aus deinem Hugging-Face-Konto kann helfen, wenn Downloads gebremst werden. " +
+              "Er wird bei Hugging Face geprüft, verschlüsselt gespeichert und nur an huggingface.co geschickt."),
+            "", MaxLength: 512)
+        {
+            Section = PluginSettingsSection.Transcription, Kind = PluginTextSettingKind.Secret,
+            Placeholder = _huggingFaceToken is null ? null : L("Token saved - enter a replacement", "Token gespeichert – Ersatz eingeben")
         }
     ];
 
     /// <inheritdoc />
-    public Task SaveTextSettingAsync(string id, string value, CancellationToken cancellationToken)
+    public async Task SaveTextSettingAsync(string id, string value, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (id != "acceleration" || !TextSettings[0].Choices.Any(choice => choice.Value == value))
-            throw new ArgumentException("Invalid processing device.");
         var host = _host ?? throw new InvalidOperationException("Activate the plugin first.");
+        if (id == HuggingFaceTokenSettingId)
+        {
+            // An empty field means nothing was typed; the stored token stays until it is removed with the action.
+            if (string.IsNullOrWhiteSpace(value)) return;
+            if (!await PluginHuggingFaceTokenHelper.ValidateTokenAsync(value, _huggingFaceTokenValidationClient, cancellationToken))
+                throw new ArgumentException(L("Hugging Face did not accept this token.", "Hugging Face hat diesen Token nicht angenommen."));
+            await SetHuggingFaceTokenAsync(value);
+            host.NotifyCapabilitiesChanged();
+            return;
+        }
+        if (id != "acceleration" || !Enum.TryParse<TranscriptionAccelerationPreference>(value, out var preference)
+            || !TextSettings.Single(setting => setting.Id == "acceleration").Choices.Any(choice => choice.Value == value))
+            throw new ArgumentException("Invalid processing device.");
         host.SetSetting("acceleration", value);
-        SetAccelerationPreference(Enum.Parse<TranscriptionAccelerationPreference>(value));
+        SetAccelerationPreference(preference);
         host.NotifyCapabilitiesChanged();
-        return Task.CompletedTask;
     }
 
     /// <inheritdoc />

@@ -64,7 +64,8 @@ public sealed partial class CohereTranscribePluginTests
         Assert.Equal("com.typewhisper.cohere-transcribe", manifest.Id);
         Assert.Contains("transcription", manifest.Categories!);
         Assert.True(manifest.IsLocal);
-        Assert.Equal("1.3.0", manifest.MinHostVersion);
+        // The masked Hugging Face token field needs plugin API 1.3.2.
+        Assert.Equal("1.3.2", manifest.MinHostVersion);
         Assert.Equal(manifest.Version, sut.PluginVersion);
         Assert.Equal(manifest.Id, sut.PluginId);
         Assert.Equal("cohere-transcribe", sut.ProviderId);
@@ -1025,7 +1026,7 @@ public sealed partial class CohereTranscribePluginTests
     }
 
     [Fact]
-    public async Task DownloadRequirements_ExposeAndPersistOptionalHuggingFaceToken()
+    public async Task HuggingFaceTokenSetting_IsOneMaskedFieldThatSavesKeepsAndRemovesTheToken()
     {
         using var temp = new TempDirectory();
         var assets = new FakeAssetManager();
@@ -1037,46 +1038,45 @@ public sealed partial class CohereTranscribePluginTests
             new FakeCrispAsrServer(),
             validationClient);
         var host = new FakePluginHostServices(temp.Path);
-        var changeCount = 0;
-        sut.ModelDownloadRequirementsChanged += (_, _) => changeCount++;
         await sut.ActivateAsync(host);
 
-        var initial = Assert.Single(
-            sut.ModelDownloadRequirements,
-            requirement => requirement.ModelId == CohereModelCatalog.DefaultModelId);
-        Assert.Equal(PluginModelDownloadRequirementKind.Credential, initial.Kind);
-        Assert.False(initial.IsRequired);
-        Assert.False(initial.IsSatisfied);
+        Assert.IsNotAssignableFrom<IModelDownloadRequirementsProvider>(sut);
         Assert.DoesNotContain(sut.GetType().GetMethods(), m => m.Name == "CreateSettingsView");
+        var field = Assert.Single(sut.TextSettings, setting => setting.Id == CohereTranscribePlugin.HuggingFaceTokenSettingId);
+        Assert.Equal(PluginTextSettingKind.Secret, field.Kind);
+        Assert.Equal(PluginSettingsSection.Transcription, field.Section);
+        Assert.Equal("", field.Value);
+        Assert.Null(field.Placeholder);
+        Assert.DoesNotContain(sut.SettingsActions, action => action.Id == CohereTranscribePlugin.RemoveHuggingFaceTokenActionId);
 
-        var result = await sut.SaveModelDownloadCredentialAsync(
-            CohereModelCatalog.DefaultModelId,
-            CohereTranscribePlugin.HuggingFaceTokenRequirementId,
-            "  hf_valid  ",
-            CancellationToken.None);
+        await sut.SaveTextSettingAsync(CohereTranscribePlugin.HuggingFaceTokenSettingId, "  hf_valid  ", CancellationToken.None);
 
-        Assert.True(result.Succeeded);
         Assert.Equal("hf_valid", assets.HuggingFaceToken);
         Assert.Equal("hf_valid", host.Secrets[CohereTranscribePlugin.HuggingFaceTokenSecretName]);
-        Assert.True(Assert.Single(
-            sut.ModelDownloadRequirements,
-            requirement => requirement.ModelId == CohereModelCatalog.DefaultModelId).IsSatisfied);
-        Assert.Equal(1, changeCount);
+        field = Assert.Single(sut.TextSettings, setting => setting.Id == CohereTranscribePlugin.HuggingFaceTokenSettingId);
+        Assert.Equal("", field.Value);
+        Assert.NotNull(field.Placeholder);
+        Assert.Contains(sut.SettingsActions, action => action.Id == CohereTranscribePlugin.RemoveHuggingFaceTokenActionId);
 
-        await sut.ClearModelDownloadCredentialAsync(
-            CohereModelCatalog.DefaultModelId,
-            CohereTranscribePlugin.HuggingFaceTokenRequirementId,
+        // An empty field means nothing was typed, so the saved token stays.
+        await sut.SaveTextSettingAsync(CohereTranscribePlugin.HuggingFaceTokenSettingId, "", CancellationToken.None);
+        Assert.Equal("hf_valid", assets.HuggingFaceToken);
+        Assert.Equal("hf_valid", host.Secrets[CohereTranscribePlugin.HuggingFaceTokenSecretName]);
+
+        var message = await sut.ExecuteSettingsActionAsync(
+            CohereTranscribePlugin.RemoveHuggingFaceTokenActionId,
             CancellationToken.None);
 
-        Assert.False(Assert.Single(
-            sut.ModelDownloadRequirements,
-            requirement => requirement.ModelId == CohereModelCatalog.DefaultModelId).IsSatisfied);
+        Assert.False(string.IsNullOrWhiteSpace(message));
+        Assert.Null(assets.HuggingFaceToken);
         Assert.DoesNotContain(CohereTranscribePlugin.HuggingFaceTokenSecretName, host.Secrets);
-        Assert.Equal(2, changeCount);
+        Assert.Null(Assert.Single(sut.TextSettings, setting => setting.Id == CohereTranscribePlugin.HuggingFaceTokenSettingId).Placeholder);
+        Assert.DoesNotContain(sut.SettingsActions, action => action.Id == CohereTranscribePlugin.RemoveHuggingFaceTokenActionId);
+        Assert.True(host.CapabilitiesChangedCount >= 2);
     }
 
     [Fact]
-    public async Task SaveModelDownloadCredentialAsync_RejectsInvalidTokenWithoutPersistingIt()
+    public async Task HuggingFaceTokenSetting_RejectsInvalidTokenWithoutPersistingIt()
     {
         using var temp = new TempDirectory();
         var assets = new FakeAssetManager();
@@ -1090,15 +1090,14 @@ public sealed partial class CohereTranscribePluginTests
         var host = new FakePluginHostServices(temp.Path);
         await sut.ActivateAsync(host);
 
-        var result = await sut.SaveModelDownloadCredentialAsync(
-            CohereModelCatalog.DefaultModelId,
-            CohereTranscribePlugin.HuggingFaceTokenRequirementId,
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.SaveTextSettingAsync(
+            CohereTranscribePlugin.HuggingFaceTokenSettingId,
             "hf_invalid",
-            CancellationToken.None);
+            CancellationToken.None));
 
-        Assert.False(result.Succeeded);
         Assert.Null(assets.HuggingFaceToken);
         Assert.Empty(host.Secrets);
+        Assert.DoesNotContain(sut.SettingsActions, action => action.Id == CohereTranscribePlugin.RemoveHuggingFaceTokenActionId);
     }
 
     [Fact]
@@ -1972,7 +1971,9 @@ public sealed partial class CohereTranscribePluginTests
         }
         public void Log(PluginLogLevel level, string message) =>
             Logs.Add((level, message));
-        public void NotifyCapabilitiesChanged() { }
+        public int CapabilitiesChangedCount { get; private set; }
+
+        public void NotifyCapabilitiesChanged() => CapabilitiesChangedCount++;
     }
 
     private sealed class StaticResponseHandler(HttpStatusCode statusCode, string content)
