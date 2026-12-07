@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text.Json;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Helpers;
 using TypeWhisper.PluginSDK.Models;
@@ -18,7 +19,11 @@ internal sealed record CrispAsrServerConfiguration(
     string ExecutablePath,
     CohereModelPaths ModelPaths,
     CrispAsrBackend Backend,
-    int ThreadCount);
+    int ThreadCount)
+{
+    /// <summary>The model generation, which decides the server arguments and the request fields.</summary>
+    internal CohereModelFamily Family => CohereModelCatalog.Resolve(ModelId).Family;
+}
 
 internal interface ICrispAsrServer : IDisposable
 {
@@ -51,6 +56,7 @@ internal sealed class CrispAsrServer : ICrispAsrServer
     private string? _baseUrl;
     private string? _apiKey;
     private string? _modelId;
+    private CohereModelFamily _family;
 
     internal CrispAsrServer(Action<PluginLogLevel, string> log)
     {
@@ -146,9 +152,10 @@ internal sealed class CrispAsrServer : ICrispAsrServer
 
             ActiveBackend = configuration.Backend;
             _modelId = configuration.ModelId;
+            _family = configuration.Family;
             _log(
                 PluginLogLevel.Info,
-                $"CrispASR {CohereLocalAssetManager.CrispAsrVersion} is ready on loopback using {GetBackendName(configuration.Backend)}.");
+                $"CrispASR {CohereLocalAssetManager.GetRuntimeVersion(configuration.Family)} is ready on loopback using {GetBackendName(configuration.Backend)}.");
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -190,6 +197,13 @@ internal sealed class CrispAsrServer : ICrispAsrServer
         try
         {
             VerifyListenerOwner(new Uri(_baseUrl).Port, requireListener: true);
+            if (_family == CohereModelFamily.Transcribe2)
+            {
+                using var request = CreateTranscribe2Request(_baseUrl, _apiKey, _modelId, wavAudio, language);
+                using var response = await OpenAiApiHelper.SendWithErrorHandlingAsync(_httpClient, request, cancellationToken);
+                return ParseTranscribe2Response(await response.Content.ReadAsStringAsync(cancellationToken));
+            }
+
             return await OpenAiTranscriptionHelper.TranscribeAsync(
                 _httpClient,
                 _baseUrl,
@@ -257,6 +271,112 @@ internal sealed class CrispAsrServer : ICrispAsrServer
         _httpClient.Dispose();
     }
 
+    /// <summary>
+    /// Builds a Transcribe 2 request. It always names the language, <c>auto</c> when none is chosen, and asks for
+    /// word times, which CrispASR returns inside <c>segments[].words</c> of <c>verbose_json</c>.
+    /// </summary>
+    internal static HttpRequestMessage CreateTranscribe2Request(
+        string baseUrl,
+        string apiKey,
+        string modelId,
+        byte[] wavAudio,
+        string? language)
+    {
+        var request = OpenAiTranscriptionHelper.CreateRequest(
+            baseUrl,
+            apiKey,
+            modelId,
+            new OpenAiTranscriptionUpload(wavAudio, "audio.wav", "audio/wav"),
+            language: null,
+            translate: false,
+            responseFormat: "verbose_json",
+            prompt: null,
+            OpenAiTranscriptionRequestOptions.Default);
+        var content = (MultipartFormDataContent)request.Content!;
+        content.Add(new StringContent(string.IsNullOrEmpty(language) ? AutoLanguage : language), "language");
+        content.Add(new StringContent("word"), "timestamp_granularities[]");
+        return request;
+    }
+
+    /// <summary>
+    /// Reads a Transcribe 2 answer. With <c>language=auto</c> CrispASR reports <c>auto</c> instead of the detected
+    /// language, so no language is reported then. Word times become token timings in seconds; a missing or malformed
+    /// word is skipped and the text stays as it is.
+    /// </summary>
+    internal static PluginTranscriptionResult ParseTranscribe2Response(string json)
+    {
+        var result = OpenAiTranscriptionHelper.ParseTranscriptionResponse(json);
+        using var document = JsonDocument.Parse(json);
+        var language = result.DetectedLanguage is { Length: > 0 } reported
+            && !reported.Equals(AutoLanguage, StringComparison.OrdinalIgnoreCase)
+                ? reported
+                : null;
+        return result with { DetectedLanguage = language, TokenTimings = ReadWordTimings(document.RootElement) };
+    }
+
+    private const string AutoLanguage = "auto";
+
+    internal static IReadOnlyList<VocabularyTokenTiming> ReadWordTimings(JsonElement root)
+    {
+        var timings = new List<VocabularyTokenTiming>();
+        if (root.TryGetProperty("segments", out var segments) && segments.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var segment in segments.EnumerateArray())
+            {
+                if (segment.ValueKind == JsonValueKind.Object)
+                    AddWords(segment, timings);
+            }
+        }
+
+        // OpenAI's own format puts the words at the top level; accept it as well.
+        if (timings.Count == 0)
+            AddWords(root, timings);
+        return timings;
+    }
+
+    private static void AddWords(JsonElement owner, List<VocabularyTokenTiming> timings)
+    {
+        if (!owner.TryGetProperty("words", out var words) || words.ValueKind != JsonValueKind.Array)
+            return;
+
+        foreach (var word in words.EnumerateArray())
+        {
+            if (word.ValueKind != JsonValueKind.Object
+                || !word.TryGetProperty("word", out var textElement)
+                || textElement.ValueKind != JsonValueKind.String
+                || textElement.GetString() is not { } text
+                || string.IsNullOrWhiteSpace(text)
+                || Seconds(word, "start") is not { } start
+                || Seconds(word, "end") is not { } end
+                || end < start)
+            {
+                continue;
+            }
+
+            timings.Add(new VocabularyTokenTiming(text.Trim(), start, end));
+        }
+    }
+
+    private static double? Seconds(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var value))
+            return null;
+
+        double number;
+        if (value.ValueKind == JsonValueKind.Number)
+        {
+            if (!value.TryGetDouble(out number))
+                return null;
+        }
+        else if (value.ValueKind != JsonValueKind.String
+            || !double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out number))
+        {
+            return null;
+        }
+
+        return double.IsFinite(number) && number >= 0 ? number : null;
+    }
+
     internal static ProcessStartInfo BuildStartInfo(
         CrispAsrServerConfiguration configuration,
         int port,
@@ -287,22 +407,27 @@ internal sealed class CrispAsrServer : ICrispAsrServer
         var runtimeDirectory = Path.GetDirectoryName(executablePath)
             ?? AppContext.BaseDirectory;
         var backend = GetBackendName(configuration.Backend);
+        var transcribe2 = configuration.Family == CohereModelFamily.Transcribe2;
         // cmd.exe /s strips the outermost quote pair. The doubled leading quote
         // preserves the executable's quoted path, including paths with spaces.
         var command =
             "\"\"%TYPEWHISPER_CRISPASR_EXECUTABLE%\""
             + " --server"
-            + " --backend cohere"
+            + (transcribe2 ? " --backend cohere_v2" : " --backend cohere")
             + " --model \"%TYPEWHISPER_CRISPASR_MODEL%\""
             + " --host 127.0.0.1"
             + $" --port {port.ToString(CultureInfo.InvariantCulture)}"
             + " --language auto"
-            + " --lid-backend ecapa"
-            + " --lid-model \"%TYPEWHISPER_CRISPASR_LID_MODEL%\""
-            + " --vad"
-            + " --vad-model \"%TYPEWHISPER_CRISPASR_VAD_MODEL%\""
-            + " --strict-pipeline"
-            + " --require-vad"
+            // Transcribe 2 detects the language itself and its clean mode drops fillers. The VAD chain made it less
+            // accurate and slower, while silence and noise already return no text without it.
+            + (transcribe2
+                ? " --transcript-mode clean"
+                : " --lid-backend ecapa"
+                    + " --lid-model \"%TYPEWHISPER_CRISPASR_LID_MODEL%\""
+                    + " --vad"
+                    + " --vad-model \"%TYPEWHISPER_CRISPASR_VAD_MODEL%\""
+                    + " --strict-pipeline"
+                    + " --require-vad")
             + $" --threads {configuration.ThreadCount.ToString(CultureInfo.InvariantCulture)}"
             + $" --gpu-backend {backend}"
             + (configuration.Backend == CrispAsrBackend.Cpu ? " --no-gpu" : string.Empty)
@@ -328,8 +453,11 @@ internal sealed class CrispAsrServer : ICrispAsrServer
         startInfo.Environment["CRISPASR_CACHE_DIR"] = cacheDirectory;
         startInfo.Environment["TYPEWHISPER_CRISPASR_EXECUTABLE"] = executablePath;
         startInfo.Environment["TYPEWHISPER_CRISPASR_MODEL"] = modelPath;
-        startInfo.Environment["TYPEWHISPER_CRISPASR_LID_MODEL"] = languageIdModelPath;
-        startInfo.Environment["TYPEWHISPER_CRISPASR_VAD_MODEL"] = vadModelPath;
+        if (!transcribe2)
+        {
+            startInfo.Environment["TYPEWHISPER_CRISPASR_LID_MODEL"] = languageIdModelPath;
+            startInfo.Environment["TYPEWHISPER_CRISPASR_VAD_MODEL"] = vadModelPath;
+        }
         return startInfo;
     }
 

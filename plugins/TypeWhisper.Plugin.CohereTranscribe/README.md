@@ -2,11 +2,30 @@
 
 Local CrispASR transcription with managed runtime/model downloads and download requirements.
 
-Version `1.2.7`; plugin ID `com.typewhisper.cohere-transcribe`; minimum host `1.3.0`.
+Version `1.3.0`; plugin ID `com.typewhisper.cohere-transcribe`; minimum host `1.3.0`.
 
 ## Setup
 
-Select the engine, review its download requirements, and download a model and runtime. Q5_0 is the recommended default. The selected model loads automatically on the first transcription, including after an app restart. Choose a processing device and save the settings together with the shared Save button.
+Select the engine, review its download requirements, and download a model and runtime. Cohere Transcribe 2 (Q5_K) is the recommended default for new installations. The selected model loads automatically on the first transcription, including after an app restart. Choose a processing device and save the settings together with the shared Save button.
+
+## Models
+
+All models are Apache 2.0 and transcribe the same 14 languages (ar, de, el, en, es, fr, it, ja, ko, nl, pl, pt, vi, zh).
+
+| Model | File | Notes |
+| --- | --- | --- |
+| Cohere Transcribe 2 (Q5_K) | `cohere-transcribe-2-q5_k.gguf`, 1.52 GB | Recommended. As accurate as the full-precision reference in our benchmark. |
+| Cohere Transcribe 2 (Q8_0) | `cohere-transcribe-2-q8_0.gguf`, 2.31 GB | Same accuracy, larger. |
+| Cohere Transcribe 2 Nano (Q8_0) | `cohere-transcribe-2-nano-q8_0.gguf`, 0.50 GB | Smallest, slightly less accurate. |
+| Cohere Transcribe 03-2026 (Q4_K, Q5_0, Q6_K, Q8_0) | `cohere-transcribe-q*.gguf`, 1.5 to 2.4 GB | The previous generation. |
+
+A model chosen before 1.3.0 stays selected and nothing new is downloaded until you choose another model.
+
+Transcribe 2 runs on the CrispASR `cohere_v2` backend in clean transcript mode, which drops fillers such as "um" and repeated words. It detects the language itself (`language=auto`); with Automatic the result reports no detected language. It runs without voice activity detection, because the VAD chain made it less accurate and slower, while silence and background noise already return no text. It downloads only its weights. Its answers include word times (`segments[].words` of `verbose_json`), which the plugin reports as token timings.
+
+Cohere Transcribe 03-2026 keeps its pipeline: VAD, the ECAPA language-ID model for Automatic, and verbatim transcripts.
+
+Each model generation uses its own CrispASR release, installed into its own folder under `Runtimes/CrispASR/<version>/<backend>`: Transcribe 2 runs on CrispASR 0.8.57, 03-2026 keeps CrispASR 0.8.24. Installing Transcribe 2 never replaces the runtime that 03-2026 uses.
 
 Before each download the plugin checks that the drive has room for the files still missing plus a 256 MB reserve. Partial model downloads are kept and count toward that amount, so an interrupted download still resumes. Abandoned runtime staging folders are removed first, and the runtime archive's extracted size is checked again before unpacking. A full drive stops the download immediately with the required and available space, and is not retried.
 
@@ -29,7 +48,7 @@ dotnet test plugins/TypeWhisper.Plugin.CohereTranscribe/Tests -c Release
 
 The complete package is staged under `bin/Release/portable-host/Plugins/com.typewhisper.cohere-transcribe` inside the plugin project. Package that directory as the ZIP root.
 
-Tests cover runtime provisioning, archive/path validation, download credentials, process contracts, package lifecycle, persisted device settings, cold model loading, and PCM conversion/cancellation.
+Tests cover runtime provisioning, archive/path validation, download credentials, process contracts, package lifecycle, persisted device settings, cold model loading, and PCM conversion/cancellation. Transcribe 2 tests cover the model catalog and default, kept 03-2026 selections, server arguments and runtime versions per model generation, the request language, and word-time parsing.
 
 Regression coverage also verifies the job-assignment launch gate, uncommitted model loads, persistence failures, canceled download status and unreadable checksum markers.
 
