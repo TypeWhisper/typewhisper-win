@@ -12,7 +12,7 @@ public sealed partial class ProviderTests
             if (request.RequestUri!.AbsolutePath.EndsWith("/transcriptions"))
             {
                 var form = Assert.IsType<MultipartFormDataContent>(request.Content);
-                Assert.Equal(new[] { "model", "language", "file" }, form.Select(part => part.Headers.ContentDisposition!.Name!.Trim('"')));
+                Assert.Equal(new[] { "model", "language", "transcript_mode", "response_format", "timestamp_granularities[]", "file" }, form.Select(part => part.Headers.ContentDisposition!.Name!.Trim('"')));
                 return Json("""{"text":"Hallo"}""");
             }
             using var doc = JsonDocument.Parse(body!);
@@ -115,6 +115,7 @@ public sealed partial class ProviderTests
     {
         using var http=new HttpClient(new Handler((r,b)=>{Assert.Contains("de",b);Assert.DoesNotContain("prompt",b);return Json("""{"text":"Hallo"}""");}));
         using var plugin=new CoherePlugin(http);await plugin.ActivateAsync(new Host());await Configure(plugin);await plugin.SaveTextSettingAsync("language","de",default);
+        await plugin.SelectModelAsync("cohere-transcribe-03-2026",default);
         await plugin.TranscribeAsync(Audio(),"auto",false,"Ignored vocabulary",default);
         await Assert.ThrowsAsync<ArgumentException>(()=>plugin.TranscribeAsync(Audio(),"xx",false,null,default));
     }
@@ -187,7 +188,11 @@ public sealed partial class ProviderTests
         var configuration = host.Settings["configuration"].Deserialize<ProviderConnection.Configuration>()!;
         host.Settings["configuration"] = JsonSerializer.SerializeToElement(configuration with
         {
-            Values = new Dictionary<string, string> { ["language"] = language }
+            Values = new Dictionary<string, string>
+            {
+                ["model"] = "cohere-transcribe-03-2026", ["language"] = language,
+                [ProviderConnection.ModelMigrationKey] = ProviderConnection.ModelMigrationVersion
+            }
         });
         await plugin.DeactivateAsync(); await plugin.ActivateAsync(host);
         var error = await Assert.ThrowsAsync<PluginRequestException>(() => plugin.TranscribeAsync(Audio(), "auto", false, null, default));
