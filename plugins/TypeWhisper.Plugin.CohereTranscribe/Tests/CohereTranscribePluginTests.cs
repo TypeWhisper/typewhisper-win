@@ -13,7 +13,7 @@ using TypeWhisper.PluginSDK.Models;
 
 namespace TypeWhisper.PluginSystem.Tests;
 
-public sealed class CohereTranscribePluginTests
+public sealed partial class CohereTranscribePluginTests
 {
     [WindowsFact]
     public async Task SavedProcessingDeviceAndModelLoadOnFirstPcmRequestAfterRestart()
@@ -64,7 +64,8 @@ public sealed class CohereTranscribePluginTests
         Assert.Equal("com.typewhisper.cohere-transcribe", manifest.Id);
         Assert.Contains("transcription", manifest.Categories!);
         Assert.True(manifest.IsLocal);
-        Assert.Equal("1.3.0", manifest.MinHostVersion);
+        // The masked Hugging Face token field needs plugin API 1.3.2.
+        Assert.Equal("1.3.2", manifest.MinHostVersion);
         Assert.Equal(manifest.Version, sut.PluginVersion);
         Assert.Equal(manifest.Id, sut.PluginId);
         Assert.Equal("cohere-transcribe", sut.ProviderId);
@@ -75,13 +76,16 @@ public sealed class CohereTranscribePluginTests
     }
 
     [Fact]
-    public void ModelMetadata_ExposesFourPinnedQuantizationsAndFourteenLanguages()
+    public void ModelMetadata_ExposesTranscribe2And03_2026QuantizationsAndFourteenLanguages()
     {
         var sut = new CohereTranscribePlugin();
         var models = sut.TranscriptionModels;
 
         Assert.Equal(
             [
+                "cohere-transcribe-2-q5_k",
+                "cohere-transcribe-2-q8_0",
+                "cohere-transcribe-2-nano-q8_0",
                 "cohere-transcribe-03-2026-q4_k",
                 "cohere-transcribe-03-2026-q5_0",
                 "cohere-transcribe-03-2026-q6_k",
@@ -89,7 +93,18 @@ public sealed class CohereTranscribePluginTests
             ],
             models.Select(model => model.Id));
         Assert.Equal(
-            "cohere-transcribe-03-2026-q5_0",
+            [
+                "Cohere Transcribe 2 (Q5_K)",
+                "Cohere Transcribe 2 (Q8_0)",
+                "Cohere Transcribe 2 Nano (Q8_0)",
+                "Cohere Transcribe 03-2026 (Q4_K)",
+                "Cohere Transcribe 03-2026 (Q5_0)",
+                "Cohere Transcribe 03-2026 (Q6_K)",
+                "Cohere Transcribe 03-2026 (Q8_0)"
+            ],
+            models.Select(model => model.DisplayName));
+        Assert.Equal(
+            "cohere-transcribe-2-q5_k",
             Assert.Single(models, model => model.IsRecommended).Id);
         Assert.All(models, model => Assert.Equal(14, model.LanguageCount));
         Assert.Equal(14, sut.SupportedLanguages.Count);
@@ -136,6 +151,7 @@ public sealed class CohereTranscribePluginTests
                     "c8620cb182a7c04e311e6c24e478b94f7ecd7f1b5230bf39fffa8daf94644f51"))
         };
         var actualModels = CohereModelCatalog.All
+            .Where(model => model.Family == CohereModelFamily.Transcribe03_2026)
             .Select(model => (model.Id, model.Artifact))
             .ToArray();
 
@@ -162,6 +178,7 @@ public sealed class CohereTranscribePluginTests
             new RuntimePackage(
                 CrispAsrBackend.Cpu,
                 "cpu",
+                "0.8.24",
                 new RemoteArtifact(
                     "crispasr-windows-x86_64-cpu.zip",
                     "https://github.com/CrispStrobe/CrispASR/releases/download/"
@@ -173,6 +190,7 @@ public sealed class CohereTranscribePluginTests
             new RuntimePackage(
                 CrispAsrBackend.Cuda,
                 "cuda",
+                "0.8.24",
                 new RemoteArtifact(
                     "crispasr-windows-x86_64-cuda.zip",
                     "https://github.com/CrispStrobe/CrispASR/releases/download/"
@@ -184,6 +202,7 @@ public sealed class CohereTranscribePluginTests
             new RuntimePackage(
                 CrispAsrBackend.Vulkan,
                 "vulkan",
+                "0.8.24",
                 new RemoteArtifact(
                     "crispasr-windows-x86_64-vulkan.zip",
                     "https://github.com/CrispStrobe/CrispASR/releases/download/"
@@ -277,7 +296,7 @@ public sealed class CohereTranscribePluginTests
             temp.Path,
             httpClient,
             availableBytes: directory => { probed = directory; return 512L * 1024 * 1024; });
-        var model = CohereModelCatalog.Resolve(CohereModelCatalog.DefaultModelId);
+        var model = CohereModelCatalog.Resolve(CohereModelCatalog.Q5ModelId);
         var paths = sut.GetModelPaths(model.Id);
         Directory.CreateDirectory(Path.GetDirectoryName(paths.ModelPath)!);
         const int partialBytes = 1_000_000;
@@ -294,7 +313,7 @@ public sealed class CohereTranscribePluginTests
         Assert.Equal(
             sut.GetModelTransferSize(model.Id) - partialBytes + TypeWhisper.PluginSDK.Helpers.ModelStorageSpace.ReserveBytes,
             error.RequiredBytes);
-        Assert.StartsWith("Not enough free disk space to download Cohere Transcribe 2B (Q5_0).", error.Message);
+        Assert.StartsWith("Not enough free disk space to download Cohere Transcribe 03-2026 (Q5_0).", error.Message);
         Assert.Equal(partialBytes, new FileInfo(paths.ModelPath + ".download").Length);
         Assert.Equal(0, handler.RequestCount);
     }
@@ -509,7 +528,7 @@ public sealed class CohereTranscribePluginTests
             @"C:\models\lid.gguf",
             @"C:\models\cache");
         var configuration = new CrispAsrServerConfiguration(
-            CohereTranscribePlugin.ModelId,
+            CohereModelCatalog.Q5ModelId,
             @"C:\runtime\crispasr.exe",
             paths,
             CrispAsrBackend.Cuda,
@@ -1007,7 +1026,7 @@ public sealed class CohereTranscribePluginTests
     }
 
     [Fact]
-    public async Task DownloadRequirements_ExposeAndPersistOptionalHuggingFaceToken()
+    public async Task HuggingFaceTokenSetting_IsOneMaskedFieldThatSavesKeepsAndRemovesTheToken()
     {
         using var temp = new TempDirectory();
         var assets = new FakeAssetManager();
@@ -1019,46 +1038,45 @@ public sealed class CohereTranscribePluginTests
             new FakeCrispAsrServer(),
             validationClient);
         var host = new FakePluginHostServices(temp.Path);
-        var changeCount = 0;
-        sut.ModelDownloadRequirementsChanged += (_, _) => changeCount++;
         await sut.ActivateAsync(host);
 
-        var initial = Assert.Single(
-            sut.ModelDownloadRequirements,
-            requirement => requirement.ModelId == CohereModelCatalog.DefaultModelId);
-        Assert.Equal(PluginModelDownloadRequirementKind.Credential, initial.Kind);
-        Assert.False(initial.IsRequired);
-        Assert.False(initial.IsSatisfied);
+        Assert.IsNotAssignableFrom<IModelDownloadRequirementsProvider>(sut);
         Assert.DoesNotContain(sut.GetType().GetMethods(), m => m.Name == "CreateSettingsView");
+        var field = Assert.Single(sut.TextSettings, setting => setting.Id == CohereTranscribePlugin.HuggingFaceTokenSettingId);
+        Assert.Equal(PluginTextSettingKind.Secret, field.Kind);
+        Assert.Equal(PluginSettingsSection.Transcription, field.Section);
+        Assert.Equal("", field.Value);
+        Assert.Null(field.Placeholder);
+        Assert.DoesNotContain(sut.SettingsActions, action => action.Id == CohereTranscribePlugin.RemoveHuggingFaceTokenActionId);
 
-        var result = await sut.SaveModelDownloadCredentialAsync(
-            CohereModelCatalog.DefaultModelId,
-            CohereTranscribePlugin.HuggingFaceTokenRequirementId,
-            "  hf_valid  ",
-            CancellationToken.None);
+        await sut.SaveTextSettingAsync(CohereTranscribePlugin.HuggingFaceTokenSettingId, "  hf_valid  ", CancellationToken.None);
 
-        Assert.True(result.Succeeded);
         Assert.Equal("hf_valid", assets.HuggingFaceToken);
         Assert.Equal("hf_valid", host.Secrets[CohereTranscribePlugin.HuggingFaceTokenSecretName]);
-        Assert.True(Assert.Single(
-            sut.ModelDownloadRequirements,
-            requirement => requirement.ModelId == CohereModelCatalog.DefaultModelId).IsSatisfied);
-        Assert.Equal(1, changeCount);
+        field = Assert.Single(sut.TextSettings, setting => setting.Id == CohereTranscribePlugin.HuggingFaceTokenSettingId);
+        Assert.Equal("", field.Value);
+        Assert.NotNull(field.Placeholder);
+        Assert.Contains(sut.SettingsActions, action => action.Id == CohereTranscribePlugin.RemoveHuggingFaceTokenActionId);
 
-        await sut.ClearModelDownloadCredentialAsync(
-            CohereModelCatalog.DefaultModelId,
-            CohereTranscribePlugin.HuggingFaceTokenRequirementId,
+        // An empty field means nothing was typed, so the saved token stays.
+        await sut.SaveTextSettingAsync(CohereTranscribePlugin.HuggingFaceTokenSettingId, "", CancellationToken.None);
+        Assert.Equal("hf_valid", assets.HuggingFaceToken);
+        Assert.Equal("hf_valid", host.Secrets[CohereTranscribePlugin.HuggingFaceTokenSecretName]);
+
+        var message = await sut.ExecuteSettingsActionAsync(
+            CohereTranscribePlugin.RemoveHuggingFaceTokenActionId,
             CancellationToken.None);
 
-        Assert.False(Assert.Single(
-            sut.ModelDownloadRequirements,
-            requirement => requirement.ModelId == CohereModelCatalog.DefaultModelId).IsSatisfied);
+        Assert.False(string.IsNullOrWhiteSpace(message));
+        Assert.Null(assets.HuggingFaceToken);
         Assert.DoesNotContain(CohereTranscribePlugin.HuggingFaceTokenSecretName, host.Secrets);
-        Assert.Equal(2, changeCount);
+        Assert.Null(Assert.Single(sut.TextSettings, setting => setting.Id == CohereTranscribePlugin.HuggingFaceTokenSettingId).Placeholder);
+        Assert.DoesNotContain(sut.SettingsActions, action => action.Id == CohereTranscribePlugin.RemoveHuggingFaceTokenActionId);
+        Assert.True(host.CapabilitiesChangedCount >= 2);
     }
 
     [Fact]
-    public async Task SaveModelDownloadCredentialAsync_RejectsInvalidTokenWithoutPersistingIt()
+    public async Task HuggingFaceTokenSetting_RejectsInvalidTokenWithoutPersistingIt()
     {
         using var temp = new TempDirectory();
         var assets = new FakeAssetManager();
@@ -1072,15 +1090,14 @@ public sealed class CohereTranscribePluginTests
         var host = new FakePluginHostServices(temp.Path);
         await sut.ActivateAsync(host);
 
-        var result = await sut.SaveModelDownloadCredentialAsync(
-            CohereModelCatalog.DefaultModelId,
-            CohereTranscribePlugin.HuggingFaceTokenRequirementId,
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.SaveTextSettingAsync(
+            CohereTranscribePlugin.HuggingFaceTokenSettingId,
             "hf_invalid",
-            CancellationToken.None);
+            CancellationToken.None));
 
-        Assert.False(result.Succeeded);
         Assert.Null(assets.HuggingFaceToken);
         Assert.Empty(host.Secrets);
+        Assert.DoesNotContain(sut.SettingsActions, action => action.Id == CohereTranscribePlugin.RemoveHuggingFaceTokenActionId);
     }
 
     [Fact]
@@ -1506,7 +1523,7 @@ public sealed class CohereTranscribePluginTests
         await File.WriteAllBytesAsync(Path.Join(abandoned, "nested", "runtime.dll"), new byte[16]);
 
         var error = await Assert.ThrowsAsync<TypeWhisper.PluginSDK.Helpers.InsufficientModelStorageException>(
-            () => assets.EnsureRuntimeAsync(CrispAsrBackend.Cuda, null, default));
+            () => assets.EnsureRuntimeAsync(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cuda, null, default));
 
         Assert.Equal(
             2 * CohereLocalAssetManager.CudaRuntime.Archive.SizeBytes + TypeWhisper.PluginSDK.Helpers.ModelStorageSpace.ReserveBytes,
@@ -1529,11 +1546,11 @@ public sealed class CohereTranscribePluginTests
         await CohereLocalAssetManager.WriteRuntimeFilesAsync(directory, default);
         await File.WriteAllTextAsync(Path.Join(directory, ".typewhisper-runtime.sha256"), CohereLocalAssetManager.CpuRuntime.Archive.Sha256);
         File.SetLastWriteTimeUtc(executable, File.GetLastWriteTimeUtc(executable).AddMinutes(1));
-        Assert.False(assets.IsRuntimeInstalled(CrispAsrBackend.Cpu));
-        Assert.True(assets.CanVerifyRuntimeCache(CrispAsrBackend.Cpu));
-        Assert.False(assets.CanVerifyRuntimeCache(CrispAsrBackend.Cuda));
-        await assets.EnsureRuntimeAsync(CrispAsrBackend.Cpu, null, default);
-        Assert.True(assets.IsRuntimeInstalled(CrispAsrBackend.Cpu));
+        Assert.False(assets.IsRuntimeInstalled(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu));
+        Assert.True(assets.CanVerifyRuntimeCache(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu));
+        Assert.False(assets.CanVerifyRuntimeCache(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cuda));
+        await assets.EnsureRuntimeAsync(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu, null, default);
+        Assert.True(assets.IsRuntimeInstalled(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu));
         Assert.Equal(new byte[] { 1, 2 }, await File.ReadAllBytesAsync(executable));
     }
 
@@ -1554,27 +1571,27 @@ public sealed class CohereTranscribePluginTests
         await CohereLocalAssetManager.WriteRuntimeFilesAsync(directory, default);
         await File.WriteAllTextAsync(Path.Join(directory, ".typewhisper-runtime.sha256"), CohereLocalAssetManager.CpuRuntime.Archive.Sha256);
 
-        await assets.EnsureRuntimeAsync(CrispAsrBackend.Cpu, null, default);
+        await assets.EnsureRuntimeAsync(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu, null, default);
 
         foreach (var name in CohereLocalAssetManager.VcRuntimeFileNames)
             Assert.Equal(name, await File.ReadAllTextAsync(Path.Join(executableDirectory, name)));
-        Assert.True(assets.IsRuntimeInstalled(CrispAsrBackend.Cpu));
+        Assert.True(assets.IsRuntimeInstalled(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu));
         var manifest = await File.ReadAllTextAsync(Path.Join(directory, ".typewhisper-runtime.files.json"));
         Assert.Contains("vcruntime140_1.dll", manifest);
 
         // A second load finds everything in place and leaves the files alone.
         var stamp = File.GetLastWriteTimeUtc(Path.Join(directory, ".typewhisper-runtime.files.json"));
-        await assets.EnsureRuntimeAsync(CrispAsrBackend.Cpu, null, default);
+        await assets.EnsureRuntimeAsync(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu, null, default);
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(Path.Join(directory, ".typewhisper-runtime.files.json")));
 
         // Damaged or missing bundled files are restored from the plugin, still without a download.
         await File.WriteAllTextAsync(Path.Join(executableDirectory, "vcruntime140.dll"), "damaged");
         File.Delete(Path.Join(executableDirectory, "msvcp140.dll"));
-        Assert.False(assets.IsRuntimeInstalled(CrispAsrBackend.Cpu));
-        await assets.EnsureRuntimeAsync(CrispAsrBackend.Cpu, null, default);
+        Assert.False(assets.IsRuntimeInstalled(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu));
+        await assets.EnsureRuntimeAsync(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu, null, default);
         Assert.Equal("vcruntime140.dll", await File.ReadAllTextAsync(Path.Join(executableDirectory, "vcruntime140.dll")));
         Assert.Equal("msvcp140.dll", await File.ReadAllTextAsync(Path.Join(executableDirectory, "msvcp140.dll")));
-        Assert.True(assets.IsRuntimeInstalled(CrispAsrBackend.Cpu));
+        Assert.True(assets.IsRuntimeInstalled(CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu));
         Assert.True(await CohereLocalAssetManager.VerifyRuntimeFilesAsync(directory, default));
     }
 
@@ -1675,6 +1692,7 @@ public sealed class CohereTranscribePluginTests
         public string? LastEnsuredModelId { get; private set; }
         public string? HuggingFaceToken { get; private set; }
         public List<CrispAsrBackend> EnsuredRuntimes { get; } = [];
+        public List<(CohereModelFamily Family, CrispAsrBackend Backend)> EnsuredFamilyRuntimes { get; } = [];
 
         public void SetHuggingFaceToken(string? token)
         {
@@ -1684,17 +1702,18 @@ public sealed class CohereTranscribePluginTests
         public long GetModelTransferSize(string modelId) => 100;
         public bool IsModelInstalled(string modelId) => _installedModelIds.Contains(modelId);
         public bool RuntimeMetadataDrift { get; set; }
-        public bool IsRuntimeInstalled(CrispAsrBackend backend) =>
-            !RuntimeMetadataDrift && EnsuredRuntimes.Contains(backend);
-        public bool CanVerifyRuntimeCache(CrispAsrBackend backend) => EnsuredRuntimes.Contains(backend);
-        public long GetRuntimeTransferSize(CrispAsrBackend backend) => 20;
+        public bool IsRuntimeInstalled(CohereModelFamily family, CrispAsrBackend backend) =>
+            !RuntimeMetadataDrift && EnsuredFamilyRuntimes.Contains((family, backend));
+        public bool CanVerifyRuntimeCache(CohereModelFamily family, CrispAsrBackend backend) =>
+            EnsuredFamilyRuntimes.Contains((family, backend));
+        public long GetRuntimeTransferSize(CohereModelFamily family, CrispAsrBackend backend) => 20;
         public CohereModelPaths GetModelPaths(string modelId) => new(
             $@"C:\models\{modelId}.gguf",
             @"C:\models\vad.bin",
             @"C:\models\lid.gguf",
             @"C:\models\cache");
-        public string GetRuntimeExecutablePath(CrispAsrBackend backend) =>
-            @"C:\runtime\crispasr.exe";
+        public string GetRuntimeExecutablePath(CohereModelFamily family, CrispAsrBackend backend) =>
+            $@"C:\runtime\{CohereLocalAssetManager.GetRuntimeVersion(family)}\crispasr.exe";
 
         public Task EnsureModelAsync(
             string modelId,
@@ -1717,6 +1736,7 @@ public sealed class CohereTranscribePluginTests
         }
 
         public Task EnsureRuntimeAsync(
+            CohereModelFamily family,
             CrispAsrBackend backend,
             IProgress<ArtifactTransferProgress>? progress,
             CancellationToken cancellationToken)
@@ -1725,6 +1745,8 @@ public sealed class CohereTranscribePluginTests
             cancellationToken.ThrowIfCancellationRequested();
             if (!EnsuredRuntimes.Contains(backend))
                 EnsuredRuntimes.Add(backend);
+            if (!EnsuredFamilyRuntimes.Contains((family, backend)))
+                EnsuredFamilyRuntimes.Add((family, backend));
             progress?.Report(new ArtifactTransferProgress(20, 20));
             return Task.CompletedTask;
         }
@@ -1949,7 +1971,9 @@ public sealed class CohereTranscribePluginTests
         }
         public void Log(PluginLogLevel level, string message) =>
             Logs.Add((level, message));
-        public void NotifyCapabilitiesChanged() { }
+        public int CapabilitiesChangedCount { get; private set; }
+
+        public void NotifyCapabilitiesChanged() => CapabilitiesChangedCount++;
     }
 
     private sealed class StaticResponseHandler(HttpStatusCode statusCode, string content)

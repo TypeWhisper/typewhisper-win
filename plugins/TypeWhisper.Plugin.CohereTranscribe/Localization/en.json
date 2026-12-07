@@ -1,16 +1,15 @@
 {
-  "Settings.HuggingFaceToken": "Hugging Face token (optional)",
-  "Settings.HuggingFaceTokenHint": "Stored securely with Windows DPAPI and sent only to huggingface.co for model downloads. Public downloads also work without a token. Authentication can improve rate-limit reliability but does not guarantee higher transfer speed.",
-  "Settings.Save": "Save",
-  "Settings.Remove": "Remove",
-  "Settings.Saved": "Token saved securely.",
-  "Settings.Removed": "Token removed.",
-  "Settings.InvalidToken": "The Hugging Face token is invalid.",
-  "Settings.SaveFailed": "The token could not be stored securely. Please try again.",
   "Discard incomplete downloads": "Discard incomplete downloads",
   "Removes unfinished model and runtime downloads. Completed models are kept.": "Removes unfinished model and runtime downloads. Completed models are kept.",
   "Incomplete downloads removed.": "Incomplete downloads removed.",
   "Processing device": "Processing device",
   "Transcription and live preview run locally. Choose the processor used when the model next loads.": "Transcription and live preview run locally. Choose the processor used when the model next loads.",
-  "Automatic": "Automatic"
+  "Automatic": "Automatic",
+  "Remove Hugging Face token": "Remove Hugging Face token",
+  "Model downloads continue without a token.": "Model downloads continue without a token.",
+  "Hugging Face token removed.": "Hugging Face token removed.",
+  "Hugging Face token (optional)": "Hugging Face token (optional)",
+  "Not needed, the models are public. A token from your Hugging Face account can help when downloads are rate limited. It is checked with Hugging Face, stored encrypted and sent only to huggingface.co.": "Not needed, the models are public. A token from your Hugging Face account can help when downloads are rate limited. It is checked with Hugging Face, stored encrypted and sent only to huggingface.co.",
+  "Token saved - enter a replacement": "Token saved - enter a replacement",
+  "Hugging Face did not accept this token.": "Hugging Face did not accept this token."
 }

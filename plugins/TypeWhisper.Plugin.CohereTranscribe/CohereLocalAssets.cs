@@ -24,57 +24,142 @@ internal sealed record RemoteArtifact(
     long SizeBytes,
     string Sha256);
 
+/// <summary>
+/// The Cohere model generation. Each one runs on its own CrispASR release with its own server arguments.
+/// </summary>
+internal enum CohereModelFamily
+{
+    /// <summary>Cohere Transcribe 03-2026: CrispASR <c>cohere</c> backend with VAD and ECAPA language detection.</summary>
+    Transcribe03_2026,
+
+    /// <summary>Cohere Transcribe 2 and 2 Nano: CrispASR <c>cohere_v2</c> backend, own language detection, no VAD.</summary>
+    Transcribe2
+}
+
 internal sealed record CohereModelDefinition(
     string Id,
     string DisplayName,
     string SizeDescription,
     long EstimatedSizeMB,
     bool IsRecommended,
-    RemoteArtifact Artifact);
+    CohereModelFamily Family,
+    RemoteArtifact Artifact)
+{
+    /// <summary>Whether the model needs the VAD and language-ID files next to its weights.</summary>
+    internal bool UsesAuxiliaryModels => Family == CohereModelFamily.Transcribe03_2026;
+}
 
 internal static class CohereModelCatalog
 {
     internal const string Revision = "2242638d5dfecc6f1dbe6c3a8713b97deb2e150f";
+    internal const string Repository = "cstr/cohere-transcribe-03-2026-GGUF";
+
+    // Hugging Face commits of the Transcribe 2 GGUF repositories, published 2026-12-07.
+    internal const string Transcribe2Repository = "cstr/cohere-transcribe-2.0-GGUF";
+    internal const string Transcribe2Revision = "2965d8452a2b9f951439f66bc287ec469a4118af";
+    internal const string Transcribe2NanoRepository = "cstr/cohere-transcribe-2.0-nano-GGUF";
+    internal const string Transcribe2NanoRevision = "9a191d6b52e9f34aeb69411cb801c0ec4931f857";
+
+    internal const string Transcribe2Q5KModelId = "cohere-transcribe-2-q5_k";
+    internal const string Transcribe2Q8ModelId = "cohere-transcribe-2-q8_0";
+    internal const string Transcribe2NanoQ8ModelId = "cohere-transcribe-2-nano-q8_0";
     internal const string Q4KModelId = "cohere-transcribe-03-2026-q4_k";
-    internal const string DefaultModelId = "cohere-transcribe-03-2026-q5_0";
+    internal const string Q5ModelId = "cohere-transcribe-03-2026-q5_0";
     internal const string Q6KModelId = "cohere-transcribe-03-2026-q6_k";
     internal const string Q8ModelId = "cohere-transcribe-03-2026-q8_0";
+
+    /// <summary>The recommended model for new installations. Saved selections are never changed.</summary>
+    internal const string DefaultModelId = Transcribe2Q5KModelId;
+
+    /// <summary>
+    /// The folder that holds the shared VAD and language-ID files. It was named after the 03-2026 Q5_0 default
+    /// and stays there, so existing installations keep their verified files.
+    /// </summary>
+    internal const string AuxiliaryModelFolderId = Q5ModelId;
 
     internal static readonly IReadOnlyList<CohereModelDefinition> All =
     [
         Create(
+            Transcribe2Q5KModelId,
+            "Cohere Transcribe 2 (Q5_K)",
+            "~1.5 GB + local runtime",
+            1_517,
+            true,
+            CohereModelFamily.Transcribe2,
+            Transcribe2Repository,
+            Transcribe2Revision,
+            "cohere-transcribe-2-q5_k.gguf",
+            1_517_371_360,
+            "f13ebce25f139a2cff7055b185a54238bc63f47f849ca41cedc5592a9761bb41"),
+        Create(
+            Transcribe2Q8ModelId,
+            "Cohere Transcribe 2 (Q8_0)",
+            "~2.3 GB + local runtime",
+            2_314,
+            false,
+            CohereModelFamily.Transcribe2,
+            Transcribe2Repository,
+            Transcribe2Revision,
+            "cohere-transcribe-2-q8_0.gguf",
+            2_313_732_064,
+            "4f9e7fa9b5af1f4f993d6984f2218ffa38502a8578dc821f99aecefbea561820"),
+        Create(
+            Transcribe2NanoQ8ModelId,
+            "Cohere Transcribe 2 Nano (Q8_0)",
+            "~0.5 GB + local runtime",
+            505,
+            false,
+            CohereModelFamily.Transcribe2,
+            Transcribe2NanoRepository,
+            Transcribe2NanoRevision,
+            "cohere-transcribe-2-nano-q8_0.gguf",
+            504_498_240,
+            "190d17c4cc5eb57cea55d4b8dae41ec1c033c6f7e8a7bd1efcd526d0cc4e9037"),
+        Create(
             Q4KModelId,
-            "Cohere Transcribe 2B (Q4_K)",
+            "Cohere Transcribe 03-2026 (Q4_K)",
             "~1.5 GB + local runtime",
             1_510,
             false,
+            CohereModelFamily.Transcribe03_2026,
+            Repository,
+            Revision,
             "cohere-transcribe-q4_k.gguf",
             1_510_362_752,
             "2931fc0ac6d6708eef5389aadf1ebd5eec7b8e764bac385be585e910c0e7b410"),
         Create(
-            DefaultModelId,
-            "Cohere Transcribe 2B (Q5_0)",
+            Q5ModelId,
+            "Cohere Transcribe 03-2026 (Q5_0)",
             "~1.7 GB + local runtime",
             1_739,
-            true,
+            false,
+            CohereModelFamily.Transcribe03_2026,
+            Repository,
+            Revision,
             "cohere-transcribe-q5_0.gguf",
             1_738_722_944,
             "a09696c5cc2ed5052bf290c4f2beb35abc69c0d6986842042d92bebb22c9184e"),
         Create(
             Q6KModelId,
-            "Cohere Transcribe 2B (Q6_K)",
+            "Cohere Transcribe 03-2026 (Q6_K)",
             "~2.0 GB + local runtime",
             1_982,
             false,
+            CohereModelFamily.Transcribe03_2026,
+            Repository,
+            Revision,
             "cohere-transcribe-q6_k.gguf",
             1_981_355_648,
             "0ad2634e0ba34efa38a47d4fd4cf34d7a2d738d8486d83b8d5a178f823109c52"),
         Create(
             Q8ModelId,
-            "Cohere Transcribe 2B (Q8_0)",
+            "Cohere Transcribe 03-2026 (Q8_0)",
             "~2.4 GB + local runtime",
             2_424,
             false,
+            CohereModelFamily.Transcribe03_2026,
+            Repository,
+            Revision,
             "cohere-transcribe-q8_0.gguf",
             2_423_803_520,
             "c8620cb182a7c04e311e6c24e478b94f7ecd7f1b5230bf39fffa8daf94644f51")
@@ -94,6 +179,9 @@ internal static class CohereModelCatalog
         string sizeDescription,
         long estimatedSizeMB,
         bool isRecommended,
+        CohereModelFamily family,
+        string repository,
+        string revision,
         string fileName,
         long sizeBytes,
         string sha256) =>
@@ -103,16 +191,22 @@ internal static class CohereModelCatalog
             sizeDescription,
             estimatedSizeMB,
             isRecommended,
+            family,
             new RemoteArtifact(
                 fileName,
-                $"https://huggingface.co/cstr/cohere-transcribe-03-2026-GGUF/resolve/{Revision}/{fileName}",
+                $"https://huggingface.co/{repository}/resolve/{revision}/{fileName}",
                 sizeBytes,
                 sha256));
 }
 
+/// <summary>
+/// One CrispASR release archive for one backend. Each release version installs into its own folder, so a model
+/// family that needs a newer release never reuses or replaces the runtime another family runs on.
+/// </summary>
 internal sealed record RuntimePackage(
     CrispAsrBackend Backend,
     string Id,
+    string Version,
     RemoteArtifact Archive);
 
 internal sealed record CohereModelPaths(
@@ -131,15 +225,15 @@ internal interface ICohereLocalAssetManager
 
     bool IsModelInstalled(string modelId);
 
-    bool IsRuntimeInstalled(CrispAsrBackend backend);
+    bool IsRuntimeInstalled(CohereModelFamily family, CrispAsrBackend backend);
 
-    bool CanVerifyRuntimeCache(CrispAsrBackend backend);
+    bool CanVerifyRuntimeCache(CohereModelFamily family, CrispAsrBackend backend);
 
-    long GetRuntimeTransferSize(CrispAsrBackend backend);
+    long GetRuntimeTransferSize(CohereModelFamily family, CrispAsrBackend backend);
 
     CohereModelPaths GetModelPaths(string modelId);
 
-    string GetRuntimeExecutablePath(CrispAsrBackend backend);
+    string GetRuntimeExecutablePath(CohereModelFamily family, CrispAsrBackend backend);
 
     Task EnsureModelAsync(
         string modelId,
@@ -153,6 +247,7 @@ internal interface ICohereLocalAssetManager
     Task DiscardPartialDownloadsAsync(CancellationToken cancellationToken);
 
     Task EnsureRuntimeAsync(
+        CohereModelFamily family,
         CrispAsrBackend backend,
         IProgress<ArtifactTransferProgress>? progress,
         CancellationToken cancellationToken);
@@ -166,7 +261,12 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
     private static readonly TimeSpan DefaultDownloadInactivityTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan DefaultDownloadRetryDelay = TimeSpan.FromSeconds(1);
 
+    /// <summary>The CrispASR release that runs Cohere Transcribe 03-2026. It stays pinned for existing installations.</summary>
     internal const string CrispAsrVersion = "0.8.24";
+
+    // The first CrispASR release with the cohere_v2 backend. Each Windows archive below must be
+    // self-contained: crispasr.exe and its ggml DLLs in one folder; the plugin adds the Visual C++ runtime itself.
+    internal const string Transcribe2CrispAsrVersion = "0.8.57";
     internal const string CohereModelRevision = CohereModelCatalog.Revision;
     internal const string VadModelRevision = "9ffd54a1e1ee413ddf265af9913beaf518d1639b";
     internal const string LanguageIdModelRevision = "95fb0613bf78c6e48305fccd9ce023ac15f0b5a6";
@@ -183,32 +283,76 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         42_838_944,
         "59db30ba67cec2f36304f794420779c181124332246f75fc66c349f184110340");
 
-    internal static readonly RuntimePackage CpuRuntime = new(
+    internal static readonly RuntimePackage CpuRuntime = CreateRuntime(
         CrispAsrBackend.Cpu,
-        "cpu",
-        new RemoteArtifact(
-            "crispasr-windows-x86_64-cpu.zip",
-            $"https://github.com/CrispStrobe/CrispASR/releases/download/v{CrispAsrVersion}/crispasr-windows-x86_64-cpu.zip",
-            7_635_428,
-            "a05456c9adac276289060ae83bd77ed7b4d87ccfd447aed804e497d76e73f8f8"));
+        CrispAsrVersion,
+        "crispasr-windows-x86_64-cpu.zip",
+        7_635_428,
+        "a05456c9adac276289060ae83bd77ed7b4d87ccfd447aed804e497d76e73f8f8");
 
-    internal static readonly RuntimePackage CudaRuntime = new(
+    internal static readonly RuntimePackage CudaRuntime = CreateRuntime(
         CrispAsrBackend.Cuda,
-        "cuda",
-        new RemoteArtifact(
-            "crispasr-windows-x86_64-cuda.zip",
-            $"https://github.com/CrispStrobe/CrispASR/releases/download/v{CrispAsrVersion}/crispasr-windows-x86_64-cuda.zip",
-            729_126_487,
-            "832af6218508ac52fc71ac5653c433786bdfae81f775e2c77bfefd05df6f255b"));
+        CrispAsrVersion,
+        "crispasr-windows-x86_64-cuda.zip",
+        729_126_487,
+        "832af6218508ac52fc71ac5653c433786bdfae81f775e2c77bfefd05df6f255b");
 
-    internal static readonly RuntimePackage VulkanRuntime = new(
+    internal static readonly RuntimePackage VulkanRuntime = CreateRuntime(
         CrispAsrBackend.Vulkan,
-        "vulkan",
-        new RemoteArtifact(
-            "crispasr-windows-x86_64-vulkan.zip",
-            $"https://github.com/CrispStrobe/CrispASR/releases/download/v{CrispAsrVersion}/crispasr-windows-x86_64-vulkan.zip",
-            35_580_185,
-            "70956638045042b49f61f9f04ee9ceae9fc8b450f6f56a10fc98c2088207628a"));
+        CrispAsrVersion,
+        "crispasr-windows-x86_64-vulkan.zip",
+        35_580_185,
+        "70956638045042b49f61f9f04ee9ceae9fc8b450f6f56a10fc98c2088207628a");
+
+    // The Windows archives of CrispASR 0.8.57, which runs Cohere Transcribe 2 and 2 Nano.
+    internal static readonly RuntimePackage Transcribe2CpuRuntime = CreateRuntime(
+        CrispAsrBackend.Cpu,
+        Transcribe2CrispAsrVersion,
+        "crispasr-windows-x86_64-cpu.zip",
+        9_898_428,
+        "08beddf6eb2fed9e4c099211945e0ddb591c16b8825edee46b664a2b2d04807e");
+
+    internal static readonly RuntimePackage Transcribe2CudaRuntime = CreateRuntime(
+        CrispAsrBackend.Cuda,
+        Transcribe2CrispAsrVersion,
+        "crispasr-windows-x86_64-cuda.zip",
+        838_953_975,
+        "4b05f79318c5938f476ff850b4493b21ea30dd1200d9fc4ff2c0a857d004df6a");
+
+    internal static readonly RuntimePackage Transcribe2VulkanRuntime = CreateRuntime(
+        CrispAsrBackend.Vulkan,
+        Transcribe2CrispAsrVersion,
+        "crispasr-windows-x86_64-vulkan.zip",
+        38_090_665,
+        "71170db79c9d0e42f1d652a98eabca19198e5eaceb517201437c9d28a38db568");
+
+    internal static readonly IReadOnlyList<RuntimePackage> AllRuntimePackages =
+        [CpuRuntime, CudaRuntime, VulkanRuntime, Transcribe2CpuRuntime, Transcribe2CudaRuntime, Transcribe2VulkanRuntime];
+
+    private static RuntimePackage CreateRuntime(
+        CrispAsrBackend backend,
+        string version,
+        string fileName,
+        long sizeBytes,
+        string sha256) =>
+        new(
+            backend,
+            backend switch
+            {
+                CrispAsrBackend.Cuda => "cuda",
+                CrispAsrBackend.Vulkan => "vulkan",
+                _ => "cpu"
+            },
+            version,
+            new RemoteArtifact(
+                fileName,
+                $"https://github.com/CrispStrobe/CrispASR/releases/download/v{version}/{fileName}",
+                sizeBytes,
+                sha256));
+
+    /// <summary>The CrispASR release a model family runs on.</summary>
+    internal static string GetRuntimeVersion(CohereModelFamily family) =>
+        family == CohereModelFamily.Transcribe2 ? Transcribe2CrispAsrVersion : CrispAsrVersion;
 
     private readonly string _assetRoot;
     private readonly HttpClient _httpClient;
@@ -264,26 +408,33 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
     }
 
     public long GetModelTransferSize(string modelId) =>
-        CohereModelCatalog.Resolve(modelId).Artifact.SizeBytes
-        + VadModel.SizeBytes
-        + LanguageIdModel.SizeBytes;
+        GetModelTargets(modelId).Sum(target => target.Artifact.SizeBytes);
 
-    public bool IsModelInstalled(string modelId)
+    public bool IsModelInstalled(string modelId) =>
+        GetModelTargets(modelId).All(target => IsArtifactReady(target.Artifact, target.Path));
+
+    /// <summary>
+    /// The files a model needs: its weights, plus the shared VAD and language-ID files for Cohere Transcribe 03-2026.
+    /// Transcribe 2 detects the language itself and runs without VAD, so it needs neither.
+    /// </summary>
+    private (RemoteArtifact Artifact, string Path)[] GetModelTargets(string modelId)
     {
         var model = CohereModelCatalog.Resolve(modelId);
         var paths = GetModelPaths(modelId);
-        return IsArtifactReady(model.Artifact, paths.ModelPath)
-            && IsArtifactReady(VadModel, paths.VadModelPath)
-            && IsArtifactReady(LanguageIdModel, paths.LanguageIdModelPath);
+        return model.UsesAuxiliaryModels
+            ? [(model.Artifact, paths.ModelPath), (VadModel, paths.VadModelPath), (LanguageIdModel, paths.LanguageIdModelPath)]
+            : [(model.Artifact, paths.ModelPath)];
     }
 
-    public bool IsRuntimeInstalled(CrispAsrBackend backend) => RuntimeCacheMatches(backend, checkTimestamps: true);
+    public bool IsRuntimeInstalled(CohereModelFamily family, CrispAsrBackend backend) =>
+        RuntimeCacheMatches(family, backend, checkTimestamps: true);
 
-    public bool CanVerifyRuntimeCache(CrispAsrBackend backend) => RuntimeCacheMatches(backend, checkTimestamps: false);
+    public bool CanVerifyRuntimeCache(CohereModelFamily family, CrispAsrBackend backend) =>
+        RuntimeCacheMatches(family, backend, checkTimestamps: false);
 
-    private bool RuntimeCacheMatches(CrispAsrBackend backend, bool checkTimestamps)
+    private bool RuntimeCacheMatches(CohereModelFamily family, CrispAsrBackend backend, bool checkTimestamps)
     {
-        var package = GetRuntimePackage(backend);
+        var package = GetRuntimePackage(family, backend);
         var runtimeDirectory = GetRuntimeDirectory(package);
         var markerPath = GetRuntimeMarkerPath(runtimeDirectory);
 
@@ -293,8 +444,8 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
             && RuntimeFilesMatchMetadata(runtimeDirectory, checkTimestamps);
     }
 
-    public long GetRuntimeTransferSize(CrispAsrBackend backend) =>
-        GetRuntimePackage(backend).Archive.SizeBytes;
+    public long GetRuntimeTransferSize(CohereModelFamily family, CrispAsrBackend backend) =>
+        GetRuntimePackage(family, backend).Archive.SizeBytes;
 
     public CohereModelPaths GetModelPaths(string modelId)
     {
@@ -303,7 +454,7 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         var auxiliaryDirectory = Path.Join(
             _assetRoot,
             "Models",
-            CohereModelCatalog.DefaultModelId,
+            CohereModelCatalog.AuxiliaryModelFolderId,
             "Auxiliary");
 
         return new CohereModelPaths(
@@ -313,9 +464,9 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
             Path.Join(_assetRoot, "Cache", "CrispASR"));
     }
 
-    public string GetRuntimeExecutablePath(CrispAsrBackend backend)
+    public string GetRuntimeExecutablePath(CohereModelFamily family, CrispAsrBackend backend)
     {
-        var runtimeDirectory = GetRuntimeDirectory(GetRuntimePackage(backend));
+        var runtimeDirectory = GetRuntimeDirectory(GetRuntimePackage(family, backend));
         return FindRuntimeExecutable(runtimeDirectory)
             ?? throw new FileNotFoundException(
                 $"CrispASR executable was not found in '{runtimeDirectory}'.");
@@ -332,12 +483,7 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
             var model = CohereModelCatalog.Resolve(modelId);
             var transferSize = GetModelTransferSize(modelId);
             var paths = GetModelPaths(modelId);
-            var targets = new[]
-            {
-                (Artifact: model.Artifact, Path: paths.ModelPath),
-                (Artifact: VadModel, Path: paths.VadModelPath),
-                (Artifact: LanguageIdModel, Path: paths.LanguageIdModelPath)
-            };
+            var targets = GetModelTargets(modelId);
 
             // Partial .download files are kept for resuming, so only the bytes still missing need free space.
             ModelStorageSpace.EnsureAvailable(
@@ -409,12 +555,13 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
     }
 
     public async Task EnsureRuntimeAsync(
+        CohereModelFamily family,
         CrispAsrBackend backend,
         IProgress<ArtifactTransferProgress>? progress,
         CancellationToken cancellationToken)
     {
         EnsureSupportedPlatform();
-        var package = GetRuntimePackage(backend);
+        var package = GetRuntimePackage(family, backend);
 
         await _gate.WaitAsync(cancellationToken);
         try
@@ -514,25 +661,30 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
     {
         foreach (var model in CohereModelCatalog.All)
             yield return GetModelPaths(model.Id).ModelPath + ".download";
-        var auxiliary = GetModelPaths(CohereModelCatalog.DefaultModelId);
+        var auxiliary = GetModelPaths(CohereModelCatalog.AuxiliaryModelFolderId);
         yield return auxiliary.VadModelPath + ".download";
         yield return auxiliary.LanguageIdModelPath + ".download";
-        foreach (var package in new[] { CpuRuntime, CudaRuntime, VulkanRuntime })
+        foreach (var package in AllRuntimePackages)
             yield return Path.Join(Path.GetDirectoryName(GetRuntimeDirectory(package))!, "." + package.Archive.FileName + ".download");
     }
 
     private IEnumerable<string> RuntimeStagingDirectories()
     {
-        var parent = Path.GetDirectoryName(GetRuntimeDirectory(CpuRuntime))!;
-        EnsurePathWithinAssetRoot(parent);
-        if (!Directory.Exists(parent)) yield break;
-        foreach (var path in Directory.EnumerateDirectories(parent, ".*.staging", SearchOption.TopDirectoryOnly))
+        var parents = AllRuntimePackages
+            .Select(package => Path.GetDirectoryName(GetRuntimeDirectory(package))!)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var parent in parents)
         {
-            var parts = Path.GetFileName(path).Split('.');
-            if (parts.Length == 4 && parts[0].Length == 0 && parts[3] == "staging"
-                && (parts[1] is "cpu" or "cuda" or "vulkan") && Guid.TryParseExact(parts[2], "N", out _)
-                && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
-                yield return path;
+            EnsurePathWithinAssetRoot(parent);
+            if (!Directory.Exists(parent)) continue;
+            foreach (var path in Directory.EnumerateDirectories(parent, ".*.staging", SearchOption.TopDirectoryOnly))
+            {
+                var parts = Path.GetFileName(path).Split('.');
+                if (parts.Length == 4 && parts[0].Length == 0 && parts[3] == "staging"
+                    && (parts[1] is "cpu" or "cuda" or "vulkan") && Guid.TryParseExact(parts[2], "N", out _)
+                    && (File.GetAttributes(path) & FileAttributes.ReparsePoint) == 0)
+                    yield return path;
+            }
         }
     }
 
@@ -593,12 +745,15 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
             _ => "CPU"
         };
 
-    internal static RuntimePackage GetRuntimePackage(CrispAsrBackend backend) =>
-        backend switch
+    internal static RuntimePackage GetRuntimePackage(CohereModelFamily family, CrispAsrBackend backend) =>
+        (family, backend) switch
         {
-            CrispAsrBackend.Cpu => CpuRuntime,
-            CrispAsrBackend.Cuda => CudaRuntime,
-            CrispAsrBackend.Vulkan => VulkanRuntime,
+            (CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cpu) => CpuRuntime,
+            (CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Cuda) => CudaRuntime,
+            (CohereModelFamily.Transcribe03_2026, CrispAsrBackend.Vulkan) => VulkanRuntime,
+            (CohereModelFamily.Transcribe2, CrispAsrBackend.Cpu) => Transcribe2CpuRuntime,
+            (CohereModelFamily.Transcribe2, CrispAsrBackend.Cuda) => Transcribe2CudaRuntime,
+            (CohereModelFamily.Transcribe2, CrispAsrBackend.Vulkan) => Transcribe2VulkanRuntime,
             _ => throw new ArgumentOutOfRangeException(nameof(backend), backend, null)
         };
 
@@ -687,6 +842,10 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         IProgress<ArtifactTransferProgress>? progress,
         CancellationToken cancellationToken)
     {
+        // Every pinned download has a known size and SHA-256; anything else is never fetched.
+        if (artifact.SizeBytes <= 0 || artifact.Sha256.Length != 64 || !artifact.Sha256.All(char.IsAsciiHexDigit))
+            throw new InvalidDataException($"No verified download is defined for {artifact.FileName}.");
+
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
 
         var existingLength = File.Exists(destinationPath)
@@ -1005,8 +1164,9 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         return Convert.ToHexStringLower(hash);
     }
 
-    private string GetRuntimeDirectory(RuntimePackage package) =>
-        Path.Join(_assetRoot, "Runtimes", "CrispASR", CrispAsrVersion, package.Id);
+    // The release version is part of the path, so a newer CrispASR release never lands in an older release's folder.
+    internal string GetRuntimeDirectory(RuntimePackage package) =>
+        Path.Join(_assetRoot, "Runtimes", "CrispASR", package.Version, package.Id);
 
     private static string GetArtifactMarkerPath(string destinationPath) =>
         destinationPath + ".sha256";

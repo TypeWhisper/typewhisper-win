@@ -28,8 +28,8 @@ public sealed class PortablePackageTests
         var project = Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", ".."));
         var manifest = PortablePluginPackage.ReadManifest(project);
         var source = Path.Join(project, "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", manifest.Id);
-        await Assert.ThrowsAsync<InvalidDataException>(() => PortablePluginPackage.LoadAsync(source, fixture.Host, new(1, 1, 5)));
-        await using var package = await PortablePluginPackage.LoadAsync(source, fixture.Host, new(1, 3, 0));
+        await Assert.ThrowsAsync<InvalidDataException>(() => PortablePluginPackage.LoadAsync(source, fixture.Host, new(1, 3, 1)));
+        await using var package = await PortablePluginPackage.LoadAsync(source, fixture.Host, new(1, 3, 2));
         Assert.Equal(manifest.Id, package.Plugin.PluginId);
         Assert.Equal(manifest.Version, package.Plugin.PluginVersion);
     }

@@ -11,11 +11,10 @@ namespace TypeWhisper.Plugin.CohereTranscribe;
 /// <summary>
 /// Provides fully local Cohere Transcribe inference on Windows through CrispASR.
 /// </summary>
-public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlugin, IModelDownloadRequirementsProvider, IPluginTextSettings, IPluginSettingsActions
+public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlugin, IPluginTextSettings, IPluginSettingsActions
 {
     internal const string ModelId = CohereModelCatalog.DefaultModelId;
     internal const string HuggingFaceTokenSecretName = PluginHuggingFaceTokenHelper.StorageKey;
-    internal const string HuggingFaceTokenRequirementId = "hugging-face-token";
 
     private static readonly IReadOnlyList<string> Languages =
         ["en", "de", "fr", "it", "es", "pt", "el", "nl", "pl", "vi", "zh", "ar", "ja", "ko"];
@@ -36,9 +35,6 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         TranscriptionAccelerationBackend.Cpu,
         "Not loaded",
         "The best available local runtime will be selected when the model loads.");
-
-    /// <summary>Raised when optional model download authentication changes.</summary>
-    public event EventHandler? ModelDownloadRequirementsChanged;
 
     /// <summary>
     /// Initializes a new instance of the Cohere Transcribe plugin.
@@ -72,7 +68,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.2.7";
+    public string PluginVersion => "1.3.0";
 
     /// <inheritdoc />
     public bool SupportsLocalLivePreview => true;
@@ -130,26 +126,6 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
     /// Gets whether individual Cohere model quantizations can be removed.
     /// </summary>
     public bool SupportsModelRemoval => true;
-
-    /// <summary>
-    /// Gets the optional Hugging Face authentication requirement for each model.
-    /// </summary>
-    public IReadOnlyList<PluginModelDownloadRequirement> ModelDownloadRequirements =>
-        TranscriptionModels
-            .Select(model => new PluginModelDownloadRequirement(
-                model.Id,
-                model.DisplayName,
-                HuggingFaceTokenRequirementId,
-                PluginModelDownloadRequirementKind.Credential,
-                Loc?.GetString("Settings.HuggingFaceToken") ?? "Hugging Face token (optional)",
-                Loc?.GetString("Settings.HuggingFaceTokenHint")
-                    ?? "Optional authentication for Hugging Face model downloads.",
-                IsRequired: false,
-                IsSatisfied: _huggingFaceToken is not null)
-            {
-                MoreInfoUri = new Uri("https://huggingface.co/settings/tokens")
-            })
-            .ToArray();
 
     /// <summary>
     /// Gets the language codes supported by Cohere Transcribe.
@@ -227,7 +203,8 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
 
         host.Log(
             PluginLogLevel.Info,
-            $"Activated local Cohere Transcribe support (CrispASR {CohereLocalAssetManager.CrispAsrVersion}).");
+            $"Activated local Cohere Transcribe support (CrispASR {CohereLocalAssetManager.Transcribe2CrispAsrVersion} for Transcribe 2, "
+            + $"{CohereLocalAssetManager.CrispAsrVersion} for 03-2026).");
     }
 
     /// <summary>
@@ -258,7 +235,8 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
     {
         ValidateModelId(modelId);
         if (_assets?.IsModelInstalled(modelId) != true) return false;
-        try { return _resolveBackends(_accelerationPreference).Any(_assets.IsRuntimeInstalled); }
+        var family = GetFamily(modelId);
+        try { return _resolveBackends(_accelerationPreference).Any(backend => _assets.IsRuntimeInstalled(family, backend)); }
         catch (Exception error) when (error is not OutOfMemoryException) { return false; }
     }
 
@@ -273,6 +251,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         ValidateModelId(modelId);
         EnsureSupportedPlatform();
         var assets = GetAssets();
+        var family = GetFamily(modelId);
 
         await _gate.WaitAsync(cancellationToken);
         var previousStatus = _accelerationStatus;
@@ -281,12 +260,14 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
             _accelerationStatus = new(
                 TranscriptionAccelerationBackend.Cpu,
                 "Downloading local model",
-                "Downloading SHA-256 verified Cohere, VAD, and language-ID files.");
+                CohereModelCatalog.Resolve(modelId).UsesAuxiliaryModels
+                    ? "Downloading SHA-256 verified Cohere, VAD, and language-ID files."
+                    : "Downloading the SHA-256 verified Cohere model file.");
 
-            var candidates = GetPreferredBackendCandidates(assets);
+            var candidates = GetPreferredBackendCandidates(assets, family);
             var initialBackend = candidates[0];
             var modelTransferSize = assets.GetModelTransferSize(modelId);
-            var totalBytes = modelTransferSize + assets.GetRuntimeTransferSize(initialBackend);
+            var totalBytes = modelTransferSize + assets.GetRuntimeTransferSize(family, initialBackend);
 
             var modelProgress = progress is null
                 ? null
@@ -302,7 +283,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
             {
                 try
                 {
-                    var runtimeSize = assets.GetRuntimeTransferSize(backend);
+                    var runtimeSize = assets.GetRuntimeTransferSize(family, backend);
                     var runtimeTotal = modelTransferSize + runtimeSize;
                     var runtimeProgress = progress is null
                         ? null
@@ -312,8 +293,8 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
                                 0,
                                 1)));
 
-                    _accelerationStatus = CreateInstallingStatus(backend);
-                    await assets.EnsureRuntimeAsync(backend, runtimeProgress, cancellationToken);
+                    _accelerationStatus = CreateInstallingStatus(backend, family);
+                    await assets.EnsureRuntimeAsync(family, backend, runtimeProgress, cancellationToken);
                     progress?.Report(1);
                     _accelerationStatus = CreatePendingStatus(_accelerationPreference);
                     return;
@@ -387,6 +368,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         EnsureSupportedPlatform();
 
         var assets = GetAssets();
+        var family = GetFamily(modelId);
         if (!assets.IsModelInstalled(modelId))
         {
             throw new FileNotFoundException(
@@ -402,7 +384,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
             IReadOnlyList<CrispAsrBackend> candidates;
             try
             {
-                candidates = GetPreferredBackendCandidates(assets);
+                candidates = GetPreferredBackendCandidates(assets, family);
             }
             catch (Exception error) when (error is not OperationCanceledException)
             { _accelerationStatus = CreateUnavailableStatus(_accelerationPreference, error.Message); throw; }
@@ -416,12 +398,12 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
                         && server.ActiveBackend == backend
                         && string.Equals(_loadedModelId, modelId, StringComparison.Ordinal))
                     {
-                        _accelerationStatus = CreateLoadedStatus(backend, fallbackDetail: null);
+                        _accelerationStatus = CreateLoadedStatus(backend, family, fallbackDetail: null);
                         return;
                     }
 
-                    _accelerationStatus = CreateInstallingStatus(backend);
-                    await assets.EnsureRuntimeAsync(backend, progress: null, cancellationToken);
+                    _accelerationStatus = CreateInstallingStatus(backend, family);
+                    await assets.EnsureRuntimeAsync(family, backend, progress: null, cancellationToken);
 
                     _accelerationStatus = new(
                         TranscriptionAccelerationBackend.Cpu,
@@ -430,7 +412,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
 
                     var configuration = new CrispAsrServerConfiguration(
                         modelId,
-                        assets.GetRuntimeExecutablePath(backend),
+                        assets.GetRuntimeExecutablePath(family, backend),
                         assets.GetModelPaths(modelId),
                         backend,
                         GetRecommendedThreadCount(Environment.ProcessorCount));
@@ -441,6 +423,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
                     _loadedModelId = modelId;
                     _accelerationStatus = CreateLoadedStatus(
                         backend,
+                        family,
                         lastError is null
                             ? null
                             : $"Automatic fallback after another local backend failed: {lastError.Message}");
@@ -479,8 +462,8 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         }
         catch (OperationCanceledException)
         {
-            _accelerationStatus = _loadedModelId is not null && _server is { IsRunning: true, ActiveBackend: { } backend }
-                ? CreateLoadedStatus(backend, fallbackDetail: null)
+            _accelerationStatus = _loadedModelId is { } loadedModelId && _server is { IsRunning: true, ActiveBackend: { } backend }
+                ? CreateLoadedStatus(backend, GetFamily(loadedModelId), fallbackDetail: null)
                 : CreatePendingStatus(_accelerationPreference);
             throw;
         }
@@ -508,15 +491,16 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
 
         if (_server is { IsRunning: true, ActiveBackend: { } activeBackend })
         {
+            var loadedFamily = _loadedModelId is { } loadedModelId ? GetFamily(loadedModelId) : CohereModelFamily.Transcribe2;
             if (preference == TranscriptionAccelerationPreference.Auto)
             {
-                _accelerationStatus = CreateLoadedStatus(activeBackend,
+                _accelerationStatus = CreateLoadedStatus(activeBackend, loadedFamily,
                     "Automatic selection prefers an installed compatible runtime on the next load.");
                 return;
             }
             var preferredBackend = GetPreferredBackendForStatus(preference);
             _accelerationStatus = preferredBackend == activeBackend
-                ? CreateLoadedStatus(activeBackend, fallbackDetail: null)
+                ? CreateLoadedStatus(activeBackend, loadedFamily, fallbackDetail: null)
                 : new TranscriptionAccelerationStatus(
                     ToPublicBackend(activeBackend),
                     $"Using {GetBackendDisplayName(activeBackend)}",
@@ -679,8 +663,6 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
 
     internal string? HuggingFaceToken => _huggingFaceToken;
 
-    internal IPluginLocalization? Loc => PortableLocalization.TryGet(_host);
-
     internal async Task SetHuggingFaceTokenAsync(string? token)
     {
         var normalized = PluginHuggingFaceTokenHelper.NormalizeToken(token);
@@ -701,56 +683,6 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
 
     internal static string? NormalizeHuggingFaceToken(string? token)
         => PluginHuggingFaceTokenHelper.NormalizeToken(token);
-
-    /// <summary>Validates and stores the optional Hugging Face token.</summary>
-    public async Task<PluginModelDownloadRequirementResult> SaveModelDownloadCredentialAsync(
-        string modelId,
-        string requirementId,
-        string credential,
-        CancellationToken ct)
-    {
-        if (!CohereModelCatalog.Contains(modelId)
-            || !string.Equals(requirementId, HuggingFaceTokenRequirementId, StringComparison.Ordinal))
-        {
-            return new PluginModelDownloadRequirementResult(false, "Unknown model download requirement.");
-        }
-
-        var isValid = await PluginHuggingFaceTokenHelper.ValidateTokenAsync(
-            credential,
-            _huggingFaceTokenValidationClient,
-            ct);
-        if (!isValid)
-        {
-            return new PluginModelDownloadRequirementResult(
-                false,
-                Loc?.GetString("Settings.InvalidToken") ?? "The Hugging Face token is invalid.");
-        }
-
-        await SetHuggingFaceTokenAsync(credential);
-        _host?.NotifyCapabilitiesChanged();
-        ModelDownloadRequirementsChanged?.Invoke(this, EventArgs.Empty);
-        return new PluginModelDownloadRequirementResult(
-            true,
-            Loc?.GetString("Settings.Saved") ?? "Token saved securely.");
-    }
-
-    /// <summary>Clears the optional Hugging Face token.</summary>
-    public async Task ClearModelDownloadCredentialAsync(
-        string modelId,
-        string requirementId,
-        CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        if (!CohereModelCatalog.Contains(modelId)
-            || !string.Equals(requirementId, HuggingFaceTokenRequirementId, StringComparison.Ordinal))
-        {
-            throw new ArgumentException("Unknown model download requirement.");
-        }
-
-        await SetHuggingFaceTokenAsync(null);
-        _host?.NotifyCapabilitiesChanged();
-        ModelDownloadRequirementsChanged?.Invoke(this, EventArgs.Empty);
-    }
 
     internal static bool IsExpectedSecretStorageFailure(Exception exception) =>
         exception is InvalidOperationException
@@ -849,13 +781,20 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         return true;
     }
 
-    private IReadOnlyList<CrispAsrBackend> GetPreferredBackendCandidates(ICohereLocalAssetManager assets)
+    private IReadOnlyList<CrispAsrBackend> GetPreferredBackendCandidates(
+        ICohereLocalAssetManager assets,
+        CohereModelFamily family)
     {
         var candidates = _resolveBackends(_accelerationPreference);
         return _accelerationPreference == TranscriptionAccelerationPreference.Auto
-            ? candidates.OrderByDescending(assets.IsRuntimeInstalled).ThenByDescending(assets.CanVerifyRuntimeCache).ToArray()
+            ? candidates
+                .OrderByDescending(backend => assets.IsRuntimeInstalled(family, backend))
+                .ThenByDescending(backend => assets.CanVerifyRuntimeCache(family, backend))
+                .ToArray()
             : candidates;
     }
+
+    private static CohereModelFamily GetFamily(string modelId) => CohereModelCatalog.Resolve(modelId).Family;
 
     private static TranscriptionAccelerationStatus CreatePendingStatus(
         TranscriptionAccelerationPreference preference)
@@ -891,19 +830,20 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
                 IsNativeLibraryAvailable("vulkan-1.dll"))[0]
         };
 
-    private static TranscriptionAccelerationStatus CreateInstallingStatus(CrispAsrBackend backend) =>
+    private static TranscriptionAccelerationStatus CreateInstallingStatus(CrispAsrBackend backend, CohereModelFamily family) =>
         new(
             TranscriptionAccelerationBackend.Cpu,
             $"Preparing {GetBackendDisplayName(backend)}",
-            $"Installing the verified local CrispASR {GetBackendDisplayName(backend)} runtime if needed.");
+            $"Installing the verified local CrispASR {CohereLocalAssetManager.GetRuntimeVersion(family)} {GetBackendDisplayName(backend)} runtime if needed.");
 
     private static TranscriptionAccelerationStatus CreateLoadedStatus(
         CrispAsrBackend backend,
+        CohereModelFamily family,
         string? fallbackDetail) =>
         new(
             ToPublicBackend(backend),
             $"Using {GetBackendDisplayName(backend)}",
-            fallbackDetail ?? $"CrispASR {CohereLocalAssetManager.CrispAsrVersion}, local loopback process.");
+            fallbackDetail ?? $"CrispASR {CohereLocalAssetManager.GetRuntimeVersion(family)}, local loopback process.");
 
     private static TranscriptionAccelerationStatus CreateUnavailableStatus(
         TranscriptionAccelerationPreference preference,
