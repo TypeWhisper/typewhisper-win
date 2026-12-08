@@ -12,7 +12,7 @@ namespace TypeWhisper.WinUI;
 // Increment only when the curated highlights change, not for every application build.
 internal sealed class WhatsNewWindow : Window
 {
-    internal const int ContentVersion = 1;
+    internal const int ContentVersion = 2;
     private bool _active;
     private bool _closed;
     private bool _focusedOnce;
@@ -59,12 +59,14 @@ internal sealed class WhatsNewWindow : Window
         heading.Children.Add(title);
         heading.Children.Add(Copy(Loc.T("A quick look at the latest improvements. Your settings stay as they are."), 14, muted: true));
         body.Children.Add(heading);
-        body.Children.Add(Highlight("search", Loc.T("Find your spoken language faster"),
-            Loc.T("Search long selection lists by typing a language name. Open Dictation in Settings to try it.")));
-        body.Children.Add(Highlight("layout", Loc.T("An app icon for your overlay"),
-            Loc.T("Show the icon of the app you dictate into as its own overlay widget in Appearance settings.")));
-        body.Children.Add(Highlight("globe", Loc.T("Browser dictation within reach"),
-            Loc.T("Find the browser extension in Integrations, alongside Raycast and the command-line tool.")));
+        // Builds without the optional modules name none of their features, as on the Premium page.
+        if (!HostModules.StubLinked)
+            body.Children.Add(Highlight("sparkle", Loc.T("Ask your History"),
+                Loc.T("Ask questions about everything you dictated and recorded, and see the sources of every answer. Open Ask History from the tray menu. Part of Premium.")));
+        body.Children.Add(Highlight("history", Loc.T("See how each text was made"),
+            Loc.T("History details now show how long the transcription took and which language model a workflow used.")));
+        body.Children.Add(Highlight("workflow", Loc.T("Send dictations to another app"),
+            Loc.T("With Send to app under a workflow's Behavior, the text can go to an app such as Discord while your game stays in front.")));
         var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 12, 0) };
         Grid.SetRow(scroll, 1); shell.Children.Add(scroll);

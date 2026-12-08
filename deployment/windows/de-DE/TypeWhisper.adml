@@ -5,6 +5,7 @@
   <resources>
     <stringTable>
       <string id="SUPPORTED_TypeWhisper_1_2">TypeWhisper für Windows 1.2 oder neuer</string>
+      <string id="SUPPORTED_TypeWhisper_1_3">TypeWhisper für Windows 1.3 oder neuer</string>
       <string id="TypeWhisper">TypeWhisper</string>
       <string id="TypeWhisper_Explain">Einstellungen für TypeWhisper für Windows 1.2 und neuer. Richtlinien in diesem Ordner werden erzwungen: Benutzer können sie in der App nicht ändern. Die App liest sie aus HKLM\SOFTWARE\Policies\TypeWhisper, erkennt Änderungen im laufenden Betrieb und schreibt den Schlüssel nie.</string>
       <string id="TypeWhisper_Recommended">Empfohlene Einstellungen (Benutzer können sie ändern)</string>
@@ -55,6 +56,11 @@ Aktiviert oder Nicht konfiguriert: Plugin-Downloads sind erlaubt.</string>
       <string id="AllowModelDownloads_Explain">Deaktiviert: Die App lädt keine Modelle oder Laufzeitdateien herunter: lokale Transkriptionsmodelle, Plugin-Modelle und lokale Textmodelle. Heruntergeladene Modelle funktionieren weiter. Benötigte Modelle sind mit der Bereitstellung auszurollen.
 
 Aktiviert oder Nicht konfiguriert: Modell-Downloads sind erlaubt.</string>
+
+      <string id="AllowHistoryAsk">Fragen zum Verlauf erlauben</string>
+      <string id="AllowHistoryAsk_Explain">Deaktiviert: Fragen zum Verlauf ist ausgeschaltet. Der Suchindex des Verlaufs und die gespeicherten Gespräche werden gelöscht, und der Verlauf bietet keine Fragen zu seinen Einträgen an. Fragen zum Verlauf ist eine Premium-Funktion der offiziellen TypeWhisper-Builds; Builds ohne diese Funktion melden den Wert als unbekannt.
+
+Aktiviert oder Nicht konfiguriert: Die Benutzer schalten Fragen zum Verlauf in seinen Einstellungen auf der Premium-Seite ein oder aus.</string>
 
       <string id="UpdateMode">Update-Modus der Anwendung</string>
       <string id="UpdateMode_Explain">Externe Bereitstellung: keine Update-Prüfungen, Downloads oder Installationen; die App verweist auf die Bereitstellung der Organisation. Nur prüfen: Die App prüft auf neue Versionen und zeigt sie an, installiert sie aber nie. Installation durch den Benutzer: Benutzer installieren ausdrücklich; nichts wird unbeaufsichtigt installiert. Eine maschinenweite Installation behandelt dies wie Nur prüfen.
