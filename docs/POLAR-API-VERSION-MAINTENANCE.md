@@ -102,7 +102,7 @@ The dates below are planning targets, not scheduled jobs or completed releases.
 | --- | --- | --- |
 | 2026-09-28 | Ship the `2026-04` pin and credential-preservation fix through direct/Velopack and Microsoft Store channels. | Shipped in 1.1.0 (2026-10-14) |
 | 2026-11-16 | Provision a dedicated sandbox license and run activation → validation → deactivation for commercial and supporter entitlements. | Not done; the `2026-10` move relies on the reference comparison and public probes above |
-| December 2026 | Ship the `2026-10` pin in Daily builds from `main`. Stable 1.2.x keeps `2026-04`; no backport to `release/1.2` for now (decided 2026-12-03). Stable gets the pin with its next release. | In review |
+| December 2026 | Ship the `2026-10` pin in Daily builds from `main`. Stable 1.2.x keeps `2026-04`; no backport to `release/1.2` (decided 2026-12-03 and again 2026-12-08). Stable gets the pin with 1.3.0, which has to be published before Polar's January 2027 release. | In Daily builds since #840; 1.3.0-rc.1 next |
 | Mid-March 2027 | After Polar's January 2027 release, move to `2027-01` and ship before `2026-10` is removed in the first week of April 2027. | Planned |
 
 For the real lifecycle check, use a sandbox-only organization/key, a unique device

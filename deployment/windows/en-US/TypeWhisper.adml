@@ -5,6 +5,7 @@
   <resources>
     <stringTable>
       <string id="SUPPORTED_TypeWhisper_1_2">TypeWhisper for Windows 1.2 or later</string>
+      <string id="SUPPORTED_TypeWhisper_1_3">TypeWhisper for Windows 1.3 or later</string>
       <string id="TypeWhisper">TypeWhisper</string>
       <string id="TypeWhisper_Explain">Settings for TypeWhisper for Windows 1.2 and later. Policies in this folder are enforced: users cannot change them in the app. The app reads them from HKLM\SOFTWARE\Policies\TypeWhisper, notices changes while running and never writes the key.</string>
       <string id="TypeWhisper_Recommended">Recommended settings (users can change)</string>
@@ -55,6 +56,11 @@ Enabled or Not Configured: plugin downloads are allowed.</string>
       <string id="AllowModelDownloads_Explain">Disabled: the app does not download models or runtime assets: local transcription models, plugin models and local text models. Downloaded models keep working. Provision the required models with the deployment.
 
 Enabled or Not Configured: model downloads are allowed.</string>
+
+      <string id="AllowHistoryAsk">Allow Ask History</string>
+      <string id="AllowHistoryAsk_Explain">Disabled: Ask History is turned off. Its search index of the History and its saved conversations are deleted, and History offers no questions about its entries. Ask History is a Premium feature of the official TypeWhisper builds; builds without it report this value as unknown.
+
+Enabled or Not Configured: users turn Ask History on or off in its settings on the Premium page.</string>
 
       <string id="UpdateMode">Application update mode</string>
       <string id="UpdateMode_Explain">External deployment: no update checks, downloads or installations; the app refers users to the organization's deployment. Check only: the app checks for and announces new versions but never installs them. User-initiated installation: users install explicitly; nothing installs unattended. A machine-wide installation treats this as Check only.

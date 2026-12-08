@@ -17,6 +17,9 @@ NS = {"p": "http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions"}
 ENFORCED_KEY = r"Software\Policies\TypeWhisper"
 RECOMMENDED_KEY = ENFORCED_KEY + r"\Recommended"
 LANGUAGES = ("en-US", "de-DE")
+# Keys only the optional modules of official builds declare, so they are not in ManagedPolicyKeys.All:
+# (name, kind, allows_recommendation, enumeration_maximum) as in schema_keys().
+MODULE_KEYS = [("AllowHistoryAsk", "Boolean", False, 0)]
 
 
 def schema_keys():
@@ -30,6 +33,11 @@ def schema_keys():
         maximum = re.search(r"EnumerationMaximum:\s*(\d+)", rest)
         entries.append((name, kind, "AllowsRecommendation: true" in rest, int(maximum.group(1)) if maximum else 0))
     return entries
+
+
+def template_keys():
+    """Every key the templates must cover: the app's own schema plus the module keys."""
+    return schema_keys() + MODULE_KEYS
 
 
 def policies():
@@ -80,7 +88,7 @@ class AdmxTemplateTests(unittest.TestCase):
                     scope[list_key[len(key) + 1:]] = ("list", element)
                 else:
                     scope[element.get("valueName")] = (tag, element)
-        for name, kind, allows_recommendation, maximum in schema_keys():
+        for name, kind, allows_recommendation, maximum in template_keys():
             with self.subTest(key=name):
                 self.assertIn(name, by_scope[ENFORCED_KEY], "enforced policy missing")
                 shape, element = by_scope[ENFORCED_KEY][name]
@@ -110,7 +118,7 @@ class AdmxTemplateTests(unittest.TestCase):
                     self.assertEqual(shape, by_scope[RECOMMENDED_KEY][name][0])
                 else:
                     self.assertNotIn(name, by_scope[RECOMMENDED_KEY], "restrictions cannot be recommended")
-        extra = set(by_scope[ENFORCED_KEY]) - {name for name, *_ in schema_keys()} - {name + "Configured" for name, *_ in schema_keys()}
+        extra = set(by_scope[ENFORCED_KEY]) - {name for name, *_ in template_keys()} - {name + "Configured" for name, *_ in template_keys()}
         self.assertEqual(set(), extra, "the template writes values the app does not read")
 
     def test_pairs_are_written_together(self):
@@ -143,7 +151,7 @@ class AdmxTemplateTests(unittest.TestCase):
     def test_supported_on_is_self_contained(self):
         root, policy_list = policies()
         definitions = {d.get("name") for d in root.findall("./p:supportedOn/p:definitions/p:definition", NS)}
-        self.assertEqual({"SUPPORTED_TypeWhisper_1_2"}, definitions)
+        self.assertEqual({"SUPPORTED_TypeWhisper_1_2", "SUPPORTED_TypeWhisper_1_3"}, definitions)
         self.assertEqual([], root.findall("./p:policyNamespaces/p:using", NS), "no dependency on other templates")
         for policy in policy_list:
             self.assertIn(policy.find("./p:supportedOn", NS).get("ref"), definitions)

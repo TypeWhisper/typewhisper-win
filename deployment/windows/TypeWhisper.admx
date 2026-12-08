@@ -14,6 +14,7 @@
   <supportedOn>
     <definitions>
       <definition name="SUPPORTED_TypeWhisper_1_2" displayName="$(string.SUPPORTED_TypeWhisper_1_2)" />
+      <definition name="SUPPORTED_TypeWhisper_1_3" displayName="$(string.SUPPORTED_TypeWhisper_1_3)" />
     </definitions>
   </supportedOn>
   <categories>
@@ -89,6 +90,13 @@
     <policy name="AllowModelDownloads" class="Machine" displayName="$(string.AllowModelDownloads)" explainText="$(string.AllowModelDownloads_Explain)" key="Software\Policies\TypeWhisper" valueName="AllowModelDownloads">
       <parentCategory ref="TypeWhisper" />
       <supportedOn ref="SUPPORTED_TypeWhisper_1_2" />
+      <enabledValue><decimal value="1" /></enabledValue>
+      <disabledValue><decimal value="0" /></disabledValue>
+    </policy>
+    <!-- Premium features of the official builds; builds without them report these values as unknown -->
+    <policy name="AllowHistoryAsk" class="Machine" displayName="$(string.AllowHistoryAsk)" explainText="$(string.AllowHistoryAsk_Explain)" key="Software\Policies\TypeWhisper" valueName="AllowHistoryAsk">
+      <parentCategory ref="TypeWhisper" />
+      <supportedOn ref="SUPPORTED_TypeWhisper_1_3" />
       <enabledValue><decimal value="1" /></enabledValue>
       <disabledValue><decimal value="0" /></disabledValue>
     </policy>
