@@ -408,17 +408,17 @@
     {
       "id": "com.typewhisper.granite-speech",
       "name": "IBM Granite Speech (Local)",
-      "version": "1.2.9",
-      "minHostVersion": "1.1.2",
+      "version": "1.2.10",
+      "minHostVersion": "1.3.0",
       "author": "TypeWhisper",
       "description": "Local IBM Granite 4.0 1B Speech transcription and live preview with managed PyTorch runtime",
       "categories": [
         "transcription"
       ],
       "locality": "local",
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-granite-speech-v1.2.9/com.typewhisper.granite-speech-1.2.9-win-x64.zip",
-      "sha256": "12fa74b6205465721b14b2416a4bfd35fb84429d60e9a4edcd1a48a59f96823a",
-      "size": 98921,
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-granite-speech-v1.2.10/com.typewhisper.granite-speech-1.2.10-win-x64.zip",
+      "sha256": "f2a3b21d6ace2acd5414add62778adb0373f2daca59340b77463fed487b2bbc0",
+      "size": 98925,
       "platforms": [
         "windows"
       ],
