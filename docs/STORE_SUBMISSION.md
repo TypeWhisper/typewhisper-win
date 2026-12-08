@@ -51,7 +51,7 @@ The automation then:
 
 1. Reads the two Store products and all flights on TypeWhisper. An existing submission or draft makes the run wait without changing it; a failed submission requires review. The exception is a beta draft this automation created whose commit failed (`CommitFailed`, recognized by its provenance marker with a source other than the published one): the plan lists it, and the submission job deletes it before creating new drafts. The first submissions must finish publishing before automatic updates can start.
 2. Compares the Daily source with each beta's last published source. Unchanged destinations are skipped, and an older or diverged source cannot replace a newer beta.
-3. Allocates a version on the release line of `main` (`RELEASE_LINE` in `eng/store_beta_release.py`, currently `1.3`) above the packages currently visible in the regular submission, all flights, and public beta. The fourth component remains zero. Exhausting the numeric build component requires deliberately updating the release line.
+3. Allocates a version on the release line of `main` (`RELEASE_LINE` in `eng/store_beta_release.py`, currently `1.4`) above the packages currently visible in the regular submission, all flights, and public beta. The fourth component remains zero. Exhausting the numeric build component requires deliberately updating the release line.
 4. Calls **Store** to build x64 packages for the selected destinations at the exact Daily commit. The receipts record the checked-out source, not the newer workflow commit.
 5. Verifies receipts, hashes, manifest identities, architectures and required payloads, then rechecks Store state before writing. It creates new submissions, retains listing/rating/availability data, replaces the packages, and requests publication after certification.
 
@@ -141,7 +141,7 @@ Increment the numeric build component for every changed package within a product
 
 Beta/RC status belongs to the submission, not a version suffix. The app displays the numeric build version. Do not reset the final package to `1.1.0.0` after distributing higher beta versions.
 
-Since `main` moved to 1.3, the Internal Beta flight and the public beta receive 1.3 versions, so their packages no longer match 1.2. Package a 1.2 Stable or 1.2.x submission from its `release/1.2` commit with a 1.2 version above every 1.2 package already uploaded, including the 1.2 betas. The 1.3 betas stay higher, so testers keep receiving them.
+Since `main` moved to 1.4, the Internal Beta flight and the public beta receive 1.4 versions, so their packages no longer match 1.3. Package a 1.3 Stable or 1.3.x submission from its `release/1.3` commit with a 1.3 version above every 1.3 package already uploaded, including the 1.3 betas. The 1.4 betas stay higher, so testers keep receiving them.
 
 ## Submit and promote
 
