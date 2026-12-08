@@ -278,6 +278,27 @@
       ]
     },
     {
+      "id": "com.typewhisper.games",
+      "name": "Games",
+      "version": "1.0.0",
+      "minHostVersion": "1.3.0",
+      "author": "TypeWhisper",
+      "description": "Dictate into game chats: the chat opens, your text goes in and is sent. World of Warcraft with a cast bar in the game, and any game you add with its chat key.",
+      "categories": [
+        "integrations"
+      ],
+      "locality": "local",
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-games-v1.0.0/com.typewhisper.games-1.0.0-win-x64.zip",
+      "sha256": "043299608ac369aa734a3b9298eb6f7b9e96f2eb1d0a581c96dc98ff950c3645",
+      "size": 70365,
+      "platforms": [
+        "windows"
+      ],
+      "supportedArchitectures": [
+        "x64"
+      ]
+    },
+    {
       "id": "com.typewhisper.gemma-local",
       "name": "Gemma 3 (Local)",
       "version": "1.2.5",
