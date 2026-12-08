@@ -619,7 +619,7 @@
     {
       "id": "com.typewhisper.openai",
       "name": "OpenAI / ChatGPT",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "minHostVersion": "1.3.0",
       "author": "TypeWhisper",
       "description": "OpenAI transcription, prompt processing, and text-to-speech with dynamic API and ChatGPT model catalogs. STT/TTS require an API key; prompts can use ChatGPT login.",
@@ -629,9 +629,9 @@
         "tts"
       ],
       "locality": "cloud",
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-openai-v1.2.0/com.typewhisper.openai-1.2.0-win-x64.zip",
-      "sha256": "5f1275d5058158ff5dd473dc22dace5f8430dd9de63a37a549d7dce0c09e5e08",
-      "size": 511345,
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-openai-v1.2.1/com.typewhisper.openai-1.2.1-win-x64.zip",
+      "sha256": "4bc70bd832f994e526311109fdde7a6334067564ad980e5da3aff1791a0bc32d",
+      "size": 511517,
       "platforms": [
         "windows"
       ],
