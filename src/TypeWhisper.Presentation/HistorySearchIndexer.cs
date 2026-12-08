@@ -27,6 +27,8 @@ public sealed class HistorySearchIndexer
     // How often per launch the index is built again after it was deleted for damage, so a file that keeps breaking
     // does not keep the PC busy.
     private const int RebuildsAfterDamage = 3;
+    // The longest wait before a failed deletion is tried again; the wait doubles from the retry delay up to it.
+    private static readonly TimeSpan LongestDeletionRetryDelay = TimeSpan.FromMinutes(5);
 
     private readonly IHistoryService _history;
     private readonly HistorySearchIndex _index;
@@ -53,6 +55,7 @@ public sealed class HistorySearchIndexer
     private Dictionary<string, string>? _known;
     private bool _integrityCheckDue;
     private int _failures;
+    private int _deletionFailures;
     private int _rebuilds;
     private bool _stalled;
 
@@ -115,6 +118,10 @@ public sealed class HistorySearchIndexer
     }
 
     /// <summary>Turns the index off and deletes it.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The index could not be deleted, for example while another program holds its file. It stays off, and the deletion
+    /// is tried again in the background, each time a little later, until it works or the index is prepared again.
+    /// </exception>
     public async Task DisableAsync(CancellationToken cancellationToken = default)
     {
         if (_stopped) return;
@@ -225,7 +232,12 @@ public sealed class HistorySearchIndexer
         {
             if (!again)
             {
-                try { await _wake.WaitAsync(_stopping.Token).ConfigureAwait(false); }
+                try
+                {
+                    // A deletion that failed is tried again after a while; everything else waits for the next wake.
+                    if (_disableRequested) await _wake.WaitAsync(DeletionRetryDelay(), _stopping.Token).ConfigureAwait(false);
+                    else await _wake.WaitAsync(_stopping.Token).ConfigureAwait(false);
+                }
                 catch (OperationCanceledException) { break; }
             }
             long pass;
@@ -238,8 +250,9 @@ public sealed class HistorySearchIndexer
                 _stalled = true;
                 again = false;
             }
-            // Idle: nothing due, the index is off, or the indexer gave up until the next change, which its waiters learn.
-            if (!again) CompleteWaiters(pass, _stalled ? new InvalidOperationException("The History search index could not catch up with History.") : null);
+            // Idle: nothing due, the index is off, a deletion waits for its next try, or the indexer gave up until the next
+            // change. Its waiters learn which.
+            if (!again) CompleteWaiters(pass, Failure());
         }
         CompleteWaiters();
     }
@@ -249,11 +262,18 @@ public sealed class HistorySearchIndexer
     {
         if (_disableRequested)
         {
-            _disableRequested = false;
             _known = null;
-            if (!_index.Destroy()) _report("history-search.delete-failed", new IOException("The search index could not be deleted."));
+            if (_index.Destroy())
+            {
+                _disableRequested = false;
+                _deletionFailures = 0;
+            }
+            // Text of History may still be in the folder, so the request stays until a later try works or PrepareAsync
+            // takes it back. Only the first failure is reported.
+            else if (_deletionFailures++ == 0) _report("history-search.delete-failed", new IOException("The search index could not be deleted."));
             return false;
         }
+        _deletionFailures = 0;
         if (!_enabled || _stalled) return false;
         if (_damaged)
         {
@@ -387,6 +407,20 @@ public sealed class HistorySearchIndexer
         _report("history-search.delete-failed", new IOException("The search index could not be deleted."));
         // Trying again at once would fail the same way; the next History change or preparation tries again.
         _stalled = true;
+    }
+
+    // What the waiters of a pass after which the indexer rests learn: nothing when the work is done.
+    private InvalidOperationException? Failure() =>
+        _disableRequested && _deletionFailures > 0 ? new InvalidOperationException("The History search index could not be deleted.")
+        : _stalled ? new InvalidOperationException("The History search index could not catch up with History.")
+        : null;
+
+    // How long a failed deletion waits for its next try: the retry delay, doubled with every further failure.
+    private TimeSpan DeletionRetryDelay()
+    {
+        var delay = _retryDelay;
+        for (var failure = 1; failure < _deletionFailures && delay < LongestDeletionRetryDelay; failure++) delay *= 2;
+        return delay < LongestDeletionRetryDelay ? delay : LongestDeletionRetryDelay;
     }
 
     // Completes the waiters that registered before `pass` started, or every waiter; with an error, they fail.
