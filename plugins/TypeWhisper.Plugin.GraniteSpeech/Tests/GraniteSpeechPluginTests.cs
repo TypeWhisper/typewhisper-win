@@ -122,6 +122,10 @@ public sealed class GraniteSpeechPluginTests
             await sut.ActivateAsync(new FakePluginHostServices(root));
             Assert.False(sut.IsConfigured);
             await sut.SaveTextSettingAsync("device", "Cpu", default);
+            // Runtimes set up by 1.2.9 and earlier still have filelock 4.2.10 or older and need setup again.
+            Assert.EndsWith("-v2", GraniteSpeechPlugin.RuntimeRevision);
+            await File.WriteAllTextAsync(marker, "torch-2.13.0-v1|cpu");
+            Assert.False(sut.IsConfigured);
             await File.WriteAllTextAsync(marker, GraniteSpeechPlugin.RuntimeRevision + "|cpu");
             Assert.True(sut.IsConfigured);
             await sut.SaveTextSettingAsync("device", "NvidiaCuda", default);
