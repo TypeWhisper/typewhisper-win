@@ -21,7 +21,7 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
 {
     private const string BaseUrl = "https://api.openai.com";
     private const string ChatGptModelsEndpoint = "https://chatgpt.com/backend-api/codex/models";
-    private const string PluginVersionValue = "1.2.0";
+    private const string PluginVersionValue = "1.2.1";
     private const int TranscriptionUploadBitRate = 48_000;
     private const string ApiKeySecretName = "api-key";
     private const string SelectedModelSettingName = "selectedModel";
@@ -673,12 +673,20 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
 
     internal static bool UsesResponsesApi(string modelId) =>
         modelId.StartsWith("gpt-5", StringComparison.OrdinalIgnoreCase)
+        || IsGpt6Model(modelId)
         || modelId.Equals("o1-pro", StringComparison.OrdinalIgnoreCase)
         || modelId.StartsWith("o1-pro-", StringComparison.OrdinalIgnoreCase)
         || modelId.Equals("o3-pro", StringComparison.OrdinalIgnoreCase)
-        || modelId.StartsWith("o3-pro-", StringComparison.OrdinalIgnoreCase)
-        || modelId.Equals("gpt-6-astra", StringComparison.OrdinalIgnoreCase)
-        || modelId.StartsWith("gpt-6-astra-", StringComparison.OrdinalIgnoreCase);
+        || modelId.StartsWith("o3-pro-", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// GPT-6 Astra, Luna and Sol, GPT-6.1 Sol and Terra, GPT-6.2 Astra and Sol, their snapshots and the
+    /// GPT-6 models that follow them. They are reasoning models like GPT-5, so they take the same path.
+    /// </summary>
+    internal static bool IsGpt6Model(string modelId) =>
+        modelId.Equals("gpt-6", StringComparison.OrdinalIgnoreCase)
+        || modelId.StartsWith("gpt-6-", StringComparison.OrdinalIgnoreCase)
+        || modelId.StartsWith("gpt-6.", StringComparison.OrdinalIgnoreCase);
 
     internal static bool SupportsReasoningEffort(string modelId) => SupportedReasoningEfforts(modelId).Length > 0;
 
@@ -688,12 +696,12 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
             || modelId.StartsWith("o3", StringComparison.OrdinalIgnoreCase)
             || modelId.StartsWith("o4", StringComparison.OrdinalIgnoreCase));
 
-    // Matches the macOS plugin's per-model reasoning capabilities.
+    // GPT-5 and older match the macOS plugin's per-model reasoning capabilities.
     internal static string[] SupportedReasoningEfforts(string modelId)
     {
         var id = modelId.ToLowerInvariant();
         if (id.Contains("-chat")) return [];
-        if (id == "gpt-6-astra" || id.StartsWith("gpt-6-astra-")) return ["low", "medium", "high", "xhigh", "max"];
+        if (IsGpt6Model(id)) return Gpt6ReasoningEfforts(id);
         if (id.StartsWith("gpt-5.6")) return ["none", "low", "medium", "high", "xhigh", "max"];
         if (id.StartsWith("gpt-5.5-pro") || id.StartsWith("gpt-5.4-pro") || id.StartsWith("gpt-5.2-pro")) return ["medium", "high", "xhigh"];
         if (id.StartsWith("gpt-5-pro")) return ["high"];
@@ -707,6 +715,16 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
         return [];
     }
 
+    // Checked against the API in December 2026: every GPT-6 model takes "low" to "max", but only Luna,
+    // the first Sol and GPT-6.1 Terra take "none". Astra, GPT-6.1 Sol and GPT-6.2 reject it with HTTP 400.
+    private static string[] Gpt6ReasoningEfforts(string id) =>
+        IsModelOrSnapshot(id, "gpt-6-luna") || IsModelOrSnapshot(id, "gpt-6-sol") || IsModelOrSnapshot(id, "gpt-6.1-terra")
+            ? ["none", "low", "medium", "high", "xhigh", "max"]
+            : ["low", "medium", "high", "xhigh", "max"];
+
+    private static bool IsModelOrSnapshot(string id, string model) =>
+        id == model || id.StartsWith(model + "-", StringComparison.Ordinal);
+
     private string? EffectiveReasoningEffort(string modelId)
     {
         var supported = SupportedReasoningEfforts(modelId);
@@ -716,15 +734,18 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
         return supported.Contains("medium") ? "medium" : supported.FirstOrDefault();
     }
 
+    // Chat Completions deprecated max_tokens, and reasoning models reject it with HTTP 400. Only the
+    // GPT-3.5 and GPT-4 generations, ChatGPT-4o and fine-tunes keep the parameter they were always sent,
+    // so a model family this list does not know yet gets the one every current model accepts.
     internal static string OutputTokenParameter(string modelId)
     {
         var lowered = modelId.ToLowerInvariant();
-        return UsesResponsesApi(modelId)
-            || lowered.StartsWith("o1", StringComparison.Ordinal)
-            || lowered.StartsWith("o3", StringComparison.Ordinal)
-            || lowered.StartsWith("o4", StringComparison.Ordinal)
-            ? "max_completion_tokens"
-            : "max_tokens";
+        return lowered.StartsWith("gpt-3.5", StringComparison.Ordinal)
+            || lowered.StartsWith("gpt-4", StringComparison.Ordinal)
+            || lowered.StartsWith("chatgpt-", StringComparison.Ordinal)
+            || lowered.StartsWith("ft:", StringComparison.Ordinal)
+            ? "max_tokens"
+            : "max_completion_tokens";
     }
 
     internal static bool SupportsCustomTemperature(string modelId, string? reasoningEffort = null) =>
@@ -733,7 +754,8 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     internal static double? ChatCompletionTemperature(string modelId, string? reasoningEffort)
     {
         var lowered = modelId.ToLowerInvariant();
-        if (lowered == "gpt-6-astra" || lowered.StartsWith("gpt-6-astra-")) return null;
+        // GPT-6 rejects a temperature unless reasoning effort is "none", so these models keep the provider default.
+        if (IsGpt6Model(lowered)) return null;
         if (lowered.StartsWith("gpt-5", StringComparison.Ordinal))
             return (lowered.StartsWith("gpt-5.1") || lowered.StartsWith("gpt-5.2")) && reasoningEffort == "none" ? 0.3 : null;
         if (lowered.StartsWith("o1") || lowered.StartsWith("o3") || lowered.StartsWith("o4")) return null;

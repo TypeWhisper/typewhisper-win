@@ -18,7 +18,7 @@ Dictation and speech require an OpenAI API key even when ChatGPT login is select
 
 Portable tests cover HTTP/WebSocket requests, completion and cancellation, protected-session persistence, classified errors, speech output selection, settings ordering and German labels. Package tests cover install, configuration, execution, restart and uninstall/reinstall; same-version replacements are rejected. Validate actual package updates and installed 1.0/1.1 coexistence separately.
 
-Translation requests omit the source-language field. Recognized media-probe failures retain the WAV retry. GPT-6 Astra uses Responses without unsupported temperature parameters; non-chat live/instruct models are excluded from text discovery.
+Translation requests omit the source-language field. Recognized media-probe failures retain the WAV retry. Every GPT-6 model (Astra, Luna, Sol, Terra and their successors) uses Responses without unsupported temperature parameters and offers only the reasoning levels it accepts: `none` only for GPT-6 Luna, GPT-6 Sol and GPT-6.1 Terra. Chat Completions sends `max_tokens` only to GPT-3.5, GPT-4, ChatGPT-4o and fine-tuned models, and `max_completion_tokens` to everything else; non-chat live/instruct models are excluded from text discovery.
 
 Run the provider tests with `dotnet test plugins/TypeWhisper.Plugin.OpenAi/Tests/TypeWhisper.Plugin.OpenAi.Portable.Tests.csproj -c Release`. `portable.proj` supplies the standard package build/copy contract; package the staged plugin directory, excluding host SDK assemblies and credentials.
 
