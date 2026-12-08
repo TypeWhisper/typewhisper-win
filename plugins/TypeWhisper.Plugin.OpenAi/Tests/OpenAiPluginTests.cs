@@ -215,12 +215,30 @@ public partial class OpenAiPluginTests
     }
 
     [Fact]
-    public void UsesResponsesApi_OnlyForGPT5Models()
+    public void UsesResponsesApi_OnlyForGPT5AndGPT6Models()
     {
         Assert.True(OpenAiPlugin.UsesResponsesApi("gpt-5.5"));
         Assert.True(OpenAiPlugin.UsesResponsesApi("gpt-5.4-mini"));
+        Assert.True(OpenAiPlugin.UsesResponsesApi("gpt-6-luna"));
+        Assert.True(OpenAiPlugin.UsesResponsesApi("GPT-6.1-Terra"));
+        Assert.True(OpenAiPlugin.UsesResponsesApi("gpt-6.2-sol"));
+        Assert.False(OpenAiPlugin.UsesResponsesApi("gpt-60"));
         Assert.False(OpenAiPlugin.UsesResponsesApi("gpt-4o"));
     }
+
+    [Theory]
+    [InlineData("gpt-6-luna", "max_completion_tokens")]
+    [InlineData("gpt-6.1-terra", "max_completion_tokens")]
+    [InlineData("gpt-5.5", "max_completion_tokens")]
+    [InlineData("o4-mini", "max_completion_tokens")]
+    [InlineData("gpt-7-nova", "max_completion_tokens")]
+    [InlineData("gpt-4o", "max_tokens")]
+    [InlineData("gpt-4.1-mini", "max_tokens")]
+    [InlineData("gpt-3.5-turbo", "max_tokens")]
+    [InlineData("chatgpt-4o-latest", "max_tokens")]
+    [InlineData("ft:gpt-4o-mini-2024-07-18:acme::abc123", "max_tokens")]
+    public void OutputTokenParameter_KeepsMaxTokensOnlyForLegacyChatModels(string model, string expected) =>
+        Assert.Equal(expected, OpenAiPlugin.OutputTokenParameter(model));
 
     [Fact]
     public void ResponsesRequestBody_UsesStoreFalseAndReasoning()
@@ -815,6 +833,11 @@ public partial class OpenAiPluginTests
     [InlineData("gpt-5.5")]
     [InlineData("gpt-6-astra")]
     [InlineData("gpt-6-astra-2026-09-10")]
+    [InlineData("gpt-6-luna")]
+    [InlineData("gpt-6-sol")]
+    [InlineData("gpt-6.1-sol")]
+    [InlineData("gpt-6.1-terra")]
+    [InlineData("gpt-6.2-astra")]
     public async Task ProcessAsync_UsesResponsesApiForModernReasoningModels(string model)
     {
         HttpRequestMessage? capturedRequest = null;
@@ -846,6 +869,80 @@ public partial class OpenAiPluginTests
         Assert.False(doc.RootElement.GetProperty("store").GetBoolean());
         Assert.Equal("medium", doc.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
         Assert.False(doc.RootElement.TryGetProperty("temperature", out _));
+        Assert.False(doc.RootElement.TryGetProperty("max_tokens", out _));
+    }
+
+    [Theory]
+    [InlineData("gpt-6-luna", "none", "none")]
+    [InlineData("gpt-6-luna", "max", "max")]
+    [InlineData("gpt-6-sol", "none", "none")]
+    [InlineData("gpt-6.1-terra", "none", "none")]
+    [InlineData("gpt-6-astra", "none", "medium")]
+    [InlineData("gpt-6-astra", "max", "max")]
+    [InlineData("gpt-6.1-sol", "none", "medium")]
+    [InlineData("gpt-6.2-astra", "none", "medium")]
+    [InlineData("gpt-6.2-sol", "max", "max")]
+    [InlineData("gpt-6.2-sol-healthcare", "none", "medium")]
+    [InlineData("gpt-6-luna", "minimal", "none")]
+    public async Task ProcessAsync_SendsTheSavedReasoningEffortOnlyWhenTheGpt6ModelAcceptsIt(
+        string model, string savedEffort, string expectedEffort)
+    {
+        string? capturedBody = null;
+        var handler = new CapturingHandler((_, body) =>
+        {
+            capturedBody = body;
+            return Task.FromResult(JsonResponse("""{"output_text":"Hello, how are you?"}"""));
+        });
+
+        using var httpClient = new HttpClient(handler);
+        var host = new TestPluginHostServices();
+        host.Secrets["api-key"] = "sk-live";
+        host.SetSetting("reasoningEffort", savedEffort);
+        host.SetSetting("llmTemperatureMode", "custom");
+        host.SetSetting("llmTemperatureValue", 0.7);
+        var sut = new OpenAiPlugin(httpClient, _ => new FakeTtsPlaybackSession());
+        await sut.ActivateAsync(host);
+
+        var result = await sut.ProcessAsync("Return only corrected text.", "hello how are you", model, CancellationToken.None);
+
+        Assert.Equal("Hello, how are you?", result);
+        using var doc = JsonDocument.Parse(capturedBody!);
+        Assert.Equal(expectedEffort, doc.RootElement.GetProperty("reasoning").GetProperty("effort").GetString());
+        Assert.False(doc.RootElement.TryGetProperty("temperature", out _));
+        Assert.Equal(
+            LlmOutputTokenBudget.CalculateWithReasoningReserve("Return only corrected text.", "hello how are you"),
+            doc.RootElement.GetProperty("max_output_tokens").GetInt32());
+    }
+
+    [Fact]
+    public async Task ProcessAsync_SendsMaxCompletionTokensToChatModelsOfAnUnknownFamily()
+    {
+        string? capturedBody = null;
+        var handler = new CapturingHandler((_, body) =>
+        {
+            capturedBody = body;
+            return Task.FromResult(JsonResponse("""
+            {
+              "choices": [
+                { "message": { "content": "Hello, how are you?" } }
+              ]
+            }
+            """));
+        });
+
+        using var httpClient = new HttpClient(handler);
+        var host = new TestPluginHostServices();
+        host.Secrets["api-key"] = "sk-live";
+        var sut = new OpenAiPlugin(httpClient, _ => new FakeTtsPlaybackSession());
+        await sut.ActivateAsync(host);
+
+        var result = await sut.ProcessAsync("Return only corrected text.", "hello how are you", "gpt-7-nova", CancellationToken.None);
+
+        Assert.Equal("Hello, how are you?", result);
+        using var doc = JsonDocument.Parse(capturedBody!);
+        Assert.Equal(
+            LlmOutputTokenBudget.Calculate("Return only corrected text.", "hello how are you"),
+            doc.RootElement.GetProperty("max_completion_tokens").GetInt32());
         Assert.False(doc.RootElement.TryGetProperty("max_tokens", out _));
     }
 
@@ -1018,7 +1115,7 @@ public partial class OpenAiPluginTests
         Assert.Null(host.GetSetting<OpenAiPlugin.LlmSelectionSnapshot>("llmSelection"));
         Assert.Equal("stale-model", host.GetSetting<string>("selectedLLMModel"));
         Assert.Equal(
-            "https://chatgpt.com/backend-api/codex/models?client_version=1.2.0",
+            "https://chatgpt.com/backend-api/codex/models?client_version=1.2.1",
             capturedRequest?.RequestUri?.ToString());
         Assert.Equal("Bearer access-token", capturedRequest?.Headers.Authorization?.ToString());
         Assert.Equal(
@@ -1083,7 +1180,7 @@ public partial class OpenAiPluginTests
         Assert.Equal(
             [
                 "https://auth.openai.com/oauth/token",
-                "https://chatgpt.com/backend-api/codex/models?client_version=1.2.0",
+                "https://chatgpt.com/backend-api/codex/models?client_version=1.2.1",
             ],
             requestedUris);
         Assert.Equal(["gpt-5.6-sol"], models.Select(model => model.Id).ToArray());
