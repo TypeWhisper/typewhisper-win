@@ -569,6 +569,51 @@ public sealed class HistorySearchIndexerTests : IDisposable
     }
 
     [Fact]
+    public async Task ADisableThatCannotDeleteTheIndexFailsAndDeletesItOnceItCan()
+    {
+        // The test keeps the file open to block its deletion, which only Windows refuses.
+        if (!OperatingSystem.IsWindows()) return;
+        _history.Replace(HistorySearchTestData.Record("a", "budget"));
+        var indexer = Indexer();
+        await indexer.PrepareAsync();
+        _index.Close();
+
+        using (new FileStream(Path.Join(_directory, HistorySearchIndex.FileName), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(() => indexer.DisableAsync());
+            Assert.False(indexer.IsEnabled);
+            // Several tries pass while the file is held, and only the first failure is reported.
+            await Task.Delay(300);
+            Assert.True(_index.Exists);
+        }
+
+        await Eventually(() => !_index.Exists);
+        Assert.Equal(["history-search.delete-failed"], _failures);
+        await indexer.DisableAsync();
+        Assert.False(_index.Exists);
+    }
+
+    [Fact]
+    public async Task PreparingTakesBackADeletionThatFailed()
+    {
+        // The test keeps the file open to block its deletion, which only Windows refuses.
+        if (!OperatingSystem.IsWindows()) return;
+        _history.Replace(HistorySearchTestData.Record("a", "budget"));
+        var indexer = Indexer();
+        await indexer.PrepareAsync();
+        _index.Close();
+
+        using (new FileStream(Path.Join(_directory, HistorySearchIndex.FileName), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            await Assert.ThrowsAsync<InvalidOperationException>(() => indexer.DisableAsync());
+        await indexer.PrepareAsync();
+
+        // No deletion is left that would remove the prepared index.
+        await Task.Delay(300);
+        Assert.True(indexer.IsEnabled);
+        Assert.Equal(["a"], Indexed());
+    }
+
+    [Fact]
     public async Task NothingWaitsForAnIndexerThatStopped()
     {
         _history.Replace(HistorySearchTestData.Record("a", "budget"));
