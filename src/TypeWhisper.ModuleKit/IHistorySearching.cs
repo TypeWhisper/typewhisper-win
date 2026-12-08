@@ -22,6 +22,11 @@ public interface IHistorySearching
     Task PrepareAsync(CancellationToken cancellationToken = default);
 
     /// <summary>Turns the index off and deletes it. Reads find nothing until <see cref="PrepareAsync"/>.</summary>
+    /// <param name="cancellationToken">Stops waiting; the index stays off and is deleted in the background.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The index could not be deleted, for example while another program holds its file. It stays off, and the host
+    /// tries the deletion again in the background until it works or <see cref="PrepareAsync"/> turns the index on.
+    /// </exception>
     Task DisableAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
