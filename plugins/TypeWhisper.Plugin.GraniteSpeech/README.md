@@ -2,7 +2,7 @@
 
 Local Granite Speech transcription with the Windows Python/PyTorch sidecar, model management and packaged scripts.
 
-Version `1.2.9`; plugin ID `com.typewhisper.granite-speech`; minimum host `1.3.0`.
+Version `1.2.10`; plugin ID `com.typewhisper.granite-speech`; minimum host `1.3.0`.
 
 ## Setup
 
@@ -11,6 +11,8 @@ Download the model and managed runtime through the engine controls. The runtime 
 The managed runtime pins patched PyTorch 2.13.0 and TorchAudio 2.11.0. Older runtime markers require setup again; cached model files are retained. Switching a CPU-only runtime to CUDA also requires setup again. The explicit Remove model and runtime action can remove this provider's only model even while selected, preserving settings. CUDA devices without bfloat16 support use float32. Generation budgets scale with audio duration and detect output-limit termination instead of silently accepting truncated text.
 
 Python packages install from a fully resolved lock file per device flavor (`Scripts/requirements-cpu.lock.txt`, `Scripts/requirements-cu130.lock.txt`) with `pip --require-hashes --no-deps --only-binary :all:`. pip accepts only wheels whose SHA-256 is listed, whichever of the PyTorch and PyPI indexes serves them, and resolves no further packages. `requirements.txt` keeps the direct pins; regenerate both lock files after changing it, with the `uv pip compile` command noted at the top of each lock file.
+
+A lock file change reaches existing installs only when the runtime revision suffix in `GraniteSpeechPlugin.RuntimeRevision` goes up. The model then shows as not downloaded until the next setup, which runs pip again over the installed packages: pip skips every wheel already at its locked version, so torch is not downloaded again, and the model files are only checked against the pinned revision. 1.2.10 raises it to `v2` for filelock 4.3.0. Runtimes set up before the lock files existed also move to the locked package set with it.
 
 Python is launched through Windows extended-length paths so pip can install deeply nested wheel contents inside the profile directory without changing Windows settings or relying on short-name aliases.
 

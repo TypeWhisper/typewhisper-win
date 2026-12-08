@@ -19,7 +19,10 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
     private const string ModelId = "granite-4.0-1b-speech";
     private static readonly string TorchRequirement = ReadRequirement("torch");
     private static readonly string TorchAudioRequirement = ReadRequirement("torchaudio");
-    internal static string RuntimeRevision => TorchRequirement.Replace("==", "-", StringComparison.Ordinal) + "-v1";
+    // Raise the suffix when a lock file change must reach existing runtimes. Setup then runs pip again over the
+    // installed packages; pip skips every wheel that is already at its locked version, so torch is not downloaded
+    // again. v2: filelock 4.3.0 security fixes, and runtimes installed before the lock files move to the locked set.
+    internal static string RuntimeRevision => TorchRequirement.Replace("==", "-", StringComparison.Ordinal) + "-v2";
     internal static string RuntimeWheels(string device)
     {
         var flavor = RuntimeFlavor(device);
@@ -77,7 +80,7 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.2.9";
+    public string PluginVersion => "1.2.10";
 
     // ITranscriptionEnginePlugin
     /// <summary>
