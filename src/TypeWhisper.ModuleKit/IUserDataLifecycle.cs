@@ -4,7 +4,8 @@ namespace TypeWhisper.ModuleKit;
 /// <remarks>
 /// Files in <see cref="DataFolder"/> are exported by "Export all data" and erased by "Delete all data", following the
 /// same rules as the host's own files: for example, files ending in <c>.secret</c>, <c>.dat</c> or <c>.tmp</c> stay out
-/// of the export.
+/// of the export. The export also leaves out the <c>models</c> folder directly inside <see cref="DataFolder"/>: keep
+/// files there that can be downloaded again, such as models (since ModuleKit 1.3). "Delete all data" erases it too.
 /// </remarks>
 public interface IUserDataLifecycle
 {

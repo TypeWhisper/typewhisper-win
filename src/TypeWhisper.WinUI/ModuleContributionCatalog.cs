@@ -22,6 +22,8 @@ internal sealed partial class ModuleContributionCatalog
     internal IReadOnlyList<ModuleFileTranscriptionOption> FileTranscriptionOptions { get; private init; } = [];
     internal IReadOnlyList<ModuleFileTranscriptionHook> FileTranscriptionHooks { get; private init; } = [];
     internal IReadOnlyList<ModuleHistorySidebarGroup> HistorySidebarGroups { get; private init; } = [];
+    // Their identifiers also name folders, so they follow the stricter rules of module data folders.
+    internal IReadOnlyList<IModuleTranscriptionEngine> TranscriptionEngines { get; private init; } = [];
 
     internal IEnumerable<ModuleSettingsSection> SectionsFor(ModuleSettingsPage page) => SettingsSections.Where(section => section.Page == page);
 
@@ -78,8 +80,17 @@ internal sealed partial class ModuleContributionCatalog
             FileTranscriptionHooks = Accept("file-transcription-hook", contributions.FileTranscriptionCompleted, item => item.Id,
                 item => item.Completed is not null, report),
             HistorySidebarGroups = Accept("history-sidebar-group", contributions.HistorySidebarGroups, item => item.Id,
-                item => !string.IsNullOrWhiteSpace(item.Title) && item.Entries is not null && item.CreateView is not null, report)
+                item => !string.IsNullOrWhiteSpace(item.Title) && item.Entries is not null && item.CreateView is not null, report),
+            TranscriptionEngines = Accept("transcription-engine", contributions.TranscriptionEngines, EngineId,
+                item => ModuleUserDataLifecycle.IsValidId(EngineId(item)), report)
         };
+    }
+
+    // A module's own code: an engine whose identifier cannot be read is left out like one with an invalid identifier.
+    private static string? EngineId(IModuleTranscriptionEngine engine)
+    {
+        try { return engine.Id; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
     }
 
     private static T[] Accept<T>(string kind, IEnumerable<T?> items, Func<T, string?> id, Func<T, bool> complete, Action<string> report,

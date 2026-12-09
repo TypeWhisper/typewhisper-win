@@ -315,6 +315,12 @@ public sealed class UserDataExportTests : IDisposable
     [InlineData("HistorySearch", true, true)]
     [InlineData("HistorySearch/index.sqlite", false, true)]
     [InlineData("historysearch/index.sqlite-journal", false, true)]
+    [InlineData("Modules/test.module/settings.json", false, false)]
+    [InlineData("Modules/models", true, false)]
+    [InlineData("Modules/test.module/models", true, true)]
+    [InlineData("Modules/test.module/models", false, false)]
+    [InlineData("Modules/test.module/Models/large/model.bin", false, true)]
+    [InlineData("Modules/test.module/cache/models", true, false)]
     public void ExclusionRules(string relative, bool isDirectory, bool excluded)
     {
         Assert.Equal(excluded, UserDataExport.IsExcluded(relative, isDirectory));
