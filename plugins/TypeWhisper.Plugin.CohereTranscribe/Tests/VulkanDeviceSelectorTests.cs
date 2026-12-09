@@ -172,7 +172,7 @@ public sealed class VulkanDeviceSelectorTests
         var logs = new List<(PluginLogLevel Level, string Message)>();
         var sut = new VulkanDeviceSelector(runner.RunAsync, (level, message) => logs.Add((level, message)), () => null);
 
-        Assert.Null(await sut.SelectAsync(@"C:untime\crispasr.exe", CancellationToken.None));
+        Assert.Null(await sut.SelectAsync(@"C:\runtime\crispasr.exe", CancellationToken.None));
         Assert.Equal([null, 1], runner.Calls);
         Assert.Contains(logs, entry => entry.Level == PluginLogLevel.Warning && entry.Message.Contains("keeps AMD Radeon(TM) Graphics", StringComparison.Ordinal));
     }
@@ -265,8 +265,12 @@ public sealed class VulkanDeviceSelectorTests
         var withDevice = CrispAsrServer.BuildDiagnosticsStartInfo(@"C:\runtime\crispasr.exe", 3);
 
         Assert.Equal(Path.Join(Environment.SystemDirectory, "cmd.exe"), plain.FileName);
-        Assert.Equal("/d /s /v:off /c \"\"%TYPEWHISPER_CRISPASR_EXECUTABLE%\" --diagnostics\"", plain.Arguments);
-        Assert.Equal("/d /s /v:off /c \"\"%TYPEWHISPER_CRISPASR_EXECUTABLE%\" --device 3 --diagnostics\"", withDevice.Arguments);
+        Assert.Equal(
+            CrispAsrServer.GateLaunchCommand("\"%TYPEWHISPER_CRISPASR_EXECUTABLE%\" --diagnostics"),
+            plain.Arguments);
+        Assert.Equal(
+            "/d /s /v:off /c \"set /p TYPEWHISPER_CRISPASR_START= >nul && \"%TYPEWHISPER_CRISPASR_EXECUTABLE%\" --device 3 --diagnostics\"",
+            withDevice.Arguments);
         Assert.Equal(@"C:\runtime\crispasr.exe", plain.Environment["TYPEWHISPER_CRISPASR_EXECUTABLE"]);
         Assert.Equal(@"C:\runtime", plain.WorkingDirectory);
         Assert.True(plain.CreateNoWindow);

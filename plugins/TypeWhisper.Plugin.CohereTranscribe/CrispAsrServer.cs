@@ -477,8 +477,9 @@ internal sealed class CrispAsrServer : ICrispAsrServer
 
     /// <summary>
     /// Builds <c>crispasr --diagnostics</c>, optionally with <c>--device N</c>, launched through the same command
-    /// process as the server, so the runtime sees the same environment and Vulkan device order. CrispASR runs the
-    /// diagnostics as soon as it reads that argument, so <c>--device</c> has to come first.
+    /// process as the server, so the runtime sees the same environment and Vulkan device order. Like the server, the
+    /// command waits on standard input until it belongs to a job. CrispASR runs the diagnostics as soon as it reads
+    /// that argument, so <c>--device</c> has to come first.
     /// </summary>
     internal static ProcessStartInfo BuildDiagnosticsStartInfo(string executablePath, int? device)
     {
@@ -489,9 +490,10 @@ internal sealed class CrispAsrServer : ICrispAsrServer
         var startInfo = new ProcessStartInfo
         {
             FileName = Path.Join(Environment.SystemDirectory, "cmd.exe"),
-            Arguments = "/d /s /v:off /c \"\"%TYPEWHISPER_CRISPASR_EXECUTABLE%\""
+            Arguments = GateLaunchCommand(
+                "\"%TYPEWHISPER_CRISPASR_EXECUTABLE%\""
                 + (device is { } index ? $" --device {index.ToString(CultureInfo.InvariantCulture)}" : string.Empty)
-                + " --diagnostics\"",
+                + " --diagnostics"),
             WorkingDirectory = Path.GetDirectoryName(resolvedPath) ?? AppContext.BaseDirectory,
             UseShellExecute = false,
             RedirectStandardInput = true,
@@ -513,6 +515,10 @@ internal sealed class CrispAsrServer : ICrispAsrServer
         if (!process.Start())
             throw new InvalidOperationException("CrispASR diagnostics did not start.");
 
+        // The job ends the runtime with the host, and on a timeout; if assigning fails, closing standard input with
+        // the process makes the launch gate fail before CrispASR starts.
+        using var processJob = WindowsProcessJob.CreateAndAssign(process);
+        process.StandardInput.WriteLine("start");
         process.StandardInput.Close();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(DiagnosticsTimeout);
@@ -525,8 +531,7 @@ internal sealed class CrispAsrServer : ICrispAsrServer
         }
         catch (OperationCanceledException)
         {
-            try { process.Kill(entireProcessTree: true); }
-            catch (InvalidOperationException) { }
+            processJob.Dispose();
             cancellationToken.ThrowIfCancellationRequested();
             throw new TimeoutException(
                 $"CrispASR diagnostics did not finish within {DiagnosticsTimeout.TotalSeconds:0} seconds.");
