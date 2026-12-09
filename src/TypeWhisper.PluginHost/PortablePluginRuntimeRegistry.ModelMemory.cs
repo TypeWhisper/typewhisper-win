@@ -126,6 +126,35 @@ public sealed partial class PortablePluginRuntimeRegistry
         (slot.LocalLlmIdle ??= new(policy, () => ReleaseIdleLocalLlmAsync(slot))).Touch();
     }
 
+    // Callers hold _gate. A built-in transcription engine runs in this process, so its model is released after the idle
+    // time here, as a worker ends for an isolated engine. The engine loads it again for its next transcription.
+    private void TouchBuiltInIdle(Slot slot)
+    {
+        if (slot.BuiltIn is null || IdleUnloadPolicy is not { } policy) return;
+        (slot.BuiltInIdle ??= new(policy, () => ReleaseIdleBuiltInAsync(slot))).Touch();
+    }
+
+    // Skips a release while any plugin operation runs; the timer retries it shortly afterwards.
+    private async Task<bool> ReleaseIdleBuiltInAsync(Slot slot)
+    {
+        if (!_gate.Wait(0)) return false;
+        var released = false;
+        try
+        {
+            lock (_sync) if (_disposed || !slot.Accepting) return true;
+            if (slot.Package?.Plugin is not ITranscriptionEnginePlugin engine) return true;
+            slot.Services.Log(PluginLogLevel.Info, "Released the transcription model after inactivity. The next transcription loads it again.");
+            await engine.UnloadModelAsync().ConfigureAwait(false);
+            released = true;
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+            if (released) QueueRefresh();
+        }
+    }
+
     // Skips a release while any plugin operation runs; the timer retries it shortly afterwards.
     private async Task<bool> ReleaseIdleLocalLlmAsync(Slot slot)
     {

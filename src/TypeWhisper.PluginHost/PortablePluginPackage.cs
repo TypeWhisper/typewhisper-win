@@ -11,12 +11,33 @@ namespace TypeWhisper.PluginHost;
 // explicit user enablement. Manifest inspection never executes assemblies.
 public sealed class PortablePluginPackage : IAsyncDisposable
 {
-    private readonly PackageContext _context;
+    // Null for a built-in plugin, whose code is part of the host and stays loaded.
+    private readonly PackageContext? _context;
     private bool _disposed;
     private bool _activated;
     public ITypeWhisperPlugin Plugin { get; }
-    private PortablePluginPackage(PackageContext context, ITypeWhisperPlugin plugin)
+    /// <summary>Whether the plugin's code is part of the host rather than a package directory.</summary>
+    public bool IsBuiltIn => _context is null;
+    private PortablePluginPackage(PackageContext? context, ITypeWhisperPlugin plugin)
     { _context = context; Plugin = plugin; }
+
+    // A plugin the host created itself. Releasing it deactivates it but neither disposes it nor unloads its code, so
+    // the same instance can be activated again.
+    internal static async Task<PortablePluginPackage> ActivateBuiltInAsync(ITypeWhisperPlugin plugin, IPluginHostServices services, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            await plugin.ActivateAsync(services, ct);
+            ct.ThrowIfCancellationRequested();
+        }
+        catch
+        {
+            try { await plugin.DeactivateAsync(); } catch { /* Preserve the activation error. */ }
+            throw;
+        }
+        return new(null, plugin) { _activated = true };
+    }
 
     public static PluginManifest ReadManifest(string directory)
     {
@@ -101,7 +122,7 @@ public sealed class PortablePluginPackage : IAsyncDisposable
         if (_disposed) return;
         _disposed = true;
         try { if (_activated) await Plugin.DeactivateAsync(); }
-        finally { try { Plugin.Dispose(); } finally { _context.Unload(); } }
+        finally { if (_context is not null) { try { Plugin.Dispose(); } finally { _context.Unload(); } } }
     }
 
     private sealed class PackageContext(string mainAssembly) : AssemblyLoadContext(isCollectible: true)

@@ -191,7 +191,12 @@ public sealed partial class PortablePluginRuntimeRegistry
                 if (!engine.IsModelDownloaded(expected.ModelId))
                     await engine.DownloadModelAsync(expected.ModelId, reports, token).ConfigureAwait(false);
             }
-            finally { lock (_sync) owner.Downloading = false; }
+            finally
+            {
+                lock (_sync) owner.Downloading = false;
+                // A built-in engine may load the model it downloaded; it is released after the idle time like any other.
+                TouchBuiltInIdle(owner);
+            }
             token.ThrowIfCancellationRequested();
             if (!engine.IsModelDownloaded(expected.ModelId))
                 throw new InvalidOperationException("The plugin did not confirm that the model was downloaded.");
@@ -239,7 +244,8 @@ public sealed partial class PortablePluginRuntimeRegistry
                 if (!engine.IsModelDownloaded(expected.ModelId))
                     throw new InvalidOperationException("Download this model before selecting it.");
                 _modelEngineIdentities.GetValue(engine, static _ => new()).PossiblyLoaded.TryAdd(expected.ModelId, 0);
-                await engine.LoadModelAsync(expected.ModelId, token).ConfigureAwait(false);
+                try { await engine.LoadModelAsync(expected.ModelId, token).ConfigureAwait(false); }
+                finally { TouchBuiltInIdle(owner); }
             }
             else if (!engine.IsConfigured)
                 throw new InvalidOperationException("Complete the provider configuration before selecting this model.");
