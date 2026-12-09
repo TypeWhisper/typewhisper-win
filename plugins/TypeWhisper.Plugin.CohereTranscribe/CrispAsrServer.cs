@@ -45,11 +45,13 @@ internal sealed class CrispAsrServer : ICrispAsrServer
 {
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DiagnosticsTimeout = TimeSpan.FromSeconds(20);
 
     private readonly HttpClient _httpClient;
     private readonly Action<PluginLogLevel, string> _log;
     private readonly object _outputLock = new();
     private readonly Queue<string> _outputTail = new();
+    private readonly VulkanDeviceSelector _vulkanDevices;
 
     private Process? _process;
     private WindowsProcessJob? _processJob;
@@ -61,6 +63,7 @@ internal sealed class CrispAsrServer : ICrispAsrServer
     internal CrispAsrServer(Action<PluginLogLevel, string> log)
     {
         _log = log;
+        _vulkanDevices = new VulkanDeviceSelector(RunDiagnosticsAsync, log);
         _httpClient = new HttpClient(new SocketsHttpHandler
         {
             UseProxy = false, AllowAutoRedirect = false,
@@ -116,7 +119,10 @@ internal sealed class CrispAsrServer : ICrispAsrServer
 
         var port = ReserveLoopbackPort();
         var apiKey = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
-        var startInfo = BuildStartInfo(configuration, port, apiKey);
+        var vulkanDevice = configuration.Backend == CrispAsrBackend.Vulkan
+            ? await _vulkanDevices.SelectAsync(configuration.ExecutablePath, cancellationToken)
+            : null;
+        var startInfo = BuildStartInfo(configuration, port, apiKey, vulkanDevice);
         var process = new Process
         {
             StartInfo = startInfo,
@@ -377,10 +383,15 @@ internal sealed class CrispAsrServer : ICrispAsrServer
         return double.IsFinite(number) && number >= 0 ? number : null;
     }
 
+    /// <summary>
+    /// Builds the server launch. <paramref name="vulkanDevice"/> is the <c>--device</c> value from
+    /// <see cref="VulkanDeviceSelector"/> and is passed only with the Vulkan backend.
+    /// </summary>
     internal static ProcessStartInfo BuildStartInfo(
         CrispAsrServerConfiguration configuration,
         int port,
-        string apiKey)
+        string apiKey,
+        int? vulkanDevice = null)
     {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var physicalLocalAppData = TryGetPhysicalLocalAppData();
@@ -431,6 +442,9 @@ internal sealed class CrispAsrServer : ICrispAsrServer
             + $" --threads {configuration.ThreadCount.ToString(CultureInfo.InvariantCulture)}"
             + $" --gpu-backend {backend}"
             + (configuration.Backend == CrispAsrBackend.Cpu ? " --no-gpu" : string.Empty)
+            + (configuration.Backend == CrispAsrBackend.Vulkan && vulkanDevice is { } device
+                ? $" --device {device.ToString(CultureInfo.InvariantCulture)}"
+                : string.Empty)
             + "\"";
 
         var startInfo = new ProcessStartInfo
@@ -459,6 +473,64 @@ internal sealed class CrispAsrServer : ICrispAsrServer
             startInfo.Environment["TYPEWHISPER_CRISPASR_VAD_MODEL"] = vadModelPath;
         }
         return startInfo;
+    }
+
+    /// <summary>
+    /// Builds <c>crispasr --diagnostics</c>, optionally with <c>--device N</c>, launched through the same command
+    /// process as the server, so the runtime sees the same environment and Vulkan device order. CrispASR runs the
+    /// diagnostics as soon as it reads that argument, so <c>--device</c> has to come first.
+    /// </summary>
+    internal static ProcessStartInfo BuildDiagnosticsStartInfo(string executablePath, int? device)
+    {
+        var resolvedPath = ResolveUnpackagedChildPath(
+            executablePath,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            TryGetPhysicalLocalAppData());
+        var startInfo = new ProcessStartInfo
+        {
+            FileName = Path.Join(Environment.SystemDirectory, "cmd.exe"),
+            Arguments = "/d /s /v:off /c \"\"%TYPEWHISPER_CRISPASR_EXECUTABLE%\""
+                + (device is { } index ? $" --device {index.ToString(CultureInfo.InvariantCulture)}" : string.Empty)
+                + " --diagnostics\"",
+            WorkingDirectory = Path.GetDirectoryName(resolvedPath) ?? AppContext.BaseDirectory,
+            UseShellExecute = false,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden
+        };
+        startInfo.Environment["TYPEWHISPER_CRISPASR_EXECUTABLE"] = resolvedPath;
+        return startInfo;
+    }
+
+    private static async Task<string> RunDiagnosticsAsync(
+        string executablePath,
+        int? device,
+        CancellationToken cancellationToken)
+    {
+        using var process = new Process { StartInfo = BuildDiagnosticsStartInfo(executablePath, device) };
+        if (!process.Start())
+            throw new InvalidOperationException("CrispASR diagnostics did not start.");
+
+        process.StandardInput.Close();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(DiagnosticsTimeout);
+        try
+        {
+            var output = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var error = process.StandardError.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+            return await output + Environment.NewLine + await error;
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { }
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new TimeoutException(
+                $"CrispASR diagnostics did not finish within {DiagnosticsTimeout.TotalSeconds:0} seconds.");
+        }
     }
 
     internal static string GateLaunchCommand(string command) =>

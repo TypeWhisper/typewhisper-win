@@ -2,7 +2,7 @@
 
 Local CrispASR transcription with managed runtime and model downloads.
 
-Version `1.3.0`; plugin ID `com.typewhisper.cohere-transcribe`; minimum host `1.3.2`.
+Version `1.3.1`; plugin ID `com.typewhisper.cohere-transcribe`; minimum host `1.3.2`.
 
 ## Setup
 
@@ -35,6 +35,8 @@ The plugin supports local live preview through the host PCM transcription path. 
 
 To choose a processing device, the plugin checks for the NVIDIA driver (`nvcuda.dll`) and the Vulkan loader (`vulkan-1.dll`) in the Windows system directory only.
 
+With Vulkan, CrispASR uses the first GPU in its device list, which is often the integrated GPU, for example when it drives the display. Since 1.3.1 the plugin asks the runtime (`crispasr --diagnostics`) for its Vulkan devices before starting it. When the first one is integrated and a discrete GPU is present, the server starts with `--device N` for the discrete GPU. Both runtimes turn `--device N` into `GGML_VK_VISIBLE_DEVICES=N`, an index into the Vulkan loader's list, which can differ from the `VulkanN` names, so the plugin confirms the index with one more diagnostics run before using it. The result is kept per runtime until the plugin is unloaded, so only the first Vulkan start after launching the app takes the extra half second or so. If `GGML_VK_VISIBLE_DEVICES` is already set, or the devices cannot be read, the runtime keeps its own choice.
+
 ## Platform scope
 
 Compared with macOS CohereLocal: this package uses the Windows CrispASR runtime and Windows process isolation, not the macOS runtime assets.
@@ -50,7 +52,7 @@ dotnet test plugins/TypeWhisper.Plugin.CohereTranscribe/Tests -c Release
 
 The complete package is staged under `bin/Release/portable-host/Plugins/com.typewhisper.cohere-transcribe` inside the plugin project. Package that directory as the ZIP root.
 
-Tests cover runtime provisioning, archive/path validation, the optional Hugging Face token, process contracts, package lifecycle, persisted device settings, cold model loading, and PCM conversion/cancellation. Transcribe 2 tests cover the model catalog and default, kept 03-2026 selections, server arguments and runtime versions per model generation, the request language, and word-time parsing.
+Tests cover runtime provisioning, archive/path validation, the optional Hugging Face token, the Vulkan device choice (diagnostics parsing, discrete GPU selection, index confirmation and caching), process contracts, package lifecycle, persisted device settings, cold model loading, and PCM conversion/cancellation. Transcribe 2 tests cover the model catalog and default, kept 03-2026 selections, server arguments and runtime versions per model generation, the request language, and word-time parsing.
 
 Regression coverage also verifies the job-assignment launch gate, uncommitted model loads, persistence failures, canceled download status and unreadable checksum markers.
 
