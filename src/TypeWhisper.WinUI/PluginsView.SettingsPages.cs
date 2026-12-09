@@ -66,7 +66,9 @@ public sealed partial class PluginsView
                 PluginKindPill.Visibility = plugin.Locality == TypeWhisper.Core.Models.ContentLocality.Unknown ? Visibility.Collapsed : Visibility.Visible;
                 PluginMeta.Text = string.Join(" · ", new[] { "v" + plugin.Version, plugin.Author }.Where(part => !string.IsNullOrWhiteSpace(part)));
                 PluginDescription.Text = plugin.Description;
-                PluginIconTile.Visibility = PluginMeta.Visibility = PluginDescription.Visibility = Visibility.Visible;
+                PluginIconTile.Visibility = Visibility.Visible;
+                // A module's engine carries the app's version and describes itself at the top of its page.
+                PluginMeta.Visibility = PluginDescription.Visibility = _runtime.ModuleEngine(id) is null ? Visibility.Visible : Visibility.Collapsed;
                 SettingsPluginActions.Content = row.Options;
                 row.Settings.Content ??= CreatePluginSettings(plugin);
             }

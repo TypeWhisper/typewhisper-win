@@ -41,6 +41,7 @@ internal sealed partial class LocalDictationSession
                 }
                 _moduleEngines[id] = adapter;
                 adapter.StateChanged += OnModuleEngineChanged;
+                ModuleEngineIcons.Register(id, adapter.CreateIcon);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             { AppDiagnostics.WriteFailure(ModuleContributionCatalog.RejectionStage("transcription-engine", id, "failed"), ex); }

@@ -120,6 +120,13 @@ internal sealed class ModuleTranscriptionEngineAdapter : IPcmTranscriptionEngine
         catch (Exception ex) when (ex is not OutOfMemoryException) { _report(Stage("settings-failed"), ex); return null; }
     }
 
+    /// <summary>The engine's icon, or null for none or when the module fails; the host then shows its generic icon.</summary>
+    internal UIElement? CreateIcon()
+    {
+        try { return Engine.CreateIcon(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { _report(Stage("icon-failed"), ex); return null; }
+    }
+
     // ITypeWhisperPlugin
 
     public string PluginId => Id;

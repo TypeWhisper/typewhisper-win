@@ -13,6 +13,8 @@ internal sealed class LivePortablePluginSettings : UserControl
     private readonly LocalDictationSession _session;
     private readonly string _id;
     private readonly bool _showEnableAction;
+    // A module's engine that brings its settings offers its models there; the host adds no second list or editor.
+    private readonly bool _engineSettingsOnly;
     private readonly TextBlock _status = Label("");
     private readonly PasswordBox _key = new() { PlaceholderText = Loc.T("Enter an API key") };
     private readonly StackPanel _credentials = new() { Spacing = 8 };
@@ -53,11 +55,15 @@ internal sealed class LivePortablePluginSettings : UserControl
         return true;
     }
 
-    /// <param name="engineSettings">Settings a module's engine adds to its page, shown above the plugin's own; or null.</param>
+    /// <param name="engineSettings">
+    /// The settings of a module's engine, which then make up the page with its status: they offer the engine's models,
+    /// so the host's model list and settings editor stay away. Null shows the plugin's settings.
+    /// </param>
     internal LivePortablePluginSettings(LocalDictationSession session, string id, bool showEnableAction = true, UIElement? engineSettings = null)
     {
         _session = session; _id = id;
         _showEnableAction = showEnableAction;
+        _engineSettingsOnly = engineSettings is not null;
         _models = new(session, id);
         var content = new Grid { RowSpacing = 6 };
         content.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -116,7 +122,7 @@ internal sealed class LivePortablePluginSettings : UserControl
         _key.PlaceholderText = state?.ApiKeyConfigured == true ? Loc.T("Key saved - enter a replacement") : Loc.T("Enter an API key");
         _remove.Visibility = state?.ApiKeyConfigured == true ? Visibility.Visible : Visibility.Collapsed;
         _credentials.Visibility = state?.HasApiKeySettings == true ? Visibility.Visible : Visibility.Collapsed;
-        if (state?.Enabled == true)
+        if (state?.Enabled == true && !_engineSettingsOnly)
         {
             if (_textSettings.Content is not LivePluginTextSettings)
             {

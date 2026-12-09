@@ -50,6 +50,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/ModulePanels.cs" Link="ModulePanels.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModuleTranscriptionEngineAdapter.cs" Link="ModuleTranscriptionEngineAdapter.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModuleEngineFallback.cs" Link="ModuleEngineFallback.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/ModuleEngineIcons.cs" Link="ModuleEngineIcons.cs" />
     <Compile Include="../TypeWhisper.PluginSDK.Portable.Tests/ManualTimeProvider.cs" Link="ManualTimeProvider.cs" />
     <!-- A module's transcription engine is tested as the built-in plugin the registry runs. -->
     <ProjectReference Include="../../src/TypeWhisper.PluginHost/TypeWhisper.PluginHost.csproj" />

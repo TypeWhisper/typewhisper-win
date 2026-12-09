@@ -94,10 +94,19 @@ public interface IModuleTranscriptionEngine
         Func<ModuleTranscriptionProgress, bool> progress, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Creates the engine's settings each time its page shows, on the UI thread. Null shows none. If it throws, the
-    /// page shows none.
+    /// Creates the engine's settings each time its page shows, on the UI thread. They make up the page below the
+    /// engine's name and why it is unavailable, so they describe the engine and offer its models to download, choose
+    /// and delete. Null, or settings that throw, show the host's list of the models instead.
     /// </summary>
     UIElement? CreateSettingsContent() => null;
+
+    /// <summary>
+    /// Creates the engine's icon on the UI thread, each time the host shows the engine: in the Integrations list, at
+    /// the head of its settings page and in the model pickers. The host sets its size, from 18 to 24 pixels, so return
+    /// an element that scales, such as an <c>Image</c> with <c>Stretch.Uniform</c>. It is created again when the theme
+    /// changes. Null, or an icon that throws, shows the host's generic icon.
+    /// </summary>
+    UIElement? CreateIcon() => null;
 }
 
 /// <summary>Whether a transcription engine can be used. Since ModuleKit 1.3.</summary>

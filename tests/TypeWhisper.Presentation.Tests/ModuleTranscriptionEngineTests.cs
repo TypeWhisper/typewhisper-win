@@ -374,6 +374,26 @@ public sealed class ModuleTranscriptionEngineTests
         Assert.True(rig.Store.IsReservedId!("TEST-ENGINE"));
     }
 
+    [Fact]
+    public void AnEngineIconComesFromTheModuleAndFallsBackWhenItFails()
+    {
+        var reports = new List<string>();
+        var adapter = new ModuleTranscriptionEngineAdapter(new TestEngine(Small) { IconFails = true }, "1.3.2", () => null, () => [],
+            (stage, _) => reports.Add(stage));
+        ModuleEngineIcons.Register(adapter.Id, adapter.CreateIcon);
+        try
+        {
+            Assert.Null(ModuleEngineIcons.Create("TEST-ENGINE"));
+            Assert.Equal(["modules.transcription-engine.icon-failed engine=test-engine"], reports);
+            Assert.Null(ModuleEngineIcons.Create("another-engine"));
+            Assert.Null(ModuleEngineIcons.Create(null));
+        }
+        finally
+        {
+            ModuleEngineIcons.Unregister(adapter.Id);
+        }
+    }
+
     private static async Task AdvanceUntilAsync(Rig rig, Func<bool> condition)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
@@ -532,5 +552,9 @@ public sealed class ModuleTranscriptionEngineTests
         }
 
         public UIElement? CreateSettingsContent() => null;
+
+        internal bool IconFails { get; init; }
+
+        public UIElement? CreateIcon() => IconFails ? throw new InvalidOperationException("The icon failed.") : null;
     }
 }
