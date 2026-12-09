@@ -67,6 +67,8 @@ internal sealed class ApplicationServices
         // A failing module is logged and left out; it never stops startup.
         ModuleHost = new WinUIModuleHost(historyService, Dictation, HistorySearch, searchIndex, dispatcher);
         Modules = HostModules.Load(ModuleHost);
+        // Before the plugins start, so an engine is listed with them and no package takes its identifier.
+        Dictation.UseModuleTranscriptionEngines(Modules.Catalog.TranscriptionEngines);
         HistorySearch.Start();
     }
 }

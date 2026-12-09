@@ -27,7 +27,7 @@ public sealed partial class PluginsView : UserControl
         var root = runtime.Packages.Store.InventoryRoot;
         _management = new(root, runtime.GetPluginBinding,
             () => !runtime.IsRecording && runtime.OverlayState.Phase is not (DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel),
-            () => Task.Run(runtime.Packages.Store.Inventory));
+            () => Task.Run(runtime.PluginInventory));
         runtime.CtcVocabulary.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
         runtime.Models.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
         runtime.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);

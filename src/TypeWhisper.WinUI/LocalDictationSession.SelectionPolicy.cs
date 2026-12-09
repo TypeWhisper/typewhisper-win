@@ -167,7 +167,13 @@ internal sealed partial class LocalDictationSession
             var chosen = _selection.GetSetting<string>("Provider");
             var saved = chosen is not null ? SessionProviderId(chosen)
                 : policy.RecommendedTranscription is { } suggested ? PolicyProviderId(suggested.ProviderId) : "local";
-            if (_providerId != saved) { await _livePreview.StopAsync(); _providerId = saved; }
+            // While the saved provider is a module's engine that cannot transcribe now, another local provider stands in.
+            var effective = EffectiveProviderId(saved);
+            if (_providerId != effective)
+            {
+                if (effective != saved) AppDiagnostics.Write($"modules.transcription-engine.fallback provider={saved} using={effective}");
+                await _livePreview.StopAsync(); _providerId = effective;
+            }
             // A recommended registry model is the initial selection of a profile without any choice, once it is downloaded.
             if (chosen is null && policy.RecommendedTranscription is { } recommended && UsesRegistryProvider
                 && ActiveRegistryProvider is { SelectedModelId: null } fresh && recommended.IsProvider(fresh.SelectionId)

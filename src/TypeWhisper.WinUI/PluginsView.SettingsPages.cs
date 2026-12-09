@@ -42,6 +42,8 @@ public sealed partial class PluginsView
             AutomationProperties.SetHelpText(row.Toggle, plugin.Enabled ? "" : plugin.Refusal ?? "");
             row.Remove.IsEnabled = !_changingPlugin && _runtime.CanChangeProvider && !_runtime.Models.Busy && !_runtime.CtcVocabulary.Busy;
             var id = Path.GetFileName(plugin.Id);
+            // A module's engine is part of TypeWhisper: it can be turned off, not uninstalled.
+            row.Remove.Visibility = _runtime.PluginRuntime.IsBuiltIn(id) ? Visibility.Collapsed : Visibility.Visible;
             row.Update.Visibility = _runtime.Packages.Updates.HasUpdate(id) ? Visibility.Visible : Visibility.Collapsed;
             row.Update.IsEnabled = !_changingPlugin && !_runtime.Packages.Updates.Busy && _runtime.CanChangeProvider;
             var selected = Path.GetFileName(plugin.Id) == _selectedSettingsPlugin;
@@ -84,7 +86,7 @@ public sealed partial class PluginsView
         var id = Path.GetFileName(plugin.Id);
         SetProfileLayout(false);
         if (id == LocalTranscriptionPlugin.PluginId) return new LiveModelsView(_runtime!);
-        var settings = new LivePortablePluginSettings(_runtime!, id, showEnableAction: false);
+        var settings = new LivePortablePluginSettings(_runtime!, id, showEnableAction: false, _runtime!.ModuleEngine(id)?.CreateSettingsContent());
         settings.ProfileLayoutChanged += profile => { if (_selectedSettingsPlugin == id) SetProfileLayout(profile); };
         return settings;
     }

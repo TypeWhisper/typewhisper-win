@@ -36,6 +36,8 @@ internal sealed partial class DictationPluginServices : IAsyncDisposable
         LocalTranscriptionPlugin.ModelDownloadRefusal = () => TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current).ModelDownloadRefusal();
         LocalTranscriptionPlugin.PolicyModels = LocalDictationSession.LocalEnginePolicyModels;
         Runtime.Changed += () => Changed?.Invoke();
+        // Built-in plugins, such as the engines modules add, keep their identifiers: no package with one installs.
+        Packages.Store.IsReservedId = Runtime.IsBuiltIn;
         SpeechBackend = new(Runtime, new WindowsSystemVoiceBackend());
         SpokenFeedback = new(SpeechBackend);
     }

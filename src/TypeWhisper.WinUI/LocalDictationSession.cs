@@ -145,6 +145,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private readonly Dictionary<string, bool> _packageLocality = new(StringComparer.Ordinal);
     private bool PackageIsLocal(string id)
     {
+        if (PluginRuntime.IsBuiltIn(id)) return ModuleEngine(id) is not null;
         if (!_packageLocality.TryGetValue(id, out var local))
             _packageLocality[id] = local = PortablePluginPackage.ReadManifest(Packages.Store.Resolve(id)).ResolvedLocality == TypeWhisper.PluginSDK.Models.PluginLocality.Local;
         return local;
@@ -317,6 +318,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     }
     internal async Task<string?> UninstallPluginAsync(string id, IProgress<PluginInstallationProgress>? progress = null)
     {
+        // A module's engine is part of TypeWhisper; it can be turned off but not removed.
+        if (PluginRuntime.IsBuiltIn(id)) return Loc.T("This engine is part of TypeWhisper. Turn it off instead.");
         if (!CanChangeProvider || Models.Busy || CtcVocabulary.Busy || !await _gate.WaitAsync(0))
             return Loc.T("Finish dictation and model operations before uninstalling a plugin.");
         try
@@ -407,7 +410,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     }
     private async Task<string?> ChangeRegistryPluginAsync(string id, Func<Task> action, bool loadingModel = false)
     {
-        if (!Packages.Store.IsInstalled(id)) return Loc.T("Install this plugin in Integrations first.");
+        if (!IsPluginPresent(id)) return Loc.T("Install this plugin in Integrations first.");
         if (!CanChangeProvider || Models.Busy || !await _gate.WaitAsync(0)) return Loc.T("Finish dictation and model operations before changing plugins.");
         try
         {
@@ -670,6 +673,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed, CancellationToken.None, load: await HasCtcTermsAsync());
             if (_disposed) return;
             // An enforced pair for a registry provider selects its model here; the local engine applied its own above.
+            _moduleFallbackLive = true;
             await ApplySelectionPolicyCoreAsync();
             LocalPluginError ??= Models.Error;
             SetStatus(ReadyStatus(prepared));
