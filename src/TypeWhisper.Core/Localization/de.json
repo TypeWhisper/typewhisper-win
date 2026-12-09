@@ -3313,5 +3313,8 @@
   "Show less": "Weniger anzeigen",
   "Windows blocked a file this plugin needs. Smart App Control or an App Control policy on this PC blocks unsigned code, and the plugin's native runtime is not signed. Use a cloud provider instead; on a managed PC, your administrator can allow the plugin.": "Windows hat eine Datei blockiert, die dieses Plugin benötigt. Die Intelligente App-Steuerung oder eine App-Control-Richtlinie blockiert auf diesem PC unsignierten Code, und die native Laufzeitumgebung des Plugins ist nicht signiert. Verwende stattdessen einen Cloud-Anbieter; auf einem verwalteten PC kann deine Administration das Plugin zulassen.",
   "A transcription engine that runs on this PC as part of TypeWhisper.": "Eine Transkriptions-Engine, die als Teil von TypeWhisper auf diesem PC läuft.",
-  "This engine is part of TypeWhisper. Turn it off instead.": "Diese Engine ist Teil von TypeWhisper. Deaktiviere sie stattdessen."
+  "This engine is part of TypeWhisper. Turn it off instead.": "Diese Engine ist Teil von TypeWhisper. Deaktiviere sie stattdessen.",
+  "Show Premium": "Premium ansehen",
+  "Included with TypeWhisper Premium.": "In TypeWhisper Premium enthalten.",
+  "Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC.": "Teil von TypeWhisper Premium. Läuft auf diesem PC, das Audio bleibt also auf dem PC."
 }

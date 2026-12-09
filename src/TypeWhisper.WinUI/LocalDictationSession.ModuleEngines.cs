@@ -53,6 +53,9 @@ internal sealed partial class LocalDictationSession
         new[] { "local", "groq", LocalTranscriptionPlugin.PluginId, LocalCtcVocabulary.PluginId, CloudTranscriptionPlugin.PluginId }
             .Contains(id, StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The adapters of the modules' engines, in the order they were registered.</summary>
+    internal IReadOnlyList<ModuleTranscriptionEngineAdapter> ModuleEngines => [.. _moduleEngines.Values];
+
     /// <summary>The adapter of a module's engine registered under this plugin identifier, or null.</summary>
     internal ModuleTranscriptionEngineAdapter? ModuleEngine(string pluginId) =>
         _moduleEngines.TryGetValue(pluginId, out var adapter) ? adapter : null;

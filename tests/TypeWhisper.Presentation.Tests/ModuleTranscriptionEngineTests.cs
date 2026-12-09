@@ -394,6 +394,40 @@ public sealed class ModuleTranscriptionEngineTests
         }
     }
 
+    [Fact]
+    public void TheManifestDescribesTheEngineInItsOwnWordsAndFallsBackToAGenericLine()
+    {
+        var reports = new List<string>();
+        var described = new ModuleTranscriptionEngineAdapter(new TestEngine(Small) { DescriptionText = () => "  Runs on the GPU.  " }, "1.3.2",
+            () => null, () => [], (stage, _) => reports.Add(stage));
+        var silent = new ModuleTranscriptionEngineAdapter(new TestEngine(Small), "1.3.2", () => null, () => [], (stage, _) => reports.Add(stage));
+        var failing = new ModuleTranscriptionEngineAdapter(new TestEngine(Small) { DescriptionText = () => throw new InvalidOperationException("no text") },
+            "1.3.2", () => null, () => [], (stage, _) => reports.Add(stage));
+
+        Assert.Equal("Runs on the GPU.", described.Manifest.Description);
+        Assert.Equal(silent.Manifest.Description, failing.Manifest.Description);
+        Assert.False(string.IsNullOrWhiteSpace(silent.Manifest.Description));
+        Assert.Equal(["modules.transcription-engine.description-failed engine=test-engine"], reports);
+    }
+
+    [Fact]
+    public void OnlyAnEngineThatLacksNothingButPremiumIsOfferedForPremium()
+    {
+        var engine = new TestEngine(Small);
+        var adapter = new ModuleTranscriptionEngineAdapter(engine, "1.3.2", () => null, () => [], (_, _) => { });
+        Assert.False(adapter.NeedsPremium);
+
+        engine.SetAvailability(ModuleTranscriptionAvailability.PremiumRequired("Needs Premium."));
+        Assert.True(adapter.NeedsPremium);
+        Assert.Equal("Needs Premium.", adapter.UnavailableReason);
+        Assert.False(adapter.IsConfigured);
+
+        engine.SetAvailability(ModuleTranscriptionAvailability.Unavailable("Needs a newer graphics card."));
+        Assert.False(adapter.NeedsPremium);
+        Assert.Equal("Needs a newer graphics card.", adapter.UnavailableReason);
+        Assert.Throws<ArgumentException>(() => ModuleTranscriptionAvailability.PremiumRequired(" "));
+    }
+
     private static async Task AdvanceUntilAsync(Rig rig, Func<bool> condition)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
@@ -554,6 +588,8 @@ public sealed class ModuleTranscriptionEngineTests
         public UIElement? CreateSettingsContent() => null;
 
         internal bool IconFails { get; init; }
+        internal Func<string> DescriptionText { get; init; } = () => "";
+        public string Description => DescriptionText();
 
         public UIElement? CreateIcon() => IconFails ? throw new InvalidOperationException("The icon failed.") : null;
     }

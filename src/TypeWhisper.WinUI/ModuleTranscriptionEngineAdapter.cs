@@ -36,6 +36,7 @@ internal sealed class ModuleTranscriptionEngineAdapter : IPcmTranscriptionEngine
 
     private readonly object _sync = new();
     private readonly string _version;
+    private readonly string _description;
     private readonly Func<string?> _modelDownloadRefusal;
     private readonly Func<IReadOnlyList<string>> _preferredLanguages;
     private readonly Action<string, Exception> _report;
@@ -59,6 +60,8 @@ internal sealed class ModuleTranscriptionEngineAdapter : IPcmTranscriptionEngine
         _preferredLanguages = preferredLanguages;
         _report = report;
         _snapshot = Read(engine);
+        try { _description = engine.Description?.Trim() ?? ""; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { _report(Stage("description-failed"), ex); _description = ""; }
         engine.Changed += (_, _) => Refresh();
     }
 
@@ -73,11 +76,14 @@ internal sealed class ModuleTranscriptionEngineAdapter : IPcmTranscriptionEngine
     /// <summary>Why the engine cannot transcribe now, or null when it can.</summary>
     internal string? UnavailableReason => Current.Availability.UnavailableReason;
 
+    /// <summary>Whether the engine would run on this PC and only Premium is missing, which Discover offers.</summary>
+    internal bool NeedsPremium => Current.Availability.NeedsPremium;
+
     /// <summary>The manifest the engine has as a built-in plugin: local, with the transcription category.</summary>
     internal PluginManifest Manifest => new()
     {
         Id = Id, Name = Current.DisplayName, Version = _version,
-        Description = Loc.T("A transcription engine that runs on this PC as part of TypeWhisper."),
+        Description = _description.Length > 0 ? _description : Loc.T("A transcription engine that runs on this PC as part of TypeWhisper."),
         Categories = ["transcription"], Locality = PluginLocalityValues.Local, IsLocal = true,
         AssemblyName = Engine.GetType().Assembly.GetName().Name + ".dll", PluginClass = Engine.GetType().FullName ?? Id
     };

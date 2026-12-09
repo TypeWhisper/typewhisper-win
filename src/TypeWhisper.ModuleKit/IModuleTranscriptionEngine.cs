@@ -44,6 +44,13 @@ public interface IModuleTranscriptionEngine
     string DisplayName { get; }
 
     /// <summary>
+    /// One or two sentences on what the engine does, in the user's language: the host shows them in the Integrations
+    /// list, at the head of the engine's page and in Discover. The host reads them once, when it registers the engine.
+    /// Empty shows a generic line.
+    /// </summary>
+    string Description => "";
+
+    /// <summary>
     /// Whether the engine can transcribe now. While it cannot and the user chose it, dictation uses another engine that
     /// runs on this PC, when one is ready, and returns to this one once it is available again.
     /// </summary>
@@ -112,7 +119,11 @@ public interface IModuleTranscriptionEngine
 /// <summary>Whether a transcription engine can be used. Since ModuleKit 1.3.</summary>
 public sealed record ModuleTranscriptionAvailability
 {
-    private ModuleTranscriptionAvailability(string? unavailableReason) => UnavailableReason = unavailableReason;
+    private ModuleTranscriptionAvailability(string? unavailableReason, bool needsPremium = false)
+    {
+        UnavailableReason = unavailableReason;
+        NeedsPremium = needsPremium;
+    }
 
     /// <summary>The engine can transcribe.</summary>
     public static ModuleTranscriptionAvailability Available { get; } = new((string?)null);
@@ -124,8 +135,22 @@ public sealed record ModuleTranscriptionAvailability
         return new(reason);
     }
 
+    /// <summary>
+    /// The engine would run on this PC and only Premium is missing. The host shows <paramref name="reason"/> where it
+    /// offers the engine and also offers the engine in Discover, where it leads to Premium. Use
+    /// <see cref="Unavailable"/> when anything else stands in the way, so the engine is not offered where it cannot run.
+    /// </summary>
+    public static ModuleTranscriptionAvailability PremiumRequired(string reason)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        return new(reason, needsPremium: true);
+    }
+
     /// <summary>Why the engine cannot transcribe, or null when it can.</summary>
     public string? UnavailableReason { get; }
+
+    /// <summary>Whether only Premium is missing (<see cref="PremiumRequired"/>).</summary>
+    public bool NeedsPremium { get; }
 
     /// <summary>Whether the engine can transcribe.</summary>
     public bool IsAvailable => UnavailableReason is null;
