@@ -1,0 +1,22 @@
+{
+  "Settings.Title": "Ресурсы Supertonic 3",
+  "Settings.Description": "Supertonic работает локально после скачивания ресурсов модели. Веса модели лицензируются отдельно по OpenRAIL-M.",
+  "Settings.AcceptLicense": "Я понимаю, что веса модели Supertonic 3 лицензируются по OpenRAIL-M.",
+  "Settings.Download": "Скачать Supertonic 3",
+  "Settings.Downloading": "Скачивание…",
+  "Settings.Ready": "Ресурсы скачаны и готовы.",
+  "Settings.NotReady": "Ресурсы не скачаны.",
+  "Settings.DownloadComplete": "Скачивание завершено. Supertonic TTS готов.",
+  "Settings.DownloadCancelled": "Скачивание отменено.",
+  "Settings.Error": "Ошибка: {0}",
+  "Settings.Speed": "Скорость речи",
+  "Settings.Quality": "Шаги качества",
+  "Settings.Source": "Источник: https://huggingface.co/Supertone/supertonic-3",
+  "Settings.License": "Лицензия: OpenRAIL-M",
+  "Settings.LicenseTitle": "Лицензия модели: OpenRAIL-M",
+  "Settings.LicenseDescription": "Ресурсы модели Supertonic 3 лицензируются по OpenRAIL-M и содержат ограничения использования. Ознакомьтесь с полной лицензией перед скачиванием модели.",
+  "Settings.HuggingFaceToken": "Токен Hugging Face (необязательно)",
+  "Settings.HuggingFaceTokenHint": "Хранится защищённо с помощью Windows DPAPI и отправляется только на huggingface.co для скачивания моделей. Публичные загрузки работают и без токена.",
+  "Settings.InvalidToken": "Токен Hugging Face недействителен.",
+  "Settings.TokenSaved": "Токен сохранён защищённо."
+}

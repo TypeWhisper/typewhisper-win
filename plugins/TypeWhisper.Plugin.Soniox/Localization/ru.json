@@ -1,0 +1,20 @@
+{
+  "United States": "США",
+  "European Union": "Европейский союз",
+  "Japan": "Япония",
+  "Region": "Регион",
+  "Choose the region of the Soniox project your API key belongs to.": "Выберите регион проекта Soniox, к которому относится ваш ключ API.",
+  "Model": "Модель",
+  "Automatic uses Soniox's newest model for live text and recordings. Choose a version to stay on it.": "«Автоматически» использует новейшую модель Soniox для живого текста и записей. Выберите версию, чтобы остаться на ней.",
+  "Transcription context": "Контекст транскрипции",
+  "Optional background such as topic, names or setting. It is sent to Soniox with every transcription; dictionary terms are added automatically.": "Необязательный контекст: тема, имена или обстановка. Он отправляется в Soniox при каждой транскрипции; термины словаря добавляются автоматически.",
+  "Speech model": "Модель синтеза речи",
+  "Automatic uses Soniox's newest text-to-speech model.": "«Автоматически» использует новейшую модель синтеза речи Soniox.",
+  "Default speech voice": "Голос синтеза речи по умолчанию",
+  "Used when no voice is selected under Advanced > Spoken feedback > Voice.": "Используется, если голос не выбран в разделе «Дополнительно» > «Речевое подтверждение» > «Голос».",
+  "Automatic (currently {0})": "Автоматически (сейчас {0})",
+  "Refresh models": "Обновить модели",
+  "Loads the current transcription models and voices for the selected region from Soniox.": "Загружает из Soniox актуальные модели транскрипции и голоса для выбранного региона.",
+  "Save a Soniox API key first.": "Сначала сохраните ключ API Soniox.",
+  "Models refreshed. Automatic uses {0} for live text and {1} for recordings.": "Модели обновлены. «Автоматически» использует {0} для живого текста и {1} для записей."
+}

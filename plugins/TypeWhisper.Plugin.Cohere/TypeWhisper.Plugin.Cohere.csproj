@@ -12,7 +12,7 @@
     <Using Include="TypeWhisper.Plugin.Shared" />
     <InternalsVisibleTo Include="TypeWhisper.Plugin.Cohere.Portable.Tests" />
     <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />
-    <Content Include="manifest.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="manifest.json;Localization/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="StagePortablePackage" AfterTargets="Build">
     <PropertyGroup>
@@ -20,8 +20,10 @@
     </PropertyGroup>
     <ItemGroup>
       <PackageFile Include="$(TargetPath);$(TargetDir)$(TargetName).deps.json;$(ProjectDir)manifest.json" />
+      <PackageLocalization Include="$(ProjectDir)Localization/*.json" />
     </ItemGroup>
     <MakeDir Directories="$(PackageDirectory)" />
     <Copy SourceFiles="@(PackageFile)" DestinationFolder="$(PackageDirectory)" />
+    <Copy SourceFiles="@(PackageLocalization)" DestinationFolder="$(PackageDirectory)Localization" Condition="'@(PackageLocalization)' != ''" />
   </Target>
 </Project>

@@ -31,7 +31,7 @@ public sealed class PortablePackageTests : IDisposable
         var directory = Path.Join(ProjectDirectory, "Localization");
         var english = Read(Path.Join(directory, "en.json"));
         Assert.All(english, pair => Assert.Equal(pair.Key, pair.Value));
-        foreach (var translated in new[] { "de", "ja", "zh-Hans" }.Select(language => Read(Path.Join(directory, language + ".json"))))
+        foreach (var translated in new[] { "de", "ja", "zh-Hans", "ru" }.Select(language => Read(Path.Join(directory, language + ".json"))))
         {
             Assert.Equal(english.Keys.Order(), translated.Keys.Order());
             Assert.All(translated, pair => Assert.Equal(pair.Key.Contains("{0}"), pair.Value.Contains("{0}")));

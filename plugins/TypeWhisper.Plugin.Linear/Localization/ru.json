@@ -1,0 +1,15 @@
+{
+  "Select a valid team or project.": "Выберите корректную команду или проект.",
+  "Create Linear issue": "Создать задачу Linear",
+  "Save an API key and select a team first.": "Сначала сохраните ключ API и выберите команду.",
+  "Issue text is empty.": "Текст задачи пуст.",
+  "Linear issue created.": "Задача Linear создана.",
+  "Team": "Команда",
+  "Load teams and projects, then choose where workflow issues are created.": "Загрузите команды и проекты, затем выберите, где создаются задачи сценария.",
+  "Select a team…": "Выберите команду…",
+  "Project (optional)": "Проект (необязательно)",
+  "Choose a project belonging to the selected team, or leave issues without a project.": "Выберите проект выбранной команды или оставьте задачи без проекта.",
+  "No project": "Без проекта",
+  "Load teams and projects": "Загрузить команды и проекты",
+  "Uses the saved API key. This does not create an issue.": "Использует сохранённый ключ API. Задача при этом не создаётся."
+}

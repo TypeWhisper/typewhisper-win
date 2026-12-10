@@ -1,0 +1,16 @@
+{
+  "Default text model": "Текстовая модель по умолчанию",
+  "Used when a workflow does not specify a model. Refresh to load models available to your account.": "Используется, когда сценарий не задаёт модель. Обновите, чтобы загрузить модели, доступные вашему аккаунту.",
+  "Temperature mode": "Режим температуры",
+  "Use the provider default or set a custom sampling temperature.": "Использовать значение провайдера по умолчанию или задать свою температуру сэмплирования.",
+  "Provider default": "По умолчанию у провайдера",
+  "Custom": "Пользовательская",
+  "Temperature": "Температура",
+  "A value between 0 and 1 for older models. Newer models always use the provider default.": "Значение от 0 до 1 для старых моделей. Новые модели всегда используют значение провайдера по умолчанию.",
+  "Check connection": "Проверить подключение",
+  "Test the entered key before saving.": "Проверьте введённый ключ перед сохранением.",
+  "Refresh models": "Обновить модели",
+  "Fetch available text models. Save settings to keep the list.": "Загрузить доступные текстовые модели. Сохраните настройки, чтобы сохранить список.",
+  "Connection verified. No changes saved.": "Подключение проверено. Изменения не сохранены.",
+  "This API key isn't assigned to a workspace. In the Claude Console, create a key in a workspace such as Default.": "Этот ключ API не привязан к рабочей области. В Claude Console создайте ключ в рабочей области, например Default."
+}

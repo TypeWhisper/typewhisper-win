@@ -1,0 +1,7 @@
+{
+  "Processing device": "Устройство обработки",
+  "Automatic": "Автоматически",
+  "Graphics card (Vulkan)": "Видеокарта (Vulkan)",
+  "Automatic uses the graphics card and falls back to the processor. On the processor, Voxtral is too slow for dictation.": "Автоматически использует видеокарту и при неудаче переходит на процессор. На процессоре Voxtral слишком медленный для диктовки.",
+  "In use: ": "Используется: "
+}

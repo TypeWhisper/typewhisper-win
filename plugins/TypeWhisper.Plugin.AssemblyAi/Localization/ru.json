@@ -1,0 +1,22 @@
+{
+  "Transcription model": "Модель транскрипции",
+  "AssemblyAI-STT-3.7 supports 32 languages; with automatic language detection, a language it does not support goes to Universal-2. Universal-2 offers 37 languages and always uses the async API, at $0.15/h, without the modes below.": "AssemblyAI-STT-3.7 поддерживает 32 языка; при автоматическом определении языка тот язык, который он не поддерживает, передаётся в Universal-2. Universal-2 предлагает 37 языков и всегда использует асинхронный API по $0.15/ч, без перечисленных ниже режимов.",
+  "Transcription": "Транскрипция",
+  "Live streams dictations with a live preview, and the text is ready right after you stop; billed while the connection is open. Recordings, files and dictations without a preview then use the Sync API. Sync uploads the recording when you stop and usually finishes in under half a second. Dictation uploads dictations when you stop and returns them cleaned up by Universal-3.6 Pro: filler words removed, punctuation and capitalization fixed. Recordings and files are not cleaned up; they use the Sync API. Dictations over 20 minutes, with more than 100 dictionary terms or in a language it doesn't support, and failed requests use the async API without cleanup. Async costs the least but takes a few seconds. Only Live shows a live preview from AssemblyAI, and speaker diarization always uses the async API. With more than 100 dictionary terms, Live also transcribes the recording, billed in addition. AssemblyAI list prices in November 2026; add-ons such as dictionary terms cost extra.": "Режим «В реальном времени» передаёт диктовки потоком с живым предпросмотром, и текст готов сразу после остановки; оплата начисляется, пока соединение открыто. Записи, файлы и диктовки без предпросмотра затем используют API Sync. Sync загружает запись при остановке и обычно завершается менее чем за полсекунды. Режим «Диктовка» загружает диктовки при остановке и возвращает их очищенными Universal-3.6 Pro: слова-паразиты удалены, пунктуация и регистр исправлены. Записи и файлы не очищаются; они используют API Sync. Диктовки длительнее 20 минут, с более чем 100 терминами словаря или на неподдерживаемом языке, а также неудачные запросы используют асинхронный API без очистки. Асинхронный режим стоит дешевле всего, но занимает несколько секунд. Только режим «В реальном времени» показывает живой предпросмотр от AssemblyAI, а разделение по говорящим всегда использует асинхронный API. При более чем 100 терминах словаря режим «В реальном времени» также транскрибирует запись, что оплачивается дополнительно. Цены AssemblyAI по прайс-листу на ноябрь 2026 года; дополнения, например термины словаря, стоят отдельно.",
+  "Live – $0.45/h": "В реальном времени — $0.45/ч",
+  "Sync – $0.30/h": "Синхронизация — $0.30/ч",
+  "Dictation – $0.62/h": "Диктовка — $0.62/ч",
+  "Async – $0.21/h": "Асинхронный — $0.21/ч",
+  "Live model": "Модель реального времени",
+  "Realtime-Agent keeps the preview steady as you speak. Realtime costs less, but the preview changes more while you speak. The final text is as accurate.": "Realtime-Agent сохраняет предпросмотр стабильным, пока вы говорите. Realtime стоит дешевле, но предпросмотр сильнее меняется во время речи. Итоговый текст так же точен.",
+  "Realtime-Agent – $0.45/h": "Realtime-Agent — $0.45/ч",
+  "Realtime – $0.30/h": "Realtime — $0.30/ч",
+  "Speaker diarization": "Разделение по говорящим",
+  "Label speakers in recordings, files, watch folders and the HTTP API, with utterance timestamps. Uses the async API; dictations are not labeled and then show no live preview from AssemblyAI.": "Помечать говорящих в записях, файлах, отслеживаемых папках и HTTP API с временными метками высказываний. Использует асинхронный API; диктовки не помечаются и тогда не показывают живой предпросмотр от AssemblyAI.",
+  "Off": "Выкл.",
+  "On": "Вкл.",
+  "Check connection": "Проверить подключение",
+  "Verify the entered key without uploading audio or saving changes.": "Проверить введённый ключ без загрузки аудио и сохранения изменений.",
+  "Live – $0.30/h": "В реальном времени — $0.30/ч",
+  "Connection verified. No changes saved.": "Подключение проверено. Изменения не сохранены."
+}

@@ -1,0 +1,19 @@
+{
+  "Remember in File Memory": "Запомнить в File Memory",
+  "Memory stored locally.": "Воспоминание сохранено локально.",
+  "Memories": "Воспоминания",
+  "Memory file unavailable": "Файл воспоминаний недоступен",
+  "Read-only": "Только чтение",
+  "New memory": "Новое воспоминание",
+  "Keep useful facts on this device. For example: ‘Project Aurora uses British English.’ Save text with the ‘Remember in File Memory’ workflow action. To reuse matching facts, choose File Memory under ‘Memory context’ in a text-processing workflow. Only that workflow sends matches to its LLM provider.": "Храните полезные факты на этом устройстве. Например: «Проект Aurora использует британский английский». Сохраняйте текст действием сценария «Запомнить в File Memory». Чтобы использовать подходящие факты, выберите File Memory в разделе «Контекст памяти» текстового сценария. Только этот сценарий отправляет совпадения своему провайдеру LLM.",
+  "Memory": "Воспоминание",
+  "Search memories": "Поиск воспоминаний",
+  "Search the saved entries without saving your draft.": "Искать по сохранённым записям, не сохраняя черновик.",
+  "This memory already exists.": "Такое воспоминание уже существует.",
+  "Add memory": "Добавить воспоминание",
+  "Search": "Поиск",
+  "Remove memory…": "Удалить воспоминание…",
+  "Enter a memory, then save it.": "Введите воспоминание, затем сохраните его.",
+  "Memory removed.": "Воспоминание удалено.",
+  "No memories found.": "Воспоминания не найдены."
+}

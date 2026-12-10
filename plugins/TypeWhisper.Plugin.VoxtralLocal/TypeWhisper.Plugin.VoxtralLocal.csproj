@@ -16,7 +16,7 @@
     <Using Include="TypeWhisper.Plugin.Shared" />
     <InternalsVisibleTo Include="TypeWhisper.Plugin.VoxtralLocal.Tests" />
     <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />
-    <Content Include="manifest.json;THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="manifest.json;THIRD-PARTY-NOTICES.md;Localization/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- The package holds only managed code; transcribe.cpp and the model are downloaded on first use. -->
   <Target Name="StagePortablePackage" AfterTargets="Build">
@@ -25,10 +25,12 @@
     </PropertyGroup>
     <ItemGroup>
       <PackageFile Include="$(TargetPath);$(TargetDir)$(TargetName).deps.json;$(ProjectDir)manifest.json;$(ProjectDir)THIRD-PARTY-NOTICES.md" />
+      <PackageLocalization Include="$(ProjectDir)Localization/*.json" />
       <PackageDependency Include="$(TargetDir)*.dll" Exclude="$(TargetPath);$(TargetDir)TypeWhisper.PluginSDK.dll" />
     </ItemGroup>
     <RemoveDir Directories="$(PackageDirectory)" />
     <MakeDir Directories="$(PackageDirectory)" />
     <Copy SourceFiles="@(PackageFile);@(PackageDependency)" DestinationFolder="$(PackageDirectory)" />
+    <Copy SourceFiles="@(PackageLocalization)" DestinationFolder="$(PackageDirectory)Localization" Condition="'@(PackageLocalization)' != ''" />
   </Target>
 </Project>
