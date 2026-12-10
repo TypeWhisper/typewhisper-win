@@ -14,7 +14,7 @@ public sealed class LocCollection
 [Collection(LocCollection.Name)]
 public sealed partial class LocTests : IDisposable
 {
-    private static readonly string[] Translated = ["de", "ja", "zh-Hans"];
+    private static readonly string[] Translated = ["de", "ja", "zh-Hans", "ru"];
     private readonly CultureInfo _culture = CultureInfo.CurrentUICulture;
     private readonly CultureInfo? _defaultCulture = CultureInfo.DefaultThreadCurrentUICulture;
 
@@ -30,6 +30,7 @@ public sealed partial class LocTests : IDisposable
     [InlineData(null, "de-AT", "de")]
     [InlineData(null, "ja-JP", "ja")]
     [InlineData(null, "zh-TW", "zh-Hans")]
+    [InlineData(null, "ru-RU", "ru")]
     [InlineData(null, "fr-FR", "en")]
     [InlineData("fr", "ja-JP", "ja")]
     public void Resolve_PrefersTheSavedLanguageAndFallsBackToTheSystem(string? saved, string system, string expected) =>

@@ -1,0 +1,9 @@
+{
+  "Connect with Cloudflare": "Подключиться к Cloudflare",
+  "Sign in in your browser and grant TypeWhisper access to Workers AI.": "Войдите в браузере и предоставьте TypeWhisper доступ к Workers AI.",
+  "Disconnect Cloudflare": "Отключить Cloudflare",
+  "Remove the saved sign-in from this device. You can also revoke access in Cloudflare Connected Applications.": "Удалить сохранённые данные входа с этого устройства. Доступ также можно отозвать в разделе Cloudflare «Подключённые приложения».",
+  "Cloudflare disconnected on this device.": "Cloudflare отключён на этом устройстве.",
+  "Connected to Cloudflare.": "Подключено к Cloudflare.",
+  "Signed in. Choose a Cloudflare account and save settings.": "Вход выполнен. Выберите аккаунт Cloudflare и сохраните настройки."
+}

@@ -1,0 +1,12 @@
+{
+  "Settings.Title": "Слова-заполнители",
+  "Settings.Hint": "По одному слову в строке. Запятые и точки с запятой тоже допустимы.",
+  "Settings.WordCount": "{0} слов",
+  "Settings.WordCountOne": "1 слово",
+  "Settings.ResetDefaults": "Сбросить по умолчанию",
+  "Settings.WordsDescription": "Введите по одному слову или фразе в строке. Слова, которые являются обычными словами в других языках, например «um», удаляются только при совпадении языка диктовки.",
+  "Settings.CollapseRepeatedWords": "Схлопывать повторяющиеся слова",
+  "Settings.CollapseRepeatedWordsDescription": "Сокращает слово, идущее подряд три и более раз, например «I I I», до одного слова.",
+  "Settings.On": "Вкл.",
+  "Settings.Off": "Выкл."
+}

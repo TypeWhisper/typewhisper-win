@@ -1,0 +1,10 @@
+{
+  "Local (Granite Speech)": "Локально (Granite Speech)",
+  "Processing device": "Устройство обработки",
+  "Choose the processor for the next model load. Switching a CPU-only runtime to CUDA requires downloading the updated runtime; cached model files are reused.": "Выберите процессор для следующей загрузки модели. Переключение среды выполнения только с CPU на CUDA требует скачивания обновлённой среды; кэшированные файлы модели используются повторно.",
+  "Automatic": "Автоматически",
+  "Remove model and runtime": "Удалить модель и среду выполнения",
+  "Unloads the model and deletes its local model files and managed runtime. Settings are preserved.": "Выгружает модель и удаляет её локальные файлы модели и управляемую среду выполнения. Настройки сохраняются.",
+  "Model and runtime removed.": "Модель и среда выполнения удалены.",
+  "Last setup failed:": "Последняя настройка не удалась:"
+}

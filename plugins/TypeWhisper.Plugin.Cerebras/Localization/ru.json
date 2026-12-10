@@ -1,0 +1,16 @@
+{
+  "Default text model": "Текстовая модель по умолчанию",
+  "Used when a workflow does not specify a model. Refresh to load models available to your account.": "Используется, когда сценарий не задаёт модель. Обновите, чтобы загрузить модели, доступные вашему аккаунту.",
+  "Temperature mode": "Режим температуры",
+  "Use the provider default or set a custom sampling temperature.": "Использовать значение провайдера по умолчанию или задать свою температуру сэмплирования.",
+  "Provider default": "По умолчанию у провайдера",
+  "Custom": "Пользовательская",
+  "Temperature": "Температура",
+  "A value between 0 and 2. Model support varies.": "Значение от 0 до 2. Поддержка зависит от модели.",
+  "Check connection": "Проверить подключение",
+  "Test the entered key before saving.": "Проверьте введённый ключ перед сохранением.",
+  "Refresh models": "Обновить модели",
+  "Fetch available text models. Save settings to keep the list.": "Загрузить доступные текстовые модели. Сохраните настройки, чтобы сохранить список.",
+  "Connection verified. No changes saved.": "Подключение проверено. Изменения не сохранены.",
+  "{0} (not in the list, {1} is used)": "{0} (нет в списке, используется {1})"
+}

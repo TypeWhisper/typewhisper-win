@@ -1,0 +1,18 @@
+{
+  "Transcription model": "Модель транскрипции",
+  "Use Refresh models to load the account's current catalog.": "Используйте «Обновить модели», чтобы загрузить актуальный каталог аккаунта.",
+  "Transcription mode": "Режим транскрипции",
+  "Smart cleans up speech; Verbatim preserves the spoken wording.": "Smart очищает речь; Verbatim сохраняет произнесённые формулировки.",
+  "Verbatim": "Дословно",
+  "Text model": "Текстовая модель",
+  "Default for text processing. A workflow can choose another model.": "По умолчанию для обработки текста. Сценарий может выбрать другую модель.",
+  "Temperature": "Температура",
+  "Use the provider default or set a custom temperature.": "Использовать значение провайдера по умолчанию или задать свою температуру.",
+  "Provider default": "По умолчанию у провайдера",
+  "Custom": "Пользовательская",
+  "Custom temperature": "Пользовательская температура",
+  "A number from 0 to 2. Used only with Custom temperature.": "Число от 0 до 2. Используется только при своей температуре.",
+  "Refresh models": "Обновить модели",
+  "Fetch and save transcription and text models using the stored API key.": "Загрузить и сохранить модели транскрипции и текстовые модели с помощью сохранённого ключа API.",
+  "Models updated.": "Модели обновлены."
+}
