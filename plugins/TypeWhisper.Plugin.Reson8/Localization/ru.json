@@ -51,5 +51,6 @@
   "Default model": "Модель по умолчанию",
   "{0} (patterns)": "{0} (шаблоны)",
   "One list could not be loaded and keeps its previous entries: {0}": "Один список не удалось загрузить, в нём остались прежние записи: {0}",
-  "The connection changed while the models were loading. Refresh models again.": "Подключение изменилось во время загрузки моделей. Обновите модели ещё раз."
+  "The connection changed while the models were loading. Refresh models again.": "Подключение изменилось во время загрузки моделей. Обновите модели ещё раз.",
+  "Keep the default unless using a compatible server. Use HTTPS, or HTTP only on this computer, because the API key goes with every request.": "Оставьте значение по умолчанию, если не используете совместимый сервер. Используйте HTTPS или HTTP только на этом компьютере, поскольку ключ API передаётся с каждым запросом."
 }

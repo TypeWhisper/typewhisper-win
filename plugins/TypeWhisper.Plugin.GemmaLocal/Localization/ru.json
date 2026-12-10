@@ -14,6 +14,6 @@
   "Settings.ModelReady": "Модель загружена и готова к использованию!",
   "Settings.Error": "Ошибка: {0}",
   "Discard incomplete downloads": "Удалить незавершённые скачивания",
-  "Interrupted downloads resume on the next Download click. This removes their saved data; completed models are kept.": "Прерванные скачивания возобновляются при следующем нажатии «Скачать». При этом удаляются их сохранённые данные; завершённые модели сохраняются.",
+  "Interrupted downloads resume on the next Download click. This removes their saved data; completed models are kept.": "Прерванные скачивания возобновляются при следующем нажатии «Скачать». Действие «Удалить незавершённые скачивания» удаляет сохранённые данные этих скачиваний; полностью скачанные модели сохраняются.",
   "Incomplete downloads removed.": "Незавершённые скачивания удалены."
 }

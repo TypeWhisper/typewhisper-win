@@ -2,7 +2,7 @@
   "Transcription model": "Модель транскрипции",
   "Use Refresh models to load the account's current catalog.": "Используйте «Обновить модели», чтобы загрузить актуальный каталог аккаунта.",
   "Transcription mode": "Режим транскрипции",
-  "Smart cleans up speech; Verbatim preserves the spoken wording.": "Smart очищает речь; Verbatim сохраняет произнесённые формулировки.",
+  "Smart cleans up speech; Verbatim preserves the spoken wording.": "Smart очищает речь; «Дословно» сохраняет произнесённые формулировки.",
   "Verbatim": "Дословно",
   "Text model": "Текстовая модель",
   "Default for text processing. A workflow can choose another model.": "По умолчанию для обработки текста. Сценарий может выбрать другую модель.",
