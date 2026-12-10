@@ -12,5 +12,5 @@
   "Refresh models": "Обновить модели",
   "Fetch available text models. Save settings to keep the list.": "Загрузить доступные текстовые модели. Сохраните настройки, чтобы сохранить список.",
   "Connection verified. No changes saved.": "Подключение проверено. Изменения не сохранены.",
-  "This API key isn't assigned to a workspace. In the Claude Console, create a key in a workspace such as Default": "Этот ключ API не привязан к рабочей области. В Claude Console создайте ключ в рабочей области, например Default."
+  "This API key isn't assigned to a workspace. In the Claude Console, create a key in a workspace such as Default.": "Этот ключ API не привязан к рабочей области. В Claude Console создайте ключ в рабочей области, например Default."
 }

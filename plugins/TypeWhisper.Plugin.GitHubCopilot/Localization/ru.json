@@ -40,5 +40,12 @@
   "Profile added. Refresh accounts, choose an account and load its models.": "Профиль добавлен. Обновите аккаунты, выберите аккаунт и загрузите его модели.",
   "Profile removed. Your GitHub sign-in is kept.": "Профиль удалён. Вход в GitHub сохранён.",
   "Could not load GitHub accounts. Sign in through Copilot CLI and try again.": "Не удалось загрузить аккаунты GitHub. Войдите через Copilot CLI и повторите попытку.",
-  "Connect this GitHub account in plugin settings first.": "Сначала подключите этот аккаунт GitHub в настройках плагина."
+  "Connect this GitHub account in plugin settings first.": "Сначала подключите этот аккаунт GitHub в настройках плагина.",
+  "Account and model cache": "Кеш аккаунта и моделей",
+  "How long to reuse account and model checks during dictation. Applies to all GitHub Copilot profiles.": "Как долго повторно использовать проверки аккаунта и моделей во время диктовки. Действует для всех профилей GitHub Copilot.",
+  "10 minutes": "10 минут",
+  "30 minutes": "30 минут",
+  "1 hour": "1 час",
+  "2 hours": "2 часа",
+  "Choose a cache duration from the list.": "Выберите длительность кеширования из списка."
 }
