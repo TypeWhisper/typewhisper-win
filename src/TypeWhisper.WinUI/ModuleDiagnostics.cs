@@ -73,6 +73,7 @@ internal sealed class ModuleScopedHost(IModuleHost host, IModuleDiagnostics? dia
     public ILanguageModelAnswering? LanguageModelAnswering => host.LanguageModelAnswering;
     public IModuleDiagnostics? Diagnostics => diagnostics;
     public ISpeechInput? SpeechInput => host.SpeechInput;
+    public bool InstallsDownloadedPlugins => host.InstallsDownloadedPlugins;
     public Task WhenStarted => host.WhenStarted;
     public void ShowSettingsSection(string sectionId) => host.ShowSettingsSection(sectionId);
     public void ShowPanel(string id) => host.ShowPanel(id);

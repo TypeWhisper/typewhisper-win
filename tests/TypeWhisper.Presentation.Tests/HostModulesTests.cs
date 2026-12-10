@@ -194,7 +194,17 @@ public sealed class HostModulesTests
         Assert.Null(host.Diagnostics);
         Assert.Null(host.SpeechInput);
         Assert.True(host.WhenStarted.IsCompletedSuccessfully);
+        Assert.False(host.InstallsDownloadedPlugins);
         host.ShowSettingsSection("anything");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AModuleLearnsWhetherTheHostInstallsDownloadedPlugins(bool installs)
+    {
+        IModuleHost scoped = new ModuleScopedHost(new TestHost { InstallsDownloadedPlugins = installs }, null);
+        Assert.Equal(installs, scoped.InstallsDownloadedPlugins);
     }
 
     private static ModuleManagedPolicyKey Key(string name) => new(name, ModuleManagedPolicyKind.Boolean);
@@ -214,6 +224,7 @@ public sealed class HostModulesTests
         public ILanguageModelAnswering? LanguageModelAnswering => null;
         public IModuleDiagnostics? Diagnostics => null;
         public ISpeechInput? SpeechInput { get; init; }
+        public bool InstallsDownloadedPlugins { get; init; }
         public Task WhenStarted => _started.Task;
         public void ShowSettingsSection(string sectionId) => Calls.Add("show-settings-section " + sectionId);
         public void ShowPanel(string id) => Calls.Add("show-panel " + id);
