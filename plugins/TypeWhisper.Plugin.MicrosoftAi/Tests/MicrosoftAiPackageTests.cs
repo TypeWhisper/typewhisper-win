@@ -15,7 +15,7 @@ public partial class MicrosoftAiTests
         {
             var source = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", "com.typewhisper.microsoft-ai"));
             Assert.Equal(new[] { "TypeWhisper.Plugin.MicrosoftAi.deps.json", "TypeWhisper.Plugin.MicrosoftAi.dll", "manifest.json" }, Directory.GetFiles(source).Select(Path.GetFileName).Order(StringComparer.Ordinal));
-            Assert.Equal(new[] { "de.json", "en.json" }, Directory.GetFiles(Path.Combine(source, "Localization")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+            Assert.Equal(new[] { "de.json", "en.json", "ru.json" }, Directory.GetFiles(Path.Combine(source, "Localization")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
             var archive = Path.Combine(root, "microsoft-ai.zip"); ZipFile.CreateFromDirectory(source, archive);
             var bytes = await File.ReadAllBytesAsync(archive);
             using var http = new HttpClient(new Handler((request, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request, Content = new ByteArrayContent(bytes) })));
