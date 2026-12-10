@@ -939,5 +939,29 @@
         "x64"
       ]
     }
+  ],
+  "premiumPlugins": [
+    {
+      "id": "com.typewhisper.cohere-transcribe-cuda",
+      "name": "Cohere Transcribe (Premium)",
+      "version": "1.0.0",
+      "minHostVersion": "1.4.0",
+      "author": "TypeWhisper",
+      "description": "Cohere Transcribe 2 on this PC's NVIDIA graphics card: faster than the free Cohere plugin, with dictionary terms and word timestamps. Audio stays on the PC.",
+      "categories": [
+        "transcription"
+      ],
+      "locality": "local",
+      "downloadUrl": "https://app.typewhisper.com/v1/plugins/com.typewhisper.cohere-transcribe-cuda/1.0.0/com.typewhisper.cohere-transcribe-cuda-1.0.0-win-x64.zip",
+      "sha256": "93907ee602a7d425bd71dba584e3ac7690cd2288ac780e3601eb362cdf82d0c0",
+      "size": 8725081,
+      "platforms": [
+        "windows"
+      ],
+      "supportedArchitectures": [
+        "x64"
+      ],
+      "requiresPremium": true
+    }
   ]
 }
