@@ -6,6 +6,6 @@
   "Live": "В реальном времени",
   "After recording": "После записи",
   "Check connection": "Проверить подключение",
-  "Verify the entered key without sending audio or saving changes. Create a key at zoom.ai under Configure > API Keys; Zoom bills usage in Build Credits.": "Проверить введённый ключ без отправки аудио и сохранения изменений. Создайте ключ на zoom.ai в разделе Configure > API Keys; Zoom списывает оплату за использование в Build Credits.",
+  "Verify the entered key without sending audio or saving changes. Create a key at zoom.ai under Configure > API Keys; Zoom bills usage in Build Credits.": "Проверить введённый ключ без отправки аудио и сохранения изменений. Создайте ключ на zoom.ai в разделе Configure > API Keys; Zoom тарифицирует использование в Build Credits.",
   "Connection verified. No changes saved.": "Подключение проверено. Изменения не сохранены."
 }

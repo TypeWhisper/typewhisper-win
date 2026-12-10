@@ -1,5 +1,5 @@
 {
   "Europe": "Европа",
   "United States": "США",
-  "Used when Spoken language is Automatic. Live transcription requires a fixed language.": "Используется, когда произносимый язык — «Автоматически». Живая транскрипция требует фиксированного языка."
+  "Used when Spoken language is Automatic. Live transcription requires a fixed language.": "Используется, когда произносимый язык — «Автоматически». Для распознавания речи в реальном времени требуется фиксированный язык."
 }

@@ -11,7 +11,7 @@
   "Provider default": "По умолчанию у провайдера",
   "Custom": "Пользовательская",
   "Custom temperature": "Пользовательская температура",
-  "A number from 0 to 2. Used only with Custom temperature.": "Число от 0 до 2. Используется только при своей температуре.",
+  "A number from 0 to 2. Used only with Custom temperature.": "Число от 0 до 2. Используется только с пользовательской температурой.",
   "Refresh models": "Обновить модели",
   "Fetch and save transcription and text models using the stored API key.": "Загрузить и сохранить модели транскрипции и текстовые модели с помощью сохранённого ключа API.",
   "Models updated.": "Модели обновлены."

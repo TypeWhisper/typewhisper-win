@@ -4,6 +4,6 @@
   "Live": "В реальном времени",
   "After recording": "После записи",
   "Check connection": "Проверить подключение",
-  "Verify the entered key without sending audio or saving changes. Create a key at fish.audio under API Keys; Fish Audio bills transcription from your API credit.": "Проверяет введённый ключ, не отправляя аудио и не сохраняя изменения. Создайте ключ на fish.audio в разделе API Keys; Fish Audio оплачивает транскрипцию из вашего API-баланса.",
+  "Verify the entered key without sending audio or saving changes. Create a key at fish.audio under API Keys; Fish Audio bills transcription from your API credit.": "Проверяет введённый ключ без отправки аудио и сохранения изменений. Создайте ключ на fish.audio в разделе API Keys. Стоимость распознавания речи списывается с вашего API-баланса Fish Audio.",
   "Connection verified. No changes saved.": "Подключение проверено. Изменения не сохранены."
 }
