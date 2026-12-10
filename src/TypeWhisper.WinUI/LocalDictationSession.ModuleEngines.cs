@@ -101,7 +101,9 @@ internal sealed partial class LocalDictationSession
             if (saved is null || ModuleEngine(RegistrySelectionId(saved)) is null) return;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("modules.transcription-engine.fallback-failed", ex); return; }
-        _ = ApplySelectionPolicyAsync();
+        // Queued on the session's thread, never run inside the engine's notification: the pass can call back into the
+        // engine (to prepare its model) before an await yields, and an engine is not called while it notifies.
+        _fileDispatcher.TryEnqueue(() => _ = ApplySelectionPolicyAsync());
     }
 
     // Starts loading the module engine's model while the user speaks, as the engine itself decides.
