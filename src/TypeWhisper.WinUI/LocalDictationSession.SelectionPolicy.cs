@@ -113,14 +113,15 @@ internal sealed partial class LocalDictationSession
         {
             try
             {
-                while (_selectionPolicyRerun && !_disposed)
+                do
                 {
                     _selectionPolicyRerun = false;
                     await _gate.WaitAsync();
+                    // Disposal may have happened while this waited for the gate.
                     try { if (!_disposed) await ApplySelectionPolicyCoreAsync(); }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("policy.selection.apply-failed", ex); }
                     finally { _gate.Release(); }
-                }
+                } while (_selectionPolicyRerun && !_disposed);
             }
             finally { Volatile.Write(ref _selectionPolicyApplying, 0); }
         }

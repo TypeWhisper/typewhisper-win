@@ -88,8 +88,11 @@ internal sealed partial class LocalDictationSession
         if (_disposed || !_moduleFallbackLive || TranscriptionSelectionLocked) return;
         try
         {
+            // The saved choice, or the provider policy recommends while there is none, as the selection pass resolves it.
             var chosen = _selection.GetSetting<string>("Provider");
-            if (chosen is null || ModuleEngine(RegistrySelectionId(SessionProviderId(chosen))) is null) return;
+            var saved = chosen is not null ? SessionProviderId(chosen)
+                : ProviderPolicy.RecommendedTranscription is { } suggested ? PolicyProviderId(suggested.ProviderId) : null;
+            if (saved is null || ModuleEngine(RegistrySelectionId(saved)) is null) return;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("modules.transcription-engine.fallback-failed", ex); return; }
         _ = ApplySelectionPolicyAsync();

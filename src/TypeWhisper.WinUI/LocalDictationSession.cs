@@ -857,7 +857,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 }
             }
             else if (recording.HasValue && recording.Value == _audio.IsRecording) return;
-            if (!IsReady && !SwitchesWorkflowModel(WorkflowTranscriptionModel(workflow)))
+            // A recording stops also when the provider it started with became unavailable meanwhile: it keeps that
+            // provider until the dictation ends (see ApplySelectionDeferredByRecording). A policy refusal still applies.
+            var stopping = _audio.IsRecording && !adoptEarlyCapture && TranscriptionPolicyRefusal() is null;
+            if (!stopping && !IsReady && !SwitchesWorkflowModel(WorkflowTranscriptionModel(workflow)))
             {
                 // A provider the policy refuses is not ready; the attempt reports the policy reason, not a missing model.
                 if (TranscriptionPolicyRefusal() is { } deniedEarly)
