@@ -117,8 +117,7 @@ internal sealed partial class LocalDictationSession
                 {
                     _selectionPolicyRerun = false;
                     await _gate.WaitAsync();
-                    // Disposal may have happened while this waited for the gate.
-                    try { if (!_disposed) await ApplySelectionPolicyCoreAsync(); }
+                    try { await ApplySelectionPolicyCoreAsync(); }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("policy.selection.apply-failed", ex); }
                     finally { _gate.Release(); }
                 } while (_selectionPolicyRerun && !_disposed);
@@ -140,6 +139,8 @@ internal sealed partial class LocalDictationSession
     // do here: it ends when the package reloads, and nothing applies the enforced pair again then.
     private async Task ApplySelectionPolicyCoreAsync()
     {
+        // Disposal may have happened while the caller waited for the gate.
+        if (_disposed) return;
         var policy = ProviderPolicy;
         var before = (_providerId, ActiveModelId);
         try
