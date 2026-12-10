@@ -22,7 +22,7 @@ public static partial class Loc
     /// <summary>The languages offered in Settings; they match the macOS app.</summary>
     public static IReadOnlyList<InterfaceLanguage> Languages { get; } =
     [
-        new("en", "English"), new("de", "Deutsch"), new("ja", "日本語"), new("zh-Hans", "简体中文")
+        new("en", "English"), new("de", "Deutsch"), new("ja", "日本語"), new("zh-Hans", "简体中文"), new("ru", "Русский")
     ];
 
     /// <summary>The code of the language in use.</summary>
@@ -32,7 +32,7 @@ public static partial class Loc
     public static string Resolve(string? saved, CultureInfo system)
     {
         if (Languages.Any(language => language.Code == saved)) return saved!;
-        return system.TwoLetterISOLanguageName switch { "de" => "de", "ja" => "ja", "zh" => "zh-Hans", _ => "en" };
+        return system.TwoLetterISOLanguageName switch { "de" => "de", "ja" => "ja", "zh" => "zh-Hans", "ru" => "ru", _ => "en" };
     }
 
     /// <summary>

@@ -1,0 +1,9 @@
+{
+  "Processing device": "Устройство обработки",
+  "CUDA support was installed successfully. Restart TypeWhisper, then select this model again.": "Поддержка CUDA успешно установлена. Перезапустите TypeWhisper и снова выберите эту модель.",
+  "Local transcription with whisper.cpp. Choose the processor used for transcription. Changing a loaded runtime may require an app restart.": "Локальная транскрипция с whisper.cpp. Выберите процессор для транскрипции. Смена загруженной среды выполнения может потребовать перезапуска приложения.",
+  "In use: ": "Используется: ",
+  "Automatic": "Автоматически",
+  " (integrated graphics)": " (встроенная графика)",
+  "Whisper (Local)": "Whisper (локально)"
+}

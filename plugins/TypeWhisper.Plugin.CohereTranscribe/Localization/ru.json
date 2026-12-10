@@ -1,0 +1,16 @@
+{
+  "Settings.HuggingFaceToken": "Токен Hugging Face (необязательно)",
+  "Settings.HuggingFaceTokenHint": "Хранится защищённо с помощью Windows DPAPI и отправляется только на huggingface.co для скачивания моделей. Публичные скачивания работают и без токена. Аутентификация может повысить надёжность при ограничении частоты запросов, но не гарантирует более высокую скорость передачи.",
+  "Settings.Save": "Сохранить",
+  "Settings.Remove": "Удалить",
+  "Settings.Saved": "Токен сохранён защищённо.",
+  "Settings.Removed": "Токен удалён.",
+  "Settings.InvalidToken": "Токен Hugging Face недействителен.",
+  "Settings.SaveFailed": "Не удалось сохранить токен защищённо. Повторите попытку.",
+  "Discard incomplete downloads": "Удалить незавершённые скачивания",
+  "Removes unfinished model and runtime downloads. Completed models are kept.": "Удаляет незавершённые скачивания моделей и среды выполнения. Завершённые модели сохраняются.",
+  "Incomplete downloads removed.": "Незавершённые скачивания удалены.",
+  "Processing device": "Устройство обработки",
+  "Transcription and live preview run locally. Choose the processor used when the model next loads.": "Транскрипция и живой предпросмотр выполняются локально. Выберите процессор, который будет использоваться при следующей загрузке модели.",
+  "Automatic": "Автоматически"
+}

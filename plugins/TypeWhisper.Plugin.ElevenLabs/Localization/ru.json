@@ -1,0 +1,18 @@
+{
+  "Transcription mode": "Режим транскрипции",
+  "Automatic shows live text, with Scribe v3 Live for Scribe v3 and Scribe v2 Realtime for Scribe v2. Scribe v2 Medical, audio events or multiple speakers use the complete recording. With dictionary terms, the final text comes from the complete recording.": "Режим «Автоматически» показывает живой текст: Scribe v3 Live для Scribe v3 и Scribe v2 Realtime для Scribe v2. Scribe v2 Medical, звуковые события или несколько спикеров используют полную запись. При использовании терминов словаря итоговый текст берётся из полной записи.",
+  "Automatic": "Автоматически",
+  "After recording": "После записи",
+  "Clean transcript": "Очищать транскрипт",
+  "Remove filler words and false starts.": "Удалять слова-заполнители и ложные начала.",
+  "Audio events": "Звуковые события",
+  "Include events such as laughter in recorded-audio transcription.": "Включать события, например смех, в транскрипцию записанного аудио.",
+  "Speaker count": "Число спикеров",
+  "Expected speakers in the recording.": "Ожидаемое число спикеров в записи.",
+  "Dictionary terms": "Термины словаря",
+  "Use active TypeWhisper dictionary terms to improve recognition.": "Использовать активные термины словаря TypeWhisper для улучшения распознавания.",
+  "On": "Вкл.",
+  "Off": "Выкл.",
+  "Mixed languages": "Смешанные языки",
+  "For dictations that switch languages within a sentence. Applies to Scribe v3 Live in Automatic mode. Final text from the complete recording, such as with dictionary terms, does not use it.": "Для диктовок, в которых язык меняется внутри предложения. Применяется к Scribe v3 Live в режиме «Автоматически». Итоговый текст из полной записи, например при использовании терминов словаря, его не использует."
+}

@@ -1,0 +1,10 @@
+{
+  "Settings.ApiKeyLabel": "Ключ API",
+  "Settings.Test": "Проверить",
+  "Settings.Saved": "Сохранено",
+  "Settings.EnterApiKey": "Сначала введите ключ API",
+  "Settings.Testing": "Проверка…",
+  "Settings.ApiKeyValid": "Ключ API действителен!",
+  "Settings.ApiKeyInvalid": "Недействительный ключ API",
+  "Settings.Error": "Ошибка: {0}"
+}

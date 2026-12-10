@@ -11,8 +11,8 @@ extended legacy-profile importer are implemented. The application and executable
 are named TypeWhisper and `TypeWhisper.exe`. The package identity of an existing
 installation is retained during updates.
 
-Settings use card pages with System/Light/Dark themes and German, Japanese and
-Simplified Chinese translations. Local speech engines run in a restartable worker
+Settings use card pages with System/Light/Dark themes and German, Japanese,
+Simplified Chinese and Russian translations. Local speech engines run in a restartable worker
 process. Settings > Advanced exports a JSON support report. Workflows can select
 their own spoken language and transcription model. Local live preview uses a
 rolling window of at most 30 seconds; the final transcript uses the full recording.
@@ -45,8 +45,9 @@ see [timer behavior during sleep](https://learn.microsoft.com/en-us/dotnet/core/
   need gradual decomposition. The composition boundaries do not yet cover all
   session behavior. History still persists snapshots; moving
   its save after paste and virtualizing rows do not make storage append-only.
-- Resource-based plugin localization is available, but Japanese and Simplified
-  Chinese translations are not complete across every provider. GemmaLocal and
+- Resource-based plugin localization is available; Russian catalogs cover every
+  bundled plugin, while Japanese and Simplified Chinese translations are not
+  complete across every provider. GemmaLocal and
   LocalLlm retain their different native runtime pins until real model acceptance
   supports convergence. Changed packages need release version selection and
   catalog publication before installed users receive them.

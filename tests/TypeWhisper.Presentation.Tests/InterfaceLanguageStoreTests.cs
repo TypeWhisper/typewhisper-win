@@ -18,6 +18,7 @@ public sealed class InterfaceLanguageStoreTests : IDisposable
     [InlineData("de")]
     [InlineData("ja")]
     [InlineData("zh-Hans")]
+    [InlineData("ru")]
     public void SavedLanguageSurvivesReload(string language)
     {
         var store = new InterfaceLanguageStore(PreferencesPath);
