@@ -19,7 +19,7 @@ public static partial class Loc
     private static Dictionary<string, string> _english = [];
     private static (Regex Pattern, string English, int[] Arguments)[]? _englishFormats;
 
-    /// <summary>The languages offered in Settings; they match the macOS app.</summary>
+    /// <summary>The languages offered in Settings.</summary>
     public static IReadOnlyList<InterfaceLanguage> Languages { get; } =
     [
         new("en", "English"), new("de", "Deutsch"), new("ja", "日本語"), new("zh-Hans", "简体中文"), new("ru", "Русский")
