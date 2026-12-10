@@ -7,7 +7,8 @@ using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace TypeWhisper.WinUI;
 
-// Host-owned branding keeps existing plugin packages compatible with the settings navigation.
+// Host-owned branding keeps existing plugin packages compatible with the settings navigation. Engines that modules add
+// bring their own icon (ModuleEngineIcons).
 public sealed class PluginBrandIcon : UserControl
 {
     public static readonly DependencyProperty PluginIdProperty = DependencyProperty.Register(
@@ -34,6 +35,12 @@ public sealed class PluginBrandIcon : UserControl
 
     private void Refresh()
     {
+        // A module's engine brings its own icon.
+        if (ModuleEngineIcons.Create(PluginId) is { } moduleIcon)
+        {
+            Content = moduleIcon;
+            return;
+        }
         var brand = PluginId switch
         {
             "com.typewhisper.assemblyai" => "assemblyai",

@@ -5,7 +5,9 @@ using TypeWhisper.PluginSDK.Models;
 namespace TypeWhisper.PluginHost;
 
 /// <summary>One installed package's runtime state. Enablement is separate from provider readiness.</summary>
-public sealed record PortablePluginRuntimeState(string PluginId, bool Enabled, string? Error, bool HasApiKeySettings = false, bool HasTextSettings = false, bool ApiKeyConfigured = false);
+/// <param name="BuiltIn">Whether the plugin's code is part of the host (<see cref="PortablePluginRuntimeRegistry.RegisterBuiltIn"/>).</param>
+public sealed record PortablePluginRuntimeState(string PluginId, bool Enabled, string? Error, bool HasApiKeySettings = false, bool HasTextSettings = false, bool ApiKeyConfigured = false,
+    bool BuiltIn = false);
 /// <summary>A transcription role's UI snapshot, without exposing its package lifetime.</summary>
 public sealed record PortableTranscriptionProvider(string PluginId, string SelectionId, string Name,
     bool Ready, string? SelectedModelId, IReadOnlyList<PluginModelInfo> Models, bool SupportsTranslation, bool SupportsPcm,
@@ -67,6 +69,10 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
     {
         internal readonly string Id = id;
         internal readonly IPluginHostServices Services = services;
+        // A plugin whose code is part of the host, registered with RegisterBuiltIn; null for an installed package.
+        internal ITypeWhisperPlugin? BuiltIn;
+        // Releases the idle model of a built-in transcription engine, which runs in this process.
+        internal ModelIdleTimer? BuiltInIdle;
         internal PortablePluginPackage? Package;
         internal bool Accepting;
         internal bool IsLocal;
@@ -118,7 +124,9 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         internal Dictionary<Slot, PortablePluginPackage> Members { get; init; } = new();
     }
     // The inventory's inspection of a package directory, handed to that package's activation in the startup pass.
-    private sealed record StartupPackage(string Directory, InstalledPluginPackage Inspection);
+    // A built-in plugin has neither, so it is started with BuiltInStartup.
+    private sealed record StartupPackage(string? Directory, InstalledPluginPackage? Inspection);
+    private static readonly StartupPackage BuiltInStartup = new(null, null);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly object _sync = new();
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
@@ -247,8 +255,48 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
     /// <summary>Returns known installed packages and their visible activation/capability errors.</summary>
     public IReadOnlyList<PortablePluginRuntimeState> Snapshot()
     {
-        lock (_sync) return _slots.Values.Select(slot => new PortablePluginRuntimeState(slot.Id, slot.Accepting, slot.Error, slot.Package?.Plugin is IApiKeyPlugin, slot.Package?.Plugin is IPluginTextSettings or IPluginSettingsActions, slot.Package is not null && slot.ApiKeyConfigured)).ToArray();
+        lock (_sync) return _slots.Values.Select(slot => new PortablePluginRuntimeState(slot.Id, slot.Accepting, slot.Error, slot.Package?.Plugin is IApiKeyPlugin, slot.Package?.Plugin is IPluginTextSettings or IPluginSettingsActions, slot.Package is not null && slot.ApiKeyConfigured,
+            slot.BuiltIn is not null)).ToArray();
     }
+
+    /// <summary>
+    /// Registers a plugin whose code is part of the host, such as a module's transcription engine, with the manifest
+    /// it would have as a package. Call it before <see cref="InitializeAsync"/>. The registry then treats it like an
+    /// installed package: it activates it unless the user disabled it, judges it by the policy, lists its roles and
+    /// never runs it in a worker process. Disabling it, or a policy that refuses it, only deactivates it; its code
+    /// stays loaded and the same instance is activated again. No installed package with the same identifier, compared
+    /// ignoring case, loads. Returns false when the identifier is taken already.
+    /// </summary>
+    public bool RegisterBuiltIn(PluginManifest manifest, ITypeWhisperPlugin plugin)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentNullException.ThrowIfNull(plugin);
+        if (!string.Equals(plugin.PluginId, manifest.Id, StringComparison.Ordinal))
+            throw new ArgumentException("The built-in plugin's identity does not match its manifest.", nameof(plugin));
+        lock (_sync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_slots.Keys.Any(id => string.Equals(id, manifest.Id, StringComparison.OrdinalIgnoreCase))) return false;
+            _slots.Add(manifest.Id, new(manifest.Id, new RuntimePluginHostServices(createServices(manifest.Id), QueueRefresh))
+            {
+                BuiltIn = plugin,
+                Locality = PluginLocalityMap.ToContentLocality(manifest.ResolvedLocality),
+                Categories = manifest.ResolvedCategories ?? [],
+                IsLocal = manifest.ResolvedLocality == PluginLocality.Local
+            });
+            return true;
+        }
+    }
+
+    /// <summary>Whether a built-in plugin uses this identifier, compared ignoring case.</summary>
+    public bool IsBuiltIn(string pluginId)
+    {
+        lock (_sync) return BuiltInSlot(pluginId) is not null;
+    }
+
+    // Callers hold _sync.
+    private Slot? BuiltInSlot(string pluginId) =>
+        _slots.Values.FirstOrDefault(slot => slot.BuiltIn is not null && string.Equals(slot.Id, pluginId, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Restores only explicit saved enablement. Missing preferences never activate a package.</summary>
     public async Task InitializeAsync()
@@ -266,10 +314,24 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
 
     private async Task ActivateSavedPackagesAsync()
     {
+        // Built-in plugins start enabled; only the user's explicit choice turns one off.
+        Slot[] builtIns;
+        lock (_sync) builtIns = _slots.Values.Where(slot => slot.BuiltIn is not null).ToArray();
+        foreach (var slot in builtIns)
+        {
+            try
+            {
+                if (slot.Services.GetSetting<bool?>("Enabled") != false) await SetEnabledAsync(slot.Id, true, BuiltInStartup);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            { lock (_sync) slot.Error = "Plugin enablement could not be loaded: " + ex.GetType().Name; }
+        }
         foreach (var (package, directory) in store.InspectInstalled())
         {
             if (package.Manifest is not { } manifest) continue;
             if (ownsPlugin?.Invoke(manifest.Id) == false) continue;
+            // A package never takes the identifier of a built-in plugin; none of its code runs.
+            if (IsBuiltIn(manifest.Id)) continue;
             // A package policy does not allow is never loaded; its slot only carries the reason.
             var refused = Policy.PackageRefusal(manifest.Id, PluginLocalityMap.ToContentLocality(manifest.ResolvedLocality), manifest.ResolvedCategories);
             Slot slot;
@@ -312,6 +374,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (!_slots.TryGetValue(pluginId, out slot!))
             {
+                if (BuiltInSlot(pluginId) is not null) return BuiltInIdentifierTaken;
                 if (!store.IsInstalled(pluginId)) return "This plugin is not installed.";
                 _slots.Add(pluginId, slot = new(pluginId, new RuntimePluginHostServices(createServices(pluginId), QueueRefresh)));
             }
@@ -341,9 +404,11 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
                 lock (_sync) { slot.Error = null; slot.PolicyRefused = false; slot.Stopping = false; }
                 return null;
             }
+            if (slot.BuiltIn is { } builtIn) return await EnableBuiltInAsync(slot, builtIn, generation, startup);
             var directory = store.Resolve(pluginId); // Inventory paths are display identities, not loadable directories.
             // Installed package directories never change, so the startup pass's inspection of the same one still holds.
-            var inspection = startup?.Directory == directory ? startup.Inspection : PortablePluginInventory.Inspect(directory, hostVersion);
+            var inspection = startup is { Inspection: { } inspected } && startup.Directory == directory
+                ? inspected : PortablePluginInventory.Inspect(directory, hostVersion);
             if (inspection.Error is { } invalid) throw new InvalidDataException(invalid);
             if (inspection.Manifest?.Id != pluginId) throw new InvalidDataException("Installed package identity does not match its registration.");
             // Judged again with the manifest on disk and the policy of this moment, before any package code loads:
@@ -411,6 +476,58 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         finally { _gate.Release(); if (startup is null) NotifyChanged(); }
     }
 
+    /// <summary>Why an installed package cannot use an identifier: a built-in plugin uses it already.</summary>
+    public const string BuiltInIdentifierTaken = "This identifier belongs to an engine that is part of TypeWhisper.";
+
+    // The enable path of a built-in plugin, with the gate held: there is no package directory to inspect, and the
+    // instance stays the same across activations.
+    private async Task<string?> EnableBuiltInAsync(Slot slot, ITypeWhisperPlugin plugin, long generation, StartupPackage? startup)
+    {
+        if (SlotRefusal(slot) is { } refused)
+        {
+            var stale = slot.Package; slot.Package = null;
+            lock (_sync) { slot.Error = refused; slot.PolicyRefused = true; }
+            if (stale is not null) { try { Publish(BuildIndex()); } finally { await ReleasePackageAsync(slot, stale); } }
+            return refused;
+        }
+        var loadedHere = slot.Package is null;
+        var package = slot.Package ?? await PortablePluginPackage.ActivateBuiltInAsync(plugin, slot.Services);
+        if (SlotRefusal(slot) is { } refusedAfterLoad)
+        {
+            slot.Package = null;
+            lock (_sync) { slot.Error = refusedAfterLoad; slot.PolicyRefused = true; }
+            await ReleasePackageAsync(slot, package);
+            return refusedAfterLoad;
+        }
+        slot.Package = package;
+        lock (_sync) slot.Stopping = false;
+        try
+        {
+            var next = BuildIndex(startup is null ? null : slot);
+            lock (_sync)
+            {
+                if (_disposed || slot.Generation != generation) throw new OperationCanceledException("Plugin activation was superseded.");
+                if (SlotRefusal(slot) is { } refusedAtPublish) throw new ManagedPolicyDeniedException("plugin", refusedAtPublish);
+                slot.Services.SetSetting("Enabled", true);
+                slot.Accepting = true;
+                slot.Stopping = false;
+                slot.Error = null;
+                slot.PolicyRefused = false;
+                _index = next;
+            }
+        }
+        catch
+        {
+            slot.Package = null;
+            if (loadedHere) await ReleasePackageAsync(slot, package);
+            else slot.Package = package;
+            throw;
+        }
+        // An engine may hold a model from before this activation; it is released after the idle time like any other.
+        TouchBuiltInIdle(slot);
+        return null;
+    }
+
     private string? SlotRefusal(Slot slot) => slot.Categories is null
         ? Policy.PluginRefusal(slot.Id) : Policy.PackageRefusal(slot.Id, slot.Locality, slot.Categories);
 
@@ -469,7 +586,9 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             if (!reload) continue;
             try
             {
-                if (slot.Services.GetSetting<bool?>("Enabled") == true && await SetEnabledAsync(slot.Id, true) is null) changed.Add(slot.Id);
+                // A built-in plugin the policy refused at startup never saved its preference; it is enabled unless turned off.
+                var enabled = slot.Services.GetSetting<bool?>("Enabled");
+                if ((slot.BuiltIn is null ? enabled == true : enabled != false) && await SetEnabledAsync(slot.Id, true) is null) changed.Add(slot.Id);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             { lock (_sync) slot.Error = "Plugin enablement could not be loaded: " + ex.GetType().Name; }
@@ -573,7 +692,11 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
                 DenyTranscriptionIfRefused(selectionId, owner, model);
                 return await use(current.Engine, token).ConfigureAwait(false);
             }
-            finally { lock (_sync) owner.RunningTranscription = null; }
+            finally
+            {
+                lock (_sync) owner.RunningTranscription = null;
+                TouchBuiltInIdle(owner);
+            }
         }, cancellationToken), () =>
         {
             DenyTranscriptionIfRefused(selectionId, owner, model);
@@ -958,6 +1081,8 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
     // Callers hold _gate. The adapter is created once per activation so model state identities stay stable.
     private ITranscriptionEnginePlugin Isolate(Slot slot, ITranscriptionEnginePlugin engine)
     {
+        // A built-in engine is part of the host; there is no package a worker could load.
+        if (slot.BuiltIn is not null) return engine;
         lock (slot.Isolated) if (slot.Isolated.TryGetValue(engine, out var existing)) return existing;
         if (TranscriptionIsolation is not { } isolation || slot.Directory is null
             || isolation.TryIsolate(engine, slot.Directory, slot.Services) is not { } isolated) return engine;
@@ -972,6 +1097,8 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         await DictationTargetCallsReturnedAsync(slot).ConfigureAwait(false);
         slot.LocalLlmIdle?.Dispose();
         slot.LocalLlmIdle = null;
+        slot.BuiltInIdle?.Dispose();
+        slot.BuiltInIdle = null;
         IsolatedTranscriptionEngine[] isolated;
         lock (slot.Isolated) { isolated = slot.Isolated.Values.ToArray(); slot.Isolated.Clear(); }
         try

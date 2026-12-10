@@ -18,7 +18,7 @@ internal sealed partial class LocalDictationSession
 
     internal async Task<string?> DownloadRegistryModelAsync(PortableDownloadableModel model)
     {
-        if (!Packages.Store.IsInstalled(model.PluginId)) return Loc.T("Install this plugin in Integrations first.");
+        if (!IsPluginPresent(model.PluginId)) return Loc.T("Install this plugin in Integrations first.");
         if (!CanChangeProvider || Models.Busy || RegistryModelDownload.State.IsClosing || !_gate.Wait(0))
             return Loc.T("Finish dictation and model operations before downloading a model.");
         ActiveRegistryModelDownload = model;
@@ -74,7 +74,7 @@ internal sealed partial class LocalDictationSession
 
     internal async Task<string?> RemoveRegistryModelAsync(PortableDownloadableModel model)
     {
-        if (!Packages.Store.IsInstalled(model.PluginId)) return Loc.T("This plugin is no longer installed.");
+        if (!IsPluginPresent(model.PluginId)) return Loc.T("This plugin is no longer installed.");
         if (!CanChangeProvider || Models.Busy || RegistryModelDownload.State.IsClosing || !_gate.Wait(0))
             return Loc.T("Finish dictation and model operations before removing a model.");
         ActiveRegistryModelDownload = model;

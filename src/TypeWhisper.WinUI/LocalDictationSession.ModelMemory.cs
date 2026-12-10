@@ -30,7 +30,11 @@ internal sealed partial class LocalDictationSession
 
     private void PrepareTranscriptionModel(bool rescoresWithCtc)
     {
-        if (UsesRegistryProvider) _ = PrepareRegistryTranscriptionAsync(RegistrySelectionId(_providerId));
+        if (UsesRegistryProvider)
+        {
+            _ = PrepareRegistryTranscriptionAsync(RegistrySelectionId(_providerId));
+            PrewarmModuleEngine(_providerId);
+        }
         else Models.PrepareForDictation();
         if (rescoresWithCtc) _ = PrepareCtcForTermsAsync();
     }

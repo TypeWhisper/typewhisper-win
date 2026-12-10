@@ -32,6 +32,11 @@ public sealed class PortablePluginStore
     /// whether the <see cref="Inventory"/> it read last is still current.</summary>
     public long Revision => Interlocked.Read(ref _revision);
     public bool Initialized => _initialized;
+    /// <summary>
+    /// Whether an identifier belongs to a plugin that is part of the host, such as a module's engine. No package with
+    /// such an identifier is installed or bootstrapped. Set it before <see cref="InitializeAsync"/>.
+    /// </summary>
+    public Func<string, bool>? IsReservedId { get; set; }
     public PortablePluginStore(string root, Version host, HttpClient http, Func<string, IPluginHostServices>? services = null,
         Func<TypeWhisper.Core.Models.ManagedProviderPolicy>? policy = null)
     { Root = Path.GetFullPath(root); _host = host; _http = http; _services = services; _policy = policy; }
@@ -54,6 +59,7 @@ public sealed class PortablePluginStore
     /// <summary>Why a catalog entry may not be installed, or null: downloads are off, the package is outside the allowlist, or it is a remote package whose every declared capability is refused.</summary>
     public string? InstallRefusal(PortableCatalogEntry entry)
     {
+        if (IsReservedId?.Invoke(entry.Id) == true) return PortablePluginRuntimeRegistry.BuiltInIdentifierTaken;
         var policy = _policy?.Invoke() ?? TypeWhisper.Core.Models.ManagedProviderPolicy.None;
         return policy.PluginDownloadRefusal()
             ?? policy.PackageRefusal(entry.Id, PluginLocalityMap.ToContentLocality(entry.ResolvedLocality), entry.Categories);
@@ -114,7 +120,7 @@ public sealed class PortablePluginStore
                     var manifest = package.Manifest!;
                     if (bootstrap is not null && manifest.Id != Path.GetFileName(package.Directory))
                         throw new InvalidDataException("A selected bundle identity does not match its directory.");
-                    if (manifest.IsInternalDependency) continue;
+                    if (manifest.IsInternalDependency || IsReservedId?.Invoke(manifest.Id) == true) continue;
                     // A bundle the policy refuses is not bootstrapped: no copy, no hook, no receipt. It can be
                     // installed from the catalog once the policy allows it.
                     if (ExecutionRefusal(manifest.Id, package.Directory) is not null) continue;
@@ -186,6 +192,9 @@ public sealed class PortablePluginStore
     {
         entry.Validate();
         if (!entry.Supports(_host, PortablePluginCatalog.Architecture)) throw new InvalidDataException("This package does not support this host or architecture.");
+        // Checked before anything changes, so the engine that is part of the host stays as it is.
+        if (IsReservedId?.Invoke(entry.Id) == true)
+            throw new InvalidOperationException(entry.Name + " uses the identifier of an engine that is part of TypeWhisper.");
         // Policy is checked before any byte is downloaded and before installation hooks run.
         if (InstallRefusal(entry) is { } refused) throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("plugin-download", refused);
         await _operation.WaitAsync(ct);

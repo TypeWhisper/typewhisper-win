@@ -22,7 +22,7 @@ public readonly record struct UserDataExportProgress(int Files, long Bytes);
 /// The archive copies the data folder as it is, so history, audio, recordings, recaps, preferences and plugin
 /// settings go with it without a list that falls behind new features. What stays out is decided by rules
 /// (<see cref="IsExcluded"/>): stored secrets, license and account sign-ins, the local API's token, installed plugin
-/// packages, downloaded models inside plugin folders, the History search index, and internal or temporary files.
+/// packages, downloaded models inside plugin and module folders, the History search index, and internal or temporary files.
 /// Links are never followed, and each folder stays open while it is read, so it cannot be swapped for a link on the way.
 ///
 /// Data an earlier version kept in its own folders, which "Delete all data" removes as well, is copied the same way
@@ -44,6 +44,10 @@ public static class UserDataExport
 
     /// <summary>The folder inside the archive holding data an earlier version kept elsewhere, one subfolder per place.</summary>
     public const string PreviousVersionFolderName = "previous-version";
+
+    // The folder that holds one folder per module, and the folder for downloads inside each of them.
+    private const string ModuleDataFolderName = "Modules";
+    private const string ModuleDownloadsFolderName = "models";
 
     // Downloads and binaries in an earlier version's folders, reinstalled from Integrations rather than restored.
     private static readonly HashSet<string> PreviousVersionDownloads = new(StringComparer.OrdinalIgnoreCase) { "Models", "Plugins" };
@@ -172,6 +176,11 @@ public static class UserDataExport
         // A plugin keeps its settings, scripts and memories as files in its own folder; subfolders hold models and runtimes.
         if (string.Equals(segments[0], "PluginData", StringComparison.OrdinalIgnoreCase) &&
             (segments.Length > 3 || segments.Length == 3 && isDirectory)) return true;
+        // A module keeps files it can download again, such as models, in the "models" folder of its own folder. Only
+        // the folder: a file with that name is the module's data.
+        if (string.Equals(segments[0], ModuleDataFolderName, StringComparison.OrdinalIgnoreCase) && segments.Length >= 3
+            && string.Equals(segments[2], ModuleDownloadsFolderName, StringComparison.OrdinalIgnoreCase)
+            && (segments.Length > 3 || isDirectory)) return true;
         return !isDirectory && ExcludedExtensions.Contains(Path.GetExtension(segments[^1]));
     }
 

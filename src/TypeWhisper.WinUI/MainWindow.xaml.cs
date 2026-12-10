@@ -430,6 +430,7 @@ public sealed partial class MainWindow : Window
         RecorderView.TranscribeRequested += path => OpenFileTranscription(() => _fileTranscription?.AddRecording(path));
         MarketplaceView.ConfigureRuntime(_dictation);
         MarketplaceView.ManageRequested += id => OpenProviderSettings(id);
+        MarketplaceView.PremiumRequested += () => OpenSettingsPage("Premium");
         MarketplaceView.RestartRequested = RestartWhenIdleAsync;
         PluginsView.RestartRequested = RestartWhenIdleAsync;
         InitializeIntegrationSettings();

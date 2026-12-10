@@ -91,6 +91,7 @@ internal sealed partial class HostModules
             Append(own.FileTranscriptionOptions, combined.FileTranscriptionOptions);
             Append(own.FileTranscriptionCompleted, combined.FileTranscriptionCompleted);
             Append(own.HistorySidebarGroups, combined.HistorySidebarGroups);
+            Append(own.TranscriptionEngines, combined.TranscriptionEngines);
         }
         return new(buildKind, accepted, combined, ModuleContributionCatalog.Resolve(combined, reportRejection ?? (_ => { })));
     }

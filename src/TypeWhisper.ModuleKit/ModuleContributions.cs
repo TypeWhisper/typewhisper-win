@@ -42,4 +42,11 @@ public sealed class ModuleContributions
 
     /// <summary>Groups in the sidebar of the History window. Since ModuleKit 1.1.</summary>
     public IList<ModuleHistorySidebarGroup> HistorySidebarGroups { get; } = new List<ModuleHistorySidebarGroup>();
+
+    /// <summary>Transcription engines that run on this PC, listed with the engines of plugins. Since ModuleKit 1.3.</summary>
+    /// <remarks>
+    /// Engine identifiers follow the rules above and must also be usable as folder names; see
+    /// <see cref="IModuleTranscriptionEngine.Id"/>.
+    /// </remarks>
+    public IList<IModuleTranscriptionEngine> TranscriptionEngines { get; } = new List<IModuleTranscriptionEngine>();
 }

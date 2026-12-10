@@ -59,13 +59,17 @@ internal sealed partial class LocalDictationSession
     private string InheritedLanguage() => _languageBeforeWorkflowModel is { } before && before != "auto"
         && LanguageChoices.Contains(before, StringComparer.OrdinalIgnoreCase) ? before : Language;
 
-    // A capture that ended outside the start and stop paths, such as a lost microphone, still restores the model.
+    // A capture that ended outside the start and stop paths, such as a lost microphone, still restores the model and
+    // then applies a selection the recording held back.
     private async Task RestoreAfterCaptureLossAsync()
     {
-        if (_workflowModelOverride is null) return;
-        await _gate.WaitAsync();
-        try { if (!_disposed && !_audio.IsRecording) await RestoreWorkflowModelAsync(); }
-        finally { _gate.Release(); }
+        if (_workflowModelOverride is not null)
+        {
+            await _gate.WaitAsync();
+            try { if (!_disposed && !_audio.IsRecording) await RestoreWorkflowModelAsync(); }
+            finally { _gate.Release(); }
+        }
+        ApplySelectionDeferredByRecording();
     }
 
     // Runs once the recording has finished or failed to start, before the gate admits the next dictation.

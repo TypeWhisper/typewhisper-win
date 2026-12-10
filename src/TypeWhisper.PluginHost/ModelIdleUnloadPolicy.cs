@@ -54,6 +54,7 @@ public sealed class ModelIdleTimer : IDisposable
     private readonly object _sync = new();
     private ITimer? _timer;
     private long _version;
+    private long _firingVersion = -1;
     private bool _pending;
     private bool _disposed;
 
@@ -66,6 +67,12 @@ public sealed class ModelIdleTimer : IDisposable
 
     /// <summary>Whether a loaded model waits for its idle release.</summary>
     public bool IsPending { get { lock (_sync) return _pending; } }
+
+    /// <summary>
+    /// Whether the release that runs now is still due: no use restarted the wait since its timer fired. The release
+    /// callback checks it once it holds the owner's lock, so a use that finished just before is not followed by a release.
+    /// </summary>
+    public bool ReleaseStillDue { get { lock (_sync) return !_disposed && _pending && _firingVersion == _version; } }
 
     /// <summary>Records a use of a loaded model and restarts its idle wait.</summary>
     public void Touch()
@@ -107,7 +114,11 @@ public sealed class ModelIdleTimer : IDisposable
 
     private async Task FireAsync(long version)
     {
-        lock (_sync) if (_disposed || !_pending || version != _version) return;
+        lock (_sync)
+        {
+            if (_disposed || !_pending || version != _version) return;
+            _firingVersion = version;
+        }
         bool released;
         try { released = _policy.CanUnload() && await _unload().ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { released = true; }

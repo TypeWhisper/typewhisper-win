@@ -46,6 +46,31 @@ public sealed class ModelIdleTimerTests
     }
 
     [Fact]
+    public void AUseBeforeTheReleaseTakesTheLockLeavesTheModelLoaded()
+    {
+        var policy = new ModelIdleUnloadPolicy(60, _time);
+        var useFirst = true;
+        var due = new List<bool>();
+        ModelIdleTimer timer = null!;
+        timer = new(policy, () =>
+        {
+            // A use that finished after the timer fired and before the release held the owner's lock.
+            if (useFirst) { useFirst = false; timer.Touch(); }
+            due.Add(timer.ReleaseStillDue);
+            if (due[^1]) _releases++;
+            return Task.FromResult(true);
+        });
+        timer.Touch();
+        _time.Advance(TimeSpan.FromSeconds(60));
+        Assert.Equal(0, _releases);
+        Assert.True(timer.IsPending);
+        _time.Advance(TimeSpan.FromSeconds(60));
+        Assert.Equal(1, _releases);
+        Assert.False(timer.IsPending);
+        Assert.Equal([false, true], due);
+    }
+
+    [Fact]
     public void AVetoedOrBusyReleaseIsRetriedShortlyAfterwards()
     {
         var (_, timer) = Create(60);

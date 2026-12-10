@@ -34,6 +34,7 @@ public sealed partial class MarketplaceView : UserControl
     internal event EventHandler? ClearSearchRequested;
     internal event Action<bool>? DetailModeChanged;
     internal event Action<string>? ManageRequested;
+    internal event Action? PremiumRequested;
 
     public MarketplaceView()
     {
@@ -68,6 +69,33 @@ public sealed partial class MarketplaceView : UserControl
         Loaded += async (_, _) => await RefreshCatalogAsync();
         runtime.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
         WinUIManagedPolicy.Changed += _ => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        PremiumView.Access.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+    }
+
+    // The modules' engines that would run on this PC with Premium. Like the Premium page, Discover does not offer them
+    // while the organization provides the license or policy suppresses optional prompts.
+    private MarketplaceItem[] PremiumItems() => _runtime is null || !PremiumOffered ? [] :
+        [.. _runtime.ModuleEngines.Where(engine => engine.NeedsPremium).Select(engine => engine.Manifest).Select(manifest =>
+            new MarketplaceItem(new(manifest.Id, manifest.Name, manifest.Description ?? "", "plugin", Loc.T("Transcription"),
+                Loc.T("Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC."), "", ""), "TypeWhisper")
+            { CategoriesIds = ["transcription"], Premium = true })];
+
+    // Read each time: the license and the policy can change while Discover is open.
+    private static bool PremiumOffered => !WinUILicensing.Managed
+        && !TypeWhisper.Presentation.OnboardingPolicy.SuppressOptionalPrompts(WinUIManagedPolicy.Current);
+
+    // A Premium engine follows the catalog entries that share the first word of its name, such as the free plugin of
+    // the same model, and leads the list when there are none.
+    private static List<MarketplaceItem> WithPremium(IEnumerable<MarketplaceItem> catalog, IEnumerable<MarketplaceItem> premium)
+    {
+        var items = catalog.ToList();
+        foreach (var item in premium)
+        {
+            var brand = item.Title.Split(' ', 2)[0];
+            var last = items.FindLastIndex(other => !other.Premium && other.Title.Split(' ', 2)[0].Equals(brand, StringComparison.CurrentCultureIgnoreCase));
+            items.Insert(last + 1, item);
+        }
+        return items;
     }
 
     // A change refreshes the page while it is shown; a hidden page catches up when Present shows it again.
@@ -126,11 +154,13 @@ public sealed partial class MarketplaceView : UserControl
         _query = query;
         var selectedId = (MarketList.SelectedItem as MarketplaceItem)?.Plugin.Id ?? _opened?.Plugin.Id;
         var available = _catalog.Where(item => !_isInstalled(item.Plugin.Id)).ToArray();
-        var items = available.Where(item => (_categoriesFilter.Length == 0 || item.CategoriesIds.Contains(_categoriesFilter, StringComparer.OrdinalIgnoreCase))
+        bool Matches(MarketplaceItem item) => (_categoriesFilter.Length == 0 || item.CategoriesIds.Contains(_categoriesFilter, StringComparer.OrdinalIgnoreCase))
             && (item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || item.Categories.Contains(query, StringComparison.OrdinalIgnoreCase)))
+                || item.Categories.Contains(query, StringComparison.OrdinalIgnoreCase));
+        var items = WithPremium(available.Where(Matches)
             .Select(item => item with { Installed = _isInstalled(item.Plugin.Id), Refusal = Refusal(item),
-                UpdateAvailable = HasUpdate(item), PendingRestart = _runtime?.Packages.Store.PendingRestart(item.Plugin.Id) == true }).ToArray();
+                UpdateAvailable = HasUpdate(item), PendingRestart = _runtime?.Packages.Store.PendingRestart(item.Plugin.Id) == true }),
+            PremiumItems().Where(Matches));
         // An unchanged list keeps its rows; rebuilding it would create every row and decode its logo again.
         if (!items.SequenceEqual(FilteredItems))
         {
@@ -180,6 +210,7 @@ public sealed partial class MarketplaceView : UserControl
     private void UpdateDetail()
     {
         if (_opened is not { } item || _runtime is null) return;
+        if (item.Premium) { UpdatePremiumDetail(item); return; }
         var installed = _isInstalled(item.Plugin.Id);
         var update = HasUpdate(item);
         var pending = _runtime.Packages.Store.PendingRestart(item.Plugin.Id);
@@ -206,6 +237,27 @@ public sealed partial class MarketplaceView : UserControl
         MarketCancelButton.Visibility = _installation is not null ? Visibility.Visible : Visibility.Collapsed;
         InstallProgress.Visibility = _installation is not null ? Visibility.Visible : Visibility.Collapsed;
         MarketNavigationHint.Text = busy ? Loc.T("Esc Cancel") : Loc.T("Esc Back");
+    }
+
+    // A module's engine installs nothing: it leads to Premium, or to its settings once Premium is there.
+    private void UpdatePremiumDetail(MarketplaceItem item)
+    {
+        var engine = _runtime?.ModuleEngine(item.Plugin.Id);
+        var needsPremium = engine is { NeedsPremium: true };
+        MarketTitle.Text = item.Title;
+        MarketSummary.Text = Loc.T("Discover");
+        MarketDescription.Text = item.Description;
+        MarketPublisher.Text = item.Publisher + " / " + item.Categories;
+        MarketAccess.Text = item.Plugin.Permissions;
+        MarketCompatibility.Text = Loc.T("Included with TypeWhisper Premium.");
+        MarketStatus.Text = needsPremium ? Loc.T("Premium") : Loc.T("Installed");
+        MarketStatusExplanation.Text = needsPremium ? engine!.UnavailableReason ?? "" : Loc.T("Open plugin settings to finish setup or manage its models.");
+        // Once the offer is withdrawn, an open detail keeps only the way to the settings of an engine that runs.
+        MarketPrimaryButton.Visibility = needsPremium && !PremiumOffered ? Visibility.Collapsed : Visibility.Visible;
+        MarketPrimaryButton.Content = needsPremium ? Loc.T("Show Premium") : Loc.T("Open settings");
+        MarketPrimaryButton.IsEnabled = engine is not null;
+        MarketCancelButton.Visibility = InstallProgress.Visibility = Visibility.Collapsed;
+        MarketNavigationHint.Text = Loc.T("Esc Back");
     }
 
     private void ShowList(bool reset)
@@ -254,6 +306,13 @@ public sealed partial class MarketplaceView : UserControl
     private async void Primary_Click(object sender, RoutedEventArgs e)
     {
         if (_runtime is null || _opened is not { } item || _installation is not null || _runtime.Packages.Updates.Busy || _restarting) return;
+        if (item.Premium)
+        {
+            if (_runtime.ModuleEngine(item.Plugin.Id) is not { } engine) return;
+            if (!engine.NeedsPremium) ManageRequested?.Invoke(item.Plugin.Id);
+            else if (PremiumOffered) PremiumRequested?.Invoke();
+            return;
+        }
         if (_runtime.Packages.Store.PendingRestart(item.Plugin.Id))
         {
             if (RestartRequested is null) return;
