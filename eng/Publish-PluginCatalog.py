@@ -95,7 +95,10 @@ def validate_catalog(document):
 
 def merge_feed(document, changes):
     entries = builder.catalog_entries(document)
+    premium = builder.premium_ids(document)
     for entry in changes:
+        if entry["id"] in premium:
+            raise ValueError(f"{entry['id']} is a plugin only Premium can download; this source cannot publish it")
         old = entries.get(entry["id"])
         if old:
             before, after = builder.numeric_version(old["version"]), builder.numeric_version(entry["version"])

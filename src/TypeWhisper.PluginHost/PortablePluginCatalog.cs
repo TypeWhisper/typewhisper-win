@@ -22,6 +22,12 @@ public sealed record PortableCatalogEntry
     public string[] SupportedArchitectures { get; init; } = [];
     /// <summary>Where the package processes content: local, cloud or configurable. Older feeds leave it null.</summary>
     public string? Locality { get; init; }
+    /// <summary>
+    /// True for a plugin that only Premium can download. The catalog lists it under <c>premiumPlugins</c>, which hosts
+    /// before 1.4 do not read, and the account server hands out its archive to a Premium account or a commercial
+    /// license.
+    /// </summary>
+    public bool RequiresPremium { get; init; }
 
     /// <summary>The declared locality; null and unknown values are <see cref="PluginLocality.Unknown"/>.</summary>
     public PluginLocality ResolvedLocality => PluginLocalityValues.Parse(Locality);
@@ -37,8 +43,26 @@ public sealed record PortableCatalogEntry
             !System.Version.TryParse(MinHostVersion, out _) || !Regex.IsMatch(Sha256 ?? "", "^[a-fA-F0-9]{64}$") ||
             Size <= 0 || Size > PortablePluginStore.MaximumPackageBytes)
             throw new InvalidDataException("The catalog contains invalid package metadata for " + Id + ".");
-        if (!IsReleaseDownload(DownloadUrl))
+        if (RequiresPremium ? !IsPremiumDownload(DownloadUrl, Id, Version) : !IsReleaseDownload(DownloadUrl))
             throw new InvalidDataException("The catalog points " + Id + " to a download outside the TypeWhisper releases.");
+    }
+
+    /// <summary>Where the account server hands out plugins that only Premium can download.</summary>
+    public const string PremiumDownloadPrefix = "https://app.typewhisper.com/v1/plugins/";
+
+    // A Premium plugin may only name its own archive on the account server, as <prefix><id>/<version>/<file>.zip. The
+    // server answers without a redirect, and the account session or license goes nowhere else.
+    internal static bool IsPremiumDownload(string? url, string id, string version)
+    {
+        if (string.IsNullOrEmpty(url) || !url.StartsWith(PremiumDownloadPrefix, StringComparison.Ordinal) ||
+            !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort ||
+            uri.UserInfo.Length > 0 || !string.Equals(uri.Host, "app.typewhisper.com", StringComparison.OrdinalIgnoreCase) ||
+            uri.Query.Length > 0 || uri.Fragment.Length > 0 ||
+            !uri.AbsoluteUri.StartsWith(PremiumDownloadPrefix, StringComparison.Ordinal))
+            return false;
+        var rest = url[PremiumDownloadPrefix.Length..].Split('/');
+        return rest.Length == 3 && rest[0] == id && rest[1] == version &&
+            Regex.IsMatch(rest[2], "^[A-Za-z0-9][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)*\\.zip$");
     }
 
     /// <summary>Where every catalog package is published: an asset of a release in this repository.</summary>
@@ -85,7 +109,14 @@ public sealed class PortablePluginCatalog(HttpClient http, Uri? feed = null)
         await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, ct);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         var entries = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement : doc.RootElement.GetProperty("plugins");
-        var result = entries.Deserialize<PortableCatalogEntry[]>(Json) ?? throw new InvalidDataException("Empty plugin catalog.");
+        var plugins = entries.Deserialize<PortableCatalogEntry[]>(Json) ?? throw new InvalidDataException("Empty plugin catalog.");
+        // A Premium plugin in the plain list would make hosts before 1.4 reject the whole catalog for its download.
+        if (plugins.FirstOrDefault(entry => entry.RequiresPremium) is { } misplaced)
+            throw new InvalidDataException("The catalog lists " + misplaced.Id + " with the plugins anyone can download.");
+        var premium = doc.RootElement.ValueKind == JsonValueKind.Object &&
+            doc.RootElement.TryGetProperty("premiumPlugins", out var premiumEntries) && premiumEntries.ValueKind != JsonValueKind.Null
+            ? premiumEntries.Deserialize<PortableCatalogEntry[]>(Json) ?? [] : [];
+        PortableCatalogEntry[] result = [.. plugins, .. premium.Select(entry => entry with { RequiresPremium = true })];
         foreach (var entry in result) entry.Validate();
         if (result.GroupBy(e => e.Id).Any(g => g.Count() > 1)) throw new InvalidDataException("Duplicate plugin identities in catalog.");
         return result;

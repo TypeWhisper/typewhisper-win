@@ -3316,5 +3316,8 @@
   "This engine is part of TypeWhisper. Turn it off instead.": "此引擎是 TypeWhisper 的一部分。请改为将其关闭。",
   "Show Premium": "查看 Premium",
   "Included with TypeWhisper Premium.": "包含在 TypeWhisper Premium 中。",
+  "Install it with a commercial license or a Premium account.": "请使用商业许可证或 Premium 账户安装。",
+  "Your Premium account session has ended. Sign in again to install this plugin.": "你的 Premium 账户会话已结束。请重新登录后安装此插件。",
+  "This plugin needs TypeWhisper Premium.": "此插件需要 TypeWhisper Premium。",
   "Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC.": "TypeWhisper Premium 的一部分。在这台电脑上运行，音频不会离开电脑。"
 }

@@ -3316,5 +3316,8 @@
   "This engine is part of TypeWhisper. Turn it off instead.": "このエンジンは TypeWhisper の一部です。代わりに無効にしてください。",
   "Show Premium": "Premiumを見る",
   "Included with TypeWhisper Premium.": "TypeWhisper Premiumに含まれています。",
+  "Install it with a commercial license or a Premium account.": "商用ライセンスまたはPremiumアカウントでインストールしてください。",
+  "Your Premium account session has ended. Sign in again to install this plugin.": "Premiumアカウントのセッションが終了しました。このプラグインをインストールするには、もう一度サインインしてください。",
+  "This plugin needs TypeWhisper Premium.": "このプラグインにはTypeWhisper Premiumが必要です。",
   "Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC.": "TypeWhisper Premiumの一部です。このPCで動作するため、音声はPCの外に出ません。"
 }

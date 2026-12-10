@@ -146,6 +146,36 @@ public sealed class PremiumAccountClientTests
     }
 
     [Fact]
+    public void PremiumDownloadsCarryTheSessionOrTheLicenseOnlyToTheAccountServer()
+    {
+        using var http = new HttpClient(new Handler(_ => throw new InvalidOperationException("No request is sent.")));
+        var archive = new Uri("https://app.typewhisper.com/v1/plugins/com.typewhisper.engine/1.0.0/engine.zip");
+        var signedOut = new PremiumAccountClient(http, "device", _ => { });
+        Assert.Null(signedOut.AuthorizedDownloadRequest(archive));
+
+        var client = new PremiumAccountClient(http, "device", _ => { }, "{\"accessToken\":\"test-token\",\"entitlement\":null}");
+        using var session = client.AuthorizedDownloadRequest(archive)!;
+        Assert.Equal(HttpMethod.Get, session.Method);
+        Assert.Equal(archive, session.RequestUri);
+        Assert.Equal("test-token", session.Headers.Authorization!.Parameter);
+        Assert.Equal("device", Assert.Single(session.Headers.GetValues("X-TypeWhisper-Device-ID")));
+        Assert.Equal("windows", Assert.Single(session.Headers.GetValues("X-TypeWhisper-Platform")));
+
+        using var license = PremiumAccountClient.LicenseDownloadRequest(archive, " key ", "activation")!;
+        Assert.Equal("key", Assert.Single(license.Headers.GetValues("X-TypeWhisper-License-Key")));
+        Assert.Equal("activation", Assert.Single(license.Headers.GetValues("X-TypeWhisper-License-Activation")));
+        Assert.Null(license.Headers.Authorization);
+
+        foreach (var elsewhere in new[] { "https://example.com/engine.zip", "http://app.typewhisper.com/v1/plugins/a/1.0.0/a.zip",
+            "https://app.typewhisper.com:8443/v1/plugins/a/1.0.0/a.zip", "https://app.typewhisper.com.example.com/a.zip" })
+        {
+            Assert.Null(client.AuthorizedDownloadRequest(new(elsewhere)));
+            Assert.Null(PremiumAccountClient.LicenseDownloadRequest(new(elsewhere), "key", "activation"));
+        }
+        Assert.Null(PremiumAccountClient.LicenseDownloadRequest(archive, "", "activation"));
+    }
+
+    [Fact]
     public async Task SignOutDetachesDeviceAndClearsSessionWithoutDeletingAccount()
     {
         string? saved = "present";

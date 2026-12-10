@@ -37,6 +37,20 @@ public sealed class PortablePluginStore
     /// such an identifier is installed or bootstrapped. Set it before <see cref="InitializeAsync"/>.
     /// </summary>
     public Func<string, bool>? IsReservedId { get; set; }
+
+    /// <summary>How plugins that only Premium can download are fetched. Null leaves them uninstallable.</summary>
+    public PremiumPluginDownloads? PremiumDownloads { get; set; }
+
+    /// <summary>Whether plugins that only Premium can download can be installed and updated now.</summary>
+    public bool CanDownloadPremium
+    {
+        get
+        {
+            try { return PremiumDownloads?.HasAccess() == true; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
+        }
+    }
+
     public PortablePluginStore(string root, Version host, HttpClient http, Func<string, IPluginHostServices>? services = null,
         Func<TypeWhisper.Core.Models.ManagedProviderPolicy>? policy = null)
     { Root = Path.GetFullPath(root); _host = host; _http = http; _services = services; _policy = policy; }
@@ -215,7 +229,8 @@ public sealed class PortablePluginStore
                 if (_installed.TryGetValue(entry.Id, out var current) && (current.PendingDirectory is not null || Version.Parse(current.Version) >= Version.Parse(entry.Version)))
                     throw new InvalidOperationException(current.PendingDirectory is not null ? "Restart TypeWhisper to finish the update." : "This version or a newer version is already installed.");
             progress?.Report(new("Downloading " + entry.Name + "…", 0));
-            using var response = await _http.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var response = entry.RequiresPremium ? await SendPremiumAsync(entry, ct)
+                : await _http.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
             response.EnsureSuccessStatusCode();
             if (response.RequestMessage?.RequestUri?.Scheme != "https") throw new InvalidDataException("The package redirected outside HTTPS.");
             if (response.Content.Headers.ContentLength is { } length && length != entry.Size) throw new InvalidDataException("Package size does not match the catalog.");
@@ -287,6 +302,32 @@ public sealed class PortablePluginStore
             if (package is not null) TryDelete(package);
             try { File.Delete(archive); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             _operation.Release();
+        }
+    }
+
+    // The archive of a plugin only Premium can download, from the account server with the account session or the
+    // license. The client follows no redirect, so the credentials reach no other server.
+    private async Task<HttpResponseMessage> SendPremiumAsync(PortableCatalogEntry entry, CancellationToken ct)
+    {
+        var downloads = PremiumDownloads;
+        if (downloads is null || !CanDownloadPremium) throw new PremiumPluginDownloadException(null);
+        var url = new Uri(entry.DownloadUrl);
+        using var request = downloads.AuthorizedRequest(url) ?? throw new PremiumPluginDownloadException(null);
+        if (request.Method != HttpMethod.Get || request.RequestUri != url)
+            throw new InvalidOperationException("The Premium download request must fetch the catalog's download.");
+        var response = await downloads.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        try
+        {
+            if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+                throw new PremiumPluginDownloadException((int)response.StatusCode);
+            if (response.RequestMessage?.RequestUri != url || (int)response.StatusCode is >= 300 and < 400)
+                throw new InvalidDataException("The Premium download was redirected.");
+            return response;
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
         }
     }
 

@@ -593,6 +593,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         // Plugins may ask for the shared workflow LLM from their own threads; its store is created here, once.
         _ = WorkflowDefaults;
         WinUIPluginPackages.DefaultLlm = DefaultLlmStatus;
+        // Before plugins activate, so they read the current Premium access while they do.
+        WinUIPluginPremiumAccess.Shared.Start(dispatcher);
+        // Updates of plugins only Premium can download count only while this PC can download them.
+        PremiumView.Access.Changed += Packages.Updates.Reevaluate;
         _silenceTimer = dispatcher.CreateTimer();
         _silenceTimer.Interval = TimeSpan.FromMilliseconds(100);
         _silenceTimer.Tick += async (_, _) =>

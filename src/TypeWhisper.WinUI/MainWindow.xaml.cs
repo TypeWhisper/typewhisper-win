@@ -385,6 +385,7 @@ public sealed partial class MainWindow : Window
         _services.ModuleHost.ShowHistoryRecord = (id, atSeconds) => OpenHistory(id, atSeconds);
         _services.ModuleHost.ShowSettings = (category, key) => OpenSettingsPage(category, rowKey: key);
         _services.ModuleHost.ShowPremiumAccess = () => OpenSettingsPage("Premium");
+        WinUIPluginPremiumAccess.Shared.ShowPremium = () => OpenSettingsPage("Premium");
         _services.ModuleHost.ShowLanguageModelSettings = () => OpenSettingsPage("Workflows");
         PrepareModuleShortcuts();
         _dictation.DictationRequested += () => SuppressStartupWhatsNew();

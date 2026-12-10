@@ -3316,5 +3316,8 @@
   "This engine is part of TypeWhisper. Turn it off instead.": "Diese Engine ist Teil von TypeWhisper. Deaktiviere sie stattdessen.",
   "Show Premium": "Premium ansehen",
   "Included with TypeWhisper Premium.": "In TypeWhisper Premium enthalten.",
+  "Install it with a commercial license or a Premium account.": "Installiere es mit einer kommerziellen Lizenz oder einem Premium-Konto.",
+  "Your Premium account session has ended. Sign in again to install this plugin.": "Die Sitzung deines Premium-Kontos ist abgelaufen. Melde dich erneut an, um dieses Plugin zu installieren.",
+  "This plugin needs TypeWhisper Premium.": "Dieses Plugin braucht TypeWhisper Premium.",
   "Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC.": "Teil von TypeWhisper Premium. Läuft auf diesem PC, das Audio bleibt also auf dem PC."
 }

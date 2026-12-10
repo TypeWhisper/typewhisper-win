@@ -74,6 +74,34 @@ public interface IPluginHostServices
     /// host does not tell.
     /// </summary>
     PluginLlmStatus? DefaultLlm => null;
+
+    /// <summary>True with a commercial license or a Premium account; false on hosts without Premium. Plugin API 1.4.0.</summary>
+    /// <remarks>
+    /// This is what the host shows. A plugin that gates a feature also checks <see cref="SignedPremiumAccountEntitlement"/>
+    /// itself where it can, because a check only in the host is easy to bypass.
+    /// </remarks>
+    bool HasPremiumAccess => false;
+
+    /// <summary>True with a commercial license the host verified itself; false on hosts without Premium. Plugin API 1.4.0.</summary>
+    bool HasCommercialLicense => false;
+
+    /// <summary>
+    /// The Premium account entitlement exactly as the server signed it: the claims as JSON and their P-256 signature
+    /// (IEEE P1363, SHA-256), both base64url without padding, joined by a dot. Null while no account is signed in or it
+    /// holds no entitlement, and on hosts without Premium. A plugin verifies the signature with the key it trusts.
+    /// Plugin API 1.4.0.
+    /// </summary>
+    string? SignedPremiumAccountEntitlement => null;
+
+    /// <summary>Opens the settings where the user gets or manages Premium; does nothing on hosts without Premium. Plugin API 1.4.0.</summary>
+    void ShowPremiumAccess() { }
+
+    /// <summary>
+    /// Raised after <see cref="HasPremiumAccess"/>, <see cref="HasCommercialLicense"/> or
+    /// <see cref="SignedPremiumAccountEntitlement"/> changed, on the host's UI thread. Never raised on hosts without
+    /// Premium. Plugin API 1.4.0.
+    /// </summary>
+    event Action? PremiumAccessChanged { add { } remove { } }
 }
 
 /// <summary>

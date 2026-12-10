@@ -62,6 +62,17 @@ def catalog_entries(document: object) -> dict[str, dict]:
     return entries
 
 
+def premium_ids(document: object) -> set[str]:
+    """The IDs of the plugins only Premium can download. The private repositories publish them under premiumPlugins,
+    which hosts before 1.4 do not read; this source never builds them."""
+    values = document.get("premiumPlugins") if isinstance(document, dict) else None
+    if values is None:
+        return set()
+    if not isinstance(values, list):
+        raise ValueError("premiumPlugins must be an array")
+    return {entry["id"] for entry in values}
+
+
 def entry_locality(manifest):
     """The catalog locality of a manifest: the declared value, or the one implied by the legacy isLocal flag."""
     return manifest.get("locality") or ("local" if manifest.get("isLocal") else "cloud")
@@ -142,6 +153,7 @@ def main() -> None:
     logs.mkdir()
     existing = json.loads(args.existing_feed.read_text(encoding="utf-8"))
     existing_entries = catalog_entries(existing)
+    premium = premium_ids(existing)
     excluded = set(args.exclude_id)
     entries = {key: value for key, value in existing_entries.items() if key not in excluded}
     changed = []
@@ -157,6 +169,8 @@ def main() -> None:
             continue
         if not re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)+", plugin_id):
             raise SystemExit(f"Invalid plugin ID in {manifest_path}: {plugin_id}")
+        if plugin_id in premium:
+            raise SystemExit(f"{plugin_id} is a plugin only Premium can download; this source cannot publish it")
         if plugin_id in entries:
             published_version = entries[plugin_id]["version"]
             if published_version == version:
@@ -262,6 +276,9 @@ def main() -> None:
                 refreshed.append(entries[plugin_id])
                 print(f"KEEP  {plugin_id} {manifest['version']} (locality refreshed)", flush=True)
     feed = {"plugins": sorted(entries.values(), key=lambda entry: (entry["name"].casefold(), entry["id"]))}
+    # Entries only Premium can download are published from the private repositories and carried along unchanged.
+    if isinstance(existing, dict) and existing.get("premiumPlugins") is not None:
+        feed["premiumPlugins"] = existing["premiumPlugins"]
     (output / FEED_PATH).write_text(json.dumps(feed, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (output / "summary.json").write_text(json.dumps({"source": str(source), "sourceCommit": source_commit,
         "tag": args.tag, "excludedIds": sorted(excluded), "entryCount": len(entries),

@@ -15,6 +15,8 @@ public sealed class PortablePluginPackage : IAsyncDisposable
     private readonly PackageContext? _context;
     private bool _disposed;
     private bool _activated;
+    // The services the plugin was activated with; released with the package so the host drops the plugin's handlers.
+    private RuntimePluginHostServices? _services;
     public ITypeWhisperPlugin Plugin { get; }
     /// <summary>Whether the plugin's code is part of the host rather than a package directory.</summary>
     public bool IsBuiltIn => _context is null;
@@ -64,7 +66,8 @@ public sealed class PortablePluginPackage : IAsyncDisposable
     {
         await using var package = await OpenAsync(directory, null, services, hostVersion, activate: false, ct);
         if (package.Plugin is not IPluginInstallationLifecycle lifecycle) return;
-        var context = new PluginInstallationContext(PackageServices(directory, services), previousVersion, progress);
+        using var hookServices = PackageServices(directory, services);
+        var context = new PluginInstallationContext(hookServices, previousVersion, progress);
         if (uninstall) await lifecycle.OnUninstallAsync(context, ct);
         else await lifecycle.OnInstallAsync(context, ct);
     }
@@ -79,6 +82,7 @@ public sealed class PortablePluginPackage : IAsyncDisposable
         var path = Path.GetFullPath(Path.Combine(directory, manifest.AssemblyName));
         var context = new PackageContext(path);
         ITypeWhisperPlugin? plugin = null;
+        RuntimePluginHostServices? activationServices = null;
         try
         {
             var assembly = context.LoadFromAssemblyPath(path);
@@ -91,9 +95,9 @@ public sealed class PortablePluginPackage : IAsyncDisposable
             plugin = (ITypeWhisperPlugin)Activator.CreateInstance(type)!;
             if (plugin.PluginId != manifest.Id || plugin.PluginVersion != manifest.Version)
                 throw new InvalidDataException("Plugin identity does not match its manifest.");
-            if (activate) await plugin.ActivateAsync(PackageServices(directory, services), ct);
+            if (activate) await plugin.ActivateAsync(activationServices = PackageServices(directory, services), ct);
             ct.ThrowIfCancellationRequested();
-            return new(context, plugin) { _activated = activate };
+            return new(context, plugin) { _activated = activate, _services = activationServices };
         }
         catch
         {
@@ -102,12 +106,13 @@ public sealed class PortablePluginPackage : IAsyncDisposable
                 if (activate) try { await plugin.DeactivateAsync(); } catch { /* Preserve the activation error. */ }
                 try { plugin.Dispose(); } catch { /* Preserve the activation error. */ }
             }
+            activationServices?.Dispose();
             context.Unload();
             throw;
         }
     }
 
-    private static IPluginHostServices PackageServices(string directory, IPluginHostServices services)
+    private static RuntimePluginHostServices PackageServices(string directory, IPluginHostServices services)
     {
         IPluginLocalization? hostLocalization = null;
         try { hostLocalization = services.Localization; }
@@ -122,7 +127,11 @@ public sealed class PortablePluginPackage : IAsyncDisposable
         if (_disposed) return;
         _disposed = true;
         try { if (_activated) await Plugin.DeactivateAsync(); }
-        finally { if (_context is not null) { try { Plugin.Dispose(); } finally { _context.Unload(); } } }
+        finally
+        {
+            _services?.Dispose();
+            if (_context is not null) { try { Plugin.Dispose(); } finally { _context.Unload(); } }
+        }
     }
 
     private sealed class PackageContext(string mainAssembly) : AssemblyLoadContext(isCollectible: true)

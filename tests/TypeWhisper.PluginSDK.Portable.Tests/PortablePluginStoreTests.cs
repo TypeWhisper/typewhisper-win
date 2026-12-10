@@ -411,6 +411,113 @@ public sealed class PortablePluginStoreTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() => catalog.FetchAsync());
     }
 
+    private PortableCatalogEntry PremiumEntry(string version = "1.0.0") => Entry(version) with
+    {
+        RequiresPremium = true,
+        DownloadUrl = $"{PortableCatalogEntry.PremiumDownloadPrefix}{Id}/{version}/{Id}-{version}-win-x64.zip"
+    };
+
+    private static HttpRequestMessage LicenseRequest(Uri url)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Add("X-TypeWhisper-License-Key", "test-license");
+        return request;
+    }
+
+    [Fact]
+    public async Task APremiumPluginDownloadsOnlyWithAccessAndOnlyThroughThePremiumClient()
+    {
+        var store = Store(); await store.InitializeAsync();
+        var requests = new List<HttpRequestMessage>();
+        var access = false;
+        using var premiumHttp = new HttpClient(new PremiumHandler(requests, () => _download));
+        store.PremiumDownloads = new(() => access, LicenseRequest, premiumHttp);
+        var entry = PremiumEntry();
+
+        var refused = await Assert.ThrowsAsync<PremiumPluginDownloadException>(() => store.InstallAsync(entry));
+        Assert.Null(refused.StatusCode);
+        Assert.Empty(requests);
+        Assert.False(store.IsInstalled(Id));
+
+        access = true;
+        Assert.False(await store.InstallAsync(entry));
+        Assert.True(store.IsInstalled(Id));
+        var request = Assert.Single(requests);
+        Assert.Equal(entry.DownloadUrl, request.RequestUri!.AbsoluteUri);
+        Assert.Equal("test-license", Assert.Single(request.Headers.GetValues("X-TypeWhisper-License-Key")));
+    }
+
+    [Fact]
+    public async Task APremiumPluginIsNotInstallableWithoutADownloadSetup()
+    {
+        var store = Store(); await store.InitializeAsync();
+        Assert.False(store.CanDownloadPremium);
+        await Assert.ThrowsAsync<PremiumPluginDownloadException>(() => store.InstallAsync(PremiumEntry()));
+        Assert.False(store.IsInstalled(Id));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, true)]
+    [InlineData(HttpStatusCode.Forbidden, false)]
+    public async Task TheAccountServerRefusingAPremiumDownloadInstallsNothing(HttpStatusCode status, bool sessionEnded)
+    {
+        var store = Store(); await store.InitializeAsync();
+        using var premiumHttp = new HttpClient(new PremiumHandler([], () => _download, status));
+        store.PremiumDownloads = new(() => true, LicenseRequest, premiumHttp);
+        var refused = await Assert.ThrowsAsync<PremiumPluginDownloadException>(() => store.InstallAsync(PremiumEntry()));
+        Assert.Equal((int)status, refused.StatusCode);
+        Assert.Equal(sessionEnded, refused.SessionEnded);
+        Assert.False(store.IsInstalled(Id));
+    }
+
+    [Fact]
+    public async Task APremiumDownloadThatRedirectsIsRejected()
+    {
+        var store = Store(); await store.InitializeAsync();
+        using var premiumHttp = new HttpClient(new PremiumHandler([], () => _download, HttpStatusCode.Found));
+        store.PremiumDownloads = new(() => true, LicenseRequest, premiumHttp);
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.InstallAsync(PremiumEntry()));
+        Assert.False(store.IsInstalled(Id));
+    }
+
+    [Fact]
+    public async Task APremiumDownloadIsCheckedAgainstTheCatalogChecksum()
+    {
+        var store = Store(); await store.InitializeAsync();
+        using var premiumHttp = new HttpClient(new PremiumHandler([], () => _download));
+        store.PremiumDownloads = new(() => true, LicenseRequest, premiumHttp);
+        var entry = PremiumEntry() with { Sha256 = new string('a', 64) };
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.InstallAsync(entry));
+        Assert.False(store.IsInstalled(Id));
+    }
+
+    [Fact]
+    public async Task UpdatesOnlyPremiumCanDownloadWaitForAccess()
+    {
+        var store = Store(); await store.InitializeAsync();
+        var access = true;
+        using var premiumHttp = new HttpClient(new PremiumHandler([], () => _download));
+        store.PremiumDownloads = new(() => access, LicenseRequest, premiumHttp);
+        await store.InstallAsync(PremiumEntry());
+        var updates = new PortablePluginUpdates(store, new(_http), new(1, 1, 0), PortablePluginCatalog.Architecture);
+        updates.AcceptCatalog([PremiumEntry("1.1.0")]);
+        Assert.True(updates.HasUpdate(Id));
+        access = false;
+        Assert.False(updates.HasUpdate(Id));
+        Assert.Empty(updates.Available);
+    }
+
+    private sealed class PremiumHandler(List<HttpRequestMessage> requests, Func<byte[]> bytes, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            requests.Add(request);
+            var response = new HttpResponseMessage(status) { RequestMessage = request, Content = new ByteArrayContent(bytes()) };
+            if (status == HttpStatusCode.Found) response.Headers.Location = new Uri("https://example.com/elsewhere.zip");
+            return Task.FromResult(response);
+        }
+    }
+
     private sealed class ImmediateProgress(Action<PluginInstallationProgress> report) : IProgress<PluginInstallationProgress>
     {
         public void Report(PluginInstallationProgress value) => report(value);
