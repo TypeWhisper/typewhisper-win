@@ -1,0 +1,8 @@
+{
+  "Context": "Контекст",
+  "How much audio the model reads per step. Long context takes more memory and suits long recordings with few speaker changes.": "Сколько аудио модель читает за шаг. Длинный контекст требует больше памяти и подходит для длинных записей с редкими сменами говорящих.",
+  "Fast · 2.9 s steps": "Быстро · шаги 2,9 с",
+  "Long context · 30 s steps": "Длинный контекст · шаги 30 с",
+  "Processing device": "Устройство обработки",
+  "The CPU works on every PC. A graphics card through DirectML is usually faster. Applies from the next diarization.": "CPU работает на любом ПК. Видеокарта через DirectML обычно быстрее. Применяется со следующего разделения говорящих."
+}

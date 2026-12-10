@@ -15,7 +15,7 @@
     <!-- One ONNX Runtime build for both devices: the DirectML package includes the CPU provider. -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime.DirectML" />
     <PackageReference Include="Microsoft.AI.DirectML" GeneratePathProperty="true" />
-    <Content Include="manifest.json;THIRD-PARTY-NOTICES.md;Licenses/*" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="manifest.json;THIRD-PARTY-NOTICES.md;Licenses/*;Localization/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <!-- ONNX Runtime needs this DirectML version; Windows' own copy in System32 is older. The package only copies it for a
        fixed platform, so it is placed beside each architecture's onnxruntime.dll here. The path is resolved when the

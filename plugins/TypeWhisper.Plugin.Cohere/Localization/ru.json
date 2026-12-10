@@ -1,0 +1,4 @@
+{
+  "Transcription model": "Модель распознавания речи",
+  "The saved Cohere transcription language is unsupported. Choose a default transcription language, or Cohere Transcribe 2 or 2 Nano, which detect the language.": "Сохранённый язык распознавания Cohere не поддерживается. Выберите язык распознавания по умолчанию или Cohere Transcribe 2 либо 2 Nano, которые определяют язык автоматически."
+}
