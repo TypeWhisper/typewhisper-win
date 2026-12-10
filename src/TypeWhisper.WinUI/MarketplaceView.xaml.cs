@@ -279,7 +279,8 @@ public sealed partial class MarketplaceView : UserControl
         MarketCompatibility.Text = Loc.T("Included with TypeWhisper Premium.");
         MarketStatus.Text = Loc.T("Premium");
         MarketStatusExplanation.Text = _error ?? Loc.T("Install it with a commercial license or a Premium account.");
-        MarketPrimaryButton.Visibility = Visibility.Visible;
+        // A detail that stays open after the offer was withdrawn no longer leads to Premium.
+        MarketPrimaryButton.Visibility = OffersPremium ? Visibility.Visible : Visibility.Collapsed;
         MarketPrimaryButton.Content = Loc.T("Show Premium");
         MarketPrimaryButton.IsEnabled = !_restarting;
         MarketCancelButton.Visibility = InstallProgress.Visibility = Visibility.Collapsed;
@@ -339,7 +340,11 @@ public sealed partial class MarketplaceView : UserControl
             else if (OffersPremium) PremiumRequested?.Invoke();
             return;
         }
-        if (item.Premium && !CanDownloadPremium && !_isInstalled(item.Plugin.Id)) { PremiumRequested?.Invoke(); return; }
+        if (item.Premium && !CanDownloadPremium && !_isInstalled(item.Plugin.Id))
+        {
+            if (OffersPremium) PremiumRequested?.Invoke();
+            return;
+        }
         if (_runtime.Packages.Store.PendingRestart(item.Plugin.Id))
         {
             if (RestartRequested is null) return;
