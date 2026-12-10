@@ -65,5 +65,8 @@
   "Templates.checklist.Name": "Список задач Markdown",
   "Templates.quote.Name": "Цитата Markdown",
   "Templates.json.Name": "Строка JSON",
-  "Templates.url.Name": "URL-кодирование текста"
+  "Templates.url.Name": "URL-кодирование текста",
+  "Script template": "Шаблон скрипта",
+  "Scripts run in this order.": "Скрипты выполняются в этом порядке.",
+  "Add selected template": "Добавить выбранный шаблон"
 }

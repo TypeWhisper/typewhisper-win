@@ -6,5 +6,7 @@
   "Settings.Testing": "Проверка…",
   "Settings.ApiKeyValid": "Ключ API действителен!",
   "Settings.ApiKeyInvalid": "Недействительный ключ API",
-  "Settings.Error": "Ошибка: {0}"
+  "Settings.Error": "Ошибка: {0}",
+  "Refresh voices": "Обновить голоса",
+  "Speech speed": "Скорость речи"
 }

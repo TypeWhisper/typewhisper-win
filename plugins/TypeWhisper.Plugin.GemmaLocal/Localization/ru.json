@@ -15,5 +15,6 @@
   "Settings.Error": "Ошибка: {0}",
   "Discard incomplete downloads": "Удалить незавершённые скачивания",
   "Interrupted downloads resume on the next Download click. This removes their saved data; completed models are kept.": "Прерванные скачивания возобновляются при следующем нажатии «Скачать». Это удаляет сохранённые данные таких скачиваний; завершённые модели сохраняются.",
-  "Incomplete downloads removed.": "Незавершённые скачивания удалены."
+  "Incomplete downloads removed.": "Незавершённые скачивания удалены.",
+  "CPU threads": "Потоки CPU"
 }

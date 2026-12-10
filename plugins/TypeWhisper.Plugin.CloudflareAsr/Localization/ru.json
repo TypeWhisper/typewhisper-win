@@ -5,5 +5,6 @@
   "Remove the saved sign-in from this device. You can also revoke access in Cloudflare Connected Applications.": "Удалить сохранённые данные входа с этого устройства. Доступ также можно отозвать в разделе Cloudflare «Подключённые приложения».",
   "Cloudflare disconnected on this device.": "Cloudflare отключён на этом устройстве.",
   "Connected to Cloudflare.": "Подключено к Cloudflare.",
-  "Signed in. Choose a Cloudflare account and save settings.": "Вход выполнен. Выберите аккаунт Cloudflare и сохраните настройки."
+  "Signed in. Choose a Cloudflare account and save settings.": "Вход выполнен. Выберите аккаунт Cloudflare и сохраните настройки.",
+  "Cloudflare account ID": "ID аккаунта Cloudflare"
 }
