@@ -208,7 +208,7 @@
   "Applying this choice permanently deletes existing entries older than {0:N0} minutes and their saved audio now. It also deletes entries as they reach this age in the future. This cannot be undone.": "При выборе этого варианта существующие элементы старше {0:N0} минут и их сохранённое аудио будут безвозвратно удалены прямо сейчас. В дальнейшем элементы также будут удаляться по достижении этого возраста. Отменить это нельзя.",
   "Apps used": "Использованные приложения",
   "As transcribed": "Как расшифровано",
-  "Assign a dictation shortcut in Shortcuts to begin.": "Чтобы начать, назначьте сочетание клавиш для диктовки в разделе «Сочетания клавиш».",
+  "Assign a dictation shortcut in Shortcuts to begin.": "Чтобы начать, назначьте сочетание клавиш для диктовки в разделе «Горячие клавиши».",
   "Assign at least one shortcut (maximum 256 characters).": "Назначьте хотя бы одно сочетание клавиш (не более 256 символов).",
   "Assign the {0} shortcut again using the shortcut editor.": "Назначьте сочетание клавиш «{0}» заново в редакторе сочетаний клавиш.",
   "At most 128 workflow shortcuts can be active.": "Одновременно может быть активно не более 128 сочетаний клавиш сценариев.",

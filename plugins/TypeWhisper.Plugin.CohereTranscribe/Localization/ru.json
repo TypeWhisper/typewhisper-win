@@ -1,16 +1,15 @@
 {
-  "Settings.HuggingFaceToken": "Токен Hugging Face (необязательно)",
-  "Settings.HuggingFaceTokenHint": "Хранится защищённо с помощью Windows DPAPI и отправляется только на huggingface.co для скачивания моделей. Публичные скачивания работают и без токена. Аутентификация может повысить надёжность при ограничении частоты запросов, но не гарантирует более высокую скорость передачи.",
-  "Settings.Save": "Сохранить",
-  "Settings.Remove": "Удалить",
-  "Settings.Saved": "Токен сохранён защищённо.",
-  "Settings.Removed": "Токен удалён.",
-  "Settings.InvalidToken": "Токен Hugging Face недействителен.",
-  "Settings.SaveFailed": "Не удалось сохранить токен защищённо. Повторите попытку.",
   "Discard incomplete downloads": "Удалить незавершённые скачивания",
   "Removes unfinished model and runtime downloads. Completed models are kept.": "Удаляет незавершённые скачивания моделей и среды выполнения. Завершённые модели сохраняются.",
   "Incomplete downloads removed.": "Незавершённые скачивания удалены.",
   "Processing device": "Устройство обработки",
   "Transcription and live preview run locally. Choose the processor used when the model next loads.": "Транскрипция и живой предпросмотр выполняются локально. Выберите процессор, который будет использоваться при следующей загрузке модели.",
-  "Automatic": "Автоматически"
+  "Automatic": "Автоматически",
+  "Remove Hugging Face token": "Удалить токен Hugging Face",
+  "Model downloads continue without a token.": "Скачивание моделей продолжится и без токена.",
+  "Hugging Face token removed.": "Токен Hugging Face удалён.",
+  "Hugging Face token (optional)": "Токен Hugging Face (необязательно)",
+  "Not needed, the models are public. A token from your Hugging Face account can help when downloads are rate limited. It is checked with Hugging Face, stored encrypted and sent only to huggingface.co.": "Не требуется: модели публичные. Токен из аккаунта Hugging Face помогает, когда ограничена частота скачиваний. Он проверяется на Hugging Face, хранится в зашифрованном виде и отправляется только на huggingface.co.",
+  "Token saved - enter a replacement": "Токен сохранён — введите замену",
+  "Hugging Face did not accept this token.": "Hugging Face не принял этот токен."
 }

@@ -11,7 +11,7 @@
   "Speech model": "Модель синтеза речи",
   "Automatic uses Soniox's newest text-to-speech model.": "«Автоматически» использует новейшую модель синтеза речи Soniox.",
   "Default speech voice": "Голос синтеза речи по умолчанию",
-  "Used when no voice is selected under Advanced > Spoken feedback > Voice.": "Используется, если голос не выбран в разделе «Дополнительно» > «Озвучивание» > «Голос».",
+  "Used when no voice is selected under Advanced > Spoken feedback > Voice.": "Используется, если голос не выбран в разделе «Дополнительно» > «Речевое подтверждение» > «Голос».",
   "Automatic (currently {0})": "Автоматически (сейчас {0})",
   "Refresh models": "Обновить модели",
   "Loads the current transcription models and voices for the selected region from Soniox.": "Загружает из Soniox актуальные модели транскрипции и голоса для выбранного региона.",
