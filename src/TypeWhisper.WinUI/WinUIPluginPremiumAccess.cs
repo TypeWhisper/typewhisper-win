@@ -12,6 +12,8 @@ internal sealed class WinUIPluginPremiumAccess : IPluginPremiumAccess
     internal static WinUIPluginPremiumAccess Shared { get; } = new();
     private Snapshot _current = new(false, false, null);
     private DispatcherQueue? _dispatcher;
+    // Reads the access again when the account's Premium ends with time alone, which raises no event.
+    private DispatcherQueueTimer? _expiry;
 
     public event Action? Changed;
 
@@ -42,9 +44,35 @@ internal sealed class WinUIPluginPremiumAccess : IPluginPremiumAccess
     {
         var access = PremiumView.Access.Current;
         var next = new Snapshot(access.Any, access.Commercial, WinUIPremiumAccount.SignedEntitlement);
+        ScheduleExpiry(WinUIPremiumAccount.PremiumEndsAt);
         if (Volatile.Read(ref _current) == next) return;
         Volatile.Write(ref _current, next);
         try { Changed?.Invoke(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("plugins.premium.changed-failed", ex); }
+    }
+
+    // Arms one refresh just after the deadline, on the UI thread; a later refresh replaces it.
+    private void ScheduleExpiry(DateTimeOffset? endsAt)
+    {
+        if (_dispatcher is not { } dispatcher) return;
+        if (!dispatcher.HasThreadAccess)
+        {
+            dispatcher.TryEnqueue(() => ScheduleExpiry(endsAt));
+            return;
+        }
+        _expiry?.Stop();
+        if (endsAt is not { } deadline) return;
+        // A timer interval stays below about 24 days; the refresh it starts arms the next part of a longer wait.
+        var wait = deadline - DateTimeOffset.UtcNow + TimeSpan.FromSeconds(1);
+        if (wait < TimeSpan.FromSeconds(1)) wait = TimeSpan.FromSeconds(1);
+        if (wait > TimeSpan.FromDays(7)) wait = TimeSpan.FromDays(7);
+        if (_expiry is null)
+        {
+            _expiry = dispatcher.CreateTimer();
+            _expiry.IsRepeating = false;
+            _expiry.Tick += (_, _) => Refresh();
+        }
+        _expiry.Interval = wait;
+        _expiry.Start();
     }
 }

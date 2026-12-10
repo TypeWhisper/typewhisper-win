@@ -31,6 +31,17 @@ public sealed record PremiumAccountEntitlement(string Status, string Tier, strin
     public bool IsActiveAt(DateTimeOffset now, bool refreshFailed) =>
         (Status is "active" or "granted") && (ExpiresAt is null || ExpiresAt > now) &&
         !(refreshFailed && now - (IssuedAt ?? VerifiedAt) > PremiumAccountClient.OfflineAllowance);
+
+    /// <summary>
+    /// When claims that permit access at <paramref name="now"/> stop doing so with time alone: at their expiry, or once
+    /// the offline allowance after a failed refresh runs out. Null when they never do, or permit no access now.
+    /// </summary>
+    public DateTimeOffset? AccessEndsAt(DateTimeOffset now, bool refreshFailed)
+    {
+        if (!IsActiveAt(now, refreshFailed)) return null;
+        DateTimeOffset? offline = refreshFailed ? (IssuedAt ?? VerifiedAt) + PremiumAccountClient.OfflineAllowance : null;
+        return ExpiresAt is { } expires && (offline is null || expires < offline) ? expires : offline;
+    }
 }
 
 // The same browser/PKCE exchange and signed entitlement envelope used by macOS.
@@ -56,6 +67,8 @@ public sealed class PremiumAccountClient
     /// offline, keeps access only until a refresh fails more than <see cref="OfflineAllowance"/> after it was signed.
     /// </summary>
     public bool HasActiveEntitlement => Entitlement?.IsActiveAt(DateTimeOffset.UtcNow, _refreshFailed) == true;
+    /// <summary>When <see cref="HasActiveEntitlement"/> turns false with time alone, or null.</summary>
+    public DateTimeOffset? AccessEndsAt => Entitlement?.AccessEndsAt(DateTimeOffset.UtcNow, _refreshFailed);
     /// <summary>Whether an account token is loaded.</summary>
     public bool SignedIn => !string.IsNullOrEmpty(_token);
     /// <summary>Whether a browser callback is pending.</summary>

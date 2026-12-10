@@ -20,6 +20,8 @@ internal static class WinUIPremiumAccount
     internal static bool Busy { get; private set; }
     internal static bool SignedIn => _client?.SignedIn == true;
     internal static bool Premium => _client?.HasActiveEntitlement == true && SignedIn;
+    // When Premium ends with time alone, such as at the entitlement's expiry; null when nothing ends it so.
+    internal static DateTimeOffset? PremiumEndsAt => SignedIn ? _client?.AccessEndsAt : null;
     internal static bool Waiting => _callback is not null;
     internal static bool RefreshDue => SignedIn && !Busy && !_closing && DateTimeOffset.UtcNow - _receivedAt >= RefreshInterval;
     // The verified envelope as the server signed it, for modules that check it themselves.
