@@ -40,7 +40,7 @@ internal sealed partial class LocalDictationSession
                     continue;
                 }
                 _moduleEngines[id] = adapter;
-                adapter.StateChanged += OnModuleEngineChanged;
+                adapter.StateChanged += () => { ModuleEnginesChanged?.Invoke(); OnModuleEngineChanged(); };
                 ModuleEngineIcons.Register(id, adapter.CreateIcon);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -52,6 +52,12 @@ internal sealed partial class LocalDictationSession
     private static bool IsHostTranscriptionId(string id) =>
         new[] { "local", "groq", LocalTranscriptionPlugin.PluginId, LocalCtcVocabulary.PluginId, CloudTranscriptionPlugin.PluginId }
             .Contains(id, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Raised on the engine's thread when a module's engine changed beyond download progress, also while it is disabled
+    /// and has no registry host, which then raises nothing.
+    /// </summary>
+    internal event Action? ModuleEnginesChanged;
 
     /// <summary>The adapters of the modules' engines, in the order they were registered.</summary>
     internal IReadOnlyList<ModuleTranscriptionEngineAdapter> ModuleEngines => [.. _moduleEngines.Values];

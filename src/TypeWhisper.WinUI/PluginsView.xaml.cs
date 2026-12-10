@@ -18,6 +18,8 @@ public sealed partial class PluginsView : UserControl
     private Task _scan = Task.CompletedTask;
     private long _scannedRevision = -1;
     private bool _scanAfterLoad;
+    // The modules' engine names the page lists (see ModuleEngineNames).
+    private string? _listedEngineNames;
 
     internal void ConfigureRuntime(LocalDictationSession runtime)
     {
@@ -31,18 +33,25 @@ public sealed partial class PluginsView : UserControl
         runtime.CtcVocabulary.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
         runtime.Models.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
         runtime.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        runtime.ModuleEnginesChanged += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
         Loaded += (_, _) => RefreshWhenShown();
         _ = RefreshRuntimeAsync();
     }
 
     // A change refreshes the page while it is shown; a hidden page catches up when it opens again. A changed
-    // installation index refreshes a hidden page too, since its package list also fills the Settings sidebar.
+    // installation index refreshes a hidden page too, since its package list also fills the Settings sidebar, and so
+    // does a module's engine that renamed itself, which reuses the last scan.
     private void RefreshWhenShown()
     {
         if (_runtime is null) return;
         var listChanged = _runtime.Packages.Store.Revision != _scannedRevision;
-        if (_pageRefresh.OnChange(ViewSubscriptions.IsShown(this), always: listChanged)) _ = RefreshRuntimeAsync(rescan: listChanged);
+        var renamed = _listedEngineNames is not null && ModuleEngineNames() != _listedEngineNames;
+        if (_pageRefresh.OnChange(ViewSubscriptions.IsShown(this), always: listChanged || renamed)) _ = RefreshRuntimeAsync(rescan: listChanged);
     }
+
+    // The modules' engines by identifier and current name, as the page lists them.
+    private string ModuleEngineNames() =>
+        string.Join('\n', _runtime!.ModuleEngines.Select(engine => engine.Id + "\t" + engine.Current.DisplayName));
 
     private async Task RefreshRuntimeAsync(bool rescan = true)
     {
@@ -72,6 +81,7 @@ public sealed partial class PluginsView : UserControl
     {
         var root = _runtime!.Packages.Store.InventoryRoot;
         _plugins.Clear();
+        _listedEngineNames = ModuleEngineNames();
         // Read once per refresh, not per plugin: each read checks the local engine's model files.
         IReadOnlyList<DictationProviderOption>? providers = null;
         // The CTC package is an internal dependency of NVIDIA Parakeet.
