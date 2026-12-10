@@ -11,5 +11,13 @@
   "Hugging Face token (optional)": "Токен Hugging Face (необязательно)",
   "Not needed, the models are public. A token from your Hugging Face account can help when downloads are rate limited. It is checked with Hugging Face, stored encrypted and sent only to huggingface.co.": "Не требуется: модели публичные. Токен из аккаунта Hugging Face помогает, когда ограничена частота скачиваний. Он проверяется на Hugging Face, хранится в зашифрованном виде и отправляется только на huggingface.co.",
   "Token saved - enter a replacement": "Токен сохранён — введите замену",
-  "Hugging Face did not accept this token.": "Hugging Face не принял этот токен."
+  "Hugging Face did not accept this token.": "Hugging Face не принял этот токен.",
+  "Settings.HuggingFaceToken": "Токен Hugging Face (необязательно)",
+  "Settings.HuggingFaceTokenHint": "Хранится защищённо с помощью Windows DPAPI и отправляется только на huggingface.co для скачивания моделей. Публичные скачивания работают и без токена. Аутентификация может повысить надёжность при ограничении частоты запросов, но не гарантирует более высокой скорости передачи.",
+  "Settings.Save": "Сохранить",
+  "Settings.Remove": "Удалить",
+  "Settings.Saved": "Токен надёжно сохранён.",
+  "Settings.Removed": "Токен удалён.",
+  "Settings.InvalidToken": "Токен Hugging Face недействителен.",
+  "Settings.SaveFailed": "Не удалось надёжно сохранить токен. Повторите попытку."
 }

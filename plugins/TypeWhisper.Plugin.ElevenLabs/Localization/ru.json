@@ -4,7 +4,7 @@
   "Automatic": "Автоматически",
   "After recording": "После записи",
   "Clean transcript": "Очищать транскрипт",
-  "Remove filler words and false starts.": "Удалять слова-заполнители и ложные начала.",
+  "Remove filler words and false starts.": "Удалять слова-паразиты и незавершённые начала.",
   "Audio events": "Звуковые события",
   "Include events such as laughter in recorded-audio transcription.": "Включать события, например смех, в транскрипцию записанного аудио.",
   "Speaker count": "Число спикеров",
@@ -14,5 +14,5 @@
   "On": "Вкл.",
   "Off": "Выкл.",
   "Mixed languages": "Смешанные языки",
-  "For dictations that switch languages within a sentence. Applies to Scribe v3 Live in Automatic mode. Final text from the complete recording, such as with dictionary terms, does not use it.": "Для диктовок, в которых язык меняется внутри предложения. Применяется к Scribe v3 Live в режиме «Автоматически». Итоговый текст из полной записи, например при использовании терминов словаря, его не использует."
+  "For dictations that switch languages within a sentence. Applies to Scribe v3 Live in Automatic mode. Final text from the complete recording, such as with dictionary terms, does not use it.": "Для диктовок, в которых язык меняется внутри предложения. Применяется к Scribe v3 Live в режиме «Автоматически». На итоговый текст из полной записи, например при использовании терминов словаря, эта настройка не влияет."
 }

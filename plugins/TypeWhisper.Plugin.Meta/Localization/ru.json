@@ -1,6 +1,6 @@
 {
   "Settings.ApiKey": "Ключ API",
-  "Settings.ApiKeyHint": "Хранится безопасно и используется для запросов Muse Voice Transcribe и Muse Spark.",
+  "Settings.ApiKeyHint": "Хранится защищённо и используется для запросов Muse Voice Transcribe и Muse Spark.",
   "Settings.Test": "Проверить",
   "Settings.Refresh": "Обновить",
   "Settings.Saved": "Сохранено",
@@ -34,7 +34,7 @@
   "On": "Вкл.",
   "Text model": "Текстовая модель",
   "Default model for text processing. Refresh models to load the catalog available to your account.": "Модель по умолчанию для обработки текста. Обновите модели, чтобы загрузить каталог, доступный вашему аккаунту.",
-  "Reasoning effort": "Уровень рассуждений",
+  "Reasoning effort": "Глубина рассуждений",
   "Higher effort can improve complex tasks but increases response time.": "Большая глубина может улучшить результат в сложных задачах, но увеличивает время ответа.",
   "Minimal": "Минимальная",
   "Low": "Низкая",

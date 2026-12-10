@@ -14,6 +14,6 @@
   "Settings.RefreshModelsHint": "Загрузить текстовые модели, доступные вашему аккаунту Groq.",
   "Settings.ModelsFetched": "Загружено моделей LLM Groq: {0}.",
   "Settings.ModelsFetchedHint": "Показано моделей LLM Groq, загруженных из API: {0}.",
-  "Settings.RefreshFailed": "Не удалось загрузить модели LLM Groq. Сохранён список по умолчанию.",
+  "Settings.RefreshFailed": "Не удалось загрузить модели LLM Groq. Оставлен сохранённый список или список по умолчанию.",
   "Settings.Error": "Ошибка: {0}"
 }

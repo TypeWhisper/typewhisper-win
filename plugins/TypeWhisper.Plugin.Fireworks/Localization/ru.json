@@ -1,5 +1,5 @@
 {
-  "Fireworks deprecated its audio API. Turbo currently works; Whisper V3 may reject valid keys. Live transcription is unavailable.": "Fireworks отказалась от своего аудио API. Turbo сейчас работает; Whisper V3 может отклонять действительные ключи. Живая транскрипция недоступна.",
+  "Fireworks deprecated its audio API. Turbo currently works; Whisper V3 may reject valid keys. Live transcription is unavailable.": "Fireworks объявила свой аудио API устаревшим. Turbo сейчас работает; Whisper V3 может отклонять действительные ключи. Распознавание речи в реальном времени недоступно.",
   "Refresh models": "Обновить модели",
   "Save the model catalog using the stored key.": "Сохранить каталог моделей с помощью сохранённого ключа.",
   "Models updated.": "Модели обновлены."
