@@ -13,7 +13,9 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
     // 1.3.1: the purpose of a transcription (TranscriptionRequestContext), former model IDs (PluginModelInfo.FormerIds)
     // and settings hidden with the setting their condition reads.
     // 1.3.2: masked secret text settings (PluginTextSettingKind.Secret), such as a backup endpoint's API key.
-    internal static readonly Version HostVersion = new(1, 3, 2);
+    // 1.4.0: Premium access (IPluginHostServices.HasPremiumAccess and the members beside it) and catalog entries that
+    // only Premium can download.
+    internal static readonly Version HostVersion = new(1, 4, 0);
     internal event Action? Changed;
     internal bool Busy { get; private set; }
     internal string? Status { get; private set; }

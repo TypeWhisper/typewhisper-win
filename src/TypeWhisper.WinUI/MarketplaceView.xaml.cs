@@ -72,17 +72,19 @@ public sealed partial class MarketplaceView : UserControl
         PremiumView.Access.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
     }
 
-    // The modules' engines that would run on this PC with Premium. Like the Premium page, Discover does not offer them
-    // while the organization provides the license or policy suppresses optional prompts.
-    private MarketplaceItem[] PremiumItems() => _runtime is null || !PremiumOffered ? [] :
+    // Like the Premium page, Discover offers nothing that needs Premium while the organization provides the license or
+    // policy suppresses optional prompts.
+    private static bool OffersPremium => !WinUILicensing.Managed
+        && !TypeWhisper.Presentation.OnboardingPolicy.SuppressOptionalPrompts(WinUIManagedPolicy.Current);
+
+    private bool CanDownloadPremium => _runtime?.Packages.Store.CanDownloadPremium == true;
+
+    // The modules' engines that would run on this PC with Premium.
+    private MarketplaceItem[] PremiumItems() => _runtime is null || !OffersPremium ? [] :
         [.. _runtime.ModuleEngines.Where(engine => engine.NeedsPremium).Select(engine => engine.Manifest).Select(manifest =>
             new MarketplaceItem(new(manifest.Id, manifest.Name, manifest.Description ?? "", "plugin", Loc.T("Transcription"),
                 Loc.T("Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC."), "", ""), "TypeWhisper")
-            { CategoriesIds = ["transcription"], Premium = true })];
-
-    // Read each time: the license and the policy can change while Discover is open.
-    private static bool PremiumOffered => !WinUILicensing.Managed
-        && !TypeWhisper.Presentation.OnboardingPolicy.SuppressOptionalPrompts(WinUIManagedPolicy.Current);
+            { CategoriesIds = ["transcription"], Premium = true, ModuleEngine = true, PremiumLocked = true })];
 
     // A Premium engine follows the catalog entries that share the first word of its name, such as the free plugin of
     // the same model, and leads the list when there are none.
@@ -132,7 +134,8 @@ public sealed partial class MarketplaceView : UserControl
             _catalog = _entries.Select(entry => new MarketplaceItem(new(entry.Id, entry.Name, entry.Description,
                 "plugin", string.Join(" / ", entry.Categories.Select(value => value == "llm" ? "LLM" : char.ToUpperInvariant(value[0]) + value[1..])), Loc.T("Plugins run with your Windows user's permissions. Install only publishers you trust."),
                 entry.Version, entry.MinHostVersion), entry.Author)
-                { CategoriesIds = entry.Categories, Supported = entry.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture) }).ToArray();
+                { CategoriesIds = entry.Categories, Supported = entry.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture),
+                  Premium = entry.RequiresPremium }).ToArray();
             EmptyTitle.Text = _catalog.Count == 0 ? Loc.T("No plugins published yet") : Loc.T("No matching plugins");
             EmptyDescription.Text = _catalog.Count == 0 ? Loc.T("The catalog is ready. Plugins will appear here when they are published.") : Loc.T("Try another search.");
         }
@@ -153,14 +156,18 @@ public sealed partial class MarketplaceView : UserControl
         UpdateAllAction();
         _query = query;
         var selectedId = (MarketList.SelectedItem as MarketplaceItem)?.Plugin.Id ?? _opened?.Plugin.Id;
-        var available = _catalog.Where(item => !_isInstalled(item.Plugin.Id)).ToArray();
+        // A plugin only Premium can download is offered to a PC that can download it, and otherwise where Discover may
+        // offer Premium.
+        var canDownloadPremium = CanDownloadPremium;
+        var available = _catalog.Where(item => !_isInstalled(item.Plugin.Id) && (!item.Premium || canDownloadPremium || OffersPremium)).ToArray();
         bool Matches(MarketplaceItem item) => (_categoriesFilter.Length == 0 || item.CategoriesIds.Contains(_categoriesFilter, StringComparer.OrdinalIgnoreCase))
             && (item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || item.Categories.Contains(query, StringComparison.OrdinalIgnoreCase));
-        var items = WithPremium(available.Where(Matches)
+        var listed = available.Where(Matches)
             .Select(item => item with { Installed = _isInstalled(item.Plugin.Id), Refusal = Refusal(item),
-                UpdateAvailable = HasUpdate(item), PendingRestart = _runtime?.Packages.Store.PendingRestart(item.Plugin.Id) == true }),
-            PremiumItems().Where(Matches));
+                UpdateAvailable = HasUpdate(item), PendingRestart = _runtime?.Packages.Store.PendingRestart(item.Plugin.Id) == true,
+                PremiumLocked = item.Premium && !canDownloadPremium }).ToArray();
+        var items = WithPremium(listed.Where(item => !item.Premium), [.. listed.Where(item => item.Premium), .. PremiumItems().Where(Matches)]);
         // An unchanged list keeps its rows; rebuilding it would create every row and decode its logo again.
         if (!items.SequenceEqual(FilteredItems))
         {
@@ -210,7 +217,8 @@ public sealed partial class MarketplaceView : UserControl
     private void UpdateDetail()
     {
         if (_opened is not { } item || _runtime is null) return;
-        if (item.Premium) { UpdatePremiumDetail(item); return; }
+        if (item.ModuleEngine) { UpdatePremiumDetail(item); return; }
+        if (item.Premium && !CanDownloadPremium && !_isInstalled(item.Plugin.Id)) { UpdateLockedDetail(item); return; }
         var installed = _isInstalled(item.Plugin.Id);
         var update = HasUpdate(item);
         var pending = _runtime.Packages.Store.PendingRestart(item.Plugin.Id);
@@ -253,9 +261,28 @@ public sealed partial class MarketplaceView : UserControl
         MarketStatus.Text = needsPremium ? Loc.T("Premium") : Loc.T("Installed");
         MarketStatusExplanation.Text = needsPremium ? engine!.UnavailableReason ?? "" : Loc.T("Open plugin settings to finish setup or manage its models.");
         // Once the offer is withdrawn, an open detail keeps only the way to the settings of an engine that runs.
-        MarketPrimaryButton.Visibility = needsPremium && !PremiumOffered ? Visibility.Collapsed : Visibility.Visible;
+        MarketPrimaryButton.Visibility = needsPremium && !OffersPremium ? Visibility.Collapsed : Visibility.Visible;
         MarketPrimaryButton.Content = needsPremium ? Loc.T("Show Premium") : Loc.T("Open settings");
         MarketPrimaryButton.IsEnabled = engine is not null;
+        MarketCancelButton.Visibility = InstallProgress.Visibility = Visibility.Collapsed;
+        MarketNavigationHint.Text = Loc.T("Esc Back");
+    }
+
+    // A plugin only Premium can download, on a PC without Premium: it leads to the Premium page instead of installing.
+    private void UpdateLockedDetail(MarketplaceItem item)
+    {
+        MarketTitle.Text = item.Title;
+        MarketSummary.Text = Loc.T("Discover");
+        MarketDescription.Text = item.Description;
+        MarketPublisher.Text = item.Publisher + " / " + item.Categories;
+        MarketAccess.Text = item.Plugin.Permissions;
+        MarketCompatibility.Text = Loc.T("Included with TypeWhisper Premium.");
+        MarketStatus.Text = Loc.T("Premium");
+        MarketStatusExplanation.Text = _error ?? Loc.T("Install it with a commercial license or a Premium account.");
+        // A detail that stays open after the offer was withdrawn no longer leads to Premium.
+        MarketPrimaryButton.Visibility = OffersPremium ? Visibility.Visible : Visibility.Collapsed;
+        MarketPrimaryButton.Content = Loc.T("Show Premium");
+        MarketPrimaryButton.IsEnabled = !_restarting;
         MarketCancelButton.Visibility = InstallProgress.Visibility = Visibility.Collapsed;
         MarketNavigationHint.Text = Loc.T("Esc Back");
     }
@@ -306,11 +333,16 @@ public sealed partial class MarketplaceView : UserControl
     private async void Primary_Click(object sender, RoutedEventArgs e)
     {
         if (_runtime is null || _opened is not { } item || _installation is not null || _runtime.Packages.Updates.Busy || _restarting) return;
-        if (item.Premium)
+        if (item.ModuleEngine)
         {
             if (_runtime.ModuleEngine(item.Plugin.Id) is not { } engine) return;
             if (!engine.NeedsPremium) ManageRequested?.Invoke(item.Plugin.Id);
-            else if (PremiumOffered) PremiumRequested?.Invoke();
+            else if (OffersPremium) PremiumRequested?.Invoke();
+            return;
+        }
+        if (item.Premium && !CanDownloadPremium && !_isInstalled(item.Plugin.Id))
+        {
+            if (OffersPremium) PremiumRequested?.Invoke();
             return;
         }
         if (_runtime.Packages.Store.PendingRestart(item.Plugin.Id))
@@ -360,6 +392,11 @@ public sealed partial class MarketplaceView : UserControl
             }
         }
         catch (OperationCanceledException) { }
+        catch (PremiumPluginDownloadException ex)
+        {
+            _error = ex.SessionEnded ? Loc.T("Your Premium account session has ended. Sign in again to install this plugin.")
+                : Loc.T("This plugin needs TypeWhisper Premium.");
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _error = ex.Message; }
         finally
         {

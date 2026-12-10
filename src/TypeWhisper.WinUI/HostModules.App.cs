@@ -110,6 +110,9 @@ internal sealed class WinUIModuleHost : IModuleHost
     public IHistorySearching HistorySearching { get; }
     public ILanguageModelAnswering LanguageModelAnswering { get; }
     public ISpeechInput SpeechInput { get; }
+    // Judged once, before any module contributes: a policy that turns plugin downloads on or off applies at the next start.
+    public bool InstallsDownloadedPlugins { get; } =
+        TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current).PluginDownloadRefusal() is null;
 
     internal ModuleUserDataLifecycle UserData { get; }
     public Task WhenStarted => _started.Task;

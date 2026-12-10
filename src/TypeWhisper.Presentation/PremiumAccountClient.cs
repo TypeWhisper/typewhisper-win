@@ -31,6 +31,17 @@ public sealed record PremiumAccountEntitlement(string Status, string Tier, strin
     public bool IsActiveAt(DateTimeOffset now, bool refreshFailed) =>
         (Status is "active" or "granted") && (ExpiresAt is null || ExpiresAt > now) &&
         !(refreshFailed && now - (IssuedAt ?? VerifiedAt) > PremiumAccountClient.OfflineAllowance);
+
+    /// <summary>
+    /// When claims that permit access at <paramref name="now"/> stop doing so with time alone: at their expiry, or once
+    /// the offline allowance after a failed refresh runs out. Null when they never do, or permit no access now.
+    /// </summary>
+    public DateTimeOffset? AccessEndsAt(DateTimeOffset now, bool refreshFailed)
+    {
+        if (!IsActiveAt(now, refreshFailed)) return null;
+        DateTimeOffset? offline = refreshFailed ? (IssuedAt ?? VerifiedAt) + PremiumAccountClient.OfflineAllowance : null;
+        return ExpiresAt is { } expires && (offline is null || expires < offline) ? expires : offline;
+    }
 }
 
 // The same browser/PKCE exchange and signed entitlement envelope used by macOS.
@@ -56,6 +67,8 @@ public sealed class PremiumAccountClient
     /// offline, keeps access only until a refresh fails more than <see cref="OfflineAllowance"/> after it was signed.
     /// </summary>
     public bool HasActiveEntitlement => Entitlement?.IsActiveAt(DateTimeOffset.UtcNow, _refreshFailed) == true;
+    /// <summary>When <see cref="HasActiveEntitlement"/> turns false with time alone, or null.</summary>
+    public DateTimeOffset? AccessEndsAt => Entitlement?.AccessEndsAt(DateTimeOffset.UtcNow, _refreshFailed);
     /// <summary>Whether an account token is loaded.</summary>
     public bool SignedIn => !string.IsNullOrEmpty(_token);
     /// <summary>Whether a browser callback is pending.</summary>
@@ -194,6 +207,41 @@ public sealed class PremiumAccountClient
         catch (Exception ex) when (ex is CryptographicException or FormatException or JsonException or ArgumentException)
         { throw new InvalidDataException(Loc.T("The Premium entitlement signature could not be verified.")); }
     }
+
+    /// <summary>
+    /// A download request for <paramref name="url"/> with this device's account session, for files only Premium may
+    /// download. Null without a session or for any server other than the account server, so the session goes nowhere
+    /// else.
+    /// </summary>
+    public HttpRequestMessage? AuthorizedDownloadRequest(Uri url)
+    {
+        var token = _token;
+        if (string.IsNullOrEmpty(token) || !IsAccountServer(url)) return null;
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Add("X-TypeWhisper-Device-ID", _deviceId);
+        request.Headers.Add("X-TypeWhisper-Platform", "windows");
+        request.Headers.Add("X-TypeWhisper-Entitlement-Version", "2");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return request;
+    }
+
+    /// <summary>
+    /// The same download with a commercial license instead of the account: the license key and this PC's Polar
+    /// activation, which the server confirms with Polar. Null for any server other than the account server, so the key
+    /// goes nowhere else.
+    /// </summary>
+    public static HttpRequestMessage? LicenseDownloadRequest(Uri url, string licenseKey, string activationId)
+    {
+        if (!IsAccountServer(url) || string.IsNullOrWhiteSpace(licenseKey) || string.IsNullOrWhiteSpace(activationId)) return null;
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Add("X-TypeWhisper-License-Key", licenseKey.Trim());
+        request.Headers.Add("X-TypeWhisper-License-Activation", activationId.Trim());
+        request.Headers.Add("X-TypeWhisper-Platform", "windows");
+        return request;
+    }
+
+    private static bool IsAccountServer(Uri url) => url.IsAbsoluteUri && url.Scheme == Uri.UriSchemeHttps &&
+        string.Equals(url.Host, "app.typewhisper.com", StringComparison.OrdinalIgnoreCase) && url.IsDefaultPort && url.UserInfo.Length == 0;
 
     private async Task<T> Request<T>(string path, HttpMethod method, object? body, bool authenticated, CancellationToken ct)
     {

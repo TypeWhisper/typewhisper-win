@@ -20,10 +20,14 @@ internal static class WinUIPremiumAccount
     internal static bool Busy { get; private set; }
     internal static bool SignedIn => _client?.SignedIn == true;
     internal static bool Premium => _client?.HasActiveEntitlement == true && SignedIn;
+    // When Premium ends with time alone, such as at the entitlement's expiry; null when nothing ends it so.
+    internal static DateTimeOffset? PremiumEndsAt => SignedIn ? _client?.AccessEndsAt : null;
     internal static bool Waiting => _callback is not null;
     internal static bool RefreshDue => SignedIn && !Busy && !_closing && DateTimeOffset.UtcNow - _receivedAt >= RefreshInterval;
     // The verified envelope as the server signed it, for modules that check it themselves.
     internal static string? SignedEntitlement => SignedIn ? _client?.Entitlement?.Signature : null;
+    // A download of a file only Premium may download, with the account session while it grants Premium.
+    internal static HttpRequestMessage? AuthorizedDownloadRequest(Uri url) => Premium ? _client?.AuthorizedDownloadRequest(url) : null;
     internal static string Status { get; private set; } = Loc.T("Sign in to manage your TypeWhisper Premium account.");
     internal static event Action? Changed;
     private static string SessionPath => WinUIProfile.DataPath("premium-account.dat");

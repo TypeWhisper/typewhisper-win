@@ -162,6 +162,34 @@ such as the API key of Microsoft AI's backup endpoint, returns a `PluginTextSett
 Plugins that use it declare `minHostVersion` `1.3.2`, because older hosts show the field as
 plain text.
 
+## Premium access (plugin API 1.4.0)
+
+A plugin that needs TypeWhisper Premium reads the access through `IPluginHostServices`:
+
+- `HasPremiumAccess` is true with a commercial license or a Premium account, and
+  `HasCommercialLicense` with a commercial license the host verified itself. This is what the
+  Premium page shows. A plugin that gates a feature also checks the signed entitlement where it
+  can, because a check only in the host is easy to bypass.
+- `SignedPremiumAccountEntitlement` is the account entitlement exactly as the server signed it:
+  the claims as JSON and their P-256 signature (IEEE P1363, SHA-256), both base64url without
+  padding, joined by a dot. It is null while no account is signed in.
+- `ShowPremiumAccess()` opens the Premium page.
+- `PremiumAccessChanged` is raised on the UI thread after any of these values changed. The
+  host drops the handlers of a package once it releases the package.
+
+Older hosts report no access. Plugins that rely on it declare `minHostVersion` `1.4.0`.
+
+### Plugins only Premium can download
+
+The catalog lists such plugins under `premiumPlugins` beside `plugins`, so hosts before 1.4,
+which only read `plugins`, keep reading the catalog. An entry there must point to its own
+archive on the account server, `https://app.typewhisper.com/v1/plugins/<id>/<version>/<file>.zip`,
+and carry its `sha256` and `size` like every other entry. The host downloads it with the account
+session while it grants Premium, otherwise with the commercial license and this PC's
+activation, follows no redirect, and checks it against the catalog. Without access, Discover
+offers the Premium page instead of an installation, and updates skip the plugin. Such an entry
+in `plugins` makes the host reject the catalog.
+
 ## Lifecycle
 
 `ITypeWhisperPlugin.ActivateAsync(host)` loads resources when the provider is enabled.

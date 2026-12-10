@@ -35,6 +35,22 @@ class CatalogTests(unittest.TestCase):
         self.assertIn(entry("com.typewhisper.other", "9.0.0"), merged["plugins"])
         self.assertEqual(current["plugins"][0]["version"], "1.0.0")
 
+    def test_release_carries_the_premium_plugins_along(self):
+        premium = dict(entry("com.typewhisper.premium-engine"), downloadUrl="https://app.typewhisper.com/v1/plugins/x")
+        current = {"plugins": [entry()], "premiumPlugins": [premium]}
+        merged = publish.merge_feed(current, [entry(version="1.1.0")])
+        self.assertEqual([premium], merged["premiumPlugins"])
+        self.assertEqual([premium], publish.refresh_feed(merged, [])["premiumPlugins"])
+
+    def test_release_cannot_take_the_id_of_a_premium_plugin(self):
+        current = {"plugins": [entry()], "premiumPlugins": [entry("com.typewhisper.premium-engine")]}
+        with self.assertRaisesRegex(ValueError, "only Premium"):
+            publish.merge_feed(current, [entry("com.typewhisper.premium-engine")])
+
+    def test_premium_plugins_must_be_an_array(self):
+        with self.assertRaisesRegex(ValueError, "premiumPlugins"):
+            builder.premium_ids({"plugins": [], "premiumPlugins": {}})
+
     def test_legacy_array_shape_preserved(self):
         self.assertIsInstance(publish.merge_feed([entry()], [entry(version="1.1.0")]), list)
 

@@ -46,6 +46,14 @@ public interface IModuleHost
     ISpeechInput? SpeechInput => null;
 
     /// <summary>
+    /// Whether the host installs plugins downloaded from its catalog. A host that does not, such as one whose managed
+    /// policy turns plugin downloads off, reports false, so a module can bring there what other hosts download as a
+    /// plugin. The value does not change while the app runs. Hosts before ModuleKit 1.3 do not say and report false.
+    /// Since ModuleKit 1.3.
+    /// </summary>
+    bool InstallsDownloadedPlugins => false;
+
+    /// <summary>
     /// Completes once the app has started: its windows can be shown and the managed policy keys that modules declare
     /// are readable. A module that awaits it on the UI thread continues there. It never fails or is cancelled, and it
     /// does not wait for models or plugins to load. A host without a startup returns a completed task.

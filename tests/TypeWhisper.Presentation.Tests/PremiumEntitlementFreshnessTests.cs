@@ -40,6 +40,20 @@ public sealed class PremiumEntitlementFreshnessTests
     }
 
     [Fact]
+    public void AccessEndsAtTheEarlierOfExpiryAndTheOfflineAllowance()
+    {
+        var now = new DateTimeOffset(2026, 11, 12, 12, 0, 0, TimeSpan.Zero);
+        var lifetime = new PremiumAccountEntitlement("active", "individual", "polar", true, null, 3, now.AddDays(-10), null);
+        Assert.Null(lifetime.AccessEndsAt(now, refreshFailed: false));
+        Assert.Equal(now.AddDays(20), lifetime.AccessEndsAt(now, refreshFailed: true));
+        var expiring = lifetime with { ExpiresAt = now.AddDays(5) };
+        Assert.Equal(now.AddDays(5), expiring.AccessEndsAt(now, refreshFailed: false));
+        Assert.Equal(now.AddDays(5), expiring.AccessEndsAt(now, refreshFailed: true));
+        Assert.Equal(now.AddDays(20), (lifetime with { ExpiresAt = now.AddDays(40) }).AccessEndsAt(now, refreshFailed: true));
+        Assert.Null((lifetime with { ExpiresAt = now.AddDays(-1) }).AccessEndsAt(now, refreshFailed: false));
+    }
+
+    [Fact]
     public void TheSigningTimeDecidesOnceTheServerSendsIt()
     {
         // A lifetime license confirmed long ago, in an envelope signed yesterday, stays active while offline.

@@ -8,9 +8,19 @@ namespace TypeWhisper.PluginHost;
 // Restricted host for the first local vocabulary capability. Unconnected SDK
 // services fail explicitly; this is not yet a general-purpose plugin host.
 public sealed class VocabularyHostServices(string dataDirectory, Action<string>? diagnosticSink = null, string? assetDirectory = null, IPluginSecretStore? secrets = null,
-    Func<PluginLlmStatus?>? defaultLlm = null) : IPluginHostServices
+    Func<PluginLlmStatus?>? defaultLlm = null, IPluginPremiumAccess? premiumAccess = null) : IPluginHostServices
 {
     public PluginLlmStatus? DefaultLlm => defaultLlm?.Invoke();
+    public bool HasPremiumAccess => premiumAccess?.HasPremiumAccess == true;
+    public bool HasCommercialLicense => premiumAccess?.HasCommercialLicense == true;
+    public string? SignedPremiumAccountEntitlement => premiumAccess?.SignedAccountEntitlement;
+    public void ShowPremiumAccess() => premiumAccess?.ShowPremiumAccess();
+    // Plugins subscribe through RuntimePluginHostServices, which drops their handlers when their package is released.
+    public event Action? PremiumAccessChanged
+    {
+        add { if (premiumAccess is not null) premiumAccess.Changed += value; }
+        remove { if (premiumAccess is not null) premiumAccess.Changed -= value; }
+    }
     // The parsed settings of one file, shared by every host of that folder in this process, so a write through one
     // host is what the next read of any of them returns. The file is read again once its write time or size changed.
     private sealed class SettingsFile

@@ -75,6 +75,8 @@ public sealed class PluginBrandIcon : UserControl
             "com.typewhisper.reson8" => "reson8",
             "com.typewhisper.speechmatics" => "speechmatics",
             "com.typewhisper.zoom" => "zoom",
+            // Other packages of Cohere Transcribe, such as one for a different runtime, share its icon.
+            _ when PluginId.StartsWith("com.typewhisper.cohere-transcribe-", StringComparison.Ordinal) => "cohere",
             _ => null
         };
         if (brand is null) { ShowFallback(); return; }
