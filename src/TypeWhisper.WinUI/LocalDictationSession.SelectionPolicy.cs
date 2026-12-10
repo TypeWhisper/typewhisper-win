@@ -122,7 +122,9 @@ internal sealed partial class LocalDictationSession
                     finally { _gate.Release(); }
                 } while (_selectionPolicyRerun && !_disposed);
             }
-            finally { Volatile.Write(ref _selectionPolicyApplying, 0); }
+            // A full fence: the loop condition must not read the rerun request before this release is visible, or a
+            // request that saw the pass still running and the pass that missed it would both stop.
+            finally { Interlocked.Exchange(ref _selectionPolicyApplying, 0); }
         }
     }
 
@@ -178,6 +180,9 @@ internal sealed partial class LocalDictationSession
                 }
                 return;
             }
+            // A recording keeps the provider and model it started with, a workflow's model included. The gate is free
+            // while the microphone records, so what changed applies once the dictation ended.
+            if (_audio.IsRecording || _workflowModelOverride is not null) { _selectionAfterRecording = true; return; }
             // Confirmed removal: the user's saved provider applies again and a retained registry model is selected once.
             await RestoreRetainedSelectionAsync();
             var chosen = _selection.GetSetting<string>("Provider");
@@ -185,9 +190,7 @@ internal sealed partial class LocalDictationSession
                 : policy.RecommendedTranscription is { } suggested ? PolicyProviderId(suggested.ProviderId) : "local";
             // While the saved provider is a module's engine that cannot transcribe now, another local provider stands in.
             var effective = EffectiveProviderId(saved);
-            // The recording keeps the provider it started with; the gate is free while the microphone records.
-            if (_providerId != effective && _audio.IsRecording) _selectionAfterRecording = true;
-            else if (_providerId != effective)
+            if (_providerId != effective)
             {
                 if (effective != saved) AppDiagnostics.Write($"modules.transcription-engine.fallback provider={saved} using={effective}");
                 await _livePreview.StopAsync(); _providerId = effective;

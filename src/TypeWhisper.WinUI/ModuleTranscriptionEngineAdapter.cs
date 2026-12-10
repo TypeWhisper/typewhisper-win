@@ -66,6 +66,8 @@ internal sealed class ModuleTranscriptionEngineAdapter : IPcmTranscriptionEngine
         try { _description = engine.Description?.Trim() ?? ""; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _report(Stage("description-failed"), ex); _description = ""; }
         engine.Changed += (_, _) => Refresh();
+        // A change between the first read and the subscription raised no refresh here.
+        Refresh();
     }
 
     internal IModuleTranscriptionEngine Engine { get; }
