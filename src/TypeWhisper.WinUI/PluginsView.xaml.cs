@@ -79,7 +79,8 @@ public sealed partial class PluginsView : UserControl
             !string.Equals(state.Package.Directory, Path.Combine(root, LocalCtcVocabulary.PluginId), StringComparison.OrdinalIgnoreCase)))
         {
             var package = state.Package;
-            var manifest = package.Manifest;
+            // A module's engine can rename itself without changing the installation index; its current manifest applies.
+            var manifest = package.Manifest is { } scanned && _runtime.ModuleEngine(scanned.Id) is { } moduleEngine ? moduleEngine.Manifest : package.Manifest;
             var error = state.Error ?? (manifest is null ? null : _runtime.Packages.Store.UpdateWarning(manifest.Id));
             var enabled = state.Enabled;
             var provider = (providers ??= _runtime.DictationProviders).FirstOrDefault(item => item.PluginId == manifest?.Id);

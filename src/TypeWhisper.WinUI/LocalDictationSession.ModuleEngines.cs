@@ -67,7 +67,7 @@ internal sealed partial class LocalDictationSession
     internal IReadOnlyList<InstalledPluginPackage> PluginInventory()
     {
         var root = Packages.Store.InventoryRoot;
-        return [.. _moduleEngines.Values.Select(adapter => new InstalledPluginPackage(Path.Combine(root, adapter.Id), adapter.Manifest, null)),
+        return [.. _moduleEngines.Values.Select(adapter => new InstalledPluginPackage(Path.Join(root, adapter.Id), adapter.Manifest, null)),
             .. Packages.Store.Inventory().Where(package => package.Manifest is not { } manifest || !PluginRuntime.IsBuiltIn(manifest.Id))];
     }
 

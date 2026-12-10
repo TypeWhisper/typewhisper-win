@@ -142,6 +142,8 @@ public sealed partial class PortablePluginRuntimeRegistry
         try
         {
             lock (_sync) if (_disposed || !slot.Accepting) return true;
+            // A use that ended while this release waited for the gate restarted the wait.
+            if (slot.BuiltInIdle is { ReleaseStillDue: false }) return true;
             if (slot.Package?.Plugin is not ITranscriptionEnginePlugin engine) return true;
             slot.Services.Log(PluginLogLevel.Info, "Released the transcription model after inactivity. The next transcription loads it again.");
             await engine.UnloadModelAsync().ConfigureAwait(false);
@@ -163,6 +165,7 @@ public sealed partial class PortablePluginRuntimeRegistry
         try
         {
             lock (_sync) if (_disposed || !slot.Accepting) return true;
+            if (slot.LocalLlmIdle is { ReleaseStillDue: false }) return true;
             if (slot.Package?.Plugin is not ILocalLlmModelManagement local || !local.LocalModels.Any(model => model.Loaded)) return true;
             slot.Services.Log(PluginLogLevel.Info, "Released the local text model after inactivity. The next request loads it again.");
             await local.UnloadModelAsync(CancellationToken.None).ConfigureAwait(false);

@@ -9,8 +9,11 @@ internal sealed partial class LocalDictationSession
     // The registry provider's own model selection before an enforced pair replaced it. The dictation provider and the
     // local engine's model need no retention: the enforced pair is applied without writing their stores.
     private readonly SelectionPolicyStore _selectionPolicy = new(WinUIProfile.DataPath("selection-policy.json"));
-    private bool _selectionPolicyApplying;
-    private bool _selectionPolicyRerun;
+    // Engines ask for the selection again on any thread, so the flags that coalesce the passes are changed atomically.
+    private int _selectionPolicyApplying;
+    private volatile bool _selectionPolicyRerun;
+    // The fallback would have changed the provider while the microphone recorded; it applies once the dictation ended.
+    private volatile bool _selectionAfterRecording;
 
     /// <summary>The transcription pair policy enforces, or null.</summary>
     internal static ManagedSelection? EnforcedTranscription => ProviderPolicy.EnforcedTranscription;
@@ -104,20 +107,31 @@ internal sealed partial class LocalDictationSession
     internal async Task ApplySelectionPolicyAsync()
     {
         if (_disposed) return;
-        if (_selectionPolicyApplying) { _selectionPolicyRerun = true; return; }
-        _selectionPolicyApplying = true;
-        try
+        _selectionPolicyRerun = true;
+        // A pass that runs already sees the request; after it ends, a request that came too late for it starts another.
+        while (!_disposed && _selectionPolicyRerun && Interlocked.CompareExchange(ref _selectionPolicyApplying, 1, 0) == 0)
         {
-            do
+            try
             {
-                _selectionPolicyRerun = false;
-                await _gate.WaitAsync();
-                try { if (!_disposed) await ApplySelectionPolicyCoreAsync(); }
-                catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("policy.selection.apply-failed", ex); }
-                finally { _gate.Release(); }
-            } while (_selectionPolicyRerun && !_disposed);
+                while (_selectionPolicyRerun && !_disposed)
+                {
+                    _selectionPolicyRerun = false;
+                    await _gate.WaitAsync();
+                    try { if (!_disposed) await ApplySelectionPolicyCoreAsync(); }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("policy.selection.apply-failed", ex); }
+                    finally { _gate.Release(); }
+                }
+            }
+            finally { Volatile.Write(ref _selectionPolicyApplying, 0); }
         }
-        finally { _selectionPolicyApplying = false; }
+    }
+
+    // Called once a dictation released the gate: applies the selection a recording held back.
+    private void ApplySelectionDeferredByRecording()
+    {
+        if (_disposed || _audio.IsRecording || !_selectionAfterRecording) return;
+        _selectionAfterRecording = false;
+        _ = ApplySelectionPolicyAsync();
     }
 
     // Runs with the gate held. Never writes the dictation provider store or the local engine's selection; the registry
@@ -169,7 +183,9 @@ internal sealed partial class LocalDictationSession
                 : policy.RecommendedTranscription is { } suggested ? PolicyProviderId(suggested.ProviderId) : "local";
             // While the saved provider is a module's engine that cannot transcribe now, another local provider stands in.
             var effective = EffectiveProviderId(saved);
-            if (_providerId != effective)
+            // The recording keeps the provider it started with; the gate is free while the microphone records.
+            if (_providerId != effective && _audio.IsRecording) _selectionAfterRecording = true;
+            else if (_providerId != effective)
             {
                 if (effective != saved) AppDiagnostics.Write($"modules.transcription-engine.fallback provider={saved} using={effective}");
                 await _livePreview.StopAsync(); _providerId = effective;

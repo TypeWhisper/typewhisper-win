@@ -19,7 +19,8 @@ namespace TypeWhisper.ModuleKit;
 /// <see cref="Changed"/> whenever one of them changed. The
 /// host calls the other members from any thread, one plugin operation at a time: it runs <see cref="TranscribeAsync"/>,
 /// <see cref="PrepareAsync"/>, <see cref="DeleteModelAsync"/> and <see cref="Unload"/> one after another, together with
-/// the operations of its plugins, and never inside a handler of <see cref="Changed"/>.
+/// the operations of its plugins, and never inside a handler of <see cref="Changed"/>. <see cref="Prewarm"/> is the
+/// exception: it runs outside that order and may overlap any of them.
 /// </para>
 /// <para>
 /// Models download only where the user or the local HTTP API asks for it, and only while the managed settings allow
@@ -89,6 +90,10 @@ public interface IModuleTranscriptionEngine
     Task DeleteModelAsync(string id, CancellationToken cancellationToken);
 
     /// <summary>A dictation started recording with this engine. A loaded model can get ready for the transcription that follows.</summary>
+    /// <remarks>
+    /// The host calls it on a worker thread without waiting for it, outside the order of the other operations, so it may
+    /// run while a model loads, unloads or transcribes. Only start work that is safe at any time, and return quickly.
+    /// </remarks>
     void Prewarm() { }
 
     /// <summary>Transcribes with the loaded model <see cref="ModuleTranscriptionRequest.ModelId"/>.</summary>

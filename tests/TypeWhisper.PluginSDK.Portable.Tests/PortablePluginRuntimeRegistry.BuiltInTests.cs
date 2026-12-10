@@ -64,9 +64,9 @@ public sealed partial class PortablePluginRuntimeRegistryTests
     [Fact]
     public async Task TheStoreNeitherBootstrapsNorInstallsAReservedIdentifier()
     {
-        var bundles = Path.Combine(_root, "bundles");
+        var bundles = Path.Join(_root, "bundles");
         Package(bundles, Id, typeof(RuntimeProbePlugin));
-        var store = new PortablePluginStore(Path.Combine(_root, "store"), Version, _http)
+        var store = new PortablePluginStore(Path.Join(_root, "store"), Version, _http)
         {
             IsReservedId = id => string.Equals(id, Id, StringComparison.OrdinalIgnoreCase)
         };

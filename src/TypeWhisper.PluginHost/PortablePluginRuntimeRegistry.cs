@@ -407,7 +407,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             if (slot.BuiltIn is { } builtIn) return await EnableBuiltInAsync(slot, builtIn, generation, startup);
             var directory = store.Resolve(pluginId); // Inventory paths are display identities, not loadable directories.
             // Installed package directories never change, so the startup pass's inspection of the same one still holds.
-            var inspection = startup?.Directory == directory && startup.Inspection is { } inspected
+            var inspection = startup is { Inspection: { } inspected } && startup.Directory == directory
                 ? inspected : PortablePluginInventory.Inspect(directory, hostVersion);
             if (inspection.Error is { } invalid) throw new InvalidDataException(invalid);
             if (inspection.Manifest?.Id != pluginId) throw new InvalidDataException("Installed package identity does not match its registration.");
@@ -523,6 +523,8 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             else slot.Package = package;
             throw;
         }
+        // An engine may hold a model from before this activation; it is released after the idle time like any other.
+        TouchBuiltInIdle(slot);
         return null;
     }
 

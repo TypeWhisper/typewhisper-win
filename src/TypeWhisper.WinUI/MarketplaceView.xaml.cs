@@ -74,12 +74,15 @@ public sealed partial class MarketplaceView : UserControl
 
     // The modules' engines that would run on this PC with Premium. Like the Premium page, Discover does not offer them
     // while the organization provides the license or policy suppresses optional prompts.
-    private MarketplaceItem[] PremiumItems() => _runtime is null || WinUILicensing.Managed
-        || TypeWhisper.Presentation.OnboardingPolicy.SuppressOptionalPrompts(WinUIManagedPolicy.Current) ? [] :
+    private MarketplaceItem[] PremiumItems() => _runtime is null || !PremiumOffered ? [] :
         [.. _runtime.ModuleEngines.Where(engine => engine.NeedsPremium).Select(engine => engine.Manifest).Select(manifest =>
             new MarketplaceItem(new(manifest.Id, manifest.Name, manifest.Description ?? "", "plugin", Loc.T("Transcription"),
                 Loc.T("Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC."), "", ""), "TypeWhisper")
             { CategoriesIds = ["transcription"], Premium = true })];
+
+    // Read each time: the license and the policy can change while Discover is open.
+    private static bool PremiumOffered => !WinUILicensing.Managed
+        && !TypeWhisper.Presentation.OnboardingPolicy.SuppressOptionalPrompts(WinUIManagedPolicy.Current);
 
     // A Premium engine follows the catalog entries that share the first word of its name, such as the free plugin of
     // the same model, and leads the list when there are none.
@@ -240,7 +243,7 @@ public sealed partial class MarketplaceView : UserControl
     private void UpdatePremiumDetail(MarketplaceItem item)
     {
         var engine = _runtime?.ModuleEngine(item.Plugin.Id);
-        var needsPremium = engine?.NeedsPremium == true;
+        var needsPremium = engine is { NeedsPremium: true };
         MarketTitle.Text = item.Title;
         MarketSummary.Text = Loc.T("Discover");
         MarketDescription.Text = item.Description;
@@ -248,8 +251,9 @@ public sealed partial class MarketplaceView : UserControl
         MarketAccess.Text = item.Plugin.Permissions;
         MarketCompatibility.Text = Loc.T("Included with TypeWhisper Premium.");
         MarketStatus.Text = needsPremium ? Loc.T("Premium") : Loc.T("Installed");
-        MarketStatusExplanation.Text = needsPremium ? engine?.UnavailableReason ?? "" : Loc.T("Open plugin settings to finish setup or manage its models.");
-        MarketPrimaryButton.Visibility = Visibility.Visible;
+        MarketStatusExplanation.Text = needsPremium ? engine!.UnavailableReason ?? "" : Loc.T("Open plugin settings to finish setup or manage its models.");
+        // Once the offer is withdrawn, an open detail keeps only the way to the settings of an engine that runs.
+        MarketPrimaryButton.Visibility = needsPremium && !PremiumOffered ? Visibility.Collapsed : Visibility.Visible;
         MarketPrimaryButton.Content = needsPremium ? Loc.T("Show Premium") : Loc.T("Open settings");
         MarketPrimaryButton.IsEnabled = engine is not null;
         MarketCancelButton.Visibility = InstallProgress.Visibility = Visibility.Collapsed;
@@ -305,8 +309,8 @@ public sealed partial class MarketplaceView : UserControl
         if (item.Premium)
         {
             if (_runtime.ModuleEngine(item.Plugin.Id) is not { } engine) return;
-            if (engine.NeedsPremium) PremiumRequested?.Invoke();
-            else ManageRequested?.Invoke(item.Plugin.Id);
+            if (!engine.NeedsPremium) ManageRequested?.Invoke(item.Plugin.Id);
+            else if (PremiumOffered) PremiumRequested?.Invoke();
             return;
         }
         if (_runtime.Packages.Store.PendingRestart(item.Plugin.Id))

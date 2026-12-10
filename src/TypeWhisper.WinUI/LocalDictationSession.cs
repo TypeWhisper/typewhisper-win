@@ -577,7 +577,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         _audio = new(_recoveryAudio) { ReleaseCaptureBetweenRecordings = Platform.RemoteSession.IsActive };
         Recovery = new(_recoveryAudio, DecodeRecoveryAudioAsync);
         _plugins = new(() => CanStartSessionOperation);
-        _plugins.Changed += () => Changed?.Invoke();
+        // The registry publishes an engine's new readiness after the engine reported it, so the fallback looks again then.
+        _plugins.Changed += () => { Changed?.Invoke(); OnModuleEngineChanged(); };
         _history = history;
         HistoryRetention = new(history, new HistoryRetentionPreferencesStore(WinUIProfile.DataPath("history-retention.json")));
         _inserter = new(owner);
@@ -788,6 +789,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // A canceled recording never reaches the stop path that ends its dictation context.
             if (!_audio.IsRecording) AppDiagnostics.EndDictation();
             _effects.End(); _gate.Release();
+            ApplySelectionDeferredByRecording();
         }
     }
 
@@ -1350,7 +1352,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 if (finishingRecording) PublishMicrophoneNoticeAfterDictation();
                 if (!_audio.IsRecording) AppDiagnostics.EndDictation();
             }
-            finally { _gate.Release(); }
+            finally { _gate.Release(); ApplySelectionDeferredByRecording(); }
         }
     }
 

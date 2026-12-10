@@ -41,6 +41,9 @@ internal sealed class ModuleTranscriptionEngineAdapter : IPcmTranscriptionEngine
     private readonly Func<IReadOnlyList<string>> _preferredLanguages;
     private readonly Action<string, Exception> _report;
     private Snapshot _snapshot;
+    // The number of the last refresh that started, and of the one whose snapshot was kept.
+    private long _readTicket;
+    private long _keptTicket;
     private IPluginHostServices? _host;
     // The download the registry asked for, so the engine's progress reaches its progress reporter.
     private (string ModelId, IProgress<double> Progress)? _download;
@@ -79,6 +82,9 @@ internal sealed class ModuleTranscriptionEngineAdapter : IPcmTranscriptionEngine
     /// <summary>Whether the engine would run on this PC and only Premium is missing, which Discover offers.</summary>
     internal bool NeedsPremium => Current.Availability.NeedsPremium;
 
+    /// <summary>Whether the engine describes itself; otherwise its manifest carries a general description.</summary>
+    internal bool HasOwnDescription => _description.Length > 0;
+
     /// <summary>The manifest the engine has as a built-in plugin: local, with the transcription category.</summary>
     internal PluginManifest Manifest => new()
     {
@@ -91,13 +97,21 @@ internal sealed class ModuleTranscriptionEngineAdapter : IPcmTranscriptionEngine
     /// <summary>Reads the engine's state again and tells the host when it changed.</summary>
     internal void Refresh()
     {
+        // Refreshes may run on several threads. Each takes a number before it reads, and a read keeps its snapshot only
+        // when no later read was kept already: the one that started last read after the last change.
+        var ticket = Interlocked.Increment(ref _readTicket);
         Snapshot next;
         try { next = Read(Engine); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _report(Stage("read-failed"), ex); return; }
         Snapshot previous;
         IPluginHostServices? host;
         (string ModelId, IProgress<double> Progress)? download;
-        lock (_sync) { previous = _snapshot; _snapshot = next; host = _host; download = _download; }
+        lock (_sync)
+        {
+            if (ticket < _keptTicket) return;
+            _keptTicket = ticket;
+            previous = _snapshot; _snapshot = next; host = _host; download = _download;
+        }
         if (download is { } running && next.Models.FirstOrDefault(model => model.Id == running.ModelId)?.State is
             { Kind: ModuleTranscriptionModelStateKind.Downloading, DownloadFraction: { } fraction })
             running.Progress.Report(fraction);
