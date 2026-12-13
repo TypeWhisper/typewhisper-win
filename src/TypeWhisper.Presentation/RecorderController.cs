@@ -9,7 +9,8 @@ public enum RecorderState
     Recording,
     /// <summary>Sources are stopping or audio is being saved.</summary>
     Saving,
-    /// <summary>Captured audio remains on disk for another save attempt.</summary>
+    /// <summary>Captured audio remains for another save attempt: on disk, or in memory while the disk cannot be written,
+    /// in which case audio not yet written is lost if the app ends before a retry succeeds.</summary>
     SaveFailed,
     /// <summary>The WAV file was published successfully.</summary>
     Saved,

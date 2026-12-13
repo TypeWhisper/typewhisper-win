@@ -102,7 +102,10 @@ public sealed partial class RecorderView : UserControl
         {
             try
             {
-                if (recording.SampleCount > 0) await RecorderWavStore.SaveAsync(WinUIProfile.DataPath("recordings"), recording, "recovered");
+                // The app may have ended after publishing but before removing the track files; then only they go.
+                var library = WinUIProfile.DataPath("recordings");
+                if (recording.SampleCount > 0 && !RecorderWavStore.IsPublished(library, recording))
+                    await RecorderWavStore.SaveAsync(library, recording, "recovered");
                 recording.Delete();
                 AppDiagnostics.Write("recorder.unsaved.recovered");
             }
@@ -117,7 +120,8 @@ public sealed partial class RecorderView : UserControl
     // The limit is announced on screen and in the tray, because a meeting usually hides the window.
     private void ReportLimitReached()
     {
-        if (_recorder is null) return;
+        // A stop that could not release a source keeps recording; its error says so instead.
+        if (_recorder is null || _recorder.State is RecorderState.Recording or RecorderState.Paused) return;
         var hours = (int)RecorderController.MaximumDuration.TotalHours;
         _limitNotice = _recorder.State == RecorderState.Saved
             ? Loc.T("The recording reached the {0}-hour limit and was saved. Start a new recording to continue.", hours)

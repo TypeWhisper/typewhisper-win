@@ -67,11 +67,8 @@ public sealed class RecorderSpool : IDisposable
     public TimeSpan Duration => TimeSpan.FromSeconds((double)SampleCount / SampleRate);
     /// <summary>Whether the recording reached <see cref="MaximumSamples"/>.</summary>
     public bool Full => SampleCount >= MaximumSamples;
-    /// <summary>The track files written so far.</summary>
-    public IReadOnlyList<string> TrackPaths
-    {
-        get { lock (_lock) return _tracks.Where(track => track is { Created: true }).Select(track => track!.Path).ToArray(); }
-    }
+    /// <summary>The recording's stable identifier: its track files and its published WAV are named after it.</summary>
+    public string Id => _id;
 
     /// <summary>Queues samples of the running segment; empty input leaves the track untouched.</summary>
     public void Append(RecorderTrack track, ReadOnlySpan<float> samples)
@@ -114,14 +111,29 @@ public sealed class RecorderSpool : IDisposable
         }
     }
 
-    /// <summary>Writes queued audio to the track files; a failure keeps it queued for the next flush.</summary>
+    /// <summary>
+    /// Writes queued audio to the track files; a failure keeps it queued for the next flush. Every track is attempted,
+    /// so a track that cannot be written does not hold back the other; the first failure is rethrown.
+    /// </summary>
     public void Flush()
     {
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            foreach (var track in _tracks) track?.Flush();
+            FlushTracks();
         }
+    }
+
+    private void FlushTracks()
+    {
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
+        foreach (var track in _tracks)
+        {
+            try { track?.Flush(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { failure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex); }
+        }
+        failure?.Throw();
     }
 
     /// <summary>Writes the mixed recording as a 16 kHz mono 16-bit WAV after flushing every track.</summary>
@@ -132,7 +144,7 @@ public sealed class RecorderSpool : IDisposable
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            foreach (var track in _tracks) track?.Flush();
+            FlushTracks();
             var tracks = _tracks.Where(track => track is { Length: > 0 }).Select(track => track!).ToArray();
             var length = (int)Math.Min(MaximumSamples, tracks.Length == 0 ? 0 : tracks.Max(track => track.Length));
             if (length == 0) throw new InvalidOperationException(Loc.T("No usable audio was captured."));
@@ -154,9 +166,11 @@ public sealed class RecorderSpool : IDisposable
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(40), length * 2);
             output.Write(header);
 
-            var readers = tracks.Select(track => track.OpenRead()).ToArray();
+            var readers = new List<FileStream>(tracks.Length);
             try
             {
+                // Opened one by one inside the try, so a track that cannot be opened closes those opened before it.
+                foreach (var track in tracks) readers.Add(track.OpenRead());
                 var mixed = new int[BlockSamples];
                 var block = new short[BlockSamples];
                 var bytes = new byte[BlockSamples * 2];

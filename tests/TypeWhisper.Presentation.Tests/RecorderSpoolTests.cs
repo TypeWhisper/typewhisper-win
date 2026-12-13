@@ -86,6 +86,23 @@ public sealed class RecorderSpoolTests : IDisposable
     }
 
     [Fact]
+    public void TrackThatCannotBeWrittenDoesNotHoldBackTheOtherTrack()
+    {
+        using var spool = new RecorderSpool(_directory);
+        // A folder where the microphone track belongs makes only that track fail.
+        var microphone = Path.Combine(_directory, $"{spool.Id}-microphone{RecorderSpool.TrackExtension}");
+        Directory.CreateDirectory(microphone);
+        spool.Append(RecorderTrack.Microphone, [0.8f, 0.8f]);
+        spool.Append(RecorderTrack.System, [0.1f, 0.1f]);
+        Assert.ThrowsAny<Exception>(spool.Flush);
+        Assert.Equal(4, new FileInfo(Path.Combine(_directory, $"{spool.Id}-system{RecorderSpool.TrackExtension}")).Length);
+        spool.EndSegment(Samples(2));
+        Directory.Delete(microphone);
+        spool.Flush();
+        Assert.Equal(new[] { Level(0.8f, 0.1f), Level(0.8f, 0.1f) }, TestRecorder.Read(spool));
+    }
+
+    [Fact]
     public async Task RecordingThatWasNeverPublishedIsFoundAndCanStillBeSaved()
     {
         var recordings = Path.Combine(_directory, "published");
@@ -114,8 +131,13 @@ public sealed class RecorderSpoolTests : IDisposable
         var spool = new RecorderSpool(_directory);
         spool.Append(RecorderTrack.System, [0.1f]);
         spool.EndSegment(Samples(1));
-        await RecorderWavStore.SaveAsync(recordings, spool);
-        Assert.Single(RecorderSpool.FindUnpublished(_directory));
+        Assert.False(RecorderWavStore.IsPublished(recordings, spool));
+        var path = await RecorderWavStore.SaveAsync(recordings, spool);
+        Assert.EndsWith($"-{spool.Id}.wav", path);
+        // The app ended before the track files were removed: recovery sees that the recording was published.
+        var leftover = Assert.Single(RecorderSpool.FindUnpublished(_directory));
+        Assert.Equal(spool.Id, leftover.Id);
+        Assert.True(RecorderWavStore.IsPublished(recordings, leftover));
         spool.Delete();
         Assert.Empty(RecorderSpool.FindUnpublished(_directory));
     }

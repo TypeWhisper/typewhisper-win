@@ -7,8 +7,9 @@ internal static class MediaFoundationFileDecoder
 {
     /// <summary>The limit of callers that name none: dictation recovery, local API requests and module diarization.</summary>
     internal static readonly TimeSpan DefaultMaximum = TimeSpan.FromHours(1);
-    // Decoded audio is collected in blocks and copied once into the result, so five hours (1.15 GB of samples)
-    // never need a growing list's spare capacity or a second full copy.
+    // Decoded audio is collected in blocks and copied once into the exact-size result. At the peak the blocks and the
+    // result both exist, about twice the audio (2.3 GB for five hours); a growing list's spare capacity plus its
+    // ToArray copy needed up to three times.
     private const int BlockSamples = 1 << 20;
 
     internal static Task<float[]> LoadAsync(string path, CancellationToken ct) => LoadAsync(path, DefaultMaximum, ct);

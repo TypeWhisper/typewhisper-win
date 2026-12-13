@@ -16,6 +16,13 @@ public static class RecorderWavStore
         return safe.TrimEnd(' ', '.');
     }
 
+    /// <summary>Whether a WAV of <paramref name="spool"/> was already published into <paramref name="directory"/>.</summary>
+    public static bool IsPublished(string directory, RecorderSpool spool)
+    {
+        ArgumentNullException.ThrowIfNull(spool);
+        return Directory.Exists(directory) && Directory.EnumerateFiles(directory, $"*-{spool.Id}.wav").Any();
+    }
+
     /// <summary>Mixes a spooled recording into a WAV on a worker thread; unsuccessful publication removes only its own
     /// temporary file and keeps the spool for another attempt.</summary>
     public static Task<string> SaveAsync(string directory, RecorderSpool spool, string? title = null) => Task.Run(() =>
@@ -24,7 +31,8 @@ public static class RecorderWavStore
         Directory.CreateDirectory(directory);
         var safeTitle = NormalizeTitle(title);
         var prefix = safeTitle.Length == 0 ? "recording" : $"recording-{safeTitle}";
-        var path = Path.Combine(directory, $"{prefix}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.wav");
+        // Named after the spool, so recovery can tell that a recording whose track files remain was already published.
+        var path = Path.Combine(directory, $"{prefix}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{spool.Id}.wav");
         var temporary = path + ".tmp";
         try
         {
