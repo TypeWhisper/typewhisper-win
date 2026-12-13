@@ -18,8 +18,8 @@ public sealed partial class RecorderView : UserControl
     private bool _initialized;
     private bool _presented;
     private bool _automaticStop;
-    // Shown after the recorder stopped at its limit, until the next recording starts.
-    private string? _limitNotice;
+    // Set when the recorder stopped at its limit; its notice shows until the next recording starts.
+    private bool _limitReached;
     private string _recordingTitle = "";
     private bool _recordingDeleted;
     private RecorderPreferencesStore? _recorderPreferences;
@@ -122,16 +122,24 @@ public sealed partial class RecorderView : UserControl
     {
         // A stop that could not release a source keeps recording; its error says so instead.
         if (_recorder is null || _recorder.State is RecorderState.Recording or RecorderState.Paused) return;
+        _limitReached = true;
+        if (LimitNotice() is not { } notice) return;
+        try { RecordingLimitReached?.Invoke(notice); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.limit.notice-failed", ex); }
+    }
+    // Follows the state, so a save retried after the limit replaces the request to retry with the saved notice.
+    private string? LimitNotice()
+    {
+        if (!_limitReached || _recorder is null) return null;
         var hours = (int)RecorderController.MaximumDuration.TotalHours;
-        _limitNotice = _recorder.State switch
+        return _recorder.State switch
         {
+            RecorderState.Recording or RecorderState.Paused or RecorderState.Saving => null,
             RecorderState.Saved => Loc.T("The recording reached the {0}-hour limit and was saved. Start a new recording to continue.", hours),
             // A new recording cannot start until this one is saved.
             RecorderState.SaveFailed => Loc.T("The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.", hours),
             _ => Loc.T("The recording reached the {0}-hour limit and stopped. Start a new recording to continue.", hours)
         };
-        try { RecordingLimitReached?.Invoke(_limitNotice); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.limit.notice-failed", ex); }
     }
     // Settings render the saved recorder defaults below the session controls, as on macOS.
     internal StackPanel DefaultsPanel => RecorderDefaults;
@@ -209,7 +217,7 @@ public sealed partial class RecorderView : UserControl
             ? Loc.T("This recording stops and is saved automatically in {0} min, at the {1}-hour limit.",
                 Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes)), (int)RecorderController.MaximumDuration.TotalHours)
             : null;
-        var sessionHint = _recorderPreferences?.Error ?? string.Join(" ", new[] { limitWarning ?? _limitNotice, _capture?.Warning }
+        var sessionHint = _recorderPreferences?.Error ?? string.Join(" ", new[] { limitWarning ?? LimitNotice(), _capture?.Warning }
             .Where(message => !string.IsNullOrWhiteSpace(message)));
         SessionHint.Text = sessionHint;
         SessionHint.Visibility = string.IsNullOrEmpty(SessionHint.Text) ? Visibility.Collapsed : Visibility.Visible;
@@ -260,7 +268,7 @@ public sealed partial class RecorderView : UserControl
         if (_apiRecorderSession is { Started: true }) _apiRecorderSession = null;
         _recordingTitle = RecorderWavStore.NormalizeTitle(SessionTitle);
         _recordingDeleted = false;
-        _limitNotice = null;
+        _limitReached = false;
         _preferencesAtStart = preferences;
         _capture?.BeginSession();
         await _recorder.StartAsync(preferences.MicrophoneEnabled, preferences.SystemAudioEnabled);
