@@ -76,7 +76,8 @@ internal sealed partial class LocalDictationSession
             Report(Loc.T("Loading audio…"));
             float[] samples;
             if (apiRequest?.LocalFileUnreadable == true) throw new LocalApiRequestException(422, LocalApiTranscription.UnreadableAudio);
-            try { samples = await MediaFoundationFileDecoder.LoadAsync(path, ct); }
+            // Local API requests keep their documented 60-minute limit.
+            try { samples = await MediaFoundationFileDecoder.LoadAsync(path, apiRequest is null ? FileTranscriptionQueue.MaximumDuration : MediaFoundationFileDecoder.DefaultMaximum, ct); }
             catch (Exception ex) when (apiRequest is not null && ex is InvalidOperationException or System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException)
             { throw new LocalApiRequestException(422, LocalApiTranscription.UnreadableAudio); }
             ct.ThrowIfCancellationRequested();

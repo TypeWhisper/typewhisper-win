@@ -14,7 +14,7 @@ namespace TypeWhisper.WinUI
         internal bool SystemAudio { get; private set; }
         internal RecorderView(Func<Task<float[]>>? stop = null, Func<float[], Task<string>>? save = null)
         {
-            _recorder = new(() => new Reservation(), (mic, system) =>
+            _recorder = TypeWhisper.Presentation.Tests.TestRecorder.Create(() => new Reservation(), (mic, system) =>
             { Microphone = mic; SystemAudio = system; return Task.CompletedTask; },
                 stop ?? (() => Task.FromResult(new float[1600])), save ?? (_ => Task.FromResult("C:/recordings/test.wav")));
             _recorder.Changed += Refresh;

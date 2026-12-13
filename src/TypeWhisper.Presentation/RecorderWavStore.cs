@@ -1,5 +1,3 @@
-using TypeWhisper.Core.Audio;
-
 namespace TypeWhisper.Presentation;
 
 /// <summary>Publishes mono 16 kHz recordings atomically into an explicit profile directory.</summary>
@@ -18,10 +16,11 @@ public static class RecorderWavStore
         return safe.TrimEnd(' ', '.');
     }
 
-    /// <summary>Writes on a worker thread; unsuccessful publication removes only its own temporary file.</summary>
-    public static Task<string> SaveAsync(string directory, float[] samples, string? title = null) => Task.Run(() =>
+    /// <summary>Mixes a spooled recording into a WAV on a worker thread; unsuccessful publication removes only its own
+    /// temporary file and keeps the spool for another attempt.</summary>
+    public static Task<string> SaveAsync(string directory, RecorderSpool spool, string? title = null) => Task.Run(() =>
     {
-        if (samples.Length == 0) throw new InvalidOperationException(Loc.T("No audio was captured."));
+        ArgumentNullException.ThrowIfNull(spool);
         Directory.CreateDirectory(directory);
         var safeTitle = NormalizeTitle(title);
         var prefix = safeTitle.Length == 0 ? "recording" : $"recording-{safeTitle}";
@@ -29,7 +28,8 @@ public static class RecorderWavStore
         var temporary = path + ".tmp";
         try
         {
-            File.WriteAllBytes(temporary, WavEncoder.Encode(samples, 16000, 1));
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
+                spool.WriteWave(output);
             File.Move(temporary, path);
             return path;
         }

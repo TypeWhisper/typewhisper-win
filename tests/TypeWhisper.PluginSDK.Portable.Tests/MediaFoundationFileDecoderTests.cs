@@ -48,6 +48,33 @@ public sealed class MediaFoundationFileDecoderTests : IDisposable
         Assert.Equal(original, File.ReadAllBytes(path));
     }
 
+    [Fact]
+    public async Task AudioLongerThanOneDecodeBlockComesBackWholeAndTheCallerSetsTheLimit()
+    {
+        var path = Path.Combine(_root, "long.wav");
+        WriteMono16Khz(path, seconds: 70);
+        var samples = await MediaFoundationFileDecoder.LoadAsync(path, TimeSpan.FromHours(5), default);
+        Assert.InRange(samples.Length, 70 * 16000 - 10, 70 * 16000 + 10);
+        Assert.All(samples, sample => Assert.True(float.IsFinite(sample)));
+        Assert.InRange(samples[^100..].Max(Math.Abs), 0.1f, 0.6f);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            MediaFoundationFileDecoder.LoadAsync(path, TimeSpan.FromMinutes(1), default));
+        Assert.Contains("60 minutes", error.Message);
+    }
+
+    private static void WriteMono16Khz(string path, int seconds)
+    {
+        var frames = seconds * 16000;
+        using var stream = File.Create(path);
+        using var writer = new BinaryWriter(stream, Encoding.ASCII);
+        writer.Write("RIFF"u8); writer.Write(36 + frames * 2); writer.Write("WAVEfmt "u8);
+        writer.Write(16); writer.Write((short)1); writer.Write((short)1);
+        writer.Write(16000); writer.Write(32000); writer.Write((short)2); writer.Write((short)16);
+        writer.Write("data"u8); writer.Write(frames * 2);
+        for (var index = 0; index < frames; index++)
+            writer.Write((short)(Math.Sin(2 * Math.PI * 440 * index / 16000) * 12000));
+    }
+
     private static void WriteTone(string path)
     {
         const int frames = 9600;

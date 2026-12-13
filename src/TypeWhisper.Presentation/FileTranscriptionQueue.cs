@@ -104,6 +104,9 @@ public sealed class FileTranscriptionQueue
         return saved;
     }
 
+    /// <summary>The longest file the queue transcribes: five hours, as long as the longest recording (issue #859).</summary>
+    public static TimeSpan MaximumDuration => RecorderSpool.MaximumDuration;
+
     /// <summary>File extensions offered to the native media decoder.</summary>
     public static IReadOnlyList<string> Extensions { get; } = Array.AsReadOnly(new[]
         { ".wav", ".mp3", ".m4a", ".flac", ".ogg", ".mp4", ".mov", ".webm", ".aac", ".wma", ".mkv", ".avi" });

@@ -9,7 +9,7 @@ public enum RecorderState
     Recording,
     /// <summary>Sources are stopping or audio is being saved.</summary>
     Saving,
-    /// <summary>Captured audio remains in memory for another save attempt.</summary>
+    /// <summary>Captured audio remains on disk for another save attempt.</summary>
     SaveFailed,
     /// <summary>The WAV file was published successfully.</summary>
     Saved,
@@ -18,15 +18,24 @@ public enum RecorderState
 }
 
 /// <summary>Serializes capture, retryable saving and shutdown on its owning UI thread.</summary>
-public sealed class RecorderController(Func<IDisposable> reserve, Func<bool, bool, Task> start,
-    Func<Task<float[]>> stop, Func<float[], Task<string>> save)
+/// <param name="reserve">Reserves capture exclusively for one recording.</param>
+/// <param name="createSpool">Creates the on-disk store of a new recording.</param>
+/// <param name="start">Starts the selected sources (microphone, system audio) of a segment, spooling into the recording.</param>
+/// <param name="stop">Stops the sources and ends the segment in the spool.</param>
+/// <param name="save">Publishes the spooled recording and returns the file.</param>
+public sealed class RecorderController(Func<IDisposable> reserve, Func<RecorderSpool> createSpool, Func<RecorderSpool, bool, bool, Task> start,
+    Func<Task> stop, Func<RecorderSpool, Task<string>> save)
 {
+    /// <summary>The longest recording; the recorder stops and saves when it is reached.</summary>
+    public static TimeSpan MaximumDuration => RecorderSpool.MaximumDuration;
+    /// <summary>How long before <see cref="MaximumDuration"/> the recorder warns that it will stop.</summary>
+    public static TimeSpan LimitWarning { get; } = TimeSpan.FromMinutes(5);
     private IDisposable? _reservation;
-    private float[]? _unsaved;
+    private RecorderSpool? _spool;
+    private bool _unsaved;
     private Task _pending = Task.CompletedTask;
     private bool _closing;
     private bool _emptyCapture;
-    private readonly RecorderSegments _segments = new();
     private bool _microphone;
     private bool _systemAudio;
     /// <summary>The current recorder state.</summary>
@@ -53,8 +62,8 @@ public sealed class RecorderController(Func<IDisposable> reserve, Func<bool, boo
         NotifyChanged();
         return true;
     }
-    /// <summary>Stops and saves at the recorder's sixty-minute limit.</summary>
-    public Task StopAtLimitAsync(TimeSpan elapsed) => State is (RecorderState.Recording or RecorderState.Paused) && elapsed >= TimeSpan.FromHours(1)
+    /// <summary>Stops and saves at the recorder's <see cref="MaximumDuration"/>.</summary>
+    public Task StopAtLimitAsync(TimeSpan elapsed) => State is (RecorderState.Recording or RecorderState.Paused) && elapsed >= MaximumDuration
         ? StopAndSaveAsync() : Task.CompletedTask;
 
     /// <summary>Reserves capture exclusively and starts the selected sources.</summary>
@@ -64,12 +73,13 @@ public sealed class RecorderController(Func<IDisposable> reserve, Func<bool, boo
         if (!microphone && !systemAudio) throw new InvalidOperationException(Loc.T("Select at least one audio source."));
         _reservation = reserve();
         _emptyCapture = false;
-        _segments.Clear();
         Duration = TimeSpan.Zero;
         _microphone = microphone; _systemAudio = systemAudio;
-        try { await start(microphone, systemAudio); State = RecorderState.Recording; FilePath = null; Duration = TimeSpan.Zero; }
-        catch (RecorderCleanupException) { State = RecorderState.Recording; throw; }
+        try { _spool = createSpool(); }
         catch { _reservation.Dispose(); _reservation = null; throw; }
+        try { await start(_spool, microphone, systemAudio); State = RecorderState.Recording; FilePath = null; Duration = TimeSpan.Zero; }
+        catch (RecorderCleanupException) { State = RecorderState.Recording; throw; }
+        catch { DiscardSpool(); _reservation.Dispose(); _reservation = null; throw; }
     });
 
     /// <summary>Stops both sources while preserving audio and the exclusive session reservation.</summary>
@@ -83,20 +93,18 @@ public sealed class RecorderController(Func<IDisposable> reserve, Func<bool, boo
     public Task ResumeAsync() => Run(async () =>
     {
         if (_closing || State != RecorderState.Paused) return;
-        if (_segments.SampleCount >= RecorderSegments.MaximumSamples)
+        if (_spool is null || _spool.Full)
             throw new InvalidOperationException(Loc.T("The active recording limit was reached. Stop and save this recording."));
-        try { await start(_microphone, _systemAudio); State = RecorderState.Recording; }
+        try { await start(_spool, _microphone, _systemAudio); State = RecorderState.Recording; }
         catch (RecorderCleanupException) { State = RecorderState.Recording; throw; }
     });
 
     private async Task FinishSegmentAsync()
     {
-        _segments.PrepareAppend();
         try
         {
-            var captured = await stop();
-            _segments.Add(captured);
-            Duration = _segments.Duration;
+            await stop();
+            Duration = _spool?.Duration ?? TimeSpan.Zero;
             State = RecorderState.Paused;
         }
         catch (RecorderCleanupException) { State = RecorderState.Recording; throw; }
@@ -111,12 +119,14 @@ public sealed class RecorderController(Func<IDisposable> reserve, Func<bool, boo
         try
         {
             if (wasRecording) await FinishSegmentAsync();
-            State = RecorderState.Saving; NotifyChanged();
-            try { _unsaved = await Task.Run(_segments.Combine); }
-            catch { State = RecorderState.Paused; throw; }
-            _segments.Clear();
-            if (_unsaved.Length == 0) { _emptyCapture = true; State = RecorderState.Ready; throw new InvalidOperationException(Loc.T("No usable audio was captured.")); }
-            Duration = TimeSpan.FromSeconds(_unsaved.Length / 16000.0);
+            if (_spool is not { SampleCount: > 0 })
+            {
+                DiscardSpool();
+                _emptyCapture = true; State = RecorderState.Ready;
+                throw new InvalidOperationException(Loc.T("No usable audio was captured."));
+            }
+            Duration = _spool.Duration;
+            _unsaved = true;
             await SaveAsync();
         }
         finally
@@ -131,10 +141,23 @@ public sealed class RecorderController(Func<IDisposable> reserve, Func<bool, boo
 
     private async Task SaveAsync()
     {
-        if (_unsaved is null || _unsaved.Length == 0) throw new InvalidOperationException(Loc.T("No usable audio was captured."));
+        if (!_unsaved || _spool is null) throw new InvalidOperationException(Loc.T("No usable audio was captured."));
         State = RecorderState.Saving; NotifyChanged();
-        try { FilePath = await save(_unsaved); _unsaved = null; State = RecorderState.Saved; }
+        try { FilePath = await save(_spool); }
         catch { State = RecorderState.SaveFailed; throw; }
+        _unsaved = false;
+        DiscardSpool();
+        State = RecorderState.Saved;
+    }
+
+    // The published WAV holds the audio now; track files that cannot be removed only cost disk space.
+    private void DiscardSpool()
+    {
+        var spool = _spool;
+        _spool = null;
+        try { spool?.Delete(); }
+        catch (Exception ex) when (ex is AggregateException or IOException or UnauthorizedAccessException)
+        { System.Diagnostics.Trace.TraceError("Recorder track files could not be removed: {0}", ex); }
     }
 
     /// <summary>Drains transitions and saves an active recording before the session releases its resources.</summary>

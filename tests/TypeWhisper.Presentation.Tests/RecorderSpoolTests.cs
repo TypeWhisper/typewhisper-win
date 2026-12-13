@@ -1,0 +1,128 @@
+using Xunit;
+
+namespace TypeWhisper.Presentation.Tests;
+
+public sealed class RecorderSpoolTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "recorder-spool-" + Guid.NewGuid());
+
+    private static TimeSpan Samples(int count) => TimeSpan.FromSeconds(count / (double)RecorderSpool.SampleRate);
+    // A mixed sample: the sum of each source's 16-bit value.
+    private static float Level(params float[] sources) => sources.Sum(source => (int)(short)(source * short.MaxValue)) / 32767f;
+
+    [Fact]
+    public void SegmentEndClipsTheLongerSourceAndPadsTheShorterOneBeforeMixing()
+    {
+        using var spool = new RecorderSpool(_directory);
+        // A microphone peak above the normalization target keeps its level.
+        spool.Append(RecorderTrack.Microphone, [0.8f, 0, 0, 0, 0.9f]);
+        spool.Append(RecorderTrack.System, [0.1f, 0.1f]);
+        Assert.Equal(4, spool.EndSegment(Samples(4)));
+        Assert.Equal(new[] { Level(0.8f, 0.1f), Level(0.1f), 0, 0 }, TestRecorder.Read(spool));
+    }
+
+    [Fact]
+    public void QuietMicrophoneIsRaisedToTheNormalizationPeakLikeADictation()
+    {
+        using var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.Microphone, [0.25f, -0.125f]);
+        spool.EndSegment(Samples(2));
+        var samples = TestRecorder.Read(spool);
+        Assert.InRange(samples[0], 0.70f, 0.71f);
+        Assert.InRange(samples[1], -0.36f, -0.35f);
+    }
+
+    [Fact]
+    public void SourceThatJoinsInALaterSegmentStartsOnTheSharedTimeline()
+    {
+        using var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.System, [0.1f, 0.1f]);
+        spool.EndSegment(Samples(2));
+        spool.Flush();
+        spool.Append(RecorderTrack.Microphone, [0.8f, 0.8f]);
+        spool.Append(RecorderTrack.System, [0.1f, 0.1f]);
+        spool.EndSegment(Samples(2));
+        Assert.Equal(new[] { Level(0.1f), Level(0.1f), Level(0.8f, 0.1f), Level(0.8f, 0.1f) }, TestRecorder.Read(spool));
+    }
+
+    [Fact]
+    public void SegmentWithoutAudioAddsNothingAndAnEmptyRecordingCannotBePublished()
+    {
+        using var spool = new RecorderSpool(_directory);
+        Assert.Equal(0, spool.EndSegment(TimeSpan.FromSeconds(3)));
+        Assert.Equal(0, spool.SampleCount);
+        Assert.Throws<InvalidOperationException>(() => TestRecorder.Read(spool));
+        Assert.False(Directory.Exists(_directory) && Directory.EnumerateFiles(_directory).Any());
+    }
+
+    [Fact]
+    public void LimitCountsActiveTimeAcrossSegmentsWithoutWritingThePaddingFirst()
+    {
+        var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.System, [0.1f]);
+        Assert.Equal(RecorderSpool.SampleRate * 60 * 60 * 3, spool.EndSegment(TimeSpan.FromHours(3)));
+        Assert.False(spool.Full);
+        spool.Append(RecorderTrack.System, [0.1f]);
+        spool.EndSegment(TimeSpan.FromHours(3));
+        Assert.Equal(RecorderSpool.MaximumSamples, spool.SampleCount);
+        Assert.Equal(TimeSpan.FromHours(5), spool.Duration);
+        Assert.True(spool.Full);
+        spool.Delete();
+        Assert.False(Directory.Exists(_directory) && Directory.EnumerateFiles(_directory).Any());
+    }
+
+    [Fact]
+    public void FailedWriteKeepsTheAudioQueuedUntilTheDiskWorksAgain()
+    {
+        File.WriteAllText(_directory, "blocks the spool directory");
+        using var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.System, [0.1f, 0.2f]);
+        Assert.ThrowsAny<IOException>(spool.Flush);
+        spool.Append(RecorderTrack.System, [0.3f]);
+        spool.EndSegment(Samples(3));
+        File.Delete(_directory);
+        spool.Flush();
+        Assert.Equal(TestRecorder.Quantize(0.1f, 0.2f, 0.3f), TestRecorder.Read(spool));
+    }
+
+    [Fact]
+    public async Task RecordingThatWasNeverPublishedIsFoundAndCanStillBeSaved()
+    {
+        var recordings = Path.Combine(_directory, "published");
+        var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.Microphone, [0.8f, 0.8f, 0.8f]);
+        spool.Append(RecorderTrack.System, [0.1f, 0.1f]);
+        spool.Flush();
+        // The app ended mid-recording: the files stay, the open segment was never ended.
+        spool.Dispose();
+        File.WriteAllText(Path.Combine(_directory, "notes.pcm"), "not a track");
+
+        var found = Assert.Single(RecorderSpool.FindUnpublished(_directory));
+        Assert.Equal(3, found.SampleCount);
+        var path = await RecorderWavStore.SaveAsync(recordings, found, "recovered");
+        found.Delete();
+
+        Assert.Equal(new[] { Level(0.8f, 0.1f), Level(0.8f, 0.1f), Level(0.8f) }, TestRecorder.Samples(File.ReadAllBytes(path)));
+        Assert.StartsWith("recording-recovered-", Path.GetFileName(path));
+        Assert.Empty(RecorderSpool.FindUnpublished(_directory));
+    }
+
+    [Fact]
+    public async Task PublishingKeepsTheTrackFilesUntilTheRecorderDiscardsThem()
+    {
+        var recordings = Path.Combine(_directory, "published");
+        var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.System, [0.1f]);
+        spool.EndSegment(Samples(1));
+        await RecorderWavStore.SaveAsync(recordings, spool);
+        Assert.Single(RecorderSpool.FindUnpublished(_directory));
+        spool.Delete();
+        Assert.Empty(RecorderSpool.FindUnpublished(_directory));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
+        else if (File.Exists(_directory)) File.Delete(_directory);
+    }
+}

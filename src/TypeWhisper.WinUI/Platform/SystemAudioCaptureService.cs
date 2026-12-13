@@ -31,9 +31,14 @@ public sealed class SystemAudioCaptureService : IDisposable
     private int _burstStart;
     private int _burstEnd;
     private int _published;
-    private const int MaximumSamples = 16000 * 60 * 60;
+    // Positions above are absolute on the source's timeline; _samples starts at _taken after TakeFinalSamples.
+    private int _taken;
+    // The recorder's limit (RecorderSpool.MaximumSamples): five hours.
+    private const int MaximumSamples = 16000 * 60 * 60 * 5;
     // NAudio drains every packet of a wake-up back to back; wake-ups are tens of milliseconds apart.
     private static readonly TimeSpan BurstWindow = TimeSpan.FromMilliseconds(5);
+    // Far longer than any burst of buffered loopback packets, which spans tens of milliseconds.
+    internal static readonly TimeSpan IdleWindow = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// Initializes a new instance of the SystemAudioCaptureService class.
@@ -83,6 +88,7 @@ public sealed class SystemAudioCaptureService : IDisposable
         lock (_lock)
         {
             _samples.Clear();
+            _taken = 0;
             _timelineOffset = timelineOffset;
             _startedAt = startedAt;
             _stopSample = null;
@@ -106,7 +112,8 @@ public sealed class SystemAudioCaptureService : IDisposable
         _captureFactory.GetAvailableDevices();
 
     /// <summary>
-    /// Stops capturing and returns the captured samples resampled to 16kHz mono.
+    /// Stops capturing and returns the captured samples resampled to 16kHz mono, without those
+    /// <see cref="TakeFinalSamples"/> already took.
     /// </summary>
     /// <param name="timelineEnd">An optional shared stop time, excluding time spent draining other sources.</param>
     public float[] StopCapture(TimeSpan? timelineEnd = null)
@@ -133,11 +140,49 @@ public sealed class SystemAudioCaptureService : IDisposable
         lock (_lock)
         {
             PadTo(_stopSample.Value);
-            published = TakeUnpublished(_samples.Count);
+            published = TakeUnpublished(Length);
             result = [.. _samples];
         }
         if (published is not null) SamplesAvailable?.Invoke(this, new SamplesAvailableEventArgs(published));
         return result;
+    }
+
+    /// <summary>
+    /// Takes the samples that can no longer change while capture continues: everything before the newest burst of
+    /// packets, which later packets of that burst may still move. A long capture drained this way does not grow in memory.
+    /// </summary>
+    /// <remarks>
+    /// Loopback delivers no packets while nothing plays. After <see cref="IdleWindow"/> without packets that silence is
+    /// final too, so it is taken as it passes instead of being padded all at once when the next sound plays.
+    /// </remarks>
+    public float[] TakeFinalSamples()
+    {
+        float[] samples;
+        float[]? published = null;
+        lock (_lock)
+        {
+            var now = _clock();
+            if (_isRecording && _stopSample is null && now - (_lastPacketAt ?? _startedAt) > IdleWindow)
+            {
+                var idleEnd = TimelineSample(now - IdleWindow);
+                if (idleEnd > Length)
+                {
+                    PadTo(idleEnd);
+                    _burstBase = _burstStart = Length;
+                    published = TakeUnpublished(Length);
+                }
+            }
+            var end = Math.Min(_burstBase, _published);
+            if (end <= _taken) samples = [];
+            else
+            {
+                samples = _samples.GetRange(0, end - _taken).ToArray();
+                _samples.RemoveRange(0, end - _taken);
+                _taken = end;
+            }
+        }
+        if (published is not null) SamplesAvailable?.Invoke(this, new SamplesAvailableEventArgs(published));
+        return samples;
     }
 
     /// <summary>
@@ -187,26 +232,26 @@ public sealed class SystemAudioCaptureService : IDisposable
             // instead of compressing the timeline.
             if (_lastPacketAt is not { } last || receivedAt - last > BurstWindow)
             {
-                _burstBase = _burstStart = _samples.Count;
+                _burstBase = _burstStart = Length;
                 _burstEnd = TimelineSample(receivedAt);
                 // Earlier bursts can no longer move.
                 published = TakeUnpublished(_burstBase);
             }
             _lastPacketAt = receivedAt;
-            var burstStart = Math.Max(0, _burstEnd - (_samples.Count - _burstStart) - samples.Length);
+            var burstStart = Math.Max(0, _burstEnd - (Length - _burstStart) - samples.Length);
             var padding = _burstBase == 0 || burstStart - _burstBase > 800 ? Math.Max(0, burstStart - _burstBase) : 0;
             // Each further packet of the burst moves its start earlier, shrinking the silence before it.
             if (padding < _burstStart - _burstBase)
             {
-                _samples.RemoveRange(_burstBase + padding, _burstStart - _burstBase - padding);
+                _samples.RemoveRange(_burstBase + padding - _taken, _burstStart - _burstBase - padding);
                 _burstStart = _burstBase + padding;
             }
-            if (_samples.Count == _burstStart && padding > _burstStart - _burstBase)
+            if (Length == _burstStart && padding > _burstStart - _burstBase)
             {
                 PadTo(_burstBase + padding);
-                _burstStart = _samples.Count;
+                _burstStart = Length;
             }
-            var count = Math.Min(samples.Length, (_stopSample ?? MaximumSamples) - _samples.Count);
+            var count = Math.Min(samples.Length, (_stopSample ?? MaximumSamples) - Length);
             if (count > 0) _samples.AddRange(samples.AsSpan(0, count).ToArray());
         }
 
@@ -217,7 +262,7 @@ public sealed class SystemAudioCaptureService : IDisposable
     private float[]? TakeUnpublished(int end)
     {
         if (end <= _published) return null;
-        var chunk = _samples.GetRange(_published, end - _published).ToArray();
+        var chunk = _samples.GetRange(_published - _taken, end - _published).ToArray();
         _published = end;
         return chunk;
     }
@@ -230,8 +275,11 @@ public sealed class SystemAudioCaptureService : IDisposable
     private void PadTo(int sample)
     {
         var end = Math.Min(sample, _stopSample ?? MaximumSamples);
-        if (end > _samples.Count) _samples.AddRange(new float[end - _samples.Count]);
+        if (end > Length) _samples.AddRange(new float[end - Length]);
     }
+
+    // The absolute end of the captured timeline.
+    private int Length => _taken + _samples.Count;
 
     private void OnRecordingStopped(object? sender, AudioInputRecordingStoppedEventArgs e)
     {

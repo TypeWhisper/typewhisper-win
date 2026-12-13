@@ -205,7 +205,7 @@ public sealed class FileTranscriptionQueueStore
             {
                 Text(result.Text, 1_000_000, true); Text(result.Provider, 1024, true); Text(result.Model, 1024, true);
                 Text(result.Warning, 16384); Text(result.DisplayName, 2048);
-                if (!double.IsFinite(result.Duration) || result.Duration <= 0 || result.Duration > 3601)
+                if (!double.IsFinite(result.Duration) || result.Duration <= 0 || result.Duration > FileTranscriptionQueue.MaximumDuration.TotalSeconds + 1)
                     throw new InvalidDataException("Invalid result duration.");
                 if (result.Segments is null || result.Segments.Any(segment => segment is null) ||
                     result.Segments.Count > 0 && !FileTranscriptionQueue.HasSubtitles(result.ToOutput()))

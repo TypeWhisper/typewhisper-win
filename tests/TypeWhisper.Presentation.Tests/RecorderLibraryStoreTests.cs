@@ -10,7 +10,7 @@ public sealed class RecorderLibraryStoreTests : IDisposable
     [Fact]
     public async Task PlaybackRevalidatesOwnedPathAndRejectsRemovedOrExternalFiles()
     {
-        var path = await RecorderWavStore.SaveAsync(_directory, [0.1f]);
+        var path = await TestRecorder.SaveAsync(_directory, [0.1f]);
         var store = new RecorderLibraryStore(_directory);
         Assert.Equal(Path.GetFullPath(path), store.ResolvePlaybackPath(path));
         Assert.Throws<ArgumentException>(() => store.ResolvePlaybackPath(Path.Combine(_directory, "..", "outside.wav")));
@@ -22,7 +22,7 @@ public sealed class RecorderLibraryStoreTests : IDisposable
     [Fact]
     public async Task FreshStoreFindsPublishedWavWithActualMetadataAndNoTemporaryFiles()
     {
-        var path = await RecorderWavStore.SaveAsync(_directory, new float[3200], "Grüße");
+        var path = await TestRecorder.SaveAsync(_directory, new float[3200], "Grüße");
         await File.WriteAllTextAsync(path + ".tmp", "unfinished");
         await File.WriteAllTextAsync(Path.Combine(_directory, "notes.txt"), "not audio");
         var store = new RecorderLibraryStore(_directory);
@@ -39,7 +39,7 @@ public sealed class RecorderLibraryStoreTests : IDisposable
     [Fact]
     public async Task CorruptAndTruncatedWavsRemainVisibleBesideValidAudio()
     {
-        var path = await RecorderWavStore.SaveAsync(_directory, new float[100]);
+        var path = await TestRecorder.SaveAsync(_directory, new float[100]);
         await File.WriteAllTextAsync(Path.Combine(_directory, "broken.wav"), "not a WAV");
         var bytes = await File.ReadAllBytesAsync(path);
         await File.WriteAllBytesAsync(Path.Combine(_directory, "truncated.WAV"), bytes[..^2]);
@@ -53,7 +53,7 @@ public sealed class RecorderLibraryStoreTests : IDisposable
     [Fact]
     public async Task WavChunkMetadataIsReadWithoutAssumingFixedAudioOffset()
     {
-        var path = await RecorderWavStore.SaveAsync(_directory, new float[160]);
+        var path = await TestRecorder.SaveAsync(_directory, new float[160]);
         var original = await File.ReadAllBytesAsync(path);
         var bytes = new byte[original.Length + 12];
         original.AsSpan(0, 36).CopyTo(bytes);
@@ -70,8 +70,8 @@ public sealed class RecorderLibraryStoreTests : IDisposable
     [Fact]
     public async Task DeleteRemovesOnlySelectedWavAndRejectsOutsideOrNonAudioPaths()
     {
-        var path = await RecorderWavStore.SaveAsync(_directory, [0.1f]);
-        var retained = await RecorderWavStore.SaveAsync(_directory, [0.2f]);
+        var path = await TestRecorder.SaveAsync(_directory, [0.1f]);
+        var retained = await TestRecorder.SaveAsync(_directory, [0.2f]);
         var notes = Path.Combine(_directory, "notes.txt");
         await File.WriteAllTextAsync(notes, "keep");
         var store = new RecorderLibraryStore(_directory);
@@ -87,8 +87,8 @@ public sealed class RecorderLibraryStoreTests : IDisposable
     [Fact]
     public async Task ExternallyRemovedSourceReportsFailureWithoutDeletingAnotherRecording()
     {
-        var path = await RecorderWavStore.SaveAsync(_directory, [0.1f]);
-        var removed = await RecorderWavStore.SaveAsync(_directory, [0.2f]);
+        var path = await TestRecorder.SaveAsync(_directory, [0.1f]);
+        var removed = await TestRecorder.SaveAsync(_directory, [0.2f]);
         var store = new RecorderLibraryStore(_directory);
         File.Delete(removed);
         await Assert.ThrowsAsync<FileNotFoundException>(() => store.DeleteAsync(removed));
@@ -109,7 +109,7 @@ public sealed class RecorderLibraryStoreTests : IDisposable
     [Fact]
     public async Task FinalSourceGuardAndDeleteCompleteOnCallingThreadWithoutAQueuedWorker()
     {
-        var path = await RecorderWavStore.SaveAsync(_directory, [0.1f]);
+        var path = await TestRecorder.SaveAsync(_directory, [0.1f]);
         var store = new RecorderLibraryStore(_directory);
         var thread = Environment.CurrentManagedThreadId;
         var queued = true;
