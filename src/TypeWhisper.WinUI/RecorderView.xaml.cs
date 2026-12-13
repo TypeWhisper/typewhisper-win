@@ -9,7 +9,7 @@ namespace TypeWhisper.WinUI;
 public sealed partial class RecorderView : UserControl
 {
     private RecorderController? _recorder;
-    private readonly HandCursorButton _audioSourceHelp = SettingsHelp.Button(Loc.T("Audio source"), Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 60 minutes per recording."));
+    private readonly HandCursorButton _audioSourceHelp = SettingsHelp.Button(Loc.T("Audio source"), Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 5 hours per recording."));
     private string? _audioSourceHelpText;
     private RecorderCaptureAdapter? _capture;
     private TimeSpan ActiveDuration => (_recorder?.Duration ?? TimeSpan.Zero)
@@ -18,6 +18,8 @@ public sealed partial class RecorderView : UserControl
     private bool _initialized;
     private bool _presented;
     private bool _automaticStop;
+    // Set when the recorder stopped at its limit; its notice shows until the next recording starts.
+    private bool _limitReached;
     private string _recordingTitle = "";
     private bool _recordingDeleted;
     private RecorderPreferencesStore? _recorderPreferences;
@@ -59,11 +61,12 @@ public sealed partial class RecorderView : UserControl
         _timer.Tick += async (_, _) =>
         {
             Refresh();
-            if (_recorder?.State == RecorderState.Recording && !_recorder.Busy && ActiveDuration >= TimeSpan.FromHours(1) && !_automaticStop)
+            if (_recorder?.State == RecorderState.Recording && !_recorder.Busy && ActiveDuration >= RecorderController.MaximumDuration && !_automaticStop)
             {
                 _automaticStop = true; _timer.Stop();
                 try { await _recorder.StopAtLimitAsync(ActiveDuration); }
                 catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.auto-stop.failed", ex); }
+                ReportLimitReached();
                 Refresh();
             }
         };
@@ -76,10 +79,67 @@ public sealed partial class RecorderView : UserControl
         _recorderPreferences = session.RecorderPreferences;
         _recorderPreferences.Changed += OnRecorderPreferencesChanged;
         _capture = session.CreateRecorderCapture();
-        _recorder = new(session.ReserveRecorder, (microphone, system) => _capture.StartAsync(microphone, system, _preferencesAtStart.OutputDeviceId), _capture.StopAsync,
-            samples => RecorderWavStore.SaveAsync(WinUIProfile.DataPath("recordings"), samples, _recordingTitle));
+        var unpublished = FindUnpublishedRecordings();
+        _recorder = new(session.ReserveRecorder, () => new RecorderSpool(SpoolDirectory),
+            (spool, microphone, system) => _capture.StartAsync(spool, microphone, system, _preferencesAtStart.OutputDeviceId), _capture.StopAsync,
+            spool => RecorderWavStore.SaveAsync(WinUIProfile.DataPath("recordings"), spool, _recordingTitle));
         _recorder.Changed += Refresh;
         Refresh();
+        if (unpublished.Count > 0) _ = PublishUnpublishedRecordingsAsync(unpublished);
+    }
+    // Track files of recordings in progress live beside the recordings, where the library does not list them.
+    private static string SpoolDirectory => Path.Combine(WinUIProfile.DataPath("recordings"), "unsaved");
+    private static IReadOnlyList<RecorderSpool> FindUnpublishedRecordings()
+    {
+        try { return RecorderSpool.FindUnpublished(SpoolDirectory); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        { AppDiagnostics.WriteFailure("recorder.unsaved.find-failed", ex); return []; }
+    }
+    // A recording the app could not finish, because it ended or crashed, is still on disk; it is saved like any other.
+    private async Task PublishUnpublishedRecordingsAsync(IReadOnlyList<RecorderSpool> recordings)
+    {
+        foreach (var recording in recordings)
+        {
+            try
+            {
+                // The app may have ended after publishing but before removing the track files; then only they go.
+                var library = WinUIProfile.DataPath("recordings");
+                if (recording.SampleCount > 0 && !RecorderWavStore.IsPublished(library, recording))
+                    await RecorderWavStore.SaveAsync(library, recording, "recovered");
+                recording.Delete();
+                AppDiagnostics.Write("recorder.unsaved.recovered");
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                recording.Dispose();
+                AppDiagnostics.WriteFailure("recorder.unsaved.recover-failed", ex);
+            }
+        }
+        if (_libraryOpen && _presented) BeginLibraryRefresh();
+    }
+    // The limit is announced on screen and in the tray, because a meeting usually hides the window.
+    private void ReportLimitReached()
+    {
+        // A stop that could not release a source keeps recording; its error says so instead.
+        if (_recorder is null || _recorder.State is RecorderState.Recording or RecorderState.Paused) return;
+        _limitReached = true;
+        if (LimitNotice() is not { } notice) return;
+        try { RecordingLimitReached?.Invoke(notice); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.limit.notice-failed", ex); }
+    }
+    // Follows the state, so a save retried after the limit replaces the request to retry with the saved notice.
+    private string? LimitNotice()
+    {
+        if (!_limitReached || _recorder is null) return null;
+        var hours = (int)RecorderController.MaximumDuration.TotalHours;
+        return _recorder.State switch
+        {
+            RecorderState.Recording or RecorderState.Paused or RecorderState.Saving => null,
+            RecorderState.Saved => Loc.T("The recording reached the {0}-hour limit and was saved. Start a new recording to continue.", hours),
+            // A new recording cannot start until this one is saved.
+            RecorderState.SaveFailed => Loc.T("The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.", hours),
+            _ => Loc.T("The recording reached the {0}-hour limit and stopped. Start a new recording to continue.", hours)
+        };
     }
     // Settings render the saved recorder defaults below the session controls, as on macOS.
     internal StackPanel DefaultsPanel => RecorderDefaults;
@@ -92,6 +152,8 @@ public sealed partial class RecorderView : UserControl
     internal (bool Microphone, bool SystemAudio) RecordingSources => (_preferencesAtStart.MicrophoneEnabled, _preferencesAtStart.SystemAudioEnabled);
     /// <summary>Raised after another app started a recording through the local API, with its sources.</summary>
     internal event Action<bool, bool>? ApiRecordingStarted;
+    /// <summary>Raised after the recorder stopped at its limit, with the message to show.</summary>
+    internal event Action<string>? RecordingLimitReached;
 
     // The tray's primary action, as in the macOS menu bar: starts with the saved sources or stops and saves.
     internal async Task<bool> ToggleRecordingAsync()
@@ -143,14 +205,21 @@ public sealed partial class RecorderView : UserControl
         RecorderDuration.Text = (active ? ActiveDuration : _recorder?.Duration ?? TimeSpan.Zero).ToString(@"hh\:mm\:ss");
         var selectedPreferences = active || busy || state == RecorderState.SaveFailed ? _preferencesAtStart : _recorderPreferences?.Current;
         var sourceHelp = selectedPreferences?.OutputDeviceId is null
-            ? Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 60 minutes per recording · default system output.")
-            : Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 60 minutes per recording · selected system output (Recorder settings).");
+            ? Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 5 hours per recording · default system output.")
+            : Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 5 hours per recording · selected system output (Recorder settings).");
         if (_audioSourceHelpText != sourceHelp)
         {
             _audioSourceHelpText = sourceHelp;
             SettingsHelp.Update(_audioSourceHelp, sourceHelp);
         }
-        SessionHint.Text = _recorderPreferences?.Error ?? _capture?.Warning ?? "";
+        var remaining = RecorderController.MaximumDuration - ActiveDuration;
+        var limitWarning = active && remaining <= RecorderController.LimitWarning
+            ? Loc.T("This recording stops and is saved automatically in {0} min, at the {1}-hour limit.",
+                Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes)), (int)RecorderController.MaximumDuration.TotalHours)
+            : null;
+        var sessionHint = _recorderPreferences?.Error ?? string.Join(" ", new[] { limitWarning ?? LimitNotice(), _capture?.Warning }
+            .Where(message => !string.IsNullOrWhiteSpace(message)));
+        SessionHint.Text = sessionHint;
         SessionHint.Visibility = string.IsNullOrEmpty(SessionHint.Text) ? Visibility.Collapsed : Visibility.Visible;
         RecordingName.IsEnabled = !busy && !active && state != RecorderState.SaveFailed;
         MicrophoneSource.IsEnabled = SystemSource.IsEnabled = !busy && !active && state != RecorderState.SaveFailed;
@@ -199,6 +268,7 @@ public sealed partial class RecorderView : UserControl
         if (_apiRecorderSession is { Started: true }) _apiRecorderSession = null;
         _recordingTitle = RecorderWavStore.NormalizeTitle(SessionTitle);
         _recordingDeleted = false;
+        _limitReached = false;
         _preferencesAtStart = preferences;
         _capture?.BeginSession();
         await _recorder.StartAsync(preferences.MicrophoneEnabled, preferences.SystemAudioEnabled);
@@ -243,8 +313,8 @@ public sealed partial class RecorderView : UserControl
         {
             if (_recorder.State == RecorderState.Recording) await _recorder.PauseAsync();
             else if (_recorder.State == RecorderState.Paused) await _recorder.ResumeAsync();
-            if (_recorder.State == RecorderState.Paused && _recorder.Duration >= TimeSpan.FromHours(1))
-            { _automaticStop = true; await StopAsync(); }
+            if (_recorder.State == RecorderState.Paused && _recorder.Duration >= RecorderController.MaximumDuration)
+            { _automaticStop = true; await StopAsync(); ReportLimitReached(); }
             else if (_recorder.State == RecorderState.Recording) _timer.Start();
             else _timer.Stop();
         }

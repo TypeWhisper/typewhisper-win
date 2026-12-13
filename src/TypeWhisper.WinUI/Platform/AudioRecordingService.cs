@@ -50,6 +50,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     private MicrophoneTestDiagnostics? _previewDiagnostics;
     internal MicrophoneTestSnapshot? MicrophoneTest => _previewDiagnostics?.Snapshot();
     private List<float>? _sampleBuffer;
+    private bool _normalizeRecording = true;
     private readonly object _bufferLock = new();
     private bool _isRecording;
     private bool _isWarmedUp;
@@ -436,7 +437,10 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// <summary>
     /// Starts recording and optionally writes normalized chunks to durable recovery storage.
     /// </summary>
-    public void StartRecording(bool enableRecovery)
+    /// <param name="enableRecovery">Whether chunks also go to durable recovery storage.</param>
+    /// <param name="normalize">Whether the stop raises a quiet recording to the normalization peak; the recorder
+    /// drains samples while it runs and normalizes its whole track itself.</param>
+    public void StartRecording(bool enableRecovery, bool normalize = true)
     {
         if (HasUnreleasedCapture) throw new InvalidOperationException("The previous audio capture could not be released. Retry stopping it before starting another recording.");
         var startTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -467,6 +471,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
             }
 
             _sampleBuffer = new List<float>(SampleRate * 60); // Pre-alloc ~1 min
+            _normalizeRecording = normalize;
             _peakRmsLevel = 0;
             _preGainPeakRms = 0;
             _currentRmsLevel = 0;
@@ -532,6 +537,21 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
             var count = Math.Min(_sampleBuffer.Count, maximumSamples);
             var samples = new float[count];
             _sampleBuffer.CopyTo(_sampleBuffer.Count - count, samples, 0, count);
+            return samples;
+        }
+    }
+
+    /// <summary>
+    /// Takes the samples recorded since the start or the previous call while recording continues; the stop then
+    /// returns only what came after. A long recording drained this way does not grow in memory.
+    /// </summary>
+    public float[] TakeRecordedSamples()
+    {
+        lock (_bufferLock)
+        {
+            if (_sampleBuffer is not { Count: > 0 } buffer) return [];
+            var samples = buffer.ToArray();
+            buffer.Clear();
             return samples;
         }
     }
@@ -611,7 +631,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
                 return null;
             }
 
-            if (NormalizationEnabled)
+            if (NormalizationEnabled && _normalizeRecording)
                 NormalizeAudio(samples);
 
             AudioCaptureDiagnostics.Log(

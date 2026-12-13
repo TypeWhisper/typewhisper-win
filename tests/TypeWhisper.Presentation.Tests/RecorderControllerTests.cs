@@ -44,10 +44,10 @@ public sealed class RecorderControllerTests
         var reservation = new Reservation();
         float[] samples = [0.12345f, -0.23f];
         var stops = 0; var saves = 0;
-        var recorder = new RecorderController(() => reservation, (_, _) => Task.CompletedTask,
+        var recorder = TestRecorder.Create(() => reservation, (_, _) => Task.CompletedTask,
             () => { stops++; return Task.FromResult(samples); }, audio =>
             {
-                Assert.Same(samples, audio);
+                Assert.Equal(TestRecorder.Quantize(samples), audio);
                 return ++saves == 1 ? Task.FromException<string>(new IOException("disk full")) : Task.FromResult("saved.wav");
             });
         await recorder.StartAsync(true, false);
@@ -67,7 +67,7 @@ public sealed class RecorderControllerTests
     {
         var reservation = new Reservation();
         var save = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var recorder = new RecorderController(() => reservation, (_, _) => Task.CompletedTask,
+        var recorder = TestRecorder.Create(() => reservation, (_, _) => Task.CompletedTask,
             () => Task.FromResult(new[] { 0.1f }), _ => save.Task);
         await recorder.StartAsync(true, true);
         var shutdown = recorder.ShutdownAsync();
@@ -80,16 +80,16 @@ public sealed class RecorderControllerTests
     }
 
     [Fact]
-    public async Task SixtyMinuteLimitStopsAndSavesOnce()
+    public async Task FiveHourLimitStopsAndSavesOnce()
     {
         var stops = 0;
-        var recorder = new RecorderController(() => new Reservation(), (_, _) => Task.CompletedTask,
+        var recorder = TestRecorder.Create(() => new Reservation(), (_, _) => Task.CompletedTask,
             () => { stops++; return Task.FromResult(new float[160]); }, _ => Task.FromResult("saved.wav"));
         await recorder.StartAsync(false, true);
-        await recorder.StopAtLimitAsync(TimeSpan.FromMinutes(59.9));
+        await recorder.StopAtLimitAsync(TimeSpan.FromHours(4.99));
         Assert.Equal(0, stops);
-        await recorder.StopAtLimitAsync(TimeSpan.FromMinutes(60));
-        await recorder.StopAtLimitAsync(TimeSpan.FromMinutes(61));
+        await recorder.StopAtLimitAsync(TimeSpan.FromHours(5));
+        await recorder.StopAtLimitAsync(TimeSpan.FromHours(5.1));
         Assert.Equal(1, stops);
         Assert.Equal(TimeSpan.FromMilliseconds(10), recorder.Duration);
     }
@@ -97,7 +97,7 @@ public sealed class RecorderControllerTests
     [Fact]
     public async Task ReservationFailureNeverStartsAudio()
     {
-        var recorder = new RecorderController(() => throw new InvalidOperationException("dictation busy"),
+        var recorder = TestRecorder.Create(() => throw new InvalidOperationException("dictation busy"),
             (_, _) => throw new Exception("Must not capture"), () => Task.FromResult(Array.Empty<float>()), _ => Task.FromResult(""));
         await Assert.ThrowsAsync<InvalidOperationException>(() => recorder.StartAsync(true, false));
         Assert.False(recorder.Busy);
@@ -109,7 +109,7 @@ public sealed class RecorderControllerTests
     {
         var reservation = new Reservation();
         var fail = true;
-        var recorder = new RecorderController(() => reservation, (_, _) => Task.CompletedTask,
+        var recorder = TestRecorder.Create(() => reservation, (_, _) => Task.CompletedTask,
             () => Task.FromResult(new[] { 0.25f }), _ => fail ? Task.FromException<string>(new IOException("disk unavailable")) : Task.FromResult("saved.wav"));
         await recorder.StartAsync(true, false);
         await Assert.ThrowsAsync<IOException>(recorder.ShutdownAsync);
@@ -127,7 +127,7 @@ public sealed class RecorderControllerTests
     {
         var saved = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var stops = 0;
-        var recorder = new RecorderController(() => new Reservation(), (_, _) => Task.CompletedTask,
+        var recorder = TestRecorder.Create(() => new Reservation(), (_, _) => Task.CompletedTask,
             () => { stops++; return Task.FromResult(new[] { 0.1f }); }, _ => saved.Task);
         await recorder.StartAsync(true, false);
         var pending = recorder.StopAndSaveAsync();
@@ -145,7 +145,7 @@ public sealed class RecorderControllerTests
         var sources = new RecorderSourceCoordinator(() => Task.CompletedTask, () => Task.CompletedTask,
             () => Task.FromResult(new[] { 0.1f }), () => fail
                 ? Task.FromException<float[]>(new RecorderCleanupException("still owned", new IOException())) : Task.FromResult(new[] { 0.2f }));
-        var recorder = new RecorderController(() => reservation, sources.StartAsync,
+        var recorder = TestRecorder.Create(() => reservation, sources.StartAsync,
             async () => (await sources.StopAsync()).Microphone, _ => Task.FromResult("saved.wav"));
         await recorder.StartAsync(true, true);
         await Assert.ThrowsAsync<RecorderCleanupException>(recorder.StopAndSaveAsync);
@@ -160,7 +160,7 @@ public sealed class RecorderControllerTests
     [Fact]
     public async Task ThrowingFinalListenerCannotLeaveTransitionCompletionPending()
     {
-        var recorder = new RecorderController(() => new Reservation(), (_, _) => Task.CompletedTask,
+        var recorder = TestRecorder.Create(() => new Reservation(), (_, _) => Task.CompletedTask,
             () => Task.FromResult(new[] { 0.1f }), _ => Task.FromResult("saved.wav"));
         var notifications = 0;
         recorder.Changed += () => { if (!recorder.Busy) throw new IOException("listener failed"); };
@@ -179,7 +179,7 @@ public sealed class RecorderControllerTests
         var reservation = new Reservation();
         var stopped = new TaskCompletionSource<float[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         var stops = 0;
-        var recorder = new RecorderController(() => reservation, (_, _) => Task.CompletedTask,
+        var recorder = TestRecorder.Create(() => reservation, (_, _) => Task.CompletedTask,
             () => { stops++; return stopped.Task; }, _ => Task.FromResult("saved.wav"));
         await recorder.StartAsync(true, false);
         recorder.Changed += () => { if (recorder.State == RecorderState.Saving) throw new IOException("listener failed"); };
@@ -199,7 +199,7 @@ public sealed class RecorderControllerTests
     {
         var reservation = new Reservation();
         var stops = 0;
-        var recorder = new RecorderController(() => reservation, (_, _) => Task.CompletedTask,
+        var recorder = TestRecorder.Create(() => reservation, (_, _) => Task.CompletedTask,
             () => { stops++; return Task.FromResult(Array.Empty<float>()); },
             _ => throw new InvalidOperationException("Empty capture must not be published."));
         await recorder.StartAsync(true, false);
@@ -219,7 +219,7 @@ public sealed class RecorderControllerTests
         var directory = Path.Combine(Path.GetTempPath(), "recorder-test-" + Guid.NewGuid());
         try
         {
-            var path = await RecorderWavStore.SaveAsync(directory, Enumerable.Repeat(0.25f, 3200).ToArray());
+            var path = await TestRecorder.SaveAsync(directory, Enumerable.Repeat(0.25f, 3200).ToArray());
             var bytes = await File.ReadAllBytesAsync(path);
             Assert.Equal(1, BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(22)));
             Assert.Equal(16000, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(24)));
@@ -234,7 +234,7 @@ public sealed class RecorderControllerTests
     public async Task DeletingLastSavedFileClearsCompletedResultAndAllowsAnotherCapture()
     {
         var reservation = new Reservation();
-        var recorder = new RecorderController(() => reservation, (_, _) => Task.CompletedTask,
+        var recorder = TestRecorder.Create(() => reservation, (_, _) => Task.CompletedTask,
             () => Task.FromResult(new[] { 0.1f }), _ => Task.FromResult("saved.wav"));
         await recorder.StartAsync(true, false);
         Assert.False(recorder.ForgetDeletedFile("saved.wav"));
@@ -263,7 +263,7 @@ public sealed class RecorderControllerTests
         try
         {
             Assert.Equal(expectedTitle, RecorderWavStore.NormalizeTitle(title));
-            var path = await RecorderWavStore.SaveAsync(directory, [0.25f], title);
+            var path = await TestRecorder.SaveAsync(directory, [0.25f], title);
             Assert.Equal(Path.GetFullPath(directory), Path.GetDirectoryName(Path.GetFullPath(path)));
             var name = Path.GetFileName(path);
             Assert.StartsWith(expectedTitle.Length == 0 ? "recording-" : $"recording-{expectedTitle}-", name);
@@ -283,8 +283,8 @@ public sealed class RecorderControllerTests
         try
         {
             await File.WriteAllTextAsync(directory, "block directory creation");
-            var recorder = new RecorderController(() => new Reservation(), (_, _) => Task.CompletedTask,
-                () => Task.FromResult(new[] { 0.25f }), audio => RecorderWavStore.SaveAsync(directory, audio, frozenTitle));
+            var recorder = TestRecorder.CreatePublishing(() => new Reservation(), (_, _) => Task.CompletedTask,
+                () => Task.FromResult(new[] { 0.25f }), spool => RecorderWavStore.SaveAsync(directory, spool, frozenTitle));
             await recorder.StartAsync(true, false);
             var failure = await Record.ExceptionAsync(recorder.StopAndSaveAsync);
             Assert.True(failure is IOException or UnauthorizedAccessException);

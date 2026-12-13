@@ -1,4 +1,4 @@
-using System.Text;
+using System.Buffers.Binary;
 using TypeWhisper.PluginSDK;
 
 namespace TypeWhisper.PluginHost;
@@ -16,18 +16,29 @@ public static class PcmWaveEncoder
         if (samples.Length == 0) throw new ArgumentException("No audio captured.");
         if ((long)samples.Length * 2 + 44 > maximumBytes)
             throw new PluginRequestException("Recording exceeds the selected provider's upload limit. Use a shorter recording.", PluginRequestFailureKind.RequestTooLarge);
-        using var stream = new MemoryStream(44 + samples.Length * 2);
-        using var writer = new BinaryWriter(stream, Encoding.ASCII, leaveOpen: true);
-        writer.Write("RIFF"u8); writer.Write(36 + samples.Length * 2); writer.Write("WAVEfmt "u8);
-        writer.Write(16); writer.Write((short)1); writer.Write((short)1);
-        writer.Write(16000); writer.Write(32000); writer.Write((short)2); writer.Write((short)16);
-        writer.Write("data"u8); writer.Write(samples.Length * 2);
-        foreach (var sample in samples)
+        // Written straight into the result: a five-hour file is 576 MB, and a stream's ToArray would copy it again.
+        var bytes = new byte[44 + samples.Length * 2];
+        "RIFF"u8.CopyTo(bytes);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), 36 + samples.Length * 2);
+        "WAVEfmt "u8.CopyTo(bytes.AsSpan(8));
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(16), 16);
+        BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(20), 1);
+        BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(22), 1);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(24), 16000);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(28), 32000);
+        BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(32), 2);
+        BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(34), 16);
+        "data"u8.CopyTo(bytes.AsSpan(36));
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(40), samples.Length * 2);
+        var data = bytes.AsSpan(44);
+        for (var index = 0; index < samples.Length; index++)
         {
+            var sample = samples[index];
             if (!float.IsFinite(sample)) throw new ArgumentException("Audio contains invalid samples.");
-            writer.Write((short)Math.Clamp((int)Math.Round(Math.Clamp(sample, -1, 1) * 32768), short.MinValue, short.MaxValue));
+            BinaryPrimitives.WriteInt16LittleEndian(data[(index * 2)..],
+                (short)Math.Clamp((int)Math.Round(Math.Clamp(sample, -1, 1) * 32768), short.MinValue, short.MaxValue));
         }
-        writer.Flush(); return stream.ToArray();
+        return bytes;
     }
 
 }

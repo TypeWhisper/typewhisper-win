@@ -1,5 +1,3 @@
-using TypeWhisper.Core.Audio;
-
 namespace TypeWhisper.Presentation;
 
 /// <summary>Publishes mono 16 kHz recordings atomically into an explicit profile directory.</summary>
@@ -18,18 +16,28 @@ public static class RecorderWavStore
         return safe.TrimEnd(' ', '.');
     }
 
-    /// <summary>Writes on a worker thread; unsuccessful publication removes only its own temporary file.</summary>
-    public static Task<string> SaveAsync(string directory, float[] samples, string? title = null) => Task.Run(() =>
+    /// <summary>Whether a WAV of <paramref name="spool"/> was already published into <paramref name="directory"/>.</summary>
+    public static bool IsPublished(string directory, RecorderSpool spool)
     {
-        if (samples.Length == 0) throw new InvalidOperationException(Loc.T("No audio was captured."));
+        ArgumentNullException.ThrowIfNull(spool);
+        return Directory.Exists(directory) && Directory.EnumerateFiles(directory, $"*-{spool.Id}.wav").Any();
+    }
+
+    /// <summary>Mixes a spooled recording into a WAV on a worker thread; unsuccessful publication removes only its own
+    /// temporary file and keeps the spool for another attempt.</summary>
+    public static Task<string> SaveAsync(string directory, RecorderSpool spool, string? title = null) => Task.Run(() =>
+    {
+        ArgumentNullException.ThrowIfNull(spool);
         Directory.CreateDirectory(directory);
         var safeTitle = NormalizeTitle(title);
         var prefix = safeTitle.Length == 0 ? "recording" : $"recording-{safeTitle}";
-        var path = Path.Combine(directory, $"{prefix}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.wav");
+        // Named after the spool, so recovery can tell that a recording whose track files remain was already published.
+        var path = Path.Combine(directory, $"{prefix}-{DateTime.UtcNow:yyyyMMdd-HHmmss}-{spool.Id}.wav");
         var temporary = path + ".tmp";
         try
         {
-            File.WriteAllBytes(temporary, WavEncoder.Encode(samples, 16000, 1));
+            using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
+                spool.WriteWave(output);
             File.Move(temporary, path);
             return path;
         }

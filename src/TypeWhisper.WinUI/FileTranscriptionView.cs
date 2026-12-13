@@ -139,7 +139,7 @@ public sealed partial class FileTranscriptionView : UserControl
         _body.Children.Clear(); _actions.Children.Clear(); _formatPicker = null; _primaryAction = null;
         SettingsHelp.Update(_headingHelp, _watchTab
             ? Loc.T("Watch a folder for audio and video files. Finished files are transcribed and exported automatically while TypeWhisper is running, using the model selected in Dictation.")
-            : Loc.T("Choose audio or video files to transcribe using the model selected in Dictation. Up to 20 files, maximum 60 minutes per file. Turn on queue recovery to keep results after closing the app."));
+            : Loc.T("Choose audio or video files to transcribe using the model selected in Dictation. Up to 20 files, maximum 5 hours per file. Turn on queue recovery to keep results after closing the app."));
         if (_watchTab) { RenderWatcher(); return; }
         _crumbs.SetItems(new(Loc.T("Files"), _result is null ? null : () => { _result = null; Render(); }), new(_result is null ? Loc.T("Queue") : Loc.T("Result")));
         if (_result is not null) { RenderResult(_result); return; }
@@ -184,7 +184,7 @@ public sealed partial class FileTranscriptionView : UserControl
         var importActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
         var browse = Button(Loc.T("Choose files…"), async () => await ChooseFiles()); browse.IsEnabled = !_queue.Running && !_picking; importActions.Children.Add(browse);
         dropContent.Children.Add(importActions);
-        dropContent.Children.Add(Text(Loc.T("Audio & video · up to 20 files · maximum 60 minutes per file"), 11, true));
+        dropContent.Children.Add(Text(Loc.T("Audio & video · up to 20 files · maximum 5 hours per file"), 11, true));
         var drop = new Border { Child = dropContent, Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(16), AllowDrop = true };
         drop.DragOver += (_, e) => { e.AcceptedOperation = !_queue.Running && !_picking && e.DataView.Contains(StandardDataFormats.StorageItems) ? DataPackageOperation.Copy : DataPackageOperation.None; drop.BorderBrush = Brush(e.AcceptedOperation == DataPackageOperation.Copy ? "AccentBrush" : "HairlineBrush"); };
         drop.DragLeave += (_, _) => drop.BorderBrush = Brush("HairlineBrush");
