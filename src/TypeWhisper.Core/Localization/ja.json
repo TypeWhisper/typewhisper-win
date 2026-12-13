@@ -3325,5 +3325,6 @@
   "The recording reached the {0}-hour limit and stopped. Start a new recording to continue.": "録音が{0}時間の上限に達したため、停止しました。続けるには新しい録音を開始してください。",
   "This recording stops and is saved automatically in {0} min, at the {1}-hour limit.": "この録音は{0}分後に{1}時間の上限に達し、自動的に停止して保存されます。",
   "Recording stopped at the limit": "上限に達したため録音を停止しました",
-  "The recording cannot be written to disk right now. Audio is kept in memory until writing works again.": "現在、録音をディスクに書き込めません。書き込めるようになるまで、音声はメモリに保持されます。"
+  "The recording cannot be written to disk right now. Audio is kept in memory until writing works again.": "現在、録音をディスクに書き込めません。書き込めるようになるまで、音声はメモリに保持されます。",
+  "The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.": "録音が{0}時間の上限に達したため停止しましたが、保存できませんでした。レコーダーで保存を再試行してください。"
 }

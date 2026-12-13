@@ -123,9 +123,13 @@ public sealed partial class RecorderView : UserControl
         // A stop that could not release a source keeps recording; its error says so instead.
         if (_recorder is null || _recorder.State is RecorderState.Recording or RecorderState.Paused) return;
         var hours = (int)RecorderController.MaximumDuration.TotalHours;
-        _limitNotice = _recorder.State == RecorderState.Saved
-            ? Loc.T("The recording reached the {0}-hour limit and was saved. Start a new recording to continue.", hours)
-            : Loc.T("The recording reached the {0}-hour limit and stopped. Start a new recording to continue.", hours);
+        _limitNotice = _recorder.State switch
+        {
+            RecorderState.Saved => Loc.T("The recording reached the {0}-hour limit and was saved. Start a new recording to continue.", hours),
+            // A new recording cannot start until this one is saved.
+            RecorderState.SaveFailed => Loc.T("The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.", hours),
+            _ => Loc.T("The recording reached the {0}-hour limit and stopped. Start a new recording to continue.", hours)
+        };
         try { RecordingLimitReached?.Invoke(_limitNotice); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.limit.notice-failed", ex); }
     }
