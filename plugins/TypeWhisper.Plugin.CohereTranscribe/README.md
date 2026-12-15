@@ -2,7 +2,7 @@
 
 Local CrispASR transcription with managed runtime and model downloads.
 
-Version `1.3.1`; plugin ID `com.typewhisper.cohere-transcribe`; minimum host `1.3.2`.
+Version `1.3.2`; plugin ID `com.typewhisper.cohere-transcribe`; minimum host `1.3.2`.
 
 ## Setup
 
@@ -36,6 +36,8 @@ The plugin supports local live preview through the host PCM transcription path. 
 To choose a processing device, the plugin checks for the NVIDIA driver (`nvcuda.dll`) and the Vulkan loader (`vulkan-1.dll`) in the Windows system directory only.
 
 With Vulkan, CrispASR uses the first GPU in its device list, which is often the integrated GPU, for example when it drives the display. Since 1.3.1 the plugin asks the runtime (`crispasr --diagnostics`) for its Vulkan devices before starting it. When the first one is integrated and a discrete GPU is present, the server starts with `--device N` for the discrete GPU. Both runtimes turn `--device N` into `GGML_VK_VISIBLE_DEVICES=N`, an index into the Vulkan loader's list, which can differ from the `VulkanN` names, so the plugin confirms the index with one more diagnostics run before using it. The result is kept per runtime until the plugin is unloaded, so only the first Vulkan start after launching the app takes the extra half second or so. If `GGML_VK_VISIBLE_DEVICES` is already set, or the devices cannot be read, the runtime keeps its own choice.
+
+The Microsoft Store app stores the files it creates under `%LOCALAPPDATA%`, including this plugin's runtime and models, in its package's `LocalCache` folder, and only the app's own processes see them at the original path. CrispASR starts through `cmd.exe`, which needs the physical path, so the plugin reads where the runtime executable is actually stored and starts CrispASR with the runtime, models and cache from that folder. Before 1.3.2 the plugin asked Windows Runtime's `ApplicationData` for that folder, which fails in the plugin's own load context, so CrispASR never started in a new Store installation.
 
 ## Platform scope
 

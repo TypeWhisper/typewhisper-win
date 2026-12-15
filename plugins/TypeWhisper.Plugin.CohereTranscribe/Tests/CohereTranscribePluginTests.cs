@@ -609,6 +609,59 @@ public sealed partial class CohereTranscribePluginTests
     }
 
     [WindowsFact]
+    public void TryGetPhysicalLocalAppData_ReturnsTheFolderThatHoldsARedirectedFile()
+    {
+        var root = Path.Join(Path.GetTempPath(), "tw-cohere-physical-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        // CI temp paths can contain 8.3 short names; the final path spells them out, so compare against that spelling.
+        var marker = Path.Join(root, "marker");
+        File.WriteAllText(marker, string.Empty);
+        root = Path.GetDirectoryName(CrispAsrServer.GetFinalPath(marker))!;
+        var physicalLocalAppData = Path.Join(root, "Packages", "TypeWhisper.TypeWhisper_51tqb5623pxja", "LocalCache", "Local");
+        var localAppData = Path.Join(root, "Local");
+        var relativeExecutable = Path.Join("TypeWhisper-UserData", "Runtimes", "crispasr.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Join(physicalLocalAppData, relativeExecutable))!);
+        File.WriteAllText(Path.Join(physicalLocalAppData, relativeExecutable), "runtime");
+        var plainFile = Path.Join(root, "Plain", "crispasr.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(plainFile)!);
+        File.WriteAllText(plainFile, "runtime");
+        try
+        {
+            // A junction stands in for the Store's redirection: the file is reachable below localAppData but stored elsewhere.
+            using (var mklink = Process.Start(new ProcessStartInfo(
+                Path.Join(Environment.SystemDirectory, "cmd.exe"),
+                $"/d /c mklink /J \"{localAppData}\" \"{physicalLocalAppData}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true
+            })!)
+            {
+                mklink.StandardOutput.ReadToEnd();
+                mklink.WaitForExit();
+                Assert.Equal(0, mklink.ExitCode);
+            }
+
+            var executable = Path.Join(localAppData, relativeExecutable);
+            Assert.Equal(
+                Path.GetFullPath(physicalLocalAppData),
+                CrispAsrServer.TryGetPhysicalLocalAppData(executable, localAppData),
+                ignoreCase: true);
+            Assert.Null(CrispAsrServer.TryGetPhysicalLocalAppData(plainFile, Path.Join(root, "Plain")));
+            Assert.Null(CrispAsrServer.TryGetPhysicalLocalAppData(plainFile, localAppData));
+            Assert.Null(CrispAsrServer.TryGetPhysicalLocalAppData(
+                Path.Join(localAppData, "missing.exe"),
+                localAppData));
+        }
+        finally
+        {
+            if (Directory.Exists(localAppData))
+                Directory.Delete(localAppData);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [WindowsFact]
     public async Task WindowsProcessJob_DisposeTerminatesAssignedProcess()
     {
         var startInfo = new ProcessStartInfo
