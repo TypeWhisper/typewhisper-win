@@ -1,0 +1,12 @@
+TypeWhisper 1.3 lets you ask questions about your History.
+
+- Ask History (Premium) answers questions about everything you dictated and recorded and names its sources. Open it from the tray menu.
+- Detect speakers (Premium) shows who said what in transcribed files. It runs on your PC with the NVIDIA Nemotron Diarization plugin.
+- History details show how long the transcription took and which language model a workflow used.
+- With Send to app, a workflow sends its text to another app, such as Discord, while your game stays in front.
+- After recording can copy the text to the clipboard instead of inserting it.
+- Mouse buttons work as shortcuts again.
+- World of Warcraft chat dictation is now part of the Games plugin. Install it from Discover plugins.
+- Cohere Transcribe (Local) offers the Cohere Transcribe 2 models and now also starts in the Store version.
+- The local HTTP API requires its token by default.
+- License checks use Polar's new API, so licenses keep working after January 2027.
