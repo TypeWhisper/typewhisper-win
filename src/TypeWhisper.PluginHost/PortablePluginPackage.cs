@@ -104,6 +104,16 @@ public sealed class PortablePluginPackage : IAsyncDisposable
         finally { try { Plugin.Dispose(); } finally { _context.Unload(); } }
     }
 
+    /// <summary>
+    /// Assemblies a package uses from the host when the host has them. Windows COM caches NAudio coclasses
+    /// process-wide, so a private second copy can make an RCW fail a cast to the identically named type in another
+    /// context. The Windows Runtime projection keeps process-wide state too: in a second copy,
+    /// <c>ApplicationData.Current</c> fails with "Attempt to update previously set global instance".
+    /// </summary>
+    internal static bool IsSharedWithHost(string? assemblyName) => assemblyName is
+        "NAudio" or "NAudio.Core" or "NAudio.Wasapi" or "NAudio.WinMM" or "NAudio.Asio" or "NAudio.Midi"
+        or "WinRT.Runtime" or "Microsoft.Windows.SDK.NET";
+
     private sealed class PackageContext(string mainAssembly) : AssemblyLoadContext(isCollectible: true)
     {
         private readonly AssemblyDependencyResolver _resolver = new(mainAssembly);
@@ -111,12 +121,11 @@ public sealed class PortablePluginPackage : IAsyncDisposable
         {
             if (name.Name == typeof(ITypeWhisperPlugin).Assembly.GetName().Name)
                 return typeof(ITypeWhisperPlugin).Assembly;
-            // Windows COM caches NAudio coclasses process-wide. A private second copy can
-            // make an RCW fail a cast to the identically named type in another context.
-            if (name.Name is "NAudio" or "NAudio.Core" or "NAudio.Wasapi" or "NAudio.WinMM" or "NAudio.Asio" or "NAudio.Midi")
+            if (IsSharedWithHost(name.Name))
             {
                 try { return Default.LoadFromAssemblyName(name); }
-                catch (FileNotFoundException) { /* Hosts without NAudio retain package-owned resolution. */ }
+                // Hosts without the assembly, or with an older version than the package needs, keep package-owned resolution.
+                catch (Exception exception) when (exception is FileNotFoundException or FileLoadException) { }
             }
             // Dependencies must not silently pull the legacy UI framework into WinUI.
             if (name.Name is "PresentationFramework" or "PresentationCore" or "WindowsBase")
