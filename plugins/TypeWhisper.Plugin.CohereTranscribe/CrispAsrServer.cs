@@ -10,7 +10,6 @@ using System.Text.Json;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Helpers;
 using TypeWhisper.PluginSDK.Models;
-using Windows.Storage;
 
 namespace TypeWhisper.Plugin.CohereTranscribe;
 
@@ -394,7 +393,7 @@ internal sealed class CrispAsrServer : ICrispAsrServer
         int? vulkanDevice = null)
     {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var physicalLocalAppData = TryGetPhysicalLocalAppData();
+        var physicalLocalAppData = TryGetPhysicalLocalAppData(configuration.ExecutablePath, localAppData);
         var executablePath = ResolveUnpackagedChildPath(
             configuration.ExecutablePath,
             localAppData,
@@ -483,10 +482,11 @@ internal sealed class CrispAsrServer : ICrispAsrServer
     /// </summary>
     internal static ProcessStartInfo BuildDiagnosticsStartInfo(string executablePath, int? device)
     {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var resolvedPath = ResolveUnpackagedChildPath(
             executablePath,
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            TryGetPhysicalLocalAppData());
+            localAppData,
+            TryGetPhysicalLocalAppData(executablePath, localAppData));
         var startInfo = new ProcessStartInfo
         {
             FileName = Path.Join(Environment.SystemDirectory, "cmd.exe"),
@@ -575,24 +575,77 @@ internal sealed class CrispAsrServer : ICrispAsrServer
                 StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string? TryGetPhysicalLocalAppData()
+    /// <summary>
+    /// Returns the folder that physically holds <paramref name="localAppData"/> for <paramref name="probePath"/>, an
+    /// existing file below it, or <see langword="null"/> when the file is stored where its path says.
+    /// </summary>
+    /// <remarks>
+    /// The Microsoft Store app stores files it creates under %LOCALAPPDATA% in its package's LocalCache folder. Only
+    /// the app's own processes see them at the original path; cmd.exe, which starts CrispASR, needs the physical one.
+    /// The final path of the file names that folder. Windows Runtime's ApplicationData cannot tell it here: the plugin
+    /// runs in its own load context, where ApplicationData.Current throws.
+    /// </remarks>
+    internal static string? TryGetPhysicalLocalAppData(string probePath, string localAppData)
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 10240))
+        if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(localAppData))
+            return null;
+
+        var logicalPath = Path.GetFullPath(probePath);
+        var logicalRoot = Path.GetFullPath(localAppData).TrimEnd(
+            Path.DirectorySeparatorChar,
+            Path.AltDirectorySeparatorChar);
+        if (!IsSameOrUnderDirectory(logicalPath, logicalRoot) || logicalPath.Length == logicalRoot.Length)
+            return null;
+
+        var physicalPath = GetFinalPath(logicalPath);
+        var relativePath = Path.GetRelativePath(logicalRoot, logicalPath);
+        if (physicalPath is null
+            || physicalPath.Equals(logicalPath, StringComparison.OrdinalIgnoreCase)
+            || !physicalPath.EndsWith(Path.DirectorySeparatorChar + relativePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return physicalPath[..^(relativePath.Length + 1)];
+    }
+
+    /// <summary>Returns where an existing file is actually stored, or <see langword="null"/> if that cannot be determined.</summary>
+    internal static string? GetFinalPath(string path)
+    {
+        if (!OperatingSystem.IsWindows())
             return null;
 
         try
         {
-            var localCachePath = ApplicationData.Current.LocalCacheFolder.Path;
-            return string.IsNullOrWhiteSpace(localCachePath)
-                ? null
-                : Path.Join(localCachePath, "Local");
+            using var file = File.OpenHandle(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            var buffer = new char[32768];
+            var length = GetFinalPathNameByHandleW(file, buffer, (uint)buffer.Length, 0);
+            if (length == 0 || length >= buffer.Length)
+                return null;
+
+            var finalPath = new string(buffer, 0, (int)length);
+            finalPath = finalPath.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? @"\\" + finalPath[8..]
+                : finalPath.StartsWith(@"\\?\", StringComparison.Ordinal) ? finalPath[4..]
+                : finalPath;
+            return File.Exists(finalPath) ? finalPath : null;
         }
         catch (Exception exception) when (
-            exception is InvalidOperationException or COMException)
+            exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return null;
         }
     }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandleW(
+        Microsoft.Win32.SafeHandles.SafeFileHandle file,
+        char[] buffer,
+        uint length,
+        uint flags);
 
     private async Task WaitUntilReadyAsync(
         Process process,
