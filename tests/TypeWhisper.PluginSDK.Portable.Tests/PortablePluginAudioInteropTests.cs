@@ -44,4 +44,14 @@ public sealed class PortablePluginAudioInteropTests
             catch (UnauthorizedAccessException) { }
         }
     }
+
+    [Theory]
+    [InlineData("NAudio.Wasapi", true)]
+    [InlineData("WinRT.Runtime", true)]
+    [InlineData("Microsoft.Windows.SDK.NET", true)]
+    [InlineData("Microsoft.Windows.SDK.NET.Ref", false)]
+    [InlineData("System.Text.Json", false)]
+    [InlineData(null, false)]
+    public void PackagesShareProcessWideInteropAssembliesWithTheHost(string? assemblyName, bool shared) =>
+        Assert.Equal(shared, PortablePluginPackage.IsSharedWithHost(assemblyName));
 }
