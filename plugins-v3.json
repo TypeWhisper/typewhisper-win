@@ -131,7 +131,7 @@
     {
       "id": "com.typewhisper.cohere-transcribe",
       "name": "Cohere Transcribe (Local)",
-      "version": "1.3.1",
+      "version": "1.3.2",
       "minHostVersion": "1.3.2",
       "author": "TypeWhisper",
       "description": "Offline Cohere Transcribe inference via a managed local CrispASR runtime",
@@ -139,9 +139,9 @@
         "transcription"
       ],
       "locality": "local",
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-cohere-transcribe-v1.3.1/com.typewhisper.cohere-transcribe-1.3.1-win-x64.zip",
-      "sha256": "df086f3992d616ac76f3e7bc76289f2e81d115cb24be365bc46ced4a8a149ae1",
-      "size": 6875888,
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-cohere-transcribe-v1.3.2/com.typewhisper.cohere-transcribe-1.3.2-win-x64.zip",
+      "sha256": "fcb9d2cca5c688d1fa6eb0daaeb6cfa0131000101a31e322db9a920acbc65825",
+      "size": 485804,
       "platforms": [
         "windows"
       ],
