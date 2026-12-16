@@ -52,5 +52,7 @@
   "No models returned. Check the server and optional key. Saved models are unchanged.": "Сервер не вернул модели. Проверьте сервер и необязательный ключ. Сохранённые модели не изменены.",
   "Model list refreshed.": "Список моделей обновлён.",
   "No models returned. You can enter model IDs manually.": "Сервер не вернул модели. ID моделей можно ввести вручную.",
-  "For example http://localhost:11434. A trailing /v1 is optional. You can test the connection before saving. The API key is sent only over HTTPS or to this computer; a server on another computer over HTTP receives requests without it.": "Например http://localhost:11434. Завершающий /v1 необязателен. Соединение можно проверить перед сохранением. Ключ API передаётся только по HTTPS или этому компьютеру; сервер на другом компьютере по HTTP получает запросы без него."
+  "For example http://localhost:11434. A trailing /v1 is optional. You can test the connection before saving. The API key is sent only over HTTPS or to this computer; a server on another computer over HTTP receives requests without it.": "Например http://localhost:11434. Завершающий /v1 необязателен. Соединение можно проверить перед сохранением. Ключ API передаётся только по HTTPS или этому компьютеру; сервер на другом компьютере по HTTP получает запросы без него.",
+  "Connection verified without the API key: it is sent only over HTTPS or to this computer.": "Подключение проверено без ключа API: он передаётся только по HTTPS или этому компьютеру.",
+  "The server requires the API key, but it is sent only over HTTPS or to this computer. Use an HTTPS server URL.": "Сервер требует ключ API, но он передаётся только по HTTPS или этому компьютеру. Используйте HTTPS-адрес сервера."
 }

@@ -1,4 +1,11 @@
 {
   "Transcription model": "Модель распознавания речи",
-  "The saved Cohere transcription language is unsupported. Choose a default transcription language, or Cohere Transcribe 2 or 2 Nano, which detect the language.": "Сохранённый язык распознавания Cohere не поддерживается. Выберите язык распознавания по умолчанию или Cohere Transcribe 2 либо 2 Nano, которые определяют язык автоматически."
+  "The saved Cohere transcription language is unsupported. Choose a default transcription language, or Cohere Transcribe 2 or 2 Nano, which detect the language.": "Сохранённый язык распознавания Cohere не поддерживается. Выберите язык распознавания по умолчанию или Cohere Transcribe 2 либо 2 Nano, которые определяют язык автоматически.",
+  "Cohere Transcribe 2 and 2 Nano detect the spoken language when the dictation language is Automatic and return word times. Cohere Transcribe 03-2026 needs a language and uses the default transcription language when the dictation language is Automatic.": "Cohere Transcribe 2 и 2 Nano определяют язык речи, когда язык диктовки — «Автоматически», и возвращают временные метки слов. Cohere Transcribe 03-2026 требует язык и использует язык распознавания по умолчанию, когда язык диктовки — «Автоматически».",
+  "Default transcription language": "Язык распознавания по умолчанию",
+  "Text model ID": "ID текстовой модели",
+  "Temperature": "Температура",
+  "Provider default": "По умолчанию у провайдера",
+  "Custom": "Пользовательская",
+  "Custom temperature (0–2)": "Пользовательская температура (0–2)"
 }

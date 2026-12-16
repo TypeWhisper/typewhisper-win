@@ -15,5 +15,6 @@
   "Custom": "Пользовательская",
   "Transcription model": "Модель распознавания речи",
   "Text model": "Текстовая модель",
-  "Temperature": "Температура"
+  "Temperature": "Температура",
+  "Custom temperature (0–2)": "Пользовательская температура (0–2)"
 }
