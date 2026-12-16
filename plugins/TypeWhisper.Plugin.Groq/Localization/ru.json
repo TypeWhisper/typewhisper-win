@@ -1,0 +1,19 @@
+{
+  "Settings.Test": "Проверить",
+  "Settings.Refresh": "Обновить",
+  "Settings.Saved": "Сохранено",
+  "Settings.EnterApiKey": "Сначала введите ключ API",
+  "Settings.ApiKeyHint": "Хранится защищённо и используется для транскрипции Groq и запросов к LLM.",
+  "Settings.Testing": "Проверка…",
+  "Settings.ApiKeyValid": "Ключ API действителен!",
+  "Settings.ApiKeyInvalid": "Недействительный ключ API",
+  "Settings.TranscriptionModel": "Модель транскрипции",
+  "Settings.LlmModel": "Модель LLM",
+  "Settings.LlmModelHint": "Используется список LLM Groq по умолчанию. Нажмите «Обновить», чтобы загрузить актуальные модели.",
+  "Settings.RefreshModels": "Обновить модели",
+  "Settings.RefreshModelsHint": "Загрузить текстовые модели, доступные вашему аккаунту Groq.",
+  "Settings.ModelsFetched": "Загружено моделей LLM Groq: {0}.",
+  "Settings.ModelsFetchedHint": "Показано моделей LLM Groq, загруженных из API: {0}.",
+  "Settings.RefreshFailed": "Не удалось загрузить модели LLM Groq. Оставлен сохранённый список или список по умолчанию.",
+  "Settings.Error": "Ошибка: {0}"
+}
