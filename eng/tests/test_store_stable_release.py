@@ -93,6 +93,7 @@ class FakeStore:
     def __init__(self):
         self.calls = []
         self.status = "PreProcessing"
+        self.status_details = None
         self.resources = {}
         for product, path, version in (("stable", STABLE, "1.1.8.0"), ("beta", BETA, "1.3.2.0")):
             identity = IDENTITIES[product]
@@ -117,7 +118,9 @@ class FakeStore:
     def call(self, method, path, body=None):
         self.calls.append((method, path, copy.deepcopy(body)))
         if method == "GET":
-            return {"status": self.status} if path.endswith("/status") else copy.deepcopy(self.resources[path])
+            if path.endswith("/status"):
+                return {"status": self.status, "statusDetails": self.status_details}
+            return copy.deepcopy(self.resources[path])
         if method == "POST" and path.endswith("/submissions"):
             root = path.removesuffix("/submissions")
             self.resources[root]["pendingApplicationSubmission"] = {"id": "2"}
@@ -165,8 +168,8 @@ class StoreStablePlanTests(unittest.TestCase):
     def test_stable_release_gets_the_next_version_of_its_line_with_notes_and_screenshots(self):
         plan = self.plan()
         self.assertTrue(plan["publish"])
-        # Above the 1.2 beta in the flight; the 1.3 betas of main stay higher.
-        self.assertEqual(plan["version"], "1.2.10.0")
+        # Stable builds start at 1000, above the 1.2 betas; the 1.3 betas of main stay higher.
+        self.assertEqual(plan["version"], "1.2.1000.0")
         self.assertEqual(plan["appVersion"], "1.2.0")
         self.assertEqual(sorted(plan["listings"]), ["de-de", "en-us", "zh-hans-cn"])
         self.assertEqual(plan["listings"]["zh-hans-cn"]["language"], "zh")
@@ -174,6 +177,13 @@ class StoreStablePlanTests(unittest.TestCase):
         self.assertEqual([s["caption"] for s in plan["listings"]["en-us"]["screenshots"]], ["Dashboard", "Workflows"])
         self.assertEqual(len(self.site.requests), 3)  # shared images are downloaded once
         self.assertTrue(all(method == "GET" for method, _, _ in self.store.calls))
+
+    def test_stable_versions_stay_above_betas_the_store_no_longer_shows(self):
+        # The next line's betas replaced the 1.2 betas in the flight; their versions (1.2.1.0 and up) still exist.
+        self.assertEqual(stable.allocate(["1.1.8.0", "1.3.4.0"], ["1.1.8.0"], "1.2"), "1.2.1000.0")
+        # A hotfix counts up from the previous Stable release of its line.
+        self.assertEqual(stable.allocate(["1.2.1000.0", "1.3.4.0"], ["1.2.1000.0"], "1.2"), "1.2.1001.0")
+        self.assertEqual(stable.allocate(["1.2.1003.0"], ["1.2.1003.0"], "1.2"), "1.2.1004.0")
 
     def test_release_candidates_and_validation_runs_never_touch_the_store(self):
         self.assertFalse(stable.make_plan(None, FakeGitHub(version=None), "456", IDENTITIES, self.site)["publish"])
@@ -187,7 +197,9 @@ class StoreStablePlanTests(unittest.TestCase):
         self.assertIn("Certification", result["reason"])
         store = FakeStore()
         store.pending("CertificationFailed")
-        with self.assertRaisesRegex(stable.ReleaseError, "review"):
+        store.resources[STABLE + "/submissions/pending"]["statusDetails"] = {
+            "errors": [{"code": "InvalidState", "details": "Package processing stopped."}]}
+        with self.assertRaisesRegex(stable.ReleaseError, r"InvalidState: Package processing stopped\.\); review"):
             self.plan(store)
 
     def test_pending_beta_submissions_do_not_block_stable(self):
@@ -264,7 +276,7 @@ class StoreStablePlanTests(unittest.TestCase):
     def test_inspection_reports_the_next_version_and_unconfigured_languages_without_writes(self):
         self.store.resources[STABLE + "/submissions/1"]["listings"]["ja-jp"] = listing("ja", "1.1 ノート")
         report = stable.inspect(self.store, IDENTITIES, "1.2", LISTING, self.site)
-        self.assertEqual(report["nextVersion"], "1.2.10.0")
+        self.assertEqual(report["nextVersion"], "1.2.1000.0")
         self.assertEqual(report["regular"], ["1.1.8.0"])
         self.assertEqual(report["listings"]["zh-hans-cn"]["language"], "zh")
         self.assertEqual(report["listings"]["en-us"]["storeScreenshots"], 1)
@@ -304,7 +316,7 @@ class StoreStableSubmitTests(unittest.TestCase):
                 uploads.append(sorted(zipped.namelist()))
         result = self.submit(upload)
         self.assertEqual(result["submissions"][0]["status"], "PreProcessing")
-        self.assertEqual(uploads, [sorted(["TypeWhisper-stable-win-x64-1.2.10.0.msix", "01-dashboard.png",
+        self.assertEqual(uploads, [sorted(["TypeWhisper-stable-win-x64-1.2.1000.0.msix", "01-dashboard.png",
                                            "02-workflows.png", "03-dashboard.png"])])
         body = next(body for method, path, body in self.store.calls if method == "PUT")
         self.assertEqual([p["fileStatus"] for p in body["applicationPackages"]], ["PendingDelete", "PendingUpload"])
@@ -355,7 +367,8 @@ class StoreStableSubmitTests(unittest.TestCase):
                 stable.validate_packages(self.packages, self.plan, IDENTITIES)
         stable.write_json(receipt_path, original)
         self.store.status = "CommitFailed"
-        with self.assertRaisesRegex(stable.ReleaseError, "CommitFailed"):
+        self.store.status_details = {"errors": [{"code": "InvalidPackage", "details": "The package version already exists."}]}
+        with self.assertRaisesRegex(stable.ReleaseError, "CommitFailed .error InvalidPackage: The package version already exists"):
             self.submit()
         self.assertEqual(json.loads(self.receipt.read_text())["submissions"][0]["status"], "CommitFailed")
 

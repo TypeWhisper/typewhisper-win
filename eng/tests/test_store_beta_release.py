@@ -146,6 +146,14 @@ class StoreBetaReleaseTests(unittest.TestCase):
             with self.subTest(version=value), self.assertRaises(release.ReleaseError):
                 release.next_version([value])
 
+    def test_betas_stop_below_the_build_numbers_reserved_for_stable(self):
+        store = FakeStore()
+        store.resources[FLIGHT + "/submissions/1"]["flightPackages"][0]["version"] = "1.4.998.0"
+        self.assertEqual(release.make_plan(store, self.github, "123", IDENTITIES)["version"], "1.4.999.0")
+        store.resources[FLIGHT + "/submissions/1"]["flightPackages"][0]["version"] = "1.4.999.0"
+        with self.assertRaisesRegex(release.ReleaseError, "reserved for Stable"):
+            release.make_plan(store, self.github, "123", IDENTITIES)
+
     def test_plan_uses_both_beta_targets_and_never_regular_stable(self):
         self.assertEqual(self.plan["version"], "1.4.1.0")
         self.assertEqual(self.plan["destinations"], ["internal-flight", "public-beta"])

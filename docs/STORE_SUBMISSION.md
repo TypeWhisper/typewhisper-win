@@ -106,7 +106,7 @@ Use the Store workflow for submission artifacts. A successful packaging run does
 
 **Store Stable** (`.github/workflows/store-stable.yml`, `eng/store_stable_release.py`) submits every Stable release to the regular TypeWhisper listing. It starts when **Candidate** finishes on a `release/X.Y` branch and does nothing for release candidates or runs that published nothing.
 
-1. **Plan** (no Store writes): verifies that the Candidate run published a Stable GitHub release whose tag points at the run's commit on its release branch, reads the regular submission, every flight and the beta product, and allocates the next Store version on the release's line, above every package of that line. Betas of the next line stay higher, so testers keep them. It waits while a regular submission is pending and refuses an app version the Store already has. The job summary shows the version, the screenshots and the notes of every language.
+1. **Plan** (no Store writes): verifies that the Candidate run published a Stable GitHub release whose tag points at the run's commit on its release branch, reads the regular submission, every flight and the beta product, and allocates the next Store version on the release's line: the first Stable release of line X.Y gets `X.Y.1000.0`, and each later one counts up from the previous Stable release. Betas count up from `X.Y.1.0` and stop before 1000. Partner Center refuses a version the product ever received, but its API shows only the current submissions, and by release day the next line's betas have usually replaced this line's betas in the flights. Betas of the next line stay higher, so testers keep them. It waits while a regular submission is pending and refuses an app version the Store already has. The job summary shows the version, the screenshots and the notes of every language.
 2. **Approve**: the `store-stable` environment holds the run until a required reviewer approves it.
 3. **Package**: the Store workflow builds the `stable` MSIX from the release commit.
 4. **Submit**: plans again, stops if anything changed, then creates one regular submission. It replaces the package, the "What's new in this version" text and the screenshots of every listing language, and publishes automatically once certification passes. Description, pricing, age ratings, visibility and other images stay as they are.
@@ -141,7 +141,7 @@ Increment the numeric build component for every changed package within a product
 
 Beta/RC status belongs to the submission, not a version suffix. The app displays the numeric build version. Do not reset the final package to `1.1.0.0` after distributing higher beta versions.
 
-Since `main` moved to 1.4, the Internal Beta flight and the public beta receive 1.4 versions, so their packages no longer match 1.3. Package a 1.3 Stable or 1.3.x submission from its `release/1.3` commit with a 1.3 version above every 1.3 package already uploaded, including the 1.3 betas. The 1.4 betas stay higher, so testers keep receiving them.
+Since `main` moved to 1.4, the Internal Beta flight and the public beta receive 1.4 versions, so their packages no longer match 1.3. Package a 1.3 Stable or 1.3.x submission from its `release/1.3` commit with a 1.3 version above every 1.3 package already uploaded, including the 1.3 betas, which reached `1.3.20.0`. **Store Stable** does this by itself with versions from `1.3.1000.0`. The 1.4 betas stay higher, so testers keep receiving them.
 
 ## Submit and promote
 

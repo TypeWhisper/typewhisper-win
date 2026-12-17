@@ -226,7 +226,8 @@ def inspect_stable(store, identities):
             if pending:
                 status = pending.get("status", "Unknown")
                 if status in FAILURES:
-                    raise ReleaseError(f"TypeWhisper: submission {pending.get('id')} is {status}; review it in Partner Center.")
+                    raise ReleaseError(f"TypeWhisper: submission {pending.get('id')} is {status} "
+                                       f"({beta.failure_details(pending.get('statusDetails'))}); review it in Partner Center.")
                 blocker = f"existing submission {pending.get('id')} ({status})"
     for flight in store.flights(stable_id):
         flight_id = flight["flightId"]
@@ -238,11 +239,18 @@ def inspect_stable(store, identities):
 
 
 def allocate(versions, regular, line):
-    """Above every package of this line; betas of the next line stay higher, so testers keep their builds."""
+    """Above every package of this line; betas of the next line stay higher, so testers keep their builds.
+
+    Partner Center refuses a version the product ever received, also one a later submission replaced, and its API only
+    shows the current submissions. By the time a line's first Stable release ships, the next line's betas have replaced
+    its betas in the flights, so the visible packages can miss them (1.3.0 got 1.3.1.0, which the Internal Beta flight
+    had received in October, and Partner Center never finished processing it). Stable builds therefore start at
+    X.Y.1000.0, a range the betas never reach."""
     current = tuple(map(int, line.split(".")))
     if any(numeric_version(v)[:2] > current for v in regular):
         raise ReleaseError("The regular Store submission already carries a newer release line.")
-    return next_version([v for v in versions if numeric_version(v)[:2] <= current], line)
+    reserved = f"{current[0]}.{current[1]}.{beta.STABLE_BUILD_FLOOR - 1}.0"
+    return next_version([v for v in versions if numeric_version(v)[:2] <= current] + [reserved], line)
 
 
 def listing_source(github, release, revision):
@@ -442,11 +450,13 @@ def submit(store, github, plan, identities, package_dir, receipt_path,
     write_json(receipt_path, receipt)
     store.call("POST", submission_path + "/commit")
     for attempt in range(19):
-        status = store.call("GET", submission_path + "/status")["status"]
+        response = store.call("GET", submission_path + "/status")
+        status = response["status"]
         entry["status"] = status
         write_json(receipt_path, receipt)
         if status in FAILURES:
-            raise ReleaseError(f"Stable submission {draft['id']} failed: {status}. Review Partner Center.")
+            raise ReleaseError(f"Stable submission {draft['id']} failed: {status} "
+                               f"({beta.failure_details(response.get('statusDetails'))}). Review Partner Center.")
         if status in ACTIVE - {"CommitStarted"} or status == "Published":
             break
         if status not in ("CommitStarted", "PendingCommit"):

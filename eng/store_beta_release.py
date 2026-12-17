@@ -29,6 +29,10 @@ STORE_API = "https://manage.devcenter.microsoft.com/v1.0/my/"
 DAILY_PATH = ".github/workflows/winui-daily-candidate.yml"
 # Store betas follow the Dailies from main, which carries the next minor version.
 RELEASE_LINE = "1.4"
+# Betas of a line count up from X.Y.1.0; Stable releases of that line start at X.Y.1000.0 (store_stable_release.py).
+# Partner Center refuses a version the product ever received, but its API shows only the current submissions, so the
+# two ranges must never meet.
+STABLE_BUILD_FLOOR = 1000
 FLIGHT_NAME = "Internal Beta"
 DESTINATIONS = {"internal-flight": "stable", "public-beta": "beta"}
 SHA_PATTERN = r"[0-9a-f]{40}"
@@ -290,8 +294,12 @@ def make_plan(store, github, run_id, identities, release_line=RELEASE_LINE):
         selected[destination]["lastPublishedId"] = published["id"]
     if not selected:
         return {**plan, "reason": "Both beta destinations already contain this Daily source."}
+    version = next_version(versions, release_line)
+    if numeric_version(version)[2] >= STABLE_BUILD_FLOOR:
+        raise ReleaseError(f"Store beta {version} would reach the build numbers reserved for Stable releases; "
+                           "move main to the next release line.")
     return {**plan, "publish": True, "destinations": list(selected), "targets": selected,
-            "version": next_version(versions, release_line), "reason": "New validated Daily source."}
+            "version": version, "reason": "New validated Daily source."}
 
 
 def validate_packages(directory, plan, identities):
