@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <None Update="Fixtures/PremiumSync/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Fixtures/PremiumSync/*.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
