@@ -1,0 +1,12 @@
+Mit TypeWhisper 1.3 stellst du Fragen an deinen Verlauf.
+
+- „Frag deinen Verlauf“ (Premium) beantwortet Fragen zu allem, was du diktiert und aufgenommen hast, und nennt die Quellen. Du öffnest es über das Tray-Menü.
+- Die Sprechererkennung (Premium) zeigt in transkribierten Dateien, wer was gesagt hat. Sie läuft auf deinem PC mit dem Plugin NVIDIA Nemotron Diarization.
+- Die Details im Verlauf zeigen, wie lange die Transkription gedauert hat und welches LLM ein Workflow verwendet hat.
+- Mit „An App senden“ schickt ein Workflow seinen Text an eine andere App wie Discord, während dein Spiel im Vordergrund bleibt.
+- Unter „Nach der Aufnahme“ kann der Text in die Zwischenablage kopiert statt eingefügt werden.
+- Maustasten funktionieren wieder als Tastenkürzel.
+- Das Diktieren in den Chat von World of Warcraft gehört jetzt zum Plugin Games. Installiere es unter „Plugins entdecken“.
+- Cohere Transcribe (Local) bietet die Modelle Cohere Transcribe 2 und startet jetzt auch in der Store-Version.
+- Die lokale HTTP-API verlangt standardmäßig ihr Token.
+- Lizenzprüfungen nutzen die neue API von Polar, damit Lizenzen auch nach Januar 2027 funktionieren.
