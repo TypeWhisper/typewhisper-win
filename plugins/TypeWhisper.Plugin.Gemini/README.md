@@ -1,6 +1,6 @@
 # Gemini for the portable host
 
-Portable .NET 11 package `com.typewhisper.gemini` version `1.4.0`, requiring host `1.3.0`.
+Portable .NET 11 package `com.typewhisper.gemini` version `1.4.1`, requiring host `1.3.0`.
 
 ## Features
 
@@ -17,7 +17,7 @@ The portable provider retains the Windows Flash Lite default and explicit Smart/
 
 ## Protocol boundaries
 
-Persisted live-model IDs must name the selected batch model's exact live-transcription sibling. Duplicate activity-end acknowledgements and premature final segments invalidate the stream. A stalled upload metadata response is a timeout unless the caller canceled.
+Persisted live-model IDs must name the selected batch model's exact live-transcription sibling, and a sibling is only paired when the model list offers it. Google uses two naming schemes: `gemini-3.5-transcribe` pairs with `gemini-3.5-transcribe-live`, `gemini-transcribe-1` with `gemini-transcribe-live-1`. Without a saved choice the plugin uses the newest stable `gemini-transcribe-N` model, before the older `gemini-X-transcribe` models, and prefers models with a live sibling so live dictation stays available; a saved choice stays. Duplicate activity-end acknowledgements and premature final segments invalidate the stream. A stalled upload metadata response is a timeout unless the caller canceled.
 
 Uploads use unique caller-provided [Files API resource names](https://ai.google.dev/api/files#File), allowing cleanup after missing or malformed metadata without deleting unrelated resources. The host receives ISO language choices mapped to documented BCP-47 defaults from Google's [supported language table](https://ai.google.dev/gemini-api/docs/transcribe#supported-languages). Non-object chat choices or messages produce a structured empty-response failure.
 

@@ -50,7 +50,7 @@ public sealed partial class GeminiPluginTests
 
         Assert.IsAssignableFrom<ITranscriptionEnginePlugin>(sut);
         Assert.Equal(
-            [GeminiPlugin.DefaultTranscriptionModel],
+            [GeminiPlugin.DefaultTranscriptionModel, "gemini-3.5-transcribe"],
             sut.TranscriptionModels.Select(model => model.Id).ToArray());
         Assert.Equal(GeminiPlugin.DefaultTranscriptionModel, sut.SelectedModelId);
         Assert.True(sut.TranscriptionModels[0].IsRecommended);
@@ -526,7 +526,7 @@ public sealed partial class GeminiPluginTests
 
         using var payload = JsonDocument.Parse(Assert.IsType<string>(interactionBody));
         var root = payload.RootElement;
-        Assert.Equal("gemini-3.5-transcribe", root.GetProperty("model").GetString());
+        Assert.Equal("gemini-transcribe-1", root.GetProperty("model").GetString());
         Assert.False(root.GetProperty("store").GetBoolean());
         Assert.Equal(
             "https://generativelanguage.googleapis.com/v1beta/" + uploadedName,
