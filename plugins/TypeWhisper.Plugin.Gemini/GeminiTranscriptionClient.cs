@@ -14,7 +14,15 @@ internal static class GeminiTranscriptionClient
     private const string AudioMimeType = "audio/wav";
 
     /// <summary>
-    /// Uploads WAV audio, creates a stateless transcription interaction, and removes the upload.
+    /// The largest WAV sent inline. Google caps a request with inline data at 20 MB in total, and base64
+    /// adds a third: 14 MB of audio (about 7 minutes of 16 kHz mono PCM) leaves room for the rest of the
+    /// request. Longer recordings go through the Files API.
+    /// </summary>
+    internal const int MaxInlineAudioBytes = 14_000_000;
+
+    /// <summary>
+    /// Creates a stateless transcription interaction. Audio up to <paramref name="maxInlineAudioBytes"/>
+    /// travels inline in that request; larger audio is uploaded first and the upload is deleted afterwards.
     /// </summary>
     public static async Task<PluginTranscriptionResult> TranscribeAsync(
         HttpClient httpClient,
@@ -26,7 +34,8 @@ internal static class GeminiTranscriptionClient
         IReadOnlyList<string> customVocabulary,
         GeminiTranscriptionMode mode,
         Action<PluginLogLevel, string>? log,
-        CancellationToken ct)
+        CancellationToken ct,
+        int maxInlineAudioBytes = MaxInlineAudioBytes)
     {
         if (wavAudio.Length == 0)
         {
@@ -35,48 +44,84 @@ internal static class GeminiTranscriptionClient
                 PluginRequestFailureKind.InvalidRequest);
         }
 
+        if (wavAudio.Length <= maxInlineAudioBytes)
+        {
+            return await CreateInteractionAsync(
+                httpClient,
+                baseUrl,
+                apiKey,
+                CreateInteractionPayload(
+                    modelId,
+                    GeminiAudioInput.Inline(wavAudio),
+                    languageHints,
+                    customVocabulary,
+                    mode),
+                wavAudio,
+                ct);
+        }
+
         // The Files API accepts a caller-provided immutable resource name. Keep it even
         // if finalize succeeds but its metadata is missing, malformed, or times out.
         var fileName = "files/tw-" + Guid.NewGuid().ToString("N");
         string? cleanupName = null;
+        var succeeded = false;
         try
         {
             var uploadedFile = await UploadAudioAsync(httpClient, baseUrl, apiKey, wavAudio,
                 fileName, () => cleanupName = fileName, ct);
             ct.ThrowIfCancellationRequested();
-            using var request = GeminiPlugin.CreateNativeRequest(
-                HttpMethod.Post,
-                $"{baseUrl}/interactions",
-                apiKey);
-            request.Content = new StringContent(
+            var result = await CreateInteractionAsync(
+                httpClient,
+                baseUrl,
+                apiKey,
                 CreateInteractionPayload(
                     modelId,
-                    uploadedFile.Uri,
+                    GeminiAudioInput.Uploaded(uploadedFile.Uri),
                     languageHints,
                     customVocabulary,
                     mode),
-                Encoding.UTF8,
-                "application/json");
-
-            using var response = await SendAsync(httpClient, request, ct);
-            var json = await response.Content.ReadAsStringAsync(ct);
-            var text = ParseInteractionText(json);
-            return new PluginTranscriptionResult(
-                text,
-                DetectedLanguage: null,
-                CalculateWavDurationSeconds(wavAudio),
-                NoSpeechProbability: null);
+                wavAudio,
+                ct);
+            succeeded = true;
+            return result;
         }
         finally
         {
-            if (cleanupName is not null)
+            // The text does not wait for the cleanup. A failed request still waits, so its upload is
+            // gone before the caller sees the error.
+            if (cleanupName is not null && succeeded)
+                _ = Task.Run(() => DeleteUploadBestEffortAsync(httpClient, baseUrl, apiKey, cleanupName, log));
+            else if (cleanupName is not null)
                 await DeleteUploadBestEffortAsync(httpClient, baseUrl, apiKey, cleanupName, log);
         }
     }
 
+    private static async Task<PluginTranscriptionResult> CreateInteractionAsync(
+        HttpClient httpClient,
+        string baseUrl,
+        string apiKey,
+        string payload,
+        byte[] wavAudio,
+        CancellationToken ct)
+    {
+        using var request = GeminiPlugin.CreateNativeRequest(
+            HttpMethod.Post,
+            $"{baseUrl}/interactions",
+            apiKey);
+        request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+        using var response = await SendAsync(httpClient, request, ct);
+        var json = await response.Content.ReadAsStringAsync(ct);
+        return new PluginTranscriptionResult(
+            ParseInteractionText(json),
+            DetectedLanguage: null,
+            CalculateWavDurationSeconds(wavAudio),
+            NoSpeechProbability: null);
+    }
+
     internal static string CreateInteractionPayload(
         string modelId,
-        string fileUri,
+        GeminiAudioInput audio,
         IReadOnlyList<string> languageHints,
         IReadOnlyList<string> customVocabulary,
         GeminiTranscriptionMode mode)
@@ -96,12 +141,21 @@ internal static class GeminiTranscriptionClient
             ["model"] = modelId,
             ["input"] = new object[]
             {
-                new Dictionary<string, object?>
-                {
-                    ["type"] = "audio",
-                    ["uri"] = fileUri,
-                    ["mime_type"] = AudioMimeType,
-                }
+                audio.InlineWav is { } inlineWav
+                    ? new Dictionary<string, object?>
+                    {
+                        ["type"] = "audio",
+                        // byte[] goes through the base64 writer. A base64 string would
+                        // pass the default encoder, which writes every '+' as \u002B.
+                        ["data"] = inlineWav,
+                        ["mime_type"] = AudioMimeType,
+                    }
+                    : new Dictionary<string, object?>
+                    {
+                        ["type"] = "audio",
+                        ["uri"] = audio.FileUri,
+                        ["mime_type"] = AudioMimeType,
+                    }
             },
             ["generation_config"] = new Dictionary<string, object?>
             {
@@ -417,4 +471,12 @@ internal static class GeminiTranscriptionClient
     }
 
     private sealed record GeminiUploadedFile(string Name, string Uri);
+}
+
+/// <summary>Audio for an interaction: either the WAV itself or the URI of its upload.</summary>
+internal sealed record GeminiAudioInput(byte[]? InlineWav, string? FileUri)
+{
+    public static GeminiAudioInput Inline(byte[] wav) => new(wav, null);
+
+    public static GeminiAudioInput Uploaded(string fileUri) => new(null, fileUri);
 }

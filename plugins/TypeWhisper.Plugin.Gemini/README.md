@@ -1,10 +1,10 @@
 # Gemini for the portable host
 
-Portable .NET 11 package `com.typewhisper.gemini` version `1.4.0`, requiring host `1.3.0`.
+Portable .NET 11 package `com.typewhisper.gemini` version `1.4.1`, requiring host `1.3.0`.
 
 ## Features
 
-- Recorded-audio transcription through resumable Files uploads and Interactions, with best-effort deletion after success, errors or cancellation and `store: false`.
+- Recorded-audio transcription through Interactions with `store: false`. Recordings up to 14 MB (about 7 minutes of 16 kHz mono WAV) travel inline as base64, which keeps the request under Google's 20 MB limit for inline data. Longer recordings use resumable Files uploads; the upload is deleted best-effort after success, errors or cancellation. After success the text returns without waiting for the delete.
 - Smart/Verbatim mode, ordered language hints, macOS ISO-to-BCP-47 defaults, dictionary terms in both recorded audio and live setup.
 - Live WebSocket setup, PCM16 audio, fragmented text/binary JSON frames and transcript events. Manual activity boundaries keep a dictation turn open through pauses; finalization retains both the final transcript and full-audio boundary acknowledgement before the host uses it. Unexpected earlier final segments or boundaries invalidate the stream. Provider errors, malformed frames, premature closure and cancellation fail the stream so the host can fall back to the recorded audio.
 - Text processing, selected default model, explicit workflow overrides, provider-default/custom temperature (0–2).
@@ -17,7 +17,7 @@ The portable provider retains the Windows Flash Lite default and explicit Smart/
 
 ## Protocol boundaries
 
-Persisted live-model IDs must name the selected batch model's exact live-transcription sibling. Duplicate activity-end acknowledgements and premature final segments invalidate the stream. A stalled upload metadata response is a timeout unless the caller canceled.
+Persisted live-model IDs must name the selected batch model's exact live-transcription sibling, and a sibling is only paired when the model list offers it. Google uses two naming schemes: `gemini-3.5-transcribe` pairs with `gemini-3.5-transcribe-live`, `gemini-transcribe-1` with `gemini-transcribe-live-1`. Without a saved choice the plugin uses the newest stable `gemini-transcribe-N` model, before the older `gemini-X-transcribe` models, and prefers models with a live sibling so live dictation stays available; a saved choice stays. Duplicate activity-end acknowledgements and premature final segments invalidate the stream. A stalled upload metadata response is a timeout unless the caller canceled.
 
 Uploads use unique caller-provided [Files API resource names](https://ai.google.dev/api/files#File), allowing cleanup after missing or malformed metadata without deleting unrelated resources. The host receives ISO language choices mapped to documented BCP-47 defaults from Google's [supported language table](https://ai.google.dev/gemini-api/docs/transcribe#supported-languages). Non-object chat choices or messages produce a structured empty-response failure.
 

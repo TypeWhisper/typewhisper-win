@@ -27,13 +27,14 @@ public sealed partial class GeminiPlugin :
     private const string ModelCatalogFetchedAtSettingName = "modelCatalogFetchedAtUtc";
     private const string SelectedTranscriptionModelSettingName = "selectedTranscriptionModel";
     private const string TranscriptionModeSettingName = "transcriptionMode";
-    private const string PluginVersionValue = "1.4.0";
+    private const string PluginVersionValue = "1.4.1";
     private const string SmartModeSettingValue = "smart";
     private const string VerbatimModeSettingValue = "verbatim";
 
     internal const string DefaultModel = "gemini-flash-lite-latest";
-    internal const string DefaultTranscriptionModel = "gemini-3.5-transcribe";
-    internal const string DefaultLiveTranscriptionModel = "gemini-3.5-transcribe-live";
+    internal const string DefaultTranscriptionModel = "gemini-transcribe-1";
+    internal const string DefaultLiveTranscriptionModel = "gemini-transcribe-live-1";
+    private const string NumberedTranscriptionModelPrefix = "gemini-transcribe-";
 
     private static readonly IReadOnlyList<PluginModelInfo> FallbackLlmModels =
     [
@@ -46,8 +47,12 @@ public sealed partial class GeminiPlugin :
     [
         new(
             DefaultTranscriptionModel,
-            "Gemini 3.5 Transcribe",
+            "Gemini Transcribe 1",
             DefaultLiveTranscriptionModel),
+        new(
+            "gemini-3.5-transcribe",
+            "Gemini 3.5 Transcribe",
+            "gemini-3.5-transcribe-live"),
     ];
 
     private static readonly string[] ExcludedLlmModelTokens =
@@ -325,8 +330,12 @@ public sealed partial class GeminiPlugin :
             ExtractVocabulary(prompt),
             _transcriptionMode,
             (level, message) => _host?.Log(level, message),
-            ct);
+            ct,
+            MaxInlineAudioBytes);
     }
+
+    /// <summary>Recordings up to this size go inline; tests lower it to reach the upload path.</summary>
+    internal int MaxInlineAudioBytes { get; init; } = GeminiTranscriptionClient.MaxInlineAudioBytes;
 
     /// <inheritdoc />
     public Task<IStreamingSession> StartStreamingAsync(string? language, CancellationToken ct) =>
@@ -1109,22 +1118,47 @@ public sealed partial class GeminiPlugin :
                 string.IsNullOrWhiteSpace(model.DisplayName) ? null : model.DisplayName.Trim(),
                 TryNormalizeModelId(model.LiveModelId, out var liveModel)
                     && IsLiveTranscriptionModelId(liveModel)
-                    && string.Equals(liveModel, NormalizeModelId(model.Id) + "-live", StringComparison.OrdinalIgnoreCase)
+                    && IsLiveSiblingOf(liveModel, NormalizeModelId(model.Id))
                         ? liveModel : null))
             .Where(model => IsCompatibleTranscriptionModelId(model.Id))
             .DistinctBy(model => model.Id, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(model => model.Id.Contains("preview", StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(model => GetModelVersion(model.Id))
-            .ThenByDescending(model => model.Id, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(model => model.Id, TranscriptionModelPreference)
             .ToList();
 
     private static string? ResolveLiveSibling(
         string unaryModelId,
         IReadOnlyList<string> liveModelIds) =>
-        liveModelIds.FirstOrDefault(liveModelId => string.Equals(
+        LiveSiblingCandidates(unaryModelId)
+            .Select(candidate => liveModelIds.FirstOrDefault(liveModelId => string.Equals(
                 liveModelId,
-                unaryModelId + "-live",
-                StringComparison.OrdinalIgnoreCase));
+                candidate,
+                StringComparison.OrdinalIgnoreCase)))
+            .FirstOrDefault(liveModelId => liveModelId is not null);
+
+    private static bool IsLiveSiblingOf(string liveModelId, string unaryModelId) =>
+        LiveSiblingCandidates(unaryModelId).Any(candidate => string.Equals(
+            candidate,
+            liveModelId,
+            StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The IDs Google uses for a batch model's live counterpart: <c>gemini-3.5-transcribe</c> pairs with
+    /// <c>gemini-3.5-transcribe-live</c>, <c>gemini-transcribe-1</c> with <c>gemini-transcribe-live-1</c>.
+    /// </summary>
+    private static IEnumerable<string> LiveSiblingCandidates(string unaryModelId)
+    {
+        var transcribeEnd = unaryModelId.IndexOf("-transcribe", StringComparison.OrdinalIgnoreCase);
+        if (transcribeEnd >= 0)
+        {
+            transcribeEnd += "-transcribe".Length;
+            var inserted = unaryModelId[..transcribeEnd] + "-live" + unaryModelId[transcribeEnd..];
+            yield return inserted;
+            if (transcribeEnd == unaryModelId.Length)
+                yield break;
+        }
+
+        yield return unaryModelId + "-live";
+    }
 
     private static string ResolveDefaultLlmModelId(IReadOnlyList<GeminiFetchedModel> models)
     {
@@ -1147,14 +1181,62 @@ public sealed partial class GeminiPlugin :
             ?? models[0].Id;
     }
 
+    /// <summary>
+    /// The preferred model among those with a live sibling, so the default keeps live dictation. A list saved
+    /// by plugin 1.4.0 has <c>gemini-transcribe-1</c> without its live sibling; it becomes the default once the
+    /// next refresh pairs them.
+    /// </summary>
     private static string ResolveDefaultTranscriptionModelId(
         IReadOnlyList<GeminiFetchedTranscriptionModel> models) =>
         models
-            .OrderBy(model => model.Id.Contains("preview", StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(model => GetModelVersion(model.Id))
-            .ThenByDescending(model => model.Id, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(model => model.LiveModelId is null)
+            .ThenBy(model => model.Id, TranscriptionModelPreference)
             .Select(model => model.Id)
             .FirstOrDefault() ?? string.Empty;
+
+    /// <summary>
+    /// Stable models before previews, the numbered <c>gemini-transcribe-N</c> line before the older
+    /// <c>gemini-X-transcribe</c> names, and newer versions first within each line.
+    /// </summary>
+    private static readonly IComparer<string> TranscriptionModelPreference = Comparer<string>.Create((first, second) =>
+    {
+        var result = IsPreviewModelId(first).CompareTo(IsPreviewModelId(second));
+        if (result != 0) return result;
+
+        var firstNumbered = TryGetNumberedTranscriptionVersion(first, out var firstNumber);
+        var secondNumbered = TryGetNumberedTranscriptionVersion(second, out var secondNumber);
+        result = secondNumbered.CompareTo(firstNumbered);
+        if (result != 0) return result;
+
+        result = firstNumbered
+            ? secondNumber.CompareTo(firstNumber)
+            : GetModelVersion(second).CompareTo(GetModelVersion(first));
+        return result != 0
+            ? result
+            : StringComparer.OrdinalIgnoreCase.Compare(second, first);
+    });
+
+    private static bool IsPreviewModelId(string id) =>
+        id.Contains("preview", StringComparison.OrdinalIgnoreCase);
+
+    private static bool TryGetNumberedTranscriptionVersion(string id, out Version version)
+    {
+        version = new Version(0, 0);
+        if (!id.StartsWith(NumberedTranscriptionModelPrefix, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var versionStart = NumberedTranscriptionModelPrefix.Length;
+        var versionEnd = id.IndexOf('-', versionStart);
+        var versionText = versionEnd < 0 ? id[versionStart..] : id[versionStart..versionEnd];
+        if (!versionText.Contains('.'))
+            versionText += ".0";
+
+        if (!Version.TryParse(versionText, out var parsed))
+            return false;
+
+        version = parsed;
+        return true;
+    }
 
     private static Version GetModelVersion(string id)
     {

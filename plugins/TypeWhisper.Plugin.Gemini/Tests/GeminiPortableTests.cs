@@ -179,7 +179,7 @@ public sealed partial class GeminiPluginTests
             return new(HttpStatusCode.TooManyRequests) { Content = new StringContent("{}") };
         }));
         var host = new TestPluginHostServices(); host.Secrets["api-key"] = "fixture";
-        using var plugin = new GeminiPlugin(http); await plugin.ActivateAsync(host);
+        using var plugin = new GeminiPlugin(http) { MaxInlineAudioBytes = 0 }; await plugin.ActivateAsync(host);
         var failure = await Assert.ThrowsAsync<PluginRequestException>(() => plugin.TranscribeAsync(CreatePcm16Wav(), "de", false, null, default));
         Assert.Equal(PluginRequestFailureKind.RateLimit, failure.FailureKind); Assert.True(deleted);
     }

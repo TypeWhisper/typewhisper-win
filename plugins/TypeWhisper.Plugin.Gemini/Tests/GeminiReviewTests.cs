@@ -236,7 +236,7 @@ public sealed partial class GeminiPluginTests
             return new(HttpStatusCode.OK) { Content = new CancelDuringMetadataContent(cancel, uploadedName!) };
         }));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GeminiTranscriptionClient.TranscribeAsync(http,
-            "https://generativelanguage.googleapis.com/v1beta", "fixture", "gemini-3.5-transcribe", [1,2], [], [], GeminiTranscriptionMode.Smart, null, cancel.Token));
+            "https://generativelanguage.googleapis.com/v1beta", "fixture", "gemini-3.5-transcribe", [1,2], [], [], GeminiTranscriptionMode.Smart, null, cancel.Token, maxInlineAudioBytes: 0));
         Assert.True(deleted);
     }
 
@@ -264,7 +264,7 @@ public sealed partial class GeminiPluginTests
             return JsonResponse(response);
         }));
         await Assert.ThrowsAsync<PluginRequestException>(() => GeminiTranscriptionClient.TranscribeAsync(http,
-            "https://generativelanguage.googleapis.com/v1beta", "fixture", "gemini-3.5-transcribe", [1,2], [], [], GeminiTranscriptionMode.Smart, null, default));
+            "https://generativelanguage.googleapis.com/v1beta", "fixture", "gemini-3.5-transcribe", [1,2], [], [], GeminiTranscriptionMode.Smart, null, default, maxInlineAudioBytes: 0));
         Assert.Equal("/v1beta/" + allocated, Assert.Single(deleted));
         Assert.DoesNotContain("/v1beta/files/unrelated", deleted);
     }
