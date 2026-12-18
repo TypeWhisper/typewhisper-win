@@ -4,7 +4,7 @@ Portable .NET 11 package `com.typewhisper.gemini` version `1.4.1`, requiring hos
 
 ## Features
 
-- Recorded-audio transcription through resumable Files uploads and Interactions, with best-effort deletion after success, errors or cancellation and `store: false`.
+- Recorded-audio transcription through Interactions with `store: false`. Recordings up to 14 MB (about 7 minutes of 16 kHz mono WAV) travel inline as base64, which keeps the request under Google's 20 MB limit for inline data. Longer recordings use resumable Files uploads; the upload is deleted best-effort after success, errors or cancellation. After success the text returns without waiting for the delete.
 - Smart/Verbatim mode, ordered language hints, macOS ISO-to-BCP-47 defaults, dictionary terms in both recorded audio and live setup.
 - Live WebSocket setup, PCM16 audio, fragmented text/binary JSON frames and transcript events. Manual activity boundaries keep a dictation turn open through pauses; finalization retains both the final transcript and full-audio boundary acknowledgement before the host uses it. Unexpected earlier final segments or boundaries invalidate the stream. Provider errors, malformed frames, premature closure and cancellation fail the stream so the host can fall back to the recorded audio.
 - Text processing, selected default model, explicit workflow overrides, provider-default/custom temperature (0–2).

@@ -451,15 +451,16 @@ public sealed partial class GeminiPluginTests
     }
 
     [Fact]
-    public async Task TranscribeWithLanguageHintsAsync_UploadsInteractionAndDeletesTemporaryAudio()
+    public async Task TranscribeWithLanguageHintsAsync_UploadsLargeAudioAndDeletesItAfterReturningTheText()
     {
         string? interactionBody = null;
         string? uploadedName = null;
-        var requests = new List<(HttpMethod Method, string Uri)>();
+        var requests = new ConcurrentQueue<(HttpMethod Method, string Uri)>();
+        var deleteRequested = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var handler = new CapturingHandler((request, body) =>
         {
             var uri = request.RequestUri!.ToString();
-            requests.Add((request.Method, uri));
+            requests.Enqueue((request.Method, uri));
             if (uri.EndsWith("/upload/v1beta/files", StringComparison.Ordinal))
             {
                 Assert.Equal("gemini-key", Assert.Single(request.Headers.GetValues("x-goog-api-key")));
@@ -500,6 +501,7 @@ public sealed partial class GeminiPluginTests
             if (request.Method == HttpMethod.Delete
                 && uri.EndsWith("/v1beta/" + uploadedName, StringComparison.Ordinal))
             {
+                deleteRequested.TrySetResult();
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
@@ -508,7 +510,7 @@ public sealed partial class GeminiPluginTests
         var host = new TestPluginHostServices();
         host.Secrets["api-key"] = "gemini-key";
         using var httpClient = new HttpClient(handler);
-        using var sut = new GeminiPlugin(httpClient);
+        using var sut = new GeminiPlugin(httpClient) { MaxInlineAudioBytes = 0 };
         await sut.ActivateAsync(host);
 
         var result = await sut.TranscribeWithLanguageHintsAsync(
@@ -521,8 +523,9 @@ public sealed partial class GeminiPluginTests
         Assert.Equal("Hallo Welt", result.Text);
         Assert.Null(result.DetectedLanguage);
         Assert.Equal(1, result.DurationSeconds, precision: 3);
+        await deleteRequested.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(4, requests.Count);
-        Assert.Equal(HttpMethod.Delete, requests[^1].Method);
+        Assert.Equal(HttpMethod.Delete, requests.Last().Method);
 
         using var payload = JsonDocument.Parse(Assert.IsType<string>(interactionBody));
         var root = payload.RootElement;
@@ -633,13 +636,13 @@ public sealed partial class GeminiPluginTests
     {
         using var smart = JsonDocument.Parse(GeminiTranscriptionClient.CreateInteractionPayload(
             "gemini-3.5-transcribe",
-            "https://example.test/audio",
+            GeminiAudioInput.Uploaded("https://example.test/audio"),
             [],
             [],
             GeminiTranscriptionMode.Smart));
         using var verbatim = JsonDocument.Parse(GeminiTranscriptionClient.CreateInteractionPayload(
             "gemini-3.5-transcribe",
-            "https://example.test/audio",
+            GeminiAudioInput.Uploaded("https://example.test/audio"),
             [],
             [],
             GeminiTranscriptionMode.Verbatim));

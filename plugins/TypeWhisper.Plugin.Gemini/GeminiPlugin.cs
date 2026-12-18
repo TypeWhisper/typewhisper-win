@@ -330,8 +330,12 @@ public sealed partial class GeminiPlugin :
             ExtractVocabulary(prompt),
             _transcriptionMode,
             (level, message) => _host?.Log(level, message),
-            ct);
+            ct,
+            MaxInlineAudioBytes);
     }
+
+    /// <summary>Recordings up to this size go inline; tests lower it to reach the upload path.</summary>
+    internal int MaxInlineAudioBytes { get; init; } = GeminiTranscriptionClient.MaxInlineAudioBytes;
 
     /// <inheritdoc />
     public Task<IStreamingSession> StartStreamingAsync(string? language, CancellationToken ct) =>
