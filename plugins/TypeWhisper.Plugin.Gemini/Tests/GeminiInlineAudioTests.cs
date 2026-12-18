@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using TypeWhisper.Plugin.Gemini;
 using TypeWhisper.PluginSDK;
@@ -93,10 +94,25 @@ public sealed partial class GeminiPluginTests
     }
 
     [Fact]
-    public void InlineLimitKeepsTheBase64RequestBelowGooglesTwentyMegabyteCap()
+    public void InlineLimitKeepsTheSerializedRequestBelowGooglesTwentyMegabyteCap()
     {
-        var base64Length = (GeminiTranscriptionClient.MaxInlineAudioBytes + 2) / 3 * 4;
-        Assert.True(base64Length + 100_000 < 20_000_000);
+        // FB EF BE encodes to "++++", the worst case if '+' were escaped as \u002B.
+        var wav = new byte[GeminiTranscriptionClient.MaxInlineAudioBytes];
+        for (var i = 0; i < wav.Length; i++)
+            wav[i] = (i % 3) switch { 0 => 0xFB, 1 => 0xEF, _ => 0xBE };
+
+        var payload = GeminiTranscriptionClient.CreateInteractionPayload(
+            "gemini-transcribe-1",
+            GeminiAudioInput.Inline(wav),
+            ["de-DE"],
+            ["TypeWhisper"],
+            GeminiTranscriptionMode.Verbatim);
+
+        Assert.True(Encoding.UTF8.GetByteCount(payload) < 20_000_000);
+        Assert.DoesNotContain("\\u002B", payload, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(payload);
+        var data = document.RootElement.GetProperty("input")[0].GetProperty("data").GetString()!;
+        Assert.Equal(wav, Convert.FromBase64String(data));
         Assert.True(GeminiTranscriptionClient.MaxInlineAudioBytes > 16_000 * 2 * 60 * 5);
     }
 

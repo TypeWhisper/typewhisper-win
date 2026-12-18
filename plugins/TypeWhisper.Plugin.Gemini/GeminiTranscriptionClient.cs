@@ -145,7 +145,9 @@ internal static class GeminiTranscriptionClient
                     ? new Dictionary<string, object?>
                     {
                         ["type"] = "audio",
-                        ["data"] = Convert.ToBase64String(inlineWav),
+                        // byte[] goes through the base64 writer. A base64 string would
+                        // pass the default encoder, which writes every '+' as \u002B.
+                        ["data"] = inlineWav,
                         ["mime_type"] = AudioMimeType,
                     }
                     : new Dictionary<string, object?>
