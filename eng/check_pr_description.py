@@ -35,6 +35,9 @@ MEDIA = (
     re.compile(r"https://(?:private-)?user-images\.githubusercontent\.com/\S+"),
 )
 NO_UI_CHANGE = re.compile(r"^\s*[-*]\s*\[[xX]\]\s*No visible UI change\b", re.M)
+# A measurement cell starts with its number ("120 ms", "~0.5 s", "-12 %"); a label such as
+# "p95 latency" does not.
+MEASUREMENT = re.compile(r"^[~≈<>±+\-−]?\s*\d")
 LIST_ITEM = re.compile(r" {0,3}(?:[-*+]|\d{1,9}[.)])\s")
 
 SHIPPED = re.compile(r"^(?:src|plugins|assets)/")
@@ -66,7 +69,7 @@ def has_media(text):
 
 
 def has_table(text):
-    """A Markdown table with a row that has numbers in two cells after its label, for main and the PR."""
+    """A Markdown table with a row that has two measurement cells, for main and the PR."""
     lines = text.splitlines()
     for index in range(1, len(lines)):
         delimiter = lines[index].strip()
@@ -79,35 +82,42 @@ def has_table(text):
         for row in lines[index + 1:]:
             if not row.strip() or row.lstrip().startswith(("#", ">", "```", "~~~")) or LIST_ITEM.match(row):
                 break
-            # The first cell names the metric; digits in it ("p95 latency") are no measurement.
-            values = row.strip().strip("|").split("|")[1:]
-            if len([cell for cell in values if re.search(r"\d", cell)]) >= 2:
+            if len([cell for cell in row.strip().strip("|").split("|") if MEASUREMENT.match(cell.strip())]) >= 2:
                 return True
     return False
 
 
 def changed_lines(diff):
-    """Added and removed lines per file from `git diff -U0` output, without comment-only lines.
+    """Added and removed lines per file from `git diff -U1` output, without comment-only lines.
 
-    A line is not cut at `//`, which also starts URLs in string literals.
+    A line is not cut at `//`, which also starts URLs in string literals. A changed line whose
+    unchanged predecessor ends with `=` or `(`, such as a new value below `FontSize =`, is joined
+    to that predecessor so the property or call it belongs to still counts.
     """
     result = {}
     current = old = None
     in_header = False
+    before = ""
     for line in diff.splitlines():
         if line.startswith("diff --git "):
             current = old = None
             in_header = True
         elif in_header and line.startswith("--- "):
-            old = line[6:] if line.startswith("--- a/") else None
+            # Git ends a header path that contains a space with a tab.
+            old = line[6:].split("\t", 1)[0] if line.startswith("--- a/") else None
         elif in_header and line.startswith("+++ "):
             # A deleted file has no new path; its removed lines still count.
-            current = line[6:] if line.startswith("+++ b/") else old
+            current = line[6:].split("\t", 1)[0] if line.startswith("+++ b/") else old
         elif line.startswith("@@"):
             in_header = False
+            before = ""
+        elif current and not in_header and line[:1] == " ":
+            before = line[1:].strip()
         elif current and not in_header and line[:1] in ("+", "-"):
             code = line[1:].strip()
             if code and not code.startswith(("//", "/*", "*")):
+                if before.endswith(("=", "(")) and not before.startswith(("//", "/*", "*")):
+                    code = before + " " + code
                 result.setdefault(current, []).append(code)
     return result
 
@@ -170,7 +180,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     paths = [path for path in git("diff", "--name-only", "--no-renames", args.base, "HEAD").splitlines() if path]
-    lines_by_file = changed_lines(git("diff", "-U0", "--no-color", "--no-renames", args.base, "HEAD", "--", "*.cs"))
+    lines_by_file = changed_lines(git("diff", "-U1", "--no-color", "--no-renames", args.base, "HEAD", "--", "*.cs"))
     problems, notes = check(os.environ.get("PR_TITLE", ""), os.environ.get("PR_BODY", ""), paths, lines_by_file)
 
     for title, message in problems:

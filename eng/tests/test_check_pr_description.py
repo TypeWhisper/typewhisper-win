@@ -129,6 +129,27 @@ class UIFileTests(unittest.TestCase):
         lines = changed_lines(diff)
         self.assertEqual(ui_files(list(lines), lines), ["src/TypeWhisper.Core/Help.cs"])
 
+    def test_values_below_their_property_or_call_count(self):
+        diff = ("diff --git a/src/TypeWhisper.WinUI/SettingsHelp.cs b/src/TypeWhisper.WinUI/SettingsHelp.cs\n"
+                "--- a/src/TypeWhisper.WinUI/SettingsHelp.cs\n+++ b/src/TypeWhisper.WinUI/SettingsHelp.cs\n"
+                "@@ -11,2 +11,2 @@\n             FontSize =\n-                14,\n+                18,\n"
+                "diff --git a/src/TypeWhisper.Core/Export.cs b/src/TypeWhisper.Core/Export.cs\n"
+                "--- a/src/TypeWhisper.Core/Export.cs\n+++ b/src/TypeWhisper.Core/Export.cs\n"
+                "@@ -4,2 +4,2 @@\n         var message = Loc.T(\n-            \"Export failed.\");\n+            \"Could not export.\");\n"
+                "diff --git a/src/TypeWhisper.Core/Limits.cs b/src/TypeWhisper.Core/Limits.cs\n"
+                "--- a/src/TypeWhisper.Core/Limits.cs\n+++ b/src/TypeWhisper.Core/Limits.cs\n"
+                "@@ -2,2 +2,2 @@\n     internal const int MaxEntries =\n-        100;\n+        200;\n")
+        lines = changed_lines(diff)
+        self.assertEqual(lines["src/TypeWhisper.WinUI/SettingsHelp.cs"], ["FontSize = 14,", "FontSize = 18,"])
+        self.assertEqual(ui_files(list(lines), lines), ["src/TypeWhisper.WinUI/SettingsHelp.cs", "src/TypeWhisper.Core/Export.cs"])
+
+    def test_paths_with_spaces(self):
+        diff = ("diff --git a/src/TypeWhisper.WinUI/Help Pages.cs b/src/TypeWhisper.WinUI/Help Pages.cs\n"
+                "--- a/src/TypeWhisper.WinUI/Help Pages.cs\t\n+++ b/src/TypeWhisper.WinUI/Help Pages.cs\t\n"
+                '@@ -1 +1 @@\n-        Loc.T("Help");\n+        Loc.T("Get help");\n')
+        lines = changed_lines(diff)
+        self.assertEqual(ui_files(["src/TypeWhisper.WinUI/Help Pages.cs"], lines), ["src/TypeWhisper.WinUI/Help Pages.cs"])
+
     def test_comparisons_are_no_layout(self):
         lines = {"src/TypeWhisper.WinUI/OverlayLayout.cs": ["if (window.Width == width) return;", "&& Height == height,"]}
         self.assertEqual(ui_files(list(lines), lines), [])
@@ -186,6 +207,9 @@ class DescriptionTests(unittest.TestCase):
         # Digits in the metric's name are no measurement.
         self.assertFalse(has_table("| Metric | main | PR |\n| --- | --- | --- |\n| p95 latency | 120 ms | not measured |"))
         self.assertTrue(has_table("| Metric | main | PR |\n| --- | --- | --- |\n| p95 latency | 120 ms | 90 ms |"))
+        # A table without a label column needs no extra column.
+        self.assertTrue(has_table("| main latency (ms) | PR latency (ms) |\n| --- | --- |\n| 120 | 90 |"))
+        self.assertTrue(has_table("| Metric | main | PR |\n| --- | --- | --- |\n| Delta | ~0.5 s | -12 % |"))
         # A row without pipes still belongs to the table; a blank line ends it.
         self.assertTrue(has_table("| Metric | main | PR |\n| --- | --- | --- |\nWarmup\nCPU | 10 ms | 8 ms"))
         self.assertFalse(has_table("| Metric | main | PR |\n| --- | --- | --- |\n\nWe saved 10 ms."))
