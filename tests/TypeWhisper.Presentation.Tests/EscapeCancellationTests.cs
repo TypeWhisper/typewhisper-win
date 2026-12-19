@@ -56,6 +56,40 @@ public sealed class EscapeCancellationTests : IDisposable
         Assert.Null(confirmation.Armed);
     }
 
+    [Theory]
+    [InlineData(EscapeCancelBehavior.Double)]
+    [InlineData(EscapeCancelBehavior.Single)]
+    [InlineData(EscapeCancelBehavior.Instant)]
+    public void EnabledBehaviorsKeepTheCancellablePhase(EscapeCancelBehavior behavior)
+    {
+        Assert.Equal(EscapeCancelTarget.Recording, EscapeCancellation.Target(behavior, EscapeCancelTarget.Recording));
+        Assert.Equal(EscapeCancelTarget.Processing, EscapeCancellation.Target(behavior, EscapeCancelTarget.Processing));
+        Assert.Null(EscapeCancellation.Target(behavior, null));
+    }
+
+    [Theory]
+    [InlineData(EscapeCancelTarget.Recording)]
+    [InlineData(EscapeCancelTarget.Processing)]
+    public void DisabledLeavesEscapeWithTheFocusedAppInEveryPhase(EscapeCancelTarget phase)
+    {
+        Assert.Null(EscapeCancellation.Target(EscapeCancelBehavior.Disabled, phase));
+        // The hook asks for availability per event, so neither the press nor its release is consumed.
+        var filter = new EscapeKeyFilter();
+        var available = EscapeCancellation.Target(EscapeCancelBehavior.Disabled, phase) is not null;
+        Assert.Equal((false, false), filter.Key(true, 0, available, false));
+        Assert.Equal((false, false), filter.Key(true, 500, available, false));
+        Assert.Equal((false, false), filter.Key(false, 520, available, false));
+    }
+
+    [Fact]
+    public void SwitchingToDisabledDropsAPendingWarning()
+    {
+        var confirmation = new EscapeCancelConfirmation();
+        confirmation.Press(EscapeCancelTarget.Recording, EscapeCancelBehavior.Double, 0);
+        Assert.True(confirmation.Observe(EscapeCancellation.Target(EscapeCancelBehavior.Disabled, EscapeCancelTarget.Recording), 100));
+        Assert.Null(confirmation.Armed);
+    }
+
     [Fact]
     public void FilterOwnsWholePressIncludingRepeatsAndRelease()
     {
@@ -145,6 +179,7 @@ public sealed class EscapeCancellationTests : IDisposable
     [InlineData(EscapeCancelBehavior.Double)]
     [InlineData(EscapeCancelBehavior.Single)]
     [InlineData(EscapeCancelBehavior.Instant)]
+    [InlineData(EscapeCancelBehavior.Disabled)]
     public void SavedBehaviorSurvivesReload(EscapeCancelBehavior behavior)
     {
         Assert.Null(new EscapeCancelPreferencesStore(PreferencesPath).Save(behavior));

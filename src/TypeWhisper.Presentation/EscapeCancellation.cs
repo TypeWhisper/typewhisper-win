@@ -11,7 +11,9 @@ public enum EscapeCancelBehavior
     /// <summary>A single press cancels, then a banner confirms.</summary>
     Single,
     /// <summary>A single press cancels without a banner.</summary>
-    Instant
+    Instant,
+    /// <summary>Escape never cancels; the press and its release go to the focused app.</summary>
+    Disabled
 }
 
 /// <summary>The dictation phase an Escape press would cancel.</summary>
@@ -21,6 +23,17 @@ public enum EscapeCancelTarget
     Recording,
     /// <summary>Transcription or post-processing is running; cancelling discards the result.</summary>
     Processing
+}
+
+/// <summary>Combines the cancellable phase with the chosen behavior.</summary>
+public static class EscapeCancellation
+{
+    /// <summary>
+    /// Returns the phase an Escape press cancels, or null when Escape stays with the focused app:
+    /// nothing is cancellable, or the behavior is <see cref="EscapeCancelBehavior.Disabled"/>.
+    /// </summary>
+    public static EscapeCancelTarget? Target(EscapeCancelBehavior behavior, EscapeCancelTarget? phase) =>
+        behavior == EscapeCancelBehavior.Disabled ? null : phase;
 }
 
 /// <summary>The result of an Escape press while cancellation is available.</summary>

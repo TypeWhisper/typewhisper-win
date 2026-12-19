@@ -6,7 +6,7 @@ namespace TypeWhisper.WinUI;
 
 internal static class LiveCancellationBehaviorSettings
 {
-    private static readonly string Hint = Loc.T("Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Applies to recording and processing.");
+    private static readonly string Hint = Loc.T("Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels and passes through to the app. Applies to recording and processing.");
 
     // Fills the Advanced page's Recording row.
     internal static void Configure(StackPanel content, List<ChoicePicker> pickers, LocalDictationSession session)
@@ -20,7 +20,8 @@ internal static class LiveCancellationBehaviorSettings
             picker.SetOptions([
                 new("Double", Loc.T("Double"), Loc.T("Press Esc twice within 3 seconds to cancel.")),
                 new("Single", Loc.T("Single"), Loc.T("Press Esc once to cancel.")),
-                new("Instant", Loc.T("Instant"), Loc.T("Press Esc once to cancel, without a banner."))
+                new("Instant", Loc.T("Instant"), Loc.T("Press Esc once to cancel, without a banner.")),
+                new("Disabled", Loc.T("Disabled"), Loc.T("Esc never cancels and reaches the app you are using."))
             ], session.EscapeCancelPreferences.Current.ToString());
             row.Status = session.EscapeCancelPreferences.Error ?? "";
         }

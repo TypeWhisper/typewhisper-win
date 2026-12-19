@@ -10,9 +10,12 @@ public sealed partial class MainWindow
     private DispatcherQueueTimer? _escapeWarningTimer;
     private DispatcherQueueTimer? _cancelledBannerTimer;
 
+    // Null while Escape belongs to the focused app. With Disabled the hook never owns Escape, so a game or
+    // any other app gets the press and its release, and a pending Double warning is dropped.
     private EscapeCancelTarget? EscapeCancelTarget => _closing || _profileRestoreClosing ? null
-        : _dictationInput?.IsRecordingOrStarting == true ? TypeWhisper.Presentation.EscapeCancelTarget.Recording
-        : _dictation.CanCancelProcessing ? TypeWhisper.Presentation.EscapeCancelTarget.Processing : null;
+        : EscapeCancellation.Target(_dictation.EscapeCancelPreferences.Current,
+            _dictationInput?.IsRecordingOrStarting == true ? TypeWhisper.Presentation.EscapeCancelTarget.Recording
+            : _dictation.CanCancelProcessing ? TypeWhisper.Presentation.EscapeCancelTarget.Processing : null);
 
     private void InitializeEscapeCancel()
     {
