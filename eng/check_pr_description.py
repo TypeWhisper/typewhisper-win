@@ -35,8 +35,8 @@ MEDIA = (
     re.compile(r"https://(?:private-)?user-images\.githubusercontent\.com/\S+"),
 )
 NO_UI_CHANGE = re.compile(r"^\s*[-*]\s*\[[xX]\]\s*No visible UI change\b", re.M)
-# A measurement cell starts with its number ("120 ms", "~0.5 s", "-12 %"); a label such as
-# "p95 latency" does not.
+# A measurement cell starts with its number ("120 ms", "~0.5 s", "-12 %"), also in code or
+# bold ("`120 ms`", "**90 ms**"); a label such as "p95 latency" does not.
 MEASUREMENT = re.compile(r"^[~≈<>±+\-−]?\s*\d")
 LIST_ITEM = re.compile(r" {0,3}(?:[-*+]|\d{1,9}[.)])\s")
 
@@ -82,7 +82,7 @@ def has_table(text):
         for row in lines[index + 1:]:
             if not row.strip() or row.lstrip().startswith(("#", ">", "```", "~~~")) or LIST_ITEM.match(row):
                 break
-            if len([cell for cell in row.strip().strip("|").split("|") if MEASUREMENT.match(cell.strip())]) >= 2:
+            if len([cell for cell in row.strip().strip("|").split("|") if MEASUREMENT.match(cell.strip().lstrip("`*_ "))]) >= 2:
                 return True
     return False
 

@@ -210,6 +210,9 @@ class DescriptionTests(unittest.TestCase):
         # A table without a label column needs no extra column.
         self.assertTrue(has_table("| main latency (ms) | PR latency (ms) |\n| --- | --- |\n| 120 | 90 |"))
         self.assertTrue(has_table("| Metric | main | PR |\n| --- | --- | --- |\n| Delta | ~0.5 s | -12 % |"))
+        # Inline code and bold around a measurement do not hide it.
+        self.assertTrue(has_table("| Metric | main | PR |\n| --- | --- | --- |\n| CPU | `10 ms` | **5 ms** |"))
+        self.assertFalse(has_table("| Metric | main | PR |\n| --- | --- | --- |\n| `p95 latency` | **120 ms** | _not measured_ |"))
         # A row without pipes still belongs to the table; a blank line ends it.
         self.assertTrue(has_table("| Metric | main | PR |\n| --- | --- | --- |\nWarmup\nCPU | 10 ms | 8 ms"))
         self.assertFalse(has_table("| Metric | main | PR |\n| --- | --- | --- |\n\nWe saved 10 ms."))
