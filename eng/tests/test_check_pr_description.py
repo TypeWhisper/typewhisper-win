@@ -183,6 +183,9 @@ class DescriptionTests(unittest.TestCase):
         # Both revisions need a measurement; a single number or a version name is no comparison.
         self.assertFalse(has_table("Metric | main\n--- | ---\nCPU | 10 ms"))
         self.assertFalse(has_table("| Plugin | Notes |\n| --- | --- |\n| Groq | moved to the v2 API |"))
+        # Digits in the metric's name are no measurement.
+        self.assertFalse(has_table("| Metric | main | PR |\n| --- | --- | --- |\n| p95 latency | 120 ms | not measured |"))
+        self.assertTrue(has_table("| Metric | main | PR |\n| --- | --- | --- |\n| p95 latency | 120 ms | 90 ms |"))
         # A row without pipes still belongs to the table; a blank line ends it.
         self.assertTrue(has_table("| Metric | main | PR |\n| --- | --- | --- |\nWarmup\nCPU | 10 ms | 8 ms"))
         self.assertFalse(has_table("| Metric | main | PR |\n| --- | --- | --- |\n\nWe saved 10 ms."))

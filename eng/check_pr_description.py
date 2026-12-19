@@ -66,7 +66,7 @@ def has_media(text):
 
 
 def has_table(text):
-    """A Markdown table with at least two columns and a row with numbers in two cells, for main and the PR."""
+    """A Markdown table with a row that has numbers in two cells after its label, for main and the PR."""
     lines = text.splitlines()
     for index in range(1, len(lines)):
         delimiter = lines[index].strip()
@@ -79,7 +79,9 @@ def has_table(text):
         for row in lines[index + 1:]:
             if not row.strip() or row.lstrip().startswith(("#", ">", "```", "~~~")) or LIST_ITEM.match(row):
                 break
-            if len([cell for cell in row.strip().strip("|").split("|") if re.search(r"\d", cell)]) >= 2:
+            # The first cell names the metric; digits in it ("p95 latency") are no measurement.
+            values = row.strip().strip("|").split("|")[1:]
+            if len([cell for cell in values if re.search(r"\d", cell)]) >= 2:
                 return True
     return False
 
