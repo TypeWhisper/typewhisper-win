@@ -45,7 +45,7 @@ internal static partial class SettingsCatalog
         Choice("Account & about", "UpdateChannel", Loc.T("Update channel"), "Stable", [Loc.Mark("Stable"), Loc.Mark("Daily"), Loc.Mark("Release Candidate")]),
 
         Choice("Dictation", "Mode", Loc.T("Recording mode"), "Toggle", [Loc.Mark("Toggle"), Loc.Mark("Push to talk"), Loc.Mark("Hybrid")]),
-        Choice("Advanced", "CancellationBehavior", Loc.T("Cancellation behavior"), "Double", [Loc.Mark("Double"), Loc.Mark("Single"), Loc.Mark("Instant")], Loc.T("Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Applies to recording and processing.")),
+        Choice("Advanced", "CancellationBehavior", Loc.T("Cancellation behavior"), "Double", [Loc.Mark("Double"), Loc.Mark("Single"), Loc.Mark("Instant"), Loc.Mark("Disabled")], Loc.T("Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels and passes through to the app. Applies to recording and processing.")),
         Choice("Dictation", "Language", Loc.T("Spoken language"), "Automatic", [Loc.Mark("Automatic"), Loc.Mark("English"), Loc.Mark("German"), Loc.Mark("French"), Loc.Mark("Spanish"), Loc.Mark("Italian")]),
         Choice("Dictation", "LanguageHints", Loc.T("Preferred languages"), "Unrestricted", [Loc.Mark("Unrestricted"), Loc.Mark("German and English"), Loc.Mark("German"), Loc.Mark("English"), Loc.Mark("French"), Loc.Mark("Spanish")], Loc.T("Sample language selection; no language codes required.")),
         Choice("Dictation", "TranscriptionTask", Loc.T("Task"), "Transcribe", [Loc.Mark("Transcribe"), Loc.Mark("Translate")]),
