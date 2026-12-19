@@ -189,6 +189,7 @@ fixtures and their limits.
 | Workflow | Responsibility |
 | --- | --- |
 | CI | WinUI solution build and headless application, plugin host/SDK and platform suites |
+| PR Description | Title category, screenshots for visible changes and `(perf)` measurement tables |
 | Candidate | x64 candidates and gated Daily publication |
 | Packaging | Installer/portable-package validation without publication |
 | Plugins | All plugin tests on Windows/Linux, release tooling, Python sidecar tests and manifests; changed-provider builds, with all builds on manual runs |
@@ -198,6 +199,29 @@ fixtures and their limits.
 
 Record the exact source/build, environment, scenario, outcome and unresolved
 limits in the relevant pull request or release record.
+
+## Pull requests
+
+The `PR description` check (`eng/check_pr_description.py`) applies the same
+rules as the macOS app:
+
+- The title starts with its category: `(feature)`, `(bug)`, `(perf)` or `(chore)`.
+- Visible changes need screenshots of the final interface in English in the
+  description, and changes in motion a short silent clip (5–20 seconds, MP4
+  under 10 MB). Visible means XAML, shipped images and fonts, the app's and the
+  plugins' `Localization` catalogs, interface text (`Loc.T`, `Loc.GetString`) and
+  code that builds WinUI controls. Tick `- [x] No visible UI change` when the
+  check flags a change nobody can see.
+- A `(perf)` description has a table with the measured metric for `main` and
+  the pull request, and how it was measured.
+
+Upload screenshots and clips with GitHub CLI 2.102 or later, for example
+`gh pr edit <number> --body-file body.md --attach ./shot.png`; a
+`![alt](./shot.png)` reference becomes an attachment URL. The CLI upload needs
+push access to the repository; without it, drag the files into the description
+in the browser. Never commit them to the repository. `capture-typewhisper-windows-ui.ps1` in the maintainer's dev
+tools captures settings pages from a test profile. Editing the description runs
+the check again.
 
 Certificate fixtures are restricted to disposable GitHub Actions runners; obtain
 their results from CI.
