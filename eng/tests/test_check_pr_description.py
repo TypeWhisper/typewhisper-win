@@ -117,8 +117,20 @@ class UIFileTests(unittest.TestCase):
         lines = {"src/TypeWhisper.Core/Services/ExportService.cs": ['return Loc.T("Export failed.");']}
         self.assertEqual(ui_files(list(lines), lines), list(lines))
 
+    def test_initializer_entries_count(self):
+        lines = {"src/TypeWhisper.WinUI/SettingsHelp.cs": ["FontSize = 18,"],
+                 "src/TypeWhisper.WinUI/SettingsRow.cs": ['var title = new() { Foreground = muted, Text = name };']}
+        self.assertEqual(ui_files(list(lines), lines), list(lines))
+
+    def test_urls_do_not_hide_interface_text(self):
+        diff = ("diff --git a/src/TypeWhisper.Core/Help.cs b/src/TypeWhisper.Core/Help.cs\n--- a/src/TypeWhisper.Core/Help.cs\n"
+                "+++ b/src/TypeWhisper.Core/Help.cs\n@@ -1 +1 @@\n"
+                '+        Link("https://typewhisper.com/help", Loc.T("Help"));\n')
+        lines = changed_lines(diff)
+        self.assertEqual(ui_files(list(lines), lines), ["src/TypeWhisper.Core/Help.cs"])
+
     def test_comparisons_are_no_layout(self):
-        lines = {"src/TypeWhisper.WinUI/OverlayLayout.cs": ["if (window.Width == width) return;"]}
+        lines = {"src/TypeWhisper.WinUI/OverlayLayout.cs": ["if (window.Width == width) return;", "&& Height == height,"]}
         self.assertEqual(ui_files(list(lines), lines), [])
 
     def test_changed_lines_skip_comments_and_keep_deleted_files(self):
@@ -167,7 +179,10 @@ class DescriptionTests(unittest.TestCase):
 
     def test_table_detection(self):
         self.assertTrue(has_table("| Metric | main | PR |\n| --- | --- | --- |\n| CPU | 10 ms | 5 ms |"))
-        self.assertTrue(has_table("Metric | main\n--- | ---\nCPU | 10 ms"))
+        self.assertTrue(has_table("Metric | main | PR\n--- | --- | ---\nCPU | 10 ms | 8 ms"))
+        # Both revisions need a measurement; a single number or a version name is no comparison.
+        self.assertFalse(has_table("Metric | main\n--- | ---\nCPU | 10 ms"))
+        self.assertFalse(has_table("| Plugin | Notes |\n| --- | --- |\n| Groq | moved to the v2 API |"))
         # A row without pipes still belongs to the table; a blank line ends it.
         self.assertTrue(has_table("| Metric | main | PR |\n| --- | --- | --- |\nWarmup\nCPU | 10 ms | 8 ms"))
         self.assertFalse(has_table("| Metric | main | PR |\n| --- | --- | --- |\n\nWe saved 10 ms."))

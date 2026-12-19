@@ -217,8 +217,9 @@ rules as the macOS app:
 
 Upload screenshots and clips with GitHub CLI 2.102 or later, for example
 `gh pr edit <number> --body-file body.md --attach ./shot.png`; a
-`![alt](./shot.png)` reference becomes an attachment URL. Never commit them to
-the repository. `capture-typewhisper-windows-ui.ps1` in the maintainer's dev
+`![alt](./shot.png)` reference becomes an attachment URL. The CLI upload needs
+push access to the repository; without it, drag the files into the description
+in the browser. Never commit them to the repository. `capture-typewhisper-windows-ui.ps1` in the maintainer's dev
 tools captures settings pages from a test profile. Editing the description runs
 the check again.
 

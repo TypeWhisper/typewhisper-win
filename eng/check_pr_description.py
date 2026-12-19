@@ -49,7 +49,8 @@ UI_CODE = re.compile(
     r"CheckBox|RadioButton|ComboBox|ComboBoxItem|ListView|GridView|ItemsRepeater|Slider|ProgressBar|ProgressRing|"
     r"InfoBar|InfoBadge|ContentDialog|Flyout|MenuFlyout|MenuFlyoutItem|ToolTip|TeachingTip|Expander|NumberBox|"
     r"FontIcon|SymbolIcon|ImageIcon|Image|Border|Grid|StackPanel|ScrollViewer|Run|Hyperlink|ChoicePicker)\b"
-    r"|\.(?:Text|Content|Header|PlaceholderText|Title|Glyph|Foreground|Background|FontSize|FontWeight|Padding|"
+    # Member assignments and object initializer entries (`FontSize = 18,`), not comparisons.
+    r"|(?:^|[.{,]\s*)(?:Text|Content|Header|PlaceholderText|Title|Glyph|Foreground|Background|FontSize|FontWeight|Padding|"
     r"Margin|Width|Height|MinWidth|MaxWidth|CornerRadius|Visibility)\s*=(?!=)"
     r"|\bAutomationProperties\.SetName\s*\(|\bToolTipService\.SetToolTip\s*\("
 )
@@ -65,7 +66,7 @@ def has_media(text):
 
 
 def has_table(text):
-    """A Markdown table with at least two columns and a row that holds a number."""
+    """A Markdown table with at least two columns and a row with numbers in two cells, for main and the PR."""
     lines = text.splitlines()
     for index in range(1, len(lines)):
         delimiter = lines[index].strip()
@@ -78,13 +79,16 @@ def has_table(text):
         for row in lines[index + 1:]:
             if not row.strip() or row.lstrip().startswith(("#", ">", "```", "~~~")) or LIST_ITEM.match(row):
                 break
-            if re.search(r"\d", row):
+            if len([cell for cell in row.strip().strip("|").split("|") if re.search(r"\d", cell)]) >= 2:
                 return True
     return False
 
 
 def changed_lines(diff):
-    """Added and removed lines per file from `git diff -U0` output, without comment-only lines."""
+    """Added and removed lines per file from `git diff -U0` output, without comment-only lines.
+
+    A line is not cut at `//`, which also starts URLs in string literals.
+    """
     result = {}
     current = old = None
     in_header = False
@@ -100,8 +104,8 @@ def changed_lines(diff):
         elif line.startswith("@@"):
             in_header = False
         elif current and not in_header and line[:1] in ("+", "-"):
-            code = line[1:].split("//", 1)[0].strip()
-            if code:
+            code = line[1:].strip()
+            if code and not code.startswith(("//", "/*", "*")):
                 result.setdefault(current, []).append(code)
     return result
 
@@ -153,7 +157,8 @@ def check(title, body, paths, lines_by_file):
 
 
 def git(*arguments):
-    return subprocess.run(["git", *arguments], check=True, capture_output=True, text=True, encoding="utf-8").stdout
+    # Without quotePath, Git quotes non-ASCII paths in both the name list and the patch headers.
+    return subprocess.run(["git", "-c", "core.quotePath=false", *arguments], check=True, capture_output=True, text=True, encoding="utf-8").stdout
 
 
 def main(argv=None):
