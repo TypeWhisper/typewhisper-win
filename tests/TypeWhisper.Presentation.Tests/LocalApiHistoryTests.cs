@@ -129,6 +129,53 @@ public sealed class LocalApiHistoryTests
             json.RootElement.GetProperty("error").GetProperty("code").GetString());
     }
 
+    // Runs each continuation on the thread pool, with itself as the current context.
+    private sealed class MarkedContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback callback, object? state) => ThreadPool.QueueUserWorkItem(_ =>
+        {
+            var previous = Current;
+            SetSynchronizationContext(this);
+            try { callback(state); }
+            finally { SetSynchronizationContext(previous); }
+        });
+    }
+
+    [Fact]
+    public async Task DeleteReturnsToTheCallersContextAfterHistoryLoads()
+    {
+        var entry = Entry("text");
+        var (api, service) = Create(entry);
+        var loading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.Setup(s => s.EnsureLoadedAsync()).Returns(loading.Task);
+        SynchronizationContext? deletedOn = null;
+        service.Setup(s => s.DeleteRecord(entry.Id)).Callback(() =>
+        {
+            deletedOn = SynchronizationContext.Current;
+            service.SetupGet(s => s.Records).Returns(Array.Empty<TranscriptionRecord>());
+        });
+        var context = new MarkedContext();
+        var previous = SynchronizationContext.Current;
+        Task<LocalApiResponse> request;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try { request = api.HandleAsync(Request("DELETE", ("id", entry.Id))); }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+        loading.SetResult();
+        Assert.Equal(200, (await request).StatusCode);
+        Assert.Same(context, deletedOn);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task MissingIdIsRejectedBeforeHistoryLoads(string? id)
+    {
+        var (api, service) = Create();
+        service.Setup(s => s.EnsureLoadedAsync()).ThrowsAsync(new IOException());
+        Assert.Equal(400, (await api.HandleAsync(Request("DELETE", ("id", id)))).StatusCode);
+        service.Verify(s => s.EnsureLoadedAsync(), Times.Never);
+    }
+
     [Fact]
     public async Task CancellationDuringLoadCannotDeleteLater()
     {

@@ -42,7 +42,9 @@ public sealed class LocalApiHistory(HistoryReader reader, HistoryActions actions
         {
             var id = request.Query.GetValueOrDefault("id");
             if (string.IsNullOrWhiteSpace(id)) return Error(400, "Missing or invalid 'id' query parameter");
-            var snapshot = await reader.ReadAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            // Stay on the caller's context while History loads: in the app that is the UI thread, which owns the sync
+            // state a deletion changes.
+            var snapshot = await reader.ReadAsync(cancellationToken: cancellationToken);
             var record = snapshot.FirstOrDefault(record => record.Id == id);
             // Preserve opaque Windows identities while accepting UUID casing used by macOS clients.
             var isUuid = Guid.TryParseExact(id, "D", out var uuid);
