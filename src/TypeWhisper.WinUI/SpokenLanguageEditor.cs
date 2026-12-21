@@ -55,9 +55,10 @@ internal sealed class SpokenLanguageEditor
         var options = selectable.Distinct().Select(code => new Choice(code, LanguageName(code), detail));
         if (supported.Count == 0) options = options.OrderBy(choice => choice.Label, StringComparer.CurrentCulture);
         if (_session.DetectsLanguage) options = options.Prepend(new("auto", LanguageName("auto"), Loc.T("Language detection by the model")));
-        // A saved language the model does not list stays visible, so it can be removed.
+        // A saved language the model does not list stays visible, so it can be removed. A regional one can still be used.
         if (several) options = options.Concat(selected.Except(selectable, StringComparer.OrdinalIgnoreCase)
-            .Select(code => new Choice(code, Loc.T("{0} (unavailable)", LanguageName(code)), Loc.T("Not supported by this provider."))));
+            .Select(code => SpokenLanguageSelection.Listed(code, selectable) is not null ? new Choice(code, LanguageName(code), detail)
+                : new Choice(code, Loc.T("{0} (unavailable)", LanguageName(code)), Loc.T("Not supported by this provider."))));
         var choices = options.ToArray();
         if (several) Picker.SetOptions(choices, selected.Count == 0 ? ["auto"] : selected,
             selected.Count == 0 ? LanguageName("auto") : string.Join(", ", selected.Select(LanguageName)));

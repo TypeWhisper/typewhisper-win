@@ -190,6 +190,8 @@ them. What a transcription engine gets:
   `SupportedLanguages` lists, in the user's order. An engine without a language list gets all of
   them.
 
+A regional selection such as `en-US` arrives as `en` at an engine that lists only `en`.
+
 An engine opts in for the selected model and implements the matching methods:
 
 | Audio | Property | Methods |

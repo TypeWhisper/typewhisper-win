@@ -32,7 +32,7 @@ public static class SpokenLanguageSelection
     public static SpokenLanguageRequest Resolve(IReadOnlyList<string> selected, IReadOnlyList<string> supported, bool acceptsHints)
     {
         var codes = supported.Count == 0 ? acceptsHints ? selected : []
-            : selected.Select(code => supported.FirstOrDefault(item => item.Equals(code, StringComparison.OrdinalIgnoreCase))).OfType<string>().ToArray();
+            : selected.Select(code => Listed(code, supported)).OfType<string>().Distinct().ToArray();
         return codes.Count switch
         {
             0 => SpokenLanguageRequest.Automatic,
@@ -40,6 +40,13 @@ public static class SpokenLanguageSelection
             _ => acceptsHints ? new("auto", codes) : new(codes[0], [])
         };
     }
+
+    /// <summary>The language as the engine lists it, or null: "en-US" becomes "en" for an engine that lists only "en".</summary>
+    public static string? Listed(string code, IReadOnlyList<string> supported) =>
+        Find(code, supported) ?? Find(code.Split('-', '_')[0], supported);
+
+    private static string? Find(string code, IReadOnlyList<string> supported) =>
+        supported.FirstOrDefault(item => item.Equals(code, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Reads the saved selection of the plugin these settings belong to.</summary>
     /// <param name="settings">The plugin's settings.</param>

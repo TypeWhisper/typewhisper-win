@@ -19,6 +19,11 @@ public sealed class SpokenLanguageSelectionTests : IDisposable
     [InlineData("xx,de", "en,de", true, "de", "")]
     // An engine that accepts one language gets the first it supports.
     [InlineData("fr,de,en", "en,de", false, "de", "")]
+    // A regional language is asked for as listed, otherwise without the region, and only once.
+    [InlineData("pt-BR", "pt,pt-BR", true, "pt-BR", "")]
+    [InlineData("en-US", "de,en", false, "en", "")]
+    [InlineData("en-US,de,en-GB", "de,en", true, "auto", "en,de")]
+    [InlineData("zh-Hant", "zh-Hans,en", true, "auto", "")]
     // Nothing usable is automatic detection, also for an engine that takes no language at all.
     [InlineData("", "en,de", true, "auto", "")]
     [InlineData("xx", "en,de", false, "auto", "")]
