@@ -230,6 +230,162 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
     }
 
     [Theory]
+    // On Windows 1.3 the first entry had the ID that the second one has on both platforms.
+    [InlineData("ば", "は", false)]
+    [InlineData("が", "か", true)]
+    public async Task DeletingAnEntryWhoseIdWasAnotherEntrysOldWindowsIdIsPublished(string kept, string deleted, bool snippets)
+    {
+        var store = Catalog(snippets, (kept, Date(10)), (deleted, Date(11)));
+        var state = new CloudFolderSyncState { DeviceId = Own };
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(20));
+
+        Remove(store, deleted);
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+
+        Assert.Equal(Id(deleted, snippets), Assert.Single(OwnDeletions()).ItemId);
+        Assert.Equal([kept], Keys(store));
+        Assert.Equal([kept], await KeysOnANewDevice());
+        Assert.Equal(0, (await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(40))).OperationsWritten);
+    }
+
+    [Fact]
+    public async Task DeletingAnEntryReceivedFromTheMacIsPublishedWhileItsVoicedFormExists()
+    {
+        foreach (var (original, seconds) in new[] { ("ば", 10), ("は", 11) })
+            WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(Entry(original, null, Date(seconds)), Id(original), "mac"), "mac");
+        var store = new Store([]);
+        var state = new CloudFolderSyncState { DeviceId = Own };
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(20));
+
+        Remove(store, "は");
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+
+        Assert.Equal(Id("は"), Assert.Single(OwnDeletions()).ItemId);
+        Assert.Equal(["ば"], Keys(store));
+    }
+
+    [Theory]
+    // The local time has more precision than the folder, where it is rounded up.
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReplacingAnEntryWithItsVoicedFormPublishesTheDeletion(bool receivedFromTheMac)
+    {
+        var time = Date(10).AddTicks(7_000);
+        var store = new Store([Entry("は", null, time)]);
+        var state = new CloudFolderSyncState { DeviceId = Own };
+        if (receivedFromTheMac)
+        {
+            WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(store.DictionaryEntries[0], Id("は"), "mac", "received"), "mac");
+            state.AppliedOperationIds = ["received"];
+            state.KnownLocalItemIds = [Id("は")];
+            state.ExportedItemVersions = new() { [Id("は")] = "dictionary-v3|2023-11-14T22:13:30.000Z" };
+        }
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(20));
+
+        store.DictionaryEntries[0] = Entry("ば", null, Date(25));
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+
+        Assert.Equal(Id("は"), Assert.Single(OwnDeletions()).ItemId);
+        Assert.Equal(["ば"], Keys(store));
+        Assert.Equal(["ば"], await KeysOnANewDevice());
+    }
+
+    [Fact]
+    public async Task AccentedAndPlainLatinSpellingsAreOneItemAndDeletingOneSpellingDeletesNothingElsewhere()
+    {
+        // The Mac folds Latin diacritics, so é and e share an ID there and here.
+        Assert.Equal(Id("e"), Id("é"));
+        var store = Catalog(snippets: false, ("é", Date(10)), ("e", Date(11)));
+        var state = new CloudFolderSyncState { DeviceId = Own };
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(20));
+
+        Remove(store, "e");
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+        Assert.Empty(OwnDeletions());
+
+        Remove(store, "é");
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(40));
+        Assert.Equal(Id("e"), Assert.Single(OwnDeletions()).ItemId);
+        Assert.Empty(await KeysOnANewDevice());
+    }
+
+    [Theory]
+    [InlineData("ば", "は", false)]
+    [InlineData("が", "か", true)]
+    public async Task UpdateDoesNotDeleteTheMacsEntryUnderTheOldIdOfALocalEntry(string local, string onTheMac, bool snippets)
+    {
+        // Windows 1.3 saw both as one item and kept its newer spelling; the Mac kept both.
+        var store = Catalog(snippets, (local, Date(11)));
+        var state = StateOfWindows13(store, local, snippets, Date(11));
+        WritePeerOperation(Upsert(onTheMac, onTheMac, snippets, Date(10), "mac", "mac-entry"), "mac");
+        state.AppliedOperationIds.Add("mac-entry");
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(40));
+
+        Assert.Empty(OwnDeletions());
+        Assert.Contains(local, Keys(store));
+        Assert.Equal(new[] { local, onTheMac }.Order(StringComparer.Ordinal), await KeysOnANewDevice());
+    }
+
+    [Theory]
+    [InlineData("ば", "は", false)]
+    [InlineData("が", "か", true)]
+    public async Task EntryDeletedAroundTheUpdateIsPublishedAndItsVoicedFormStays(string kept, string deleted, bool snippets)
+    {
+        // Windows 1.3 published both under one ID, the plain one last. It was deleted before the first sync after the update.
+        var store = Catalog(snippets, (kept, Date(10)));
+        var state = StateOfWindows13(store, kept, snippets, Date(10));
+        WriteOwn(Upsert(deleted, deleted, snippets, Date(11), Own, "own-entry"));
+        state.AppliedOperationIds.Add("own-entry");
+        state.ExportedItemVersions = new() { [Id(deleted, snippets)] = (snippets ? "" : "dictionary-v3|") + "2023-11-14T22:13:31.000Z" };
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+
+        Assert.Equal(Id(deleted, snippets), Assert.Single(OwnDeletions()).ItemId);
+        // The old upsert carries the deleted entry's ID for the one that stays. The deletion must not follow it.
+        Assert.Equal([kept], Keys(store));
+        Assert.Equal([kept], await KeysOnANewDevice());
+    }
+
+    [Fact]
+    public async Task DeletionWaitsUntilTheFolderShowsWhichEntryItsIdNames()
+    {
+        var store = Catalog(snippets: false, ("ば", Date(10)), ("は", Date(11)));
+        var state = new CloudFolderSyncState { DeviceId = Own };
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(20));
+        var file = OperationFiles(Own).Single(path => Read(path).ItemId == Id("は"));
+        var content = File.ReadAllText(file);
+        File.WriteAllText(file, "{");
+
+        // Without the upsert of は, a Mac could take its ID for the old one of ば.
+        Remove(store, "は");
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+        Assert.All(OperationFiles(Own).Where(path => path != file), path => Assert.Equal(CloudFolderSyncOperationKind.Upsert, Read(path).Kind));
+
+        File.WriteAllText(file, content);
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(40));
+        Assert.Equal(Id("は"), Assert.Single(OwnDeletions()).ItemId);
+        Assert.Equal(["ば"], Keys(store));
+    }
+
+    [Fact]
+    public async Task DeletedUpsertStaysWhileItsIdIsAlsoAnotherEntrysOldId()
+    {
+        WriteOwn(Upsert("は", "は", snippets: false, Date(10), Own, "plain"));
+        WriteOwn(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, Id("は"), Own, Date(20), "delete"));
+        WritePeerOperation(Upsert("ば", "ば", snippets: false, Date(10), "peer", "voiced"), "peer");
+
+        // Without the upsert, a new Mac would apply the deletion to ば.
+        Assert.Equal(["ば"], Keys(await SyncEmptyDevice(MuchLater)));
+        Assert.Equal(["delete", "plain"], OwnOperationIds());
+
+        File.Delete(Assert.Single(OperationFiles("peer")));
+        await SyncEmptyDevice(MuchLater);
+        Assert.Equal(["delete"], OwnOperationIds());
+    }
+
+    [Theory]
     [InlineData(4_999, "2023-11-14T22:13:20.000Z")]
     [InlineData(5_000, "2023-11-14T22:13:20.001Z")]
     [InlineData(9_999_999, "2023-11-14T22:13:21.000Z")]
@@ -529,6 +685,52 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
             .Normalize(NormalizationForm.FormC);
         return prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(key)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
     }
+
+    private static string Id(string key, bool snippets = false) => snippets
+        ? UserDataSyncIdentity.SnippetItemId(key) : UserDataSyncIdentity.DictionaryItemId(UserDataSyncDictionaryEntryType.Term, key);
+
+    private static Store Catalog(bool snippets, params (string Key, DateTime UpdatedAt)[] items) => snippets
+        ? new([], items.Select(item => Snippet(item.Key, item.UpdatedAt)))
+        : new(items.Select(item => Entry(item.Key, null, item.UpdatedAt)));
+
+    private static CloudFolderSyncOperation Upsert(string key, string idKey, bool snippets, DateTime updatedAt, string device, string operationId) => snippets
+        ? CloudFolderSyncOperation.UpsertSnippet(Snippet(key, updatedAt), Id(idKey, snippets), device, operationId)
+        : CloudFolderSyncOperation.UpsertDictionary(Entry(key, null, updatedAt), Id(idKey, snippets), device, operationId);
+
+    // The folder and state after Windows 1.3 synced this entry under the ID without its nonspacing marks.
+    private CloudFolderSyncState StateOfWindows13(Store store, string key, bool snippets, DateTime updatedAt)
+    {
+        var legacy = LegacyId(key, snippets ? "snippet:" : "dictionary:term:");
+        Assert.NotEqual(Id(key, snippets), legacy);
+        WriteOwn(Upsert(key, key, snippets, updatedAt, Own, "legacy") with { ItemId = legacy });
+        Assert.Equal([key], Keys(store));
+        return new CloudFolderSyncState
+        {
+            DeviceId = Own, KnownLocalItemIds = [legacy], AppliedOperationIds = ["legacy"],
+            ExportedItemVersions = new() { [legacy] = (snippets ? "" : "dictionary-v3|") + updatedAt.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture) }
+        };
+    }
+
+    private static void Remove(Store store, string key)
+    {
+        store.DictionaryEntries.RemoveAll(entry => entry.Original == key);
+        store.Snippets.RemoveAll(snippet => snippet.Trigger == key);
+    }
+
+    private static string[] Keys(Store store) => store.DictionaryEntries.Select(entry => entry.Original)
+        .Concat(store.Snippets.Select(snippet => snippet.Trigger)).Order(StringComparer.Ordinal).ToArray();
+
+    private async Task<string[]> KeysOnANewDevice()
+    {
+        var store = new Store([]);
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, new CloudFolderSyncState { DeviceId = "new" }, Entitled, Date(50));
+        return Keys(store);
+    }
+
+    private static CloudFolderSyncOperation Read(string file) => CloudFolderSyncJson.Deserialize<CloudFolderSyncOperation>(File.ReadAllText(file))!;
+
+    private CloudFolderSyncOperation[] OwnDeletions() =>
+        OperationFiles(Own).Select(Read).Where(operation => operation.Kind == CloudFolderSyncOperationKind.Delete).ToArray();
 
     private static string ItemId(UserDataSyncDictionaryEntry entry) =>
         UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex);

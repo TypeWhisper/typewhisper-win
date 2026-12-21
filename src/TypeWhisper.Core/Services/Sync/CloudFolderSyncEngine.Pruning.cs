@@ -50,7 +50,8 @@ public static partial class CloudFolderSyncEngine
             if (operation.Kind == CloudFolderSyncOperationKind.Delete)
                 return wins && ItemIds(operation, resolvedIds).Any(id => folder.UnsupportedItemIds.Contains(id) ||
                     byItemId.GetValueOrDefault(id, []).Any(other => !IsSame(other, operation)));
-            return wins || HidesLegacyCorrection(operation, survivedFoldedConflict: itemId is not null) || SuppliesAlias(operation);
+            return wins || HidesLegacyCorrection(operation, survivedFoldedConflict: itemId is not null) ||
+                SuppliesAlias(operation) || NamesDeletedItem(operation);
         }
 
         // Version-1 corrections share one folded ID, where the newest hides the others. Without a literal, an older
@@ -62,6 +63,12 @@ public static partial class CloudFolderSyncEngine
         // A version-1 deletion under an old ID finds its entry only through an upsert that knows this ID.
         bool SuppliesAlias(CloudFolderSyncOperation operation) => operation.SchemaVersion == 1 &&
             LegacyIds(operation).Any(id => id != FoldedId(operation) && legacyDeletes.ContainsKey(id));
+
+        // The deleted entry's ID can be the old Windows ID of another entry (は for ば). Without an upsert of the
+        // deleted entry, a new device could apply the deletion to the other one.
+        bool NamesDeletedItem(CloudFolderSyncOperation operation) => operation.SchemaVersion == 1 && legacyDeletes.ContainsKey(FoldedId(operation)) &&
+            byItemId[FoldedId(operation)].Any(other => other is { SchemaVersion: 1, Kind: CloudFolderSyncOperationKind.Upsert } &&
+                FoldedId(other) != FoldedId(operation));
     }
 
     private static bool IsLegacyDelete(CloudFolderSyncOperation operation) =>

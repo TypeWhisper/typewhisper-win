@@ -379,7 +379,9 @@ public static partial class CloudFolderSyncEngine
         var initialSnapshot = store.Snapshot();
         var initialRecords = RecordsFrom(initialSnapshot);
         var legacyRegexIds = new Dictionary<string, string>(StringComparer.Ordinal);
-        var knownState = WithoutLegacyWindowsIds(state, initialSnapshot, initialRecords);
+        var knownState = WithoutLegacyWindowsIds(state, initialSnapshot, initialRecords,
+            () => ReadOperations(operationsPath, cancellationToken).Operations.Where(operation => IsPlausible(operation, syncNow)),
+            out var postponedDeletions);
         var publicationState = knownState;
         if (knownState.KnownLocalItemIds.Any(id => id.StartsWith("dictionary:correction:", StringComparison.Ordinal) &&
             (!knownState.ExportedItemVersions.TryGetValue(id, out var version) || !version.StartsWith("dictionary-v3|", StringComparison.Ordinal))))
@@ -442,6 +444,11 @@ public static partial class CloudFolderSyncEngine
             pair => pair.Key,
             pair => pair.Value.Version,
             StringComparer.Ordinal);
+        foreach (var (id, version) in postponedDeletions)
+        {
+            if (!state.KnownLocalItemIds.Add(id)) continue;
+            if (version is not null) state.ExportedItemVersions[id] = version;
+        }
         // Publish metadata the sender left out and migrated v1 regex entries once.
         foreach (var mutation in mutations.OfType<UserDataSyncMutation.UpsertDictionary>())
         {
@@ -476,21 +483,60 @@ public static partial class CloudFolderSyncEngine
     // entry is then published once more under the ID the Mac uses, so devices that still use the old IDs learn the
     // new one and can match later deletions to their entry. The old ID of an entry deleted here stays known, so its
     // deletion is still published.
+    //
+    // The old ID of one entry can be the current ID of another: は for ば. It is then forgotten only if it did not
+    // stand for that other entry in the last pass. If it did, the deletion is published once the folder holds an
+    // upsert of the deleted entry. That upsert tells every device which of the two the ID names; without it, a Mac
+    // could take it for the old ID of the entry that is still here. Until then the deletion is postponed.
     private static CloudFolderSyncState WithoutLegacyWindowsIds(
-        CloudFolderSyncState state, UserDataSyncSnapshot snapshot, IReadOnlyDictionary<string, CloudFolderSyncRecord> records)
+        CloudFolderSyncState state, UserDataSyncSnapshot snapshot, IReadOnlyDictionary<string, CloudFolderSyncRecord> records,
+        Func<IEnumerable<CloudFolderSyncOperation>> readOperations, out IReadOnlyDictionary<string, string?> postponedDeletions)
     {
         // Every entry counts, not only the newest of those that share an ID now (Straße and Strasse).
-        var retired = snapshot.DictionaryEntries
+        var renamed = snapshot.DictionaryEntries
             .Where(entry => !Ascii.IsValid(entry.Original))
-            .Select(entry => UserDataSyncIdentity.LegacyDictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex))
+            .Select(entry => (LegacyId: UserDataSyncIdentity.LegacyDictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex),
+                CurrentId: UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex), entry.UpdatedAt))
             .Concat(snapshot.Snippets.Where(snippet => !Ascii.IsValid(snippet.Trigger))
-                .Select(snippet => UserDataSyncIdentity.LegacySnippetItemId(snippet.Trigger)))
+                .Select(snippet => (LegacyId: UserDataSyncIdentity.LegacySnippetItemId(snippet.Trigger),
+                    CurrentId: UserDataSyncIdentity.SnippetItemId(snippet.Trigger), snippet.UpdatedAt)))
+            .ToLookup(entry => entry.LegacyId, StringComparer.Ordinal);
+        var retired = renamed.Select(entries => entries.Key)
             // An entry respelled since the last sync (Straße to STRASSE) is found through the key in the old ID.
             .Concat(state.KnownLocalItemIds.Where(id => !records.ContainsKey(id) &&
                 UserDataSyncIdentity.CurrentItemId(id) is { } current && records.ContainsKey(current)))
             // An old ID that is now another local entry's ID stays with that entry.
             .Where(id => state.KnownLocalItemIds.Contains(id) && !records.ContainsKey(id))
             .ToHashSet(StringComparer.Ordinal);
+
+        var postponed = new Dictionary<string, string?>(StringComparer.Ordinal);
+        postponedDeletions = postponed;
+        // Only an ID that this version could have given an entry too is ambiguous. Straße's old ID is not.
+        var ambiguous = retired.Where(id => UserDataSyncIdentity.CurrentItemId(id) is null).ToArray();
+        if (ambiguous.Length > 0)
+        {
+            var upserts = readOperations()
+                .Where(operation => operation.SchemaVersion == 1 && operation.Kind == CloudFolderSyncOperationKind.Upsert &&
+                    (operation.DeviceId == state.DeviceId || state.AppliedOperationIds.Contains(operation.OperationId)) &&
+                    IsValidOperation(operation) && operation.Dictionary?.IsRegex != true)
+                .ToLookup(FoldedId, StringComparer.Ordinal);
+            foreach (var id in ambiguous)
+            {
+                var version = state.ExportedItemVersions.GetValueOrDefault(id);
+                // The old version never used the current ID of such an entry, so both were known to this version.
+                if (renamed[id].Any(entry => state.KnownLocalItemIds.Contains(entry.CurrentId)))
+                {
+                    if (!upserts.Contains(id)) postponed[id] = version;
+                    else retired.Remove(id);
+                }
+                // Otherwise the entry that is here was added since, or the old version synced it under this ID.
+                else if (upserts[id].Any(operation => operation.DeviceId == state.DeviceId) ||
+                    !renamed[id].Any(entry => IsExportedVersion(version, entry.UpdatedAt)) &&
+                    upserts[id].Any(operation => IsExportedVersion(version, operation.Dictionary?.UpdatedAt ?? operation.Snippet!.UpdatedAt)))
+                    retired.Remove(id);
+            }
+        }
+
         return retired.Count == 0 ? state : state with
         {
             KnownLocalItemIds = state.KnownLocalItemIds.Except(retired, StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal),
@@ -498,6 +544,11 @@ public static partial class CloudFolderSyncEngine
                 .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)
         };
     }
+
+    // Versions truncate the local time, while operations round it, so an operation can be a millisecond later.
+    private static bool IsExportedVersion(string? version, DateTime updatedAt) =>
+        version?[(version.LastIndexOf('|') + 1)..] is { } time &&
+        (time == VersionString(updatedAt) || time == VersionString(updatedAt.AddMilliseconds(-1)));
 
     // The folded version-1 ID of a correction, followed by the one Windows 1.3 and older used if it differs.
     private static IEnumerable<string> FoldedIds(UserDataSyncDictionaryEntry entry) => new[]
@@ -634,8 +685,7 @@ public static partial class CloudFolderSyncEngine
         IReadOnlyList<CloudFolderSyncOperation> operations, IReadOnlyDictionary<string, CloudFolderSyncRecord> local,
         out IReadOnlyCollection<string> observedOperationIds)
     {
-        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
-        var windowsAliases = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var legacyIds = new LegacyItemIds();
         void Remember(CloudFolderSyncRecord record)
         {
             var legacy = record.Dictionary is { } d ? $"dictionary:{UserDataSyncIdentity.JsonName(d.EntryType)}:{UserDataSyncIdentity.NormalizedKey(d.Original)}"
@@ -644,12 +694,12 @@ public static partial class CloudFolderSyncEngine
             var target = record.Dictionary is { } entry
                 ? UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original)
                 : record.ItemId;
-            aliases[legacy] = target;
+            legacyIds.AddItem(target, legacy);
             // Deletions from devices that still use the old Windows IDs.
             var windowsIds = record.Dictionary is { } dictionary
                 ? LegacyWindowsAliases($"dictionary:{UserDataSyncIdentity.JsonName(dictionary.EntryType)}:", dictionary.Original)
                 : record.Snippet is { } snippet ? LegacyWindowsAliases("snippet:", snippet.Trigger) : [];
-            foreach (var id in windowsIds) AddWindowsAlias(windowsAliases, id, target);
+            foreach (var id in windowsIds) legacyIds.AddWindowsAlias(id, target);
         }
         foreach (var record in local.Values) Remember(record);
         CloudFolderSyncOperation PreserveLegacyRegexMode(CloudFolderSyncOperation operation)
@@ -675,10 +725,9 @@ public static partial class CloudFolderSyncEngine
             var id = operation.Dictionary is { } entry
                 ? UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original)
                 : UserDataSyncIdentity.SnippetItemId(operation.Snippet!.Trigger);
-            aliases[operation.ItemId] = id;
+            legacyIds.AddItem(id, operation.ItemId);
             Remember(new(operation.Collection, id, operation.UpdatedAt, "", operation.Dictionary, operation.Snippet));
         }
-        MergeWindowsAliases(windowsAliases, aliases);
         var legacyWinners = LegacyWinningOperations(valid);
         var canonical = valid.Where(operation => operation.SchemaVersion != 1 || operation.Kind != CloudFolderSyncOperationKind.Upsert ||
             operation.Dictionary is not { EntryType: UserDataSyncDictionaryEntryType.Correction } entry ||
@@ -693,30 +742,42 @@ public static partial class CloudFolderSyncEngine
         }).ToArray();
         return canonical.Select(operation => operation.SchemaVersion == 1 && operation.Kind == CloudFolderSyncOperationKind.Delete &&
             (operation.ItemId.StartsWith(UserDataSyncIdentity.RegexCorrectionPrefix, StringComparison.Ordinal) || !local.ContainsKey(operation.ItemId))
-                ? operation with { ItemId = LegacyItemId(operation.ItemId, aliases) } : operation).ToArray();
+                ? operation with { ItemId = legacyIds.Resolve(operation.ItemId) } : operation).ToArray();
     }
 
-    // An old Windows ID that fits two different entries names neither, so its deletion is not applied to either.
-    private static void AddWindowsAlias(Dictionary<string, string?> aliases, string id, string target)
+    // The items that the IDs of schema 1 deletions stand for.
+    private sealed class LegacyItemIds
     {
-        if (!aliases.TryAdd(id, target) && aliases[id] != target) aliases[id] = null;
-    }
+        private readonly HashSet<string> _items = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string?> _aliases = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, string?> _windowsAliases = new(StringComparer.Ordinal);
 
-    // An ID that an upsert carried itself takes precedence over a derived one.
-    private static void MergeWindowsAliases(Dictionary<string, string?> windowsAliases, Dictionary<string, string> aliases)
-    {
-        foreach (var (id, target) in windowsAliases)
-            if (target is not null) aliases.TryAdd(id, target);
-    }
+        public void AddItem(string itemId, string alias)
+        {
+            _items.Add(itemId);
+            if (alias != itemId) Add(_aliases, alias, itemId);
+        }
 
-    private static string LegacyItemId(string itemId, IReadOnlyDictionary<string, string> aliases)
-    {
-        if (aliases.TryGetValue(itemId, out var canonical)) return canonical;
-        // A v1 Base64URL suffix cannot contain a colon. In schema 1 this tag is
-        // part of a raw literal, never an exact-pattern v2 identity.
-        return itemId.StartsWith(UserDataSyncIdentity.RegexCorrectionPrefix, StringComparison.Ordinal)
-            ? UserDataSyncIdentity.DictionaryItemId(UserDataSyncDictionaryEntryType.Correction, itemId["dictionary:correction:".Length..])
-            : itemId;
+        public void AddWindowsAlias(string alias, string itemId) => Add(_windowsAliases, alias, itemId);
+
+        // An old ID that fits two different entries names neither, so its deletion is not applied to either.
+        private static void Add(Dictionary<string, string?> aliases, string alias, string itemId)
+        {
+            if (!aliases.TryAdd(alias, itemId) && aliases[alias] != itemId) aliases[alias] = null;
+        }
+
+        public string Resolve(string itemId)
+        {
+            // As on the Mac, the current ID of one entry never stands for another that had it on Windows 1.3.
+            if (_items.Contains(itemId)) return itemId;
+            // An ID that an upsert carried itself takes precedence over a derived one.
+            if (_aliases.TryGetValue(itemId, out var alias) || _windowsAliases.TryGetValue(itemId, out alias)) return alias ?? itemId;
+            // A v1 Base64URL suffix cannot contain a colon. In schema 1 this tag is
+            // part of a raw literal, never an exact-pattern v2 identity.
+            return itemId.StartsWith(UserDataSyncIdentity.RegexCorrectionPrefix, StringComparison.Ordinal)
+                ? UserDataSyncIdentity.DictionaryItemId(UserDataSyncDictionaryEntryType.Correction, itemId["dictionary:correction:".Length..])
+                : itemId;
+        }
     }
 
     private static IReadOnlyDictionary<string, CloudFolderSyncOperation> LegacySynchronizedCorrections(
@@ -770,22 +831,20 @@ public static partial class CloudFolderSyncEngine
         IReadOnlyList<CloudFolderSyncOperation> operations)
     {
         var valid = operations.Where(operation => operation.SchemaVersion == 1 && IsValidOperation(operation)).ToArray();
-        var legacyAliases = new Dictionary<string, string>(StringComparer.Ordinal);
-        var windowsAliases = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var legacyIds = new LegacyItemIds();
         foreach (var operation in valid.Where(operation => operation.Dictionary is not null))
         {
             var entry = operation.Dictionary!;
             var key = UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original);
-            legacyAliases[operation.ItemId] = key;
-            legacyAliases[$"dictionary:{UserDataSyncIdentity.JsonName(entry.EntryType)}:{UserDataSyncIdentity.NormalizedKey(entry.Original)}"] = key;
+            legacyIds.AddItem(key, operation.ItemId);
+            legacyIds.AddItem(key, $"dictionary:{UserDataSyncIdentity.JsonName(entry.EntryType)}:{UserDataSyncIdentity.NormalizedKey(entry.Original)}");
             foreach (var id in LegacyWindowsAliases($"dictionary:{UserDataSyncIdentity.JsonName(entry.EntryType)}:", entry.Original))
-                AddWindowsAlias(windowsAliases, id, key);
+                legacyIds.AddWindowsAlias(id, key);
         }
-        MergeWindowsAliases(windowsAliases, legacyAliases);
         return WinningOperations(valid
             .Select(operation => operation.Dictionary is { } entry
                 ? operation with { ItemId = UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original) }
-                : operation with { ItemId = LegacyItemId(operation.ItemId, legacyAliases) }));
+                : operation with { ItemId = legacyIds.Resolve(operation.ItemId) }));
     }
 
     private static void Merge(
