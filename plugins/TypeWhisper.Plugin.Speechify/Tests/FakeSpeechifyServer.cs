@@ -72,11 +72,14 @@ internal sealed class FakeSocket(FakeSpeechifyServer server, int number) : ISpee
         return Task.CompletedTask;
     }
 
-    public Task SendBinaryAsync(ReadOnlyMemory<byte> data, CancellationToken ct)
+    /// <summary>Makes audio sends wait until they are cancelled, like a connection that stopped taking data.</summary>
+    public bool HoldsAudio { get; set; }
+
+    public async Task SendBinaryAsync(ReadOnlyMemory<byte> data, CancellationToken ct)
     {
         if (Aborted) throw new IOException("aborted");
+        if (HoldsAudio) await Task.Delay(Timeout.Infinite, ct);
         SentAudio.Enqueue(data.ToArray());
-        return Task.CompletedTask;
     }
 
     public async Task<string?> ReceiveAsync(CancellationToken ct)

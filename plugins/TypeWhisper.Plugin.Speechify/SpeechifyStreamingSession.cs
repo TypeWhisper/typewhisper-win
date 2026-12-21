@@ -12,7 +12,8 @@ namespace TypeWhisper.Plugin.Speechify;
 /// a new dictation before then: after four minutes at a pause Speechify reports, and after 4:40 at the latest. The earlier
 /// dictation gets <c>input.close</c> and finishes while the recording goes on. Audio goes out in frames of 100 ms to one
 /// second as it arrives; one task sends it, so a new dictation never misses audio while it opens and the host's sends
-/// never wait for Speechify. Each update is a preview of the whole text, and the whole final text arrives as one final
+/// never wait for Speechify. A frame Speechify does not take within ten seconds, or an earlier dictation that fails to
+/// finish, fails the session while the recording goes on. Each update is a preview of the whole text, and the whole final text arrives as one final
 /// event once every dictation finished. A session that fails makes the host transcribe the complete recording instead.
 /// </remarks>
 internal sealed class SpeechifyStreamingSession : IStreamingSession
@@ -28,10 +29,16 @@ internal sealed class SpeechifyStreamingSession : IStreamingSession
     internal static readonly TimeSpan ForcedRotation = TimeSpan.FromSeconds(280);
     /// <summary><c>dictation.done</c> followed <c>input.close</c> after 0.15 to 0.35 s in our tests.</summary>
     internal static readonly TimeSpan FinishTimeout = TimeSpan.FromSeconds(12);
+    /// <summary>
+    /// The host's sends return at once, so a connection that stops taking audio fails the session here, like the host's
+    /// own send limit, and the host transcribes the recording instead.
+    /// </summary>
+    internal static readonly TimeSpan DefaultSendTimeout = TimeSpan.FromSeconds(10);
 
     private readonly Opener _open;
     private readonly bool _verbatim;
     private readonly Func<TimeSpan> _clock;
+    private readonly TimeSpan _sendTimeout;
     private readonly Channel<byte[]> _audio = Channel.CreateUnbounded<byte[]>(new() { SingleReader = true, SingleWriter = true });
     private readonly CancellationTokenSource _lifetime = new();
     private readonly object _sync = new();
@@ -45,18 +52,20 @@ internal sealed class SpeechifyStreamingSession : IStreamingSession
 
     public event Action<StreamingTranscriptEvent>? TranscriptReceived;
 
-    private SpeechifyStreamingSession(Opener open, bool verbatim, Func<TimeSpan>? clock)
+    private SpeechifyStreamingSession(Opener open, bool verbatim, Func<TimeSpan>? clock, TimeSpan? sendTimeout)
     {
         _open = open;
         _verbatim = verbatim;
+        _sendTimeout = sendTimeout ?? DefaultSendTimeout;
         if (clock is null) { var watch = Stopwatch.StartNew(); _clock = () => watch.Elapsed; }
         else _clock = clock;
     }
 
     /// <summary>Opens the first dictation and returns once Speechify started it.</summary>
-    internal static async Task<SpeechifyStreamingSession> StartAsync(Opener open, bool verbatim, CancellationToken ct, Func<TimeSpan>? clock = null)
+    internal static async Task<SpeechifyStreamingSession> StartAsync(Opener open, bool verbatim, CancellationToken ct,
+        Func<TimeSpan>? clock = null, TimeSpan? sendTimeout = null)
     {
-        var session = new SpeechifyStreamingSession(open, verbatim, clock);
+        var session = new SpeechifyStreamingSession(open, verbatim, clock, sendTimeout);
         try
         {
             var first = await session.OpenDictationAsync(0, ct).ConfigureAwait(false);
@@ -102,7 +111,7 @@ internal sealed class SpeechifyStreamingSession : IStreamingSession
         var number = 0;
         var openedAt = _clock();
         var finishing = new List<Task<SpeechifyDictationResult>>();
-        var buffer = new MemoryStream();
+        using var buffer = new MemoryStream();
         try
         {
             await foreach (var chunk in _audio.Reader.ReadAllAsync(ct).ConfigureAwait(false))
@@ -110,6 +119,8 @@ internal sealed class SpeechifyStreamingSession : IStreamingSession
                 buffer.Write(chunk);
                 while (buffer.Length >= MinimumFrameBytes)
                 {
+                    // A finished dictation that failed fails the session now, not when the recording ends.
+                    if (finishing.Find(static task => task.IsFaulted) is { } failed) await failed.ConfigureAwait(false);
                     if (ShouldMoveOn(current.SentSeconds, _clock() - openedAt, PauseReported(number)))
                     {
                         finishing.Add(FinishAsync(current, number, ct));
@@ -118,13 +129,13 @@ internal sealed class SpeechifyStreamingSession : IStreamingSession
                         openedAt = _clock();
                     }
                     var count = (int)Math.Min(buffer.Length, MaximumFrameBytes);
-                    await current.SendAudioAsync(buffer.GetBuffer().AsMemory(0, count), SpeechifyDictation.MaximumFrameBytes, ct).ConfigureAwait(false);
+                    await SendAsync(current, buffer.GetBuffer().AsMemory(0, count), ct).ConfigureAwait(false);
                     var rest = buffer.GetBuffer().AsSpan(count, (int)buffer.Length - count).ToArray();
                     buffer.SetLength(0);
                     buffer.Write(rest);
                 }
             }
-            if (buffer.Length > 0) await current.SendAudioAsync(buffer.GetBuffer().AsMemory(0, (int)buffer.Length), SpeechifyDictation.MaximumFrameBytes, ct).ConfigureAwait(false);
+            if (buffer.Length > 0) await SendAsync(current, buffer.GetBuffer().AsMemory(0, (int)buffer.Length), ct).ConfigureAwait(false);
             finishing.Add(FinishAsync(current, number, ct));
             var results = new List<SpeechifyDictationResult>();
             foreach (var task in finishing) results.Add(await task.ConfigureAwait(false));
@@ -136,6 +147,17 @@ internal sealed class SpeechifyStreamingSession : IStreamingSession
             // The finishing dictations fail with the aborted sockets; their faults are this one.
             foreach (var task in finishing) _ = task.ContinueWith(static t => t.Exception, TaskContinuationOptions.OnlyOnFaulted);
             throw;
+        }
+    }
+
+    private async Task SendAsync(SpeechifyDictation dictation, ReadOnlyMemory<byte> audio, CancellationToken ct)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(_sendTimeout);
+        try { await dictation.SendAudioAsync(audio, SpeechifyDictation.MaximumFrameBytes, deadline.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            throw SpeechifyErrors.Closed("stopped accepting audio");
         }
     }
 

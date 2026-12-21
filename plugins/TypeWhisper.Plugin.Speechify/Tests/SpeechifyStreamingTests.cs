@@ -128,6 +128,47 @@ public partial class SpeechifyTests
     }
 
     [Fact]
+    public async Task AConnectionThatStopsTakingAudioFailsTheSession()
+    {
+        var server = new FakeSpeechifyServer();
+        await using var session = await SpeechifyStreamingSession.StartAsync((onPartial, onSpeech, ct) => SpeechifyDictation.OpenAsync(
+            token => server.ConnectAsync("key", "formal", token), _ => Task.FromResult<string?>(null), onPartial, onSpeech, ct: ct),
+            verbatim: false, default, sendTimeout: TimeSpan.FromMilliseconds(200));
+        var socket = Assert.Single(server.Sockets);
+        socket.HoldsAudio = true;
+        var failure = await Assert.ThrowsAsync<PluginRequestException>(async () =>
+        {
+            for (var i = 0; i < 300; i++) { await session.SendAudioAsync(Seconds(0.2), default); await Task.Delay(10); }
+        });
+        Assert.Equal("Speechify stopped accepting audio.", failure.Message);
+        Assert.True(socket.Aborted);
+    }
+
+    [Fact]
+    public async Task AnEarlierDictationThatFailsToFinishFailsTheSessionWhileTheRecordingGoesOn()
+    {
+        var server = new FakeSpeechifyServer
+        {
+            OnText = (socket, text) => FakeSpeechifyServer.Type(text) != "input.close" ? []
+                : socket.Number == 0 ? [FakeSpeechifyServer.Error("internal_error")] : [FakeSpeechifyServer.Done("Second.", "second")]
+        };
+        var (plugin, _) = await ActivatedAsync(server);
+        await using var session = await plugin.StartStreamingAsync(null, default);
+        var first = Assert.Single(server.Sockets);
+        for (var i = 0; i < 250; i++) await session.SendAudioAsync(Seconds(1), default);
+        await WaitUntilAsync(() => first.Audio.Length == 250 * 32_000);
+        first.Server(FakeSpeechifyServer.Event("dictation.speech_ended"));
+        await Task.Delay(100);
+        var failure = await Assert.ThrowsAsync<PluginRequestException>(async () =>
+        {
+            for (var i = 0; i < 300; i++) { await session.SendAudioAsync(Seconds(0.2), default); await Task.Delay(10); }
+        });
+        Assert.Equal(SpeechifyErrors.Unavailable, failure.Message);
+        Assert.Equal(2, server.Sockets.Count);
+        Assert.True(server.Sockets.Last().Aborted);
+    }
+
+    [Fact]
     public async Task DisposingAnOpenSessionClosesItsDictationAtOnce()
     {
         var server = new FakeSpeechifyServer();

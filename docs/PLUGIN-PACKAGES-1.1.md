@@ -203,7 +203,8 @@ uses the text around the cursor. `TranscriptionRequestContext.DictationField` ho
   Null means the app is no longer in front or the read took longer than 500 ms.
 - The host offers a reader only for a dictation into the window it started in, and only while
   the managed settings let the engine receive text. Recordings, files, the HTTP API, workflows
-  that send the text to another app, dictation target plugins and preview-only streams get null.
+  that send the text to another app or an action, dictation target plugins and preview-only
+  streams get null.
 - The value flows with the call like the purpose. A plugin reads it in the streaming call,
   before its first await that may complete asynchronously, and keeps the reader for the session.
 

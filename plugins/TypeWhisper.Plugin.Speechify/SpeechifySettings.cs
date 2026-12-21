@@ -40,10 +40,10 @@ public sealed partial class SpeechifyPlugin
         new(FieldContextSetting, L("Text around the cursor", "Text um den Cursor"),
             L("With Send, each dictation also gives Speechify the app's name, the kind of field and up to 2,000 characters before and " +
               "after the cursor, so Homer can fit the text to the field. Password fields are never read, and neither are recordings, " +
-              "files or workflows that send the text to another app. Needs TypeWhisper 1.4 or later.",
+              "files or workflows that send the text to another app or an action. Needs TypeWhisper 1.4 or later.",
               "Mit Senden bekommt Speechify bei jedem Diktat auch den Namen der App, die Art des Felds und bis zu 2.000 Zeichen vor " +
               "und nach dem Cursor, damit Homer den Text an das Feld anpasst. Passwortfelder werden nie gelesen, ebenso wenig Aufnahmen, " +
-              "Dateien oder Workflows, die den Text an eine andere App schicken. Erfordert TypeWhisper 1.4 oder neuer."),
+              "Dateien oder Workflows, die den Text an eine andere App oder eine Aktion schicken. Erfordert TypeWhisper 1.4 oder neuer."),
             SendsFieldContext ? On : Off)
         {
             Choices = [new(Off, L("Don't send", "Nicht senden")), new(On, L("Send", "Senden"))],

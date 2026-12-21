@@ -58,7 +58,7 @@ public static class TranscriptionRequestContext
     /// The host offers it only while it starts the live stream of a dictation into the app the user dictates into
     /// (<see cref="ITranscriptionEnginePlugin.StartStreamingWithLanguageHintsAndPromptAsync"/> and the other streaming
     /// starts), and only when the managed settings let the engine receive text. It is null for recordings, files, the
-    /// HTTP API, workflows that send the text to another app, and on hosts before 1.4.0. A plugin reads the property in
+    /// HTTP API, workflows that send the text to another app or an action, and on hosts before 1.4.0. A plugin reads the property in
     /// that call, before its first await that may complete asynchronously, and keeps the reader for the session. A
     /// plugin that declares a <c>minHostVersion</c> below 1.4.0 reads it in a separate method and treats a
     /// <see cref="MissingMemberException"/> or <see cref="TypeLoadException"/> as null, since older hosts lack it.
