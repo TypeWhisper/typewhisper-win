@@ -1,6 +1,8 @@
+using TypeWhisper.Core.Interfaces;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Services;
 using TypeWhisper.Core.Services.Sync;
+using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
@@ -65,15 +67,13 @@ internal static partial class WinUICloudSync
         Changed?.Invoke();
     }
 
-    // Only deletions the user chose propagate; retention cleanup stays on this PC, as on macOS.
-    internal static void RecordHistoryDeletions(IReadOnlyCollection<string> ids, DateTime deletedAt)
-    {
-        if (!_history.Enabled || ids.Count == 0) return;
-        var next = CloneHistoryState();
-        foreach (var id in ids) next.ExplicitDeletions[HistoryFolderSync.SyncId(id).ToString()] = deletedAt;
-        try { SaveHistoryState(next); _history = next; }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("sync.history.deletions.save-failed", ex); }
-    }
+    // Call the returned actions on the UI thread, like everything else that changes the sync state.
+    internal static HistoryActions CreateHistoryActions(IHistoryService history) =>
+        HistoryDeletionSync.CreateActions(history, () => _history, next =>
+        {
+            try { SaveHistoryState(next); _history = next; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("sync.history.deletions.save-failed", ex); }
+        });
 
     private static async Task<string?> SyncHistoryAsync()
     {
