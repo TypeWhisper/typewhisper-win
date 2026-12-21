@@ -15,13 +15,13 @@ public partial class SpeechifyTests
     [Fact]
     public async Task IndependentPackageInstallsConfiguresRestartsUninstallsAndReinstalls()
     {
-        var root = Path.Combine(Path.GetTempPath(), "speechify-package-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Join(Path.GetTempPath(), "speechify-package-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
         try
         {
-            var source = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", "com.typewhisper.speechify"));
+            var source = Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..", "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", "com.typewhisper.speechify"));
             Assert.Equal(new[] { "TypeWhisper.Plugin.Speechify.deps.json", "TypeWhisper.Plugin.Speechify.dll", "manifest.json" }, Directory.GetFiles(source).Select(Path.GetFileName).Order(StringComparer.Ordinal));
-            var archive = Path.Combine(root, "speechify.zip"); ZipFile.CreateFromDirectory(source, archive);
+            var archive = Path.Join(root, "speechify.zip"); ZipFile.CreateFromDirectory(source, archive);
             var bytes = await File.ReadAllBytesAsync(archive);
             using var http = new HttpClient(new PackageHandler((request, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { RequestMessage = request, Content = new ByteArrayContent(bytes) })));
             var host = new TestPluginHostServices();
