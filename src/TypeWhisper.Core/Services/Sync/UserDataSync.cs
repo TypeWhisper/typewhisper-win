@@ -193,9 +193,27 @@ public static class UserDataSyncIdentity
         $"snippet:{EncodedKey(NormalizedKey(trigger))}";
 
     /// <summary>
-    /// Returns the normalized key.
+    /// Returns the key that identifies a dictionary entry or snippet across devices. It matches the Mac's
+    /// <c>UserDataSyncIdentity.normalizedKey</c>: trimmed, case and diacritics folded, then composed (NFC).
     /// </summary>
-    public static string NormalizedKey(string value)
+    public static string NormalizedKey(string value) =>
+        AppleStringFolding.Fold(AppleStringFolding.Trim(value)).Normalize(NormalizationForm.FormC);
+
+    /// <summary>The dictionary item ID that Windows used before its keys matched the Mac (1.3 and older).</summary>
+    internal static string LegacyDictionaryItemId(UserDataSyncDictionaryEntryType entryType, string original, bool isRegex = false) =>
+        entryType == UserDataSyncDictionaryEntryType.Correction && isRegex
+            ? RegexCorrectionPrefix + EncodedKey(original)
+            : $"dictionary:{JsonName(entryType)}:{EncodedKey(LegacyNormalizedKey(original))}";
+
+    /// <summary>The snippet item ID that Windows used before its keys matched the Mac (1.3 and older).</summary>
+    internal static string LegacySnippetItemId(string trigger) =>
+        $"snippet:{EncodedKey(LegacyNormalizedKey(trigger))}";
+
+    /// <summary>
+    /// The key Windows used before it matched the Mac: lowercased instead of case-folded, so <c>Straße</c> kept its
+    /// <c>ß</c>, and every nonspacing mark removed, so <c>が</c> became <c>か</c>.
+    /// </summary>
+    internal static string LegacyNormalizedKey(string value)
     {
         var trimmed = value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
         var builder = new StringBuilder(trimmed.Length);
@@ -207,7 +225,7 @@ public static class UserDataSyncIdentity
         return builder.ToString().Normalize(NormalizationForm.FormC);
     }
 
-    private static string EncodedKey(string value)
+    internal static string EncodedKey(string value)
     {
         var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(value));
         return encoded

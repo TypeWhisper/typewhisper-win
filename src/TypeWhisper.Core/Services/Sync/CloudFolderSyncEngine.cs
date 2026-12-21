@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -374,6 +375,7 @@ public static class CloudFolderSyncEngine
 
         var initialSnapshot = store.Snapshot();
         var initialRecords = RecordsFrom(initialSnapshot);
+        ForgetLegacyWindowsIds(state, initialRecords);
         var legacyRegexIds = new Dictionary<string, string>(StringComparer.Ordinal);
         var publicationState = state;
         if (state.KnownLocalItemIds.Any(id => id.StartsWith("dictionary:correction:", StringComparison.Ordinal) &&
@@ -462,6 +464,35 @@ public static class CloudFolderSyncEngine
             mutations.Count,
             syncNow,
             plan.HeldItemIds.Count));
+    }
+
+    // Windows 1.3 and older derived some IDs from a key that differs from the Mac's (#836), such as Straße or が.
+    // Forgetting the old ID of an entry that still exists keeps the switch from publishing a deletion for it. The
+    // entry is then published once more under the ID the Mac uses, so devices that still use the old IDs learn the
+    // new one and can match later deletions to their entry.
+    private static void ForgetLegacyWindowsIds(CloudFolderSyncState state, IReadOnlyDictionary<string, CloudFolderSyncRecord> records)
+    {
+        foreach (var record in records.Values)
+        {
+            if ((record.Dictionary?.Original ?? record.Snippet?.Trigger) is not { } key || Ascii.IsValid(key)) continue;
+            var legacy = record.Dictionary is { } entry
+                ? UserDataSyncIdentity.LegacyDictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex)
+                : UserDataSyncIdentity.LegacySnippetItemId(key);
+            // An old ID that is now another local entry's ID stays with that entry.
+            if (legacy == record.ItemId || records.ContainsKey(legacy) || !state.KnownLocalItemIds.Remove(legacy)) continue;
+            state.ExportedItemVersions.Remove(legacy);
+        }
+    }
+
+    // The IDs, encoded and unencoded, that Windows 1.3 and older gave this key, when they differ from the current
+    // ones. An old key that is a valid key itself (か for が) is left out, because it names another entry.
+    private static IEnumerable<string> LegacyWindowsAliases(string prefix, string key)
+    {
+        if (Ascii.IsValid(key)) yield break;
+        var legacy = UserDataSyncIdentity.LegacyNormalizedKey(key);
+        if (legacy == UserDataSyncIdentity.NormalizedKey(key) || legacy == UserDataSyncIdentity.NormalizedKey(legacy)) yield break;
+        yield return prefix + legacy;
+        yield return prefix + UserDataSyncIdentity.EncodedKey(legacy);
     }
 
     /// <summary>
@@ -587,9 +618,15 @@ public static class CloudFolderSyncEngine
             var legacy = record.Dictionary is { } d ? $"dictionary:{UserDataSyncIdentity.JsonName(d.EntryType)}:{UserDataSyncIdentity.NormalizedKey(d.Original)}"
                 : record.Snippet is { } n ? "snippet:" + UserDataSyncIdentity.NormalizedKey(n.Trigger) : record.ItemId;
             // Folded legacy tombstones cannot identify which regex was deleted.
-            aliases[legacy] = record.Dictionary is { } entry
+            var target = record.Dictionary is { } entry
                 ? UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original)
                 : record.ItemId;
+            aliases[legacy] = target;
+            // Deletions from devices that still use the old Windows IDs.
+            var windowsIds = record.Dictionary is { } dictionary
+                ? LegacyWindowsAliases($"dictionary:{UserDataSyncIdentity.JsonName(dictionary.EntryType)}:", dictionary.Original)
+                : record.Snippet is { } snippet ? LegacyWindowsAliases("snippet:", snippet.Trigger) : [];
+            foreach (var id in windowsIds) aliases.TryAdd(id, target);
         }
         foreach (var record in local.Values) Remember(record);
         CloudFolderSyncOperation PreserveLegacyRegexMode(CloudFolderSyncOperation operation)
@@ -724,7 +761,7 @@ public static class CloudFolderSyncEngine
         if (candidate.UpdatedAt != existing.UpdatedAt)
             return candidate.UpdatedAt > existing.UpdatedAt;
 
-        return RecordTieBreaker(candidate).CompareTo(RecordTieBreaker(existing)) > 0;
+        return string.CompareOrdinal(RecordTieBreaker(candidate), RecordTieBreaker(existing)) > 0;
     }
 
     private static string RecordTieBreaker(CloudFolderSyncRecord record)
@@ -919,7 +956,7 @@ public static class CloudFolderSyncEngine
 
         if (operation.UpdatedAt != local.UpdatedAt) return false;
         if (RegexPresencePreference(operation.Dictionary, local.Dictionary) is { } presence) return presence;
-        return operation.DeviceId.CompareTo(localDeviceId) > 0;
+        return string.CompareOrdinal(operation.DeviceId, localDeviceId) > 0;
     }
 
     private static bool Prefers(CloudFolderSyncOperation candidate, CloudFolderSyncOperation existing)
@@ -930,9 +967,9 @@ public static class CloudFolderSyncEngine
         if (RegexPresencePreference(candidate.Dictionary, existing.Dictionary) is { } presence) return presence;
 
         if (!string.Equals(candidate.DeviceId, existing.DeviceId, StringComparison.Ordinal))
-            return candidate.DeviceId.CompareTo(existing.DeviceId) > 0;
+            return string.CompareOrdinal(candidate.DeviceId, existing.DeviceId) > 0;
 
-        return candidate.OperationId.CompareTo(existing.OperationId) > 0;
+        return string.CompareOrdinal(candidate.OperationId, existing.OperationId) > 0;
     }
 
     private static bool? RegexPresencePreference(UserDataSyncDictionaryEntry? candidate, UserDataSyncDictionaryEntry? existing) =>
