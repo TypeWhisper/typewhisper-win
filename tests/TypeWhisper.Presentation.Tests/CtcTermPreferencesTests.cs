@@ -11,6 +11,8 @@ public sealed class CtcTermPreferencesTests
     [InlineData(.65f)]
     [InlineData(.8f)]
     [InlineData(.73f)]
+    [InlineData(0f)]
+    [InlineData(1f)]
     public void SavedTermRetainsThresholdInRecordingSnapshot(float? value)
     {
         var folder = Path.Combine(Path.GetTempPath(), "ctc-terms-" + Guid.NewGuid());

@@ -227,6 +227,18 @@ public sealed class HistoryFolderSyncTests : IDisposable
     }
 
     [Fact]
+    public void DeletionIsNotPublishedAgainAfterSavingRoundsItsTime()
+    {
+        var state = new HistorySyncState { Enabled = true };
+        state.ExplicitDeletions[HistoryFolderSync.SyncId(Local()).ToString()] = Now.AddTicks(7_000);
+        Assert.Equal(1, Sync(_folder, "pc-one", state, []).OperationsWritten);
+
+        state = CloudFolderSyncJson.Deserialize<HistorySyncState>(CloudFolderSyncJson.Serialize(state))!;
+
+        Assert.Equal(0, Sync(_folder, "pc-one", state, []).OperationsWritten);
+    }
+
+    [Fact]
     public void PassSucceedsWhileAnotherWriterStillHoldsTheObviousTemporaryName()
     {
         var devices = Path.Combine(Package, "devices");

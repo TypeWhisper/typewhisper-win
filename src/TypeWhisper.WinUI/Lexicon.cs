@@ -215,8 +215,8 @@ internal sealed class Lexicon
         if (_snippetLoadError is not null && draft.Kind == LexiconKind.Snippet) return LastError = _snippetLoadError;
         if (_loadError is not null && draft.Kind != LexiconKind.Snippet) return LastError = _loadError;
         if (draft.FromPack) return Loc.T("Manage this term through its term pack.");
-        if (draft.CtcMinSimilarity is { } similarity && (!float.IsFinite(similarity) || similarity < .4f || similarity > .95f))
-            return Loc.T("Use a CTC similarity between 40% and 95%.");
+        if (draft.CtcMinSimilarity is not (null or (>= 0 and <= 1)))
+            return Loc.T("CTC similarity must be between 0 and 1.");
         draft = draft with { IsRegex = draft.Kind == LexiconKind.Correction && draft.IsRegex };
         var key = draft.IsRegex ? draft.Key : draft.Key.Trim();
         if (key.Length == 0) return draft.Kind == LexiconKind.Snippet ? Loc.T("Enter a trigger phrase.") : Loc.T("Enter a word or phrase.");

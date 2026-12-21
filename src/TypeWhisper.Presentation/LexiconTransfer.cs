@@ -113,8 +113,9 @@ public static class LexiconTransfer
                 throw new JsonException(Loc.T("Corrections need replacement text of at most 10,000 characters."));
             if (entry.EntryType == DictionaryEntryType.Term && entry.Replacement is not null)
                 throw new JsonException(Loc.T("Term entries cannot contain replacement text."));
-            if (entry.CtcMinSimilarity is { } similarity && (!float.IsFinite(similarity) || similarity < .4f || similarity > .95f))
-                throw new JsonException(Loc.T("CTC similarity must be between 0.4 and 0.95."));
+            // The editor offers 0.4 to 0.95, but the Mac and synced entries use the full range.
+            if (entry.CtcMinSimilarity is not (null or (>= 0 and <= 1)))
+                throw new JsonException(Loc.T("CTC similarity must be between 0 and 1."));
             if (entry.EntryType == DictionaryEntryType.Correction && entry.IsRegex)
                 try { _ = new Regex(entry.Original, RegexOptions.None, TimeSpan.FromSeconds(1)); }
                 catch (ArgumentException) { throw new JsonException(Loc.T("Invalid dictionary regular expression.")); }

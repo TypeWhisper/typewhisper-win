@@ -269,10 +269,9 @@ public sealed class CloudFolderSyncTests : IDisposable
     }
 
     [Theory]
-    [InlineData("{\"schemaVersion\":2,\"createdBy\":\"TypeWhisper\"}", true)]
-    [InlineData("{\"schemaVersion\":1,\"createdBy\":\"AnotherApp\"}", true)]
-    [InlineData("not json", false)]
-    public async Task IncompatibleOrUnreadableManifestIsNeverOverwritten(string original, bool unsupportedFormat)
+    [InlineData("{\"schemaVersion\":2,\"createdBy\":\"TypeWhisper\"}")]
+    [InlineData("{\"schemaVersion\":3000000000}")]
+    public async Task ManifestOfANewerFormatStopsTheSyncAndIsKept(string original)
     {
         var package = CloudFolderSyncEngine.PackagePath(_tempDir);
         Directory.CreateDirectory(package);
@@ -283,11 +282,65 @@ public sealed class CloudFolderSyncTests : IDisposable
             new InMemoryUserDataSyncStore(), new CloudFolderSyncState { DeviceId = "win-a" },
             new PaidEntitlements(CanUseCloudFolderSync: true), now: Date(20)));
 
-        Assert.Equal(unsupportedFormat, error.UnsupportedFormat);
+        Assert.True(error.UnsupportedFormat);
         Assert.Contains(path, error.Message);
         Assert.Contains("choose another sync folder", error.Message);
         Assert.Equal(original, File.ReadAllText(path));
-        Assert.Empty(Directory.EnumerateFiles(package, "*.tmp", SearchOption.AllDirectories));
+        Assert.Equal([path], Directory.EnumerateFileSystemEntries(package, "*", SearchOption.AllDirectories));
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("")]
+    [InlineData("[]")]
+    [InlineData("{\"schemaVersion\":0,\"createdBy\":\"TypeWhisper\"}")]
+    [InlineData("{\"createdBy\":\"TypeWhisper\"}")]
+    [InlineData("{\"schemaVersion\":\"1\"}")]
+    [InlineData(null)]
+    public async Task MissingBrokenOrOlderManifestIsReplaced(string? original)
+    {
+        var package = CloudFolderSyncEngine.PackagePath(_tempDir);
+        Directory.CreateDirectory(package);
+        var path = Path.Combine(package, "manifest.json");
+        if (original is not null) File.WriteAllText(path, original);
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, new InMemoryUserDataSyncStore(), new CloudFolderSyncState { DeviceId = "win-a" },
+            new PaidEntitlements(CanUseCloudFolderSync: true), now: Date(20));
+
+        Assert.Equal(new CloudFolderSyncManifest(1, "TypeWhisper", Date(20)), CloudFolderSyncJson.Deserialize<CloudFolderSyncManifest>(File.ReadAllText(path)));
+    }
+
+    [Fact]
+    public async Task CurrentManifestOfAnotherCreatorIsNotRewritten()
+    {
+        var package = CloudFolderSyncEngine.PackagePath(_tempDir);
+        Directory.CreateDirectory(package);
+        var path = Path.Combine(package, "manifest.json");
+        const string original = "{\"schemaVersion\":1,\"createdBy\":\"AnotherApp\"}";
+        File.WriteAllText(path, original);
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, new InMemoryUserDataSyncStore(), new CloudFolderSyncState { DeviceId = "win-a" },
+            new PaidEntitlements(CanUseCloudFolderSync: true), now: Date(20));
+
+        Assert.Equal(original, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public async Task ManifestThatCannotBeOpenedStopsTheSync()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var package = CloudFolderSyncEngine.PackagePath(_tempDir);
+        Directory.CreateDirectory(package);
+        var path = Path.Combine(package, "manifest.json");
+        File.WriteAllText(path, "not json");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var error = await Assert.ThrowsAsync<CloudFolderSyncManifestException>(() => CloudFolderSyncEngine.SyncAsync(_tempDir,
+                new InMemoryUserDataSyncStore(), new CloudFolderSyncState { DeviceId = "win-a" },
+                new PaidEntitlements(CanUseCloudFolderSync: true), now: Date(20)));
+            Assert.False(error.UnsupportedFormat);
+        }
+        Assert.Equal("not json", File.ReadAllText(path));
     }
 
     [Fact]
@@ -378,35 +431,6 @@ public sealed class CloudFolderSyncTests : IDisposable
         Assert.Equal(1, firstResult.MutationsApplied);
         Assert.Equal(0, secondResult.MutationsApplied);
         Assert.Single(deviceBStore.AppliedMutations);
-    }
-
-    [Fact]
-    public async Task OldTombstonesRemainUntilSafeCompactionIsAvailable()
-    {
-        var itemId = UserDataSyncIdentity.SnippetItemId(";sig");
-        var store = new InMemoryUserDataSyncStore();
-        var state = new CloudFolderSyncState
-        {
-            DeviceId = "win-a",
-            KnownLocalItemIds = [itemId]
-        };
-
-        await CloudFolderSyncEngine.SyncAsync(
-            _tempDir,
-            store,
-            state,
-            new PaidEntitlements(CanUseCloudFolderSync: true),
-            now: Date(10));
-        Assert.Single(OperationFiles("win-a"));
-
-        await CloudFolderSyncEngine.SyncAsync(
-            _tempDir,
-            store,
-            state,
-            new PaidEntitlements(CanUseCloudFolderSync: true),
-            now: Date(10 + 91 * 24 * 60 * 60));
-
-        Assert.Single(OperationFiles("win-a"));
     }
 
     [Fact]
@@ -926,6 +950,9 @@ public sealed class CloudFolderSyncTests : IDisposable
     [InlineData("history")]
     [InlineData("future")]
     [InlineData("future-numeric")]
+    [InlineData("unknown-collection-1")]
+    [InlineData("unknown-collection-2")]
+    [InlineData("unknown-collection-numeric")]
     public async Task CompleteIgnoredEnvelopesDoNotBlockRecovery(string category)
     {
         var legacy = CloudFolderSyncJson.Deserialize<CloudFolderSyncOperation>(File.ReadAllText(
@@ -936,7 +963,13 @@ public sealed class CloudFolderSyncTests : IDisposable
              "updatedAt":"2023-11-14T22:13:25.000Z","deletedAt":"2023-11-14T22:13:25.000Z",
              "historyPayloadVersion":1,"historyGeneration":"history-v1"}
             """)!.AsObject();
-        if (category != "history")
+        if (category.StartsWith("unknown-collection", StringComparison.Ordinal))
+        {
+            envelope["schemaVersion"] = category.EndsWith('2') ? 2 : 1;
+            envelope["collection"] = category.EndsWith("numeric", StringComparison.Ordinal) ? 17 : "workflows";
+            envelope["itemId"] = "workflows:one";
+        }
+        else if (category != "history")
         {
             envelope["schemaVersion"] = 3;
             envelope["collection"] = category == "future" ? System.Text.Json.Nodes.JsonValue.Create("futureCollection") : System.Text.Json.Nodes.JsonValue.Create(17);

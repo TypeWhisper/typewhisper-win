@@ -76,4 +76,32 @@ public sealed class CloudSyncLexiconTests : IDisposable
             _ => throw new InvalidOperationException("Clipboard must not be read."), default, TranscriptionTask.Transcribe, null, "test-provider", "test-model");
         Assert.Equal("hello the the", processed.Text);
     }
+
+    [Theory]
+    [InlineData(.2f, .2f)]
+    [InlineData(1.5f, 1f)]
+    public async Task ReceivedSimilarityOutsideTheEditorRangeLeavesADictionaryThatOpensAndSaves(float received, float expected)
+    {
+        WriteEntry(new(UserDataSyncDictionaryEntryType.Term, "TypeWhisper", null, false, true, At, At, CtcMinSimilarity: received));
+        var sync = new PersistedCloudFolderSync(Profile);
+        sync.Configure(Folder, true);
+        await sync.SyncAsync(() => true);
+
+        var path = Path.Join(Profile, "dictionary.json");
+        var lexicon = new Lexicon(path);
+        Assert.Null(lexicon.LastError);
+        var word = Assert.Single(lexicon.Entries);
+        Assert.Equal(expected, word.CtcMinSimilarity);
+        Assert.Equal(expected, Assert.Single(DictationDictionarySnapshot.Load(path).EnabledCtcEntries).CtcMinSimilarity);
+
+        // Editing something else keeps the value, here and in the next export.
+        Assert.Null(lexicon.Save(word with { Key = "Typewhisper" }));
+        await sync.SyncAsync(() => true);
+        var saved = Assert.Single(new Lexicon(path).Entries);
+        Assert.Equal(("Typewhisper", (float?)expected), (saved.Key, saved.CtcMinSimilarity));
+        var exported = Directory.GetFiles(Path.Join(CloudFolderSyncEngine.PackagePath(Folder), "ops"), "*.json", SearchOption.AllDirectories)
+            .Where(file => Path.GetFileName(Path.GetDirectoryName(file)) != "peer")
+            .Select(file => CloudFolderSyncJson.Deserialize<CloudFolderSyncOperation>(File.ReadAllText(file))!);
+        Assert.Equal(expected, Assert.Single(exported).Dictionary!.CtcMinSimilarity);
+    }
 }

@@ -147,6 +147,32 @@ public sealed class TypeWhisperUserDataSyncStoreTests : IDisposable
         Assert.Equal(literal, Assert.Single(dictionary.Entries, entry => entry.EntryType == DictionaryEntryType.Correction));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingSimilarityKeepsTheStoredOneAndNullClearsIt(bool fallback)
+    {
+        var dictionary = new DictionaryService(_dictionaryPath);
+        dictionary.AddEntry(new DictionaryEntry { Id = "term", EntryType = DictionaryEntryType.Term, Original = "word", CtcMinSimilarity = .65f });
+        dictionary.AddEntry(new DictionaryEntry { Id = "correction", EntryType = DictionaryEntryType.Correction, Original = "teh", Replacement = "the", CtcMinSimilarity = .65f });
+        var adapter = new Moq.Mock<TypeWhisper.Core.Interfaces.IDictionaryService>();
+        adapter.SetupGet(value => value.Entries).Returns(() => dictionary.Entries);
+        adapter.Setup(value => value.UpdateEntry(Moq.It.IsAny<DictionaryEntry>())).Callback<DictionaryEntry>(dictionary.UpdateEntry);
+        var store = new TypeWhisperUserDataSyncStore(fallback ? adapter.Object : dictionary, new SnippetService(_snippetsPath));
+        float? Stored(string id) => Assert.Single(dictionary.Entries, entry => entry.Id == id).CtcMinSimilarity;
+        // Corrections never publish one.
+        Assert.Null(Assert.Single(store.Snapshot().DictionaryEntries, entry => entry.Original == "teh").CtcMinSimilarity);
+
+        var now = DateTime.UtcNow;
+        var term = new UserDataSyncDictionaryEntry(UserDataSyncDictionaryEntryType.Term, "word", null, false, true, now, now);
+        store.Apply([new UserDataSyncMutation.UpsertDictionary(term with { IsCtcMinSimilarityFieldPresent = false })]);
+        Assert.Equal(.65f, Stored("term"));
+        store.Apply([new UserDataSyncMutation.UpsertDictionary(term)]);
+        Assert.Null(Stored("term"));
+        store.Apply([new UserDataSyncMutation.UpsertDictionary(term with { EntryType = UserDataSyncDictionaryEntryType.Correction, Original = "teh", Replacement = "the" })]);
+        Assert.Null(Stored("correction"));
+    }
+
     [Fact]
     public void LegacySyncEntryDefaultsToManual()
     {
