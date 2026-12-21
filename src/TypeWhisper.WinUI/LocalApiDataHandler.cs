@@ -6,16 +6,19 @@ namespace TypeWhisper.WinUI;
 
 // Calls run synchronously on the app dispatcher, alongside UI dictionary edits.
 // Read the latest snapshot for every request; do not keep a second dictionary cache.
-internal sealed class LocalApiDataHandler(string dictionaryPath, string workflowPath)
+internal sealed class LocalApiDataHandler(string dictionaryPath, string workflowPath, WorkflowShortcutCatalog? shortcuts = null)
 {
     internal LocalApiResponse? Handle(LocalApiRequest request, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
-        if (request.Path is not ("/v1/rules" or "/v1/profiles" or "/v1/rules/toggle" or "/v1/profiles/toggle"
+        var workflowId = LocalApiRouteCatalog.WorkflowId(request.Path);
+        if (workflowId is null && request.Path is not ("/v1/workflows" or "/v1/rules" or "/v1/profiles" or "/v1/rules/toggle" or "/v1/profiles/toggle"
             or "/v1/dictionary/terms" or "/v1/dictionary/corrections")) return null;
         try
         {
             if (request.Path.StartsWith("/v1/dictionary/", StringComparison.Ordinal)) return Dictionary(request, ct);
+            if (workflowId is not null) return DeleteWorkflow(request, workflowId, ct);
+            if (request.Path == "/v1/workflows") return ListWorkflows(request);
             return Workflows(request, ct);
         }
         catch (ApiDataException ex) { return Error(ex.Status, ex.Message); }
@@ -25,7 +28,55 @@ internal sealed class LocalApiDataHandler(string dictionaryPath, string workflow
     }
 
     private static LocalApiResponse Error(int status, string message) => LocalApiResponse.Json(status,
-        new { error = new { code = status switch { 400 => "bad_request", 404 => "not_found", 405 => "method_not_allowed", _ => "error" }, message = Loc.English(message) } });
+        new { error = new { code = status switch { 400 => "bad_request", 404 => "not_found", 405 => "method_not_allowed", 409 => "conflict", _ => "error" }, message = Loc.English(message) } });
+
+    // The Mac response shape. Every stored workflow is listed, also those this version cannot edit or delete.
+    private LocalApiResponse ListWorkflows(LocalApiRequest request)
+    {
+        if (request.Method != "GET") return Error(405, "Use GET.");
+        RejectArguments(request);
+        return LocalApiResponse.Json(200, new
+        {
+            workflows = ReadWorkflows(new ManualWorkflowStore(workflowPath)).Select(workflow => new
+            {
+                id = workflow.Id, name = workflow.Name,
+                template = JsonNamingPolicy.CamelCase.ConvertName(workflow.Template.ToString())
+            }).ToArray()
+        });
+    }
+
+    private LocalApiResponse DeleteWorkflow(LocalApiRequest request, string id, CancellationToken ct)
+    {
+        if (request.Method != "DELETE") return Error(405, "Use DELETE.");
+        RejectArguments(request);
+        var store = new ManualWorkflowStore(workflowPath);
+        var workflows = ReadWorkflows(store);
+        // Only the exact stored ID matches: with another spelling of the same UUID, a repeated request could delete a
+        // second workflow. The store accepts any ID, so one that is stored is valid even if it is not a UUID.
+        var current = workflows.FirstOrDefault(workflow => string.Equals(workflow.Id, id, StringComparison.Ordinal));
+        if (current is null) return Guid.TryParse(id, out _) ? Error(404, "Workflow not found.") : Error(400, "Invalid workflow ID.");
+        if (!ManualWorkflowStore.IsEditable(current)) return Error(409, "This version of TypeWhisper cannot edit or delete this workflow.");
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            if (shortcuts is not null) shortcuts.Delete(current.Id);
+            else store.Delete(current.Id, allowAutomatic: true);
+        }
+        catch (InvalidOperationException ex) { return Error(500, ex.Message); }
+        return LocalApiResponse.Json(200, new { id = current.Id });
+    }
+
+    private static void RejectArguments(LocalApiRequest request)
+    {
+        if (request.Body.Length != 0) throw new ApiDataException(400, "This endpoint accepts no request body.");
+        if (request.Query.Count != 0) throw new ApiDataException(400, "This endpoint accepts no query parameters.");
+    }
+
+    private static IReadOnlyList<Workflow> ReadWorkflows(ManualWorkflowStore store)
+    {
+        try { return store.Read(); }
+        catch (JsonException) { throw new ApiDataException(500, "The workflow catalog could not be read."); }
+    }
 
     private LocalApiResponse Workflows(LocalApiRequest request, CancellationToken ct)
     {
@@ -34,9 +85,7 @@ internal sealed class LocalApiDataHandler(string dictionaryPath, string workflow
         if (request.Body.Length != 0) return Error(400, "This endpoint accepts no request body.");
         if (request.Query.Keys.Any(key => !toggle || key != "id")) return Error(400, "Unknown query parameter.");
         var store = new ManualWorkflowStore(workflowPath);
-        IReadOnlyList<Workflow> workflows;
-        try { workflows = store.Read(); }
-        catch (JsonException) { return Error(500, "The workflow catalog could not be read."); }
+        var workflows = ReadWorkflows(store);
         if (!toggle)
         {
             var entries = workflows.Select(workflow =>

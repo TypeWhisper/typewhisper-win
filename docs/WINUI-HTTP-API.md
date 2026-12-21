@@ -2,7 +2,7 @@
 
 Enable the server under **Settings > Advanced > HTTP API**, choose a port (default 8978), and select **Apply**. The server is off by default. Settings persist across restarts. A port collision leaves it stopped with a visible error. Select **Open documentation** to read the built-in reference at `/docs` in your browser while the server is running. Use **Copy address** and **Copy API token** for clients.
 
-The Windows host exposes all 31 method/path pairs registered by the Mac API, plus `/docs` and `/v1/capabilities`. The Raycast extension reads port and token from the Windows discovery file, so it works with **Require API token** on.
+The Windows host shares 34 method/path pairs with the Mac API and adds `/docs` and `/v1/capabilities`. The Raycast extension reads port and token from the Windows discovery file, so it works with **Require API token** on.
 
 Advanced also offers the Raycast extension link: an installed `raycast:` handler opens `raycast://extensions/SeoFood/typewhisper`; otherwise it opens the extension's Store page.
 
@@ -41,6 +41,8 @@ Loopback alone does not identify the caller, so every request, including GET /v1
 | DELETE /v1/history | Query id; delete the entry and its associated audio |
 | GET /v1/rules, GET /v1/profiles | Workflow rule lists; both aliases return rules and profiles |
 | PUT /v1/rules/toggle, PUT /v1/profiles/toggle | Query id; persist enablement and refresh UI/shortcuts |
+| GET /v1/workflows | Every workflow with id, name and template; see [Workflows](#workflows) |
+| DELETE /v1/workflows/{id} | Delete one workflow and release its shortcuts; returns the deleted id |
 | POST /v1/dictation/start | Optional JSON workflow_id, including its transcription task; 409 if the workflow is unsupported or the model cannot translate; returns recording session id |
 | POST /v1/dictation/stop | Returns stopped plus id; processing continues asynchronously |
 | GET /v1/dictation/status | Current state and is_recording |
@@ -63,6 +65,30 @@ Loopback alone does not identify the caller, so every request, including GET /v1
 All errors use `error.code` and `error.message`. Unknown routes return 404 and incorrect methods return 405. Local OPTIONS returns 204; browser Origin restrictions still apply. The complete route inventory is `LocalApiRouteCatalog`.
 
 Endpoint parity does not make platform-specific assets or all Mac transcription options interchangeable. Engine identifiers come from installed Windows plugins. Explicit model operations return 409 when unsupported or busy; selected model deletion remains protected. Windows backup archives cover dictionary, snippets, workflows and History, excluding credentials/device settings; invalid or unsupported archives return 400. Changed imports are asynchronous (202/restoring/restart_required) because live profile writers must stop before applying the merge. Unchanged imports return 200. Concurrent imports are rejected. Recorder sessions save WAV files; they do not automatically transcribe them.
+
+## Workflows
+
+`GET /v1/workflows` returns the same shape as the Mac API:
+
+```json
+{"workflows": [{"id": "0f0a4c5e-6d0c-4a55-9f0e-3c8a1f1f2b7d", "name": "Clean up", "template": "cleanedText"}]}
+```
+
+`template` is one of `cleanedText`, `translation`, `emailReply`, `meetingNotes`, `checklist`, `json`, `summary`, `dictation` and `custom`. The list is in the order of the Workflows page. Windows lists every workflow, including disabled ones, those that only dictate and those this version cannot edit. The last group cannot be deleted either (409). The Mac lists only workflows it can run on text. `GET /v1/rules` returns enablement, app and website matches and languages for the same IDs.
+
+`DELETE /v1/workflows/{id}` deletes one workflow the way the Workflows page does, without asking for confirmation. Its shortcuts are released and an open Workflows page is updated. It takes no body or query parameters.
+
+| Status | Meaning |
+| --- | --- |
+| 200 | Deleted; the response is `{"id": "…"}` with the ID as it was stored |
+| 400 | The ID is not a UUID and no workflow has it |
+| 404 | The ID is a UUID, but no workflow has it |
+| 409 | This version of TypeWhisper does not support the workflow and cannot edit or delete it |
+| 500 | The workflow could not be deleted; `error.message` says whether its shortcuts still apply |
+
+Workflows that TypeWhisper creates or imports have UUIDs. The storage format also allows other IDs, which are accepted while a workflow has them. Send every ID exactly as `GET /v1/workflows` returns it: a different case or missing hyphens count as another ID and get 404. Percent-encode characters that are not allowed in a URL path.
+
+A script that creates workflows with `POST /v1/settings/import` can list them after the restart, find them by name and delete them.
 
 ## Audio settings
 
@@ -150,6 +176,6 @@ The script refuses an active cloud model and checks successful text, segment sha
 
 ## Raycast and Mac-route acceptance
 
-`tests/native/test_winui_http_api_parity.py` prepares and exercises the isolated `http-api-parity-20260908` profile. It checks supported method/path pairs, incorrect methods, legacy token-free calls, History paging/deletion, Dictionary CRUD, profile toggles, local model unload/load, real recorder capture/save and dictation session polling. Model removal uses a missing model; installed model assets are not deleted.
+`tests/native/test_winui_http_api_parity.py` prepares and exercises the isolated `http-api-parity-20260908` profile. It checks supported method/path pairs, incorrect methods, legacy token-free calls, History paging/deletion, Dictionary CRUD, profile toggles, workflow listing and deletion, local model unload/load, real recorder capture/save and dictation session polling. Model removal uses a missing model; installed model assets are not deleted.
 
 File-transcription and authenticated lifecycle acceptance are covered by `test-winui-http-api-lifecycle.ps1`, with RequireAuthentication explicitly enabled in that fixture. Full spoken dictation accuracy and cloud-provider inference are not asserted by the parity script.

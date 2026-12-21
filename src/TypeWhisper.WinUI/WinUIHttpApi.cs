@@ -233,7 +233,7 @@ internal sealed partial class WinUIHttpApi(LocalDictationSession session, Dispat
     private async Task<LocalApiResponse> HandleAsync(LocalApiRequest request, CancellationToken ct)
     {
         if (request.Method == "OPTIONS") return new LocalApiResponse(204, [], "text/plain");
-        if (LocalApiRouteCatalog.Routes.Any(route => route.Path == request.Path) && !LocalApiRouteCatalog.Contains(request.Method, request.Path)) return Error(405, "Method not allowed.");
+        if (LocalApiRouteCatalog.ContainsPath(request.Path) && !LocalApiRouteCatalog.Contains(request.Method, request.Path)) return Error(405, "Method not allowed.");
         if (_importPending) return Error(503, "Settings import is restarting the app.");
         if (request.Path == "/v1/status") return LocalApiStatus.Response(session.IsReady, session.ActiveEngineId, session.ActiveModelId, ApiVersion, session.SupportsLiveTranscription, session.SupportsTranslation);
         if (LocalApiBrowserContext.Handle(request, session.BrowserContext, ct) is { } browserContext) return browserContext;
