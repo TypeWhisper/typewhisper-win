@@ -88,7 +88,8 @@ public sealed class LexiconTransferTests : IDisposable
     [InlineData("[{\"Id\":\"a\",\"EntryType\":0,\"Original\":\"word\",\"original\":\"other\"}]")]
     [InlineData("[{\"Id\":\"a\",\"EntryType\":0,\"Original\":\"word\",\"Source\":\"future\"}]")]
     [InlineData("[{\"type\":\"future\",\"original\":\"word\"}]")]
-    [InlineData("[{\"type\":\"term\",\"original\":\"word\",\"ctcMinSimilarity\":0.99}]")]
+    [InlineData("[{\"type\":\"term\",\"original\":\"word\",\"ctcMinSimilarity\":1.01}]")]
+    [InlineData("[{\"type\":\"term\",\"original\":\"word\",\"ctcMinSimilarity\":-0.01}]")]
     [InlineData("[{\"Id\":\"a\",\"EntryType\":1,\"Original\":\"word\"}]")]
     public void UnknownOrMalformedDictionaryInputFailsWithoutPartialImport(string json)
     {

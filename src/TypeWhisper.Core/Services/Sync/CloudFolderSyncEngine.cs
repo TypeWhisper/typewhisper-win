@@ -580,7 +580,7 @@ public static partial class CloudFolderSyncEngine
          operation.Collection == UserDataSyncCollection.Dictionary && operation.Dictionary is { } d &&
             IsValidDictionaryOriginal(d) && Enum.IsDefined(d.EntryType) && Enum.IsDefined(d.Source) &&
             (d.EntryType != UserDataSyncDictionaryEntryType.Correction || d.Replacement is { Length: <= MaxReplacementLength }) &&
-            (d.CtcMinSimilarity is null || float.IsFinite(d.CtcMinSimilarity.Value) && d.CtcMinSimilarity >= .4f && d.CtcMinSimilarity <= .95f) ||
+            d.CtcMinSimilarity is null or (>= 0 and <= 1) ||
          operation.Collection == UserDataSyncCollection.Snippets && operation.Snippet is { } n && IsValidSnippet(n));
 
     private static bool IsPlausible(CloudFolderSyncOperation operation, DateTime now) =>

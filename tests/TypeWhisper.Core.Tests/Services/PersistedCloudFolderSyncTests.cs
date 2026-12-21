@@ -81,6 +81,33 @@ public sealed class PersistedCloudFolderSyncTests : IDisposable
     }
 
     [Theory]
+    [InlineData("0.2", .2f)]
+    [InlineData("1.5", 1f)]
+    public async Task UpdateWithASimilarityOutsideTheEditorRangeReachesTheProfile(string similarity, float expected)
+    {
+        var a = Client("a");
+        var time = DateTime.UtcNow.AddHours(-1);
+        Write("a", "dictionary.json", new[] { Word("word", time) });
+        var peerFolder = Path.Combine(CloudFolderSyncEngine.PackagePath(Folder), "ops", "peer");
+        Directory.CreateDirectory(peerFolder);
+        var incoming = new UserDataSyncDictionaryEntry(UserDataSyncDictionaryEntryType.Term, "word", null, true, true, time, time.AddMinutes(1),
+            CtcMinSimilarity: .5f);
+        var json = CloudFolderSyncJson.Serialize(CloudFolderSyncOperation.UpsertDictionary(
+            incoming, UserDataSyncIdentity.DictionaryItemId(incoming.EntryType, incoming.Original), "peer"));
+        Assert.Contains("\"ctcMinSimilarity\": 0.5", json);
+        File.WriteAllText(Path.Combine(peerFolder, "update.json"),
+            json.Replace("\"ctcMinSimilarity\": 0.5", "\"ctcMinSimilarity\": " + similarity));
+
+        await a.SyncAsync(() => true);
+
+        var entry = Assert.Single(Read<DictionaryEntry[]>("a", "dictionary.json"));
+        Assert.True(entry.CaseSensitive);
+        Assert.Equal(expected, entry.CtcMinSimilarity);
+        // The stored value is not sent back as a change of its own.
+        Assert.Equal(0, (await a.SyncAsync(() => true)).OperationsWritten);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task PersistedSyncAllowsWhitespaceOriginalOnlyForRegexCorrections(bool correction)

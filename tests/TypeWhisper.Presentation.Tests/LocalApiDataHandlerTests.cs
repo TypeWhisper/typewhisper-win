@@ -72,7 +72,7 @@ public sealed class LocalApiDataHandlerTests : IDisposable
     [Theory]
     [InlineData("{\"terms\":[\"Good\",\"\"],\"replace\":true}")]
     [InlineData("{\"term_entries\":[{\"term\":\"Bad\",\"ctc_min_similarity\":\"wrong\"}]}")]
-    [InlineData("{\"term_entries\":[{\"term\":\"Bad\",\"ctc_min_similarity\":0.1}]}")]
+    [InlineData("{\"term_entries\":[{\"term\":\"Bad\",\"ctc_min_similarity\":1.1}]}")]
     [InlineData("{\"terms\":[\"Good\"],\"terms\":[\"Other\"]}")]
     public void InvalidBatchDoesNotPartiallyWrite(string body)
     {
