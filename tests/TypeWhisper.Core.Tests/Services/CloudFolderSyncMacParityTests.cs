@@ -214,6 +214,118 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
         Assert.Equal(rule, Assert.Single(store.DictionaryEntries));
     }
 
+    [Theory]
+    // The order of the files must not decide which entry the ID names.
+    [InlineData("a-old", "b-mac")]
+    [InlineData("b-old", "a-mac")]
+    public async Task DeletionOfAnEntryIsNotRedirectedByAnotherEntrysOldWindowsUpsert(string oldDevice, string mac)
+    {
+        const UserDataSyncDictionaryEntryType correction = UserDataSyncDictionaryEntryType.Correction;
+        var store = new Store([Entry("が", null, Date(10)), Entry("が", "text", Date(10))], [Snippet("が", Date(10))]);
+        // Windows 1.3 published が under the ID that か has everywhere. The Mac added か and deleted it again.
+        var termId = UserDataSyncIdentity.DictionaryItemId(UserDataSyncDictionaryEntryType.Term, "か");
+        var correctionId = UserDataSyncIdentity.DictionaryItemId(correction, "か");
+        var snippetId = UserDataSyncIdentity.SnippetItemId("か");
+        Assert.Equal(termId, LegacyId("が"));
+        CloudFolderSyncOperation[] Upserts(string key, DateTime updatedAt, string device) =>
+        [
+            CloudFolderSyncOperation.UpsertDictionary(Entry(key, null, updatedAt), termId, device),
+            CloudFolderSyncOperation.UpsertDictionary(Entry(key, "text", updatedAt), correctionId, device),
+            CloudFolderSyncOperation.UpsertSnippet(Snippet(key, updatedAt), snippetId, device)
+        ];
+        foreach (var operation in Upserts("が", Date(10), oldDevice)) WritePeerOperation(operation, oldDevice);
+        foreach (var operation in Upserts("か", Date(11), mac)) WritePeerOperation(operation, mac);
+        foreach (var (collection, id) in new[]
+                 {
+                     (UserDataSyncCollection.Dictionary, termId), (UserDataSyncCollection.Dictionary, correctionId), (UserDataSyncCollection.Snippets, snippetId)
+                 })
+            WritePeerOperation(CloudFolderSyncOperation.Delete(collection, id, mac, Date(25)), mac);
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, new CloudFolderSyncState { DeviceId = "win-a" }, Entitled, Date(30));
+
+        Assert.Equal(["が", "が"], store.DictionaryEntries.Select(entry => entry.Original));
+        Assert.Equal("が", Assert.Single(store.Snippets).Trigger);
+    }
+
+    [Fact]
+    public async Task DeletionFromWindows13StillRemovesTheEntryItPublishedUnderThatId()
+    {
+        // Nothing in the folder says that か exists, so the ID can only stand for the が that carried it, as on the Mac.
+        var store = new Store([Entry("が", null, Date(10))]);
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(Entry("が", null, Date(10)), LegacyId("が"), "win-old"), "win-old");
+        WritePeerOperation(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, LegacyId("が"), "win-old", Date(25)), "win-old");
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, new CloudFolderSyncState { DeviceId = "win-a" }, Entitled, Date(30));
+
+        Assert.Empty(store.DictionaryEntries);
+    }
+
+    [Theory]
+    // The state from before "dictionary-v3" versions, in both of its formats.
+    [InlineData("Straße", false, "")]
+    [InlineData("Straße", false, "dictionary-v2|")]
+    [InlineData("Straße\\d+", true, "")]
+    [InlineData("Straße\\d+", true, "dictionary-v2|")]
+    public async Task CorrectionDeletedBeforeTheUpdateIsPublishedFromTheOldState(string original, bool isRegex, string versionPrefix)
+    {
+        var correction = Entry(original, "Weg", Date(10)) with { IsRegex = isRegex };
+        var kept = Entry("teh", "the", Date(10));
+        var legacyId = LegacyId(original, "dictionary:correction:");
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(correction, legacyId, "win-a", "synced") with { SchemaVersion = 1 }, "win-a");
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(kept, ItemId(kept), "win-a", "kept") with { SchemaVersion = 1 }, "win-a");
+        var other = new Store([]);
+        var otherState = new CloudFolderSyncState { DeviceId = "win-b" };
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, other, otherState, Entitled, Date(15));
+        Assert.Equal(2, other.DictionaryEntries.Count);
+
+        // The correction was deleted here before the first sync after the update.
+        var store = new Store([kept]);
+        var state = new CloudFolderSyncState
+        {
+            DeviceId = "win-a", KnownLocalItemIds = [legacyId, ItemId(kept)], AppliedOperationIds = ["synced", "kept"],
+            ExportedItemVersions = new()
+            {
+                [legacyId] = versionPrefix + "2023-11-14T22:13:30.000Z", [ItemId(kept)] = versionPrefix + "2023-11-14T22:13:30.000Z"
+            }
+        };
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(20));
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, other, otherState, Entitled, Date(30));
+
+        Assert.Equal("teh", Assert.Single(store.DictionaryEntries).Original);
+        Assert.Equal("teh", Assert.Single(other.DictionaryEntries).Original);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EntriesSyncedUnderTwoOldWindowsIdsThatNowShareOneAreNotDeleted(bool snippets)
+    {
+        // Straße was synced as "straße" and the newer STRASSE as "strasse", which both have now.
+        var store = snippets ? new Store([], [Snippet("Straße", Date(10)), Snippet("STRASSE", Date(11))])
+            : new Store([Entry("Straße", null, Date(10)), Entry("STRASSE", null, Date(11))]);
+        var prefix = snippets ? "snippet:" : "dictionary:term:";
+        var (oldId, sharedId) = (LegacyId("Straße", prefix), LegacyId("STRASSE", prefix));
+        CloudFolderSyncOperation Synced(string key, string id, DateTime updatedAt) => snippets
+            ? CloudFolderSyncOperation.UpsertSnippet(Snippet(key, updatedAt), id, "win-a", key)
+            : CloudFolderSyncOperation.UpsertDictionary(Entry(key, null, updatedAt), id, "win-a", key);
+        WritePeerOperation(Synced("Straße", oldId, Date(10)), "win-a");
+        WritePeerOperation(Synced("STRASSE", sharedId, Date(11)), "win-a");
+        var version = snippets ? "" : "dictionary-v3|";
+        var state = new CloudFolderSyncState
+        {
+            DeviceId = "win-a", KnownLocalItemIds = [oldId, sharedId], AppliedOperationIds = ["Straße", "STRASSE"],
+            ExportedItemVersions = new() { [oldId] = version + "2023-11-14T22:13:30.000Z", [sharedId] = version + "2023-11-14T22:13:31.000Z" }
+        };
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(40));
+
+        Assert.All(OperationFiles("win-a"), file =>
+            Assert.Equal(CloudFolderSyncOperationKind.Upsert, CloudFolderSyncJson.Deserialize<CloudFolderSyncOperation>(File.ReadAllText(file))!.Kind));
+        Assert.Equal(2, store.DictionaryEntries.Count + store.Snippets.Count);
+        Assert.Equal([sharedId], state.KnownLocalItemIds);
+    }
+
     [Fact]
     public async Task OldWindowsIdThatIsAnotherEntrysIdDoesNotDeleteThisEntry()
     {
