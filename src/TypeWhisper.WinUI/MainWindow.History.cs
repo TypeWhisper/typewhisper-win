@@ -21,9 +21,7 @@ public sealed partial class MainWindow
         SuppressStartupWhatsNewForNavigation();
         if (_historyWindow is null)
         {
-            var actions = new HistoryActions(_historyService);
-            actions.ExplicitlyDeleted += WinUICloudSync.RecordHistoryDeletions;
-            var window = _historyWindow = new HistoryWindow(new HistoryReader(_historyService), actions, _historyService)
+            var window = _historyWindow = new HistoryWindow(new HistoryReader(_historyService), _dictation.HistoryActions, _historyService)
             {
                 CanPlayAudio = CanPlayHistoryAudio,
                 PrepareAudioPlayback = _dictation.SpokenFeedback.CancelAndDrainAsync,

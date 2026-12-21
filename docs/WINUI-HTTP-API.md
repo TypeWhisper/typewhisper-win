@@ -38,7 +38,7 @@ Loopback alone does not identify the caller, so every request, including GET /v1
 | POST /v1/models/unload | JSON engine; unload without disabling the plugin |
 | DELETE /v1/models | Query engine/model; remove downloaded assets if the plugin permits it |
 | GET /v1/history | Query q, limit (default 50/max 200), offset; entries/total/limit/offset |
-| DELETE /v1/history | Query id; delete the entry and its associated audio |
+| DELETE /v1/history | Query id; delete the entry and its associated audio; with History sync on, also on the synced devices |
 | GET /v1/rules, GET /v1/profiles | Workflow rule lists; both aliases return rules and profiles |
 | PUT /v1/rules/toggle, PUT /v1/profiles/toggle | Query id; persist enablement and refresh UI/shortcuts |
 | GET /v1/workflows | Every workflow with id, name and template; see [Workflows](#workflows) |

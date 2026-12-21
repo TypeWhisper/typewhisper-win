@@ -237,7 +237,12 @@ internal sealed partial class WinUIHttpApi(LocalDictationSession session, Dispat
         if (_importPending) return Error(503, "Settings import is restarting the app.");
         if (request.Path == "/v1/status") return LocalApiStatus.Response(session.IsReady, session.ActiveEngineId, session.ActiveModelId, ApiVersion, session.SupportsLiveTranscription, session.SupportsTranslation);
         if (LocalApiBrowserContext.Handle(request, session.BrowserContext, ct) is { } browserContext) return browserContext;
-        if (request.Path == "/v1/history") return await new LocalApiHistory(session.HistoryReader, session.HistoryActions).HandleAsync(request, ct);
+        if (request.Path == "/v1/history")
+        {
+            // Once History is loaded, the request stays on the UI thread, where a deletion may change the sync state.
+            await session.EnsureHistoryLoadedAsync().WaitAsync(ct);
+            return await new LocalApiHistory(session.HistoryReader, session.HistoryActions).HandleAsync(request, ct);
+        }
         if (await HandleDictationAsync(request, ct) is { } dictation) return dictation;
         if (await HandleDataAsync(request, ct) is { } data) return data;
         if (RecorderRequest is not null && await RecorderRequest(request, ct) is { } recorder) return recorder;

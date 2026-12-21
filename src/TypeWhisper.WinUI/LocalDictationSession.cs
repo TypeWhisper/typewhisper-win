@@ -114,7 +114,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     }
     private readonly IHistoryService _history;
     internal HistoryReader HistoryReader => new(_history);
-    internal HistoryActions HistoryActions => new(_history);
+    /// <summary>History edits and deletions for the History window and the local API; deletions reach History sync.</summary>
+    internal HistoryActions HistoryActions => WinUICloudSync.CreateHistoryActions(_history);
+    internal Task EnsureHistoryLoadedAsync() => _history.EnsureLoadedAsync();
     private readonly ClipboardTextInserter _inserter;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private LocalTranscriptionPlugin _transcriptionPlugin => _plugins.Models;
