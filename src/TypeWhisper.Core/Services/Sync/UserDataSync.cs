@@ -51,7 +51,7 @@ public enum UserDataSyncDictionaryEntryType
 /// <param name="CreatedAt">Created at supplied to the member.</param>
 /// <param name="UpdatedAt">Updated at supplied to the member.</param>
 /// <param name="Source">Optional correction provenance supplied to the member.</param>
-/// <param name="CtcMinSimilarity">Optional acoustic matching threshold.</param>
+/// <param name="CtcMinSimilarity">Optional acoustic matching threshold of a term, from 0 to 1.</param>
 /// <param name="IsRegex">Whether the original value is a regular expression.</param>
 public sealed record UserDataSyncDictionaryEntry(
     UserDataSyncDictionaryEntryType EntryType,
@@ -68,6 +68,21 @@ public sealed record UserDataSyncDictionaryEntry(
     /// <summary>Whether the sender explicitly supplied the regex mode.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsRegexFieldPresent { get; init; } = true;
+
+    /// <summary>
+    /// The acoustic matching threshold of a term, clamped to 0...1. A number that is not finite counts as none, and
+    /// corrections never have one.
+    /// </summary>
+    public float? CtcMinSimilarity { get; init; } =
+        EntryType == UserDataSyncDictionaryEntryType.Term && CtcMinSimilarity is { } value && float.IsFinite(value) ? Math.Clamp(value, 0, 1) : null;
+
+    /// <summary>Whether the sender supplied the threshold of a term, null included.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsCtcMinSimilarityFieldPresent { get; init; } = true;
+
+    /// <summary>The threshold to store for this entry: a sender that does not know the field keeps the local one.</summary>
+    public float? StoredCtcMinSimilarity(float? existing) =>
+        EntryType != UserDataSyncDictionaryEntryType.Term ? null : IsCtcMinSimilarityFieldPresent ? CtcMinSimilarity : existing;
 }
 
 /// <summary>

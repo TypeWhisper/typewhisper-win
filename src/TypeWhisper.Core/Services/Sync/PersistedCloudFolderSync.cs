@@ -154,7 +154,7 @@ public sealed class PersistedCloudFolderSync
                         var old = Dictionary.FirstOrDefault(x => Personal(x) && UserDataSyncIdentity.DictionaryItemId(x.EntryType, x.Original, x.IsRegex) == id);
                         var entry = (old ?? new DictionaryEntry { Id = Guid.NewGuid().ToString(), Original = e.Original, EntryType = e.EntryType == UserDataSyncDictionaryEntryType.Term ? DictionaryEntryType.Term : DictionaryEntryType.Correction })
                             with { Original = e.Original, Replacement = e.Replacement, CaseSensitive = e.CaseSensitive, IsEnabled = e.IsEnabled, CreatedAt = e.CreatedAt, UpdatedAt = e.UpdatedAt, Source = e.Source,
-                                IsRegex = e.EntryType == UserDataSyncDictionaryEntryType.Correction && (e.IsRegexFieldPresent ? e.IsRegex : (old?.IsRegex ?? false)), CtcMinSimilarity = e.CtcMinSimilarity };
+                                IsRegex = e.EntryType == UserDataSyncDictionaryEntryType.Correction && (e.IsRegexFieldPresent ? e.IsRegex : (old?.IsRegex ?? false)), CtcMinSimilarity = e.StoredCtcMinSimilarity(old?.CtcMinSimilarity) };
                         Dictionary.RemoveAll(x => Personal(x) && UserDataSyncIdentity.DictionaryItemId(x.EntryType, x.Original, x.IsRegex) == id);
                         Dictionary.Add(entry); DictionaryChanged = true;
                         break;

@@ -156,8 +156,10 @@ public static class HistoryFolderSync
                 if (PublishAsset(package, id, record, audio) is not { } payload) continue;
                 Write(Upsert(deviceId, item, "audio", payload.UpdatedAt) with { HistoryAudio = payload }, item + "#audio", payload.Sha256);
             }
-        foreach (var (uuid, deletedAt) in state.ExplicitDeletions.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        foreach (var (uuid, recordedAt) in state.ExplicitDeletions.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
+            // Saving the state rounds this time; the version must be the same before and after.
+            var deletedAt = CloudFolderSyncTime.Round(recordedAt);
             var item = "history:" + uuid;
             Write(new HistorySyncOperation
             {
@@ -408,8 +410,10 @@ public static class HistoryFolderSync
         Utc(record.ContentUpdatedAt ?? record.Timestamp), Utc(record.InboxUpdatedAt ?? record.Timestamp)
     }.Max();
 
+    // The local time is compared as it was published, rounded to a millisecond.
     private static bool Newer(DateTime remote, string remoteDevice, DateTime local, string localDevice) =>
-        Utc(remote) > local || Utc(remote) == local && string.CompareOrdinal(remoteDevice, localDevice) > 0;
+        Utc(remote).CompareTo(CloudFolderSyncTime.Round(local)) is var order && (order > 0 ||
+            order == 0 && string.CompareOrdinal(remoteDevice, localDevice) > 0);
 
     private static bool Prefers(HistorySyncOperation candidate, HistorySyncOperation existing)
     {
@@ -499,6 +503,7 @@ public static class HistoryFolderSync
         DateTimeKind.Local => value.ToUniversalTime(),
         _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
     };
+    // Only compared on this device. It truncates as earlier versions did, so an update publishes nothing again.
     private static string Version(DateTime value) => Utc(value).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
     private static string Segment(string value)

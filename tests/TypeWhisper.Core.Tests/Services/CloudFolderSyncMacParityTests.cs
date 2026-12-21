@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Services.Sync;
 
 namespace TypeWhisper.Core.Tests.Services;
 
-/// <summary>Sync identities and conflict order that must match the Mac app (#836, #837).</summary>
+/// <summary>Sync identities, conflict order and folder rules that must match the Mac app (#836, #837, #872).</summary>
 public sealed class CloudFolderSyncMacParityTests : IDisposable
 {
     private static readonly PaidEntitlements Entitled = new(CanUseCloudFolderSync: true);
@@ -228,6 +229,298 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
         Assert.Equal("が", Assert.Single(store.DictionaryEntries).Original);
     }
 
+    [Theory]
+    [InlineData(4_999, "2023-11-14T22:13:20.000Z")]
+    [InlineData(5_000, "2023-11-14T22:13:20.001Z")]
+    [InlineData(9_999_999, "2023-11-14T22:13:21.000Z")]
+    public void TimesAreWrittenRoundedToTheNearestMillisecond(long ticks, string expected) =>
+        Assert.Equal($"\"{expected}\"", CloudFolderSyncJson.Serialize(Date(0).AddTicks(ticks)));
+
+    [Theory]
+    [InlineData("2023-11-14T22:13:20Z", 0)]
+    [InlineData("2023-11-14T22:13:20.1Z", 100)]
+    [InlineData("2023-11-14T22:13:20.123456789012Z", 123)]
+    [InlineData("2023-11-14T22:13:20.999999Z", 999)]
+    [InlineData("2023-11-15T00:13:20.9999+02:00", 999)]
+    public void TimesAreReadToTheMillisecond(string text, int milliseconds) =>
+        Assert.Equal(Date(0).AddMilliseconds(milliseconds), CloudFolderSyncJson.Deserialize<DateTime>($"\"{text}\""));
+
+    [Theory]
+    [InlineData("2023-11-14")]
+    [InlineData("2023-11-14T22:13:20")]
+    [InlineData("14.11.2023 22:13:20")]
+    public void TimesOutsideRfc3339AreRejected(string text) =>
+        Assert.Throws<JsonException>(() => CloudFolderSyncJson.Deserialize<DateTime>($"\"{text}\""));
+
+    [Theory]
+    // The local edit has more precision than the folder: 0.4 ms after the peer's time it is the same millisecond.
+    [InlineData("a", "b", "peer")]
+    [InlineData("b", "a", "local")]
+    public async Task EditsInTheSameMillisecondAreATie(string localDevice, string remoteDevice, string expected)
+    {
+        var store = new Store([Entry("teh", "local", Date(10).AddTicks(4_000))]);
+        var state = new CloudFolderSyncState { DeviceId = localDevice };
+        var remote = Entry("teh", "peer", Date(10));
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(remote, ItemId(remote), remoteDevice), remoteDevice);
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(20));
+
+        Assert.Equal(expected, Assert.Single(store.DictionaryEntries).Replacement);
+    }
+
+    [Fact]
+    public async Task ItemSyncedByAnEarlierVersionIsNotPublishedAgainForItsRoundedTime()
+    {
+        var store = new Store([Entry("TypeWhisper", null, Date(10).AddTicks(7_000))]);
+        var itemId = ItemId(store.DictionaryEntries[0]);
+        var state = new CloudFolderSyncState
+        {
+            DeviceId = "win-a", KnownLocalItemIds = [itemId], ExportedItemVersions = new() { [itemId] = "dictionary-v3|2023-11-14T22:13:30.000Z" }
+        };
+
+        Assert.Equal(0, (await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(20))).OperationsWritten);
+    }
+
+    [Theory]
+    [InlineData(300_000, false)]
+    [InlineData(300_001, true)]
+    public async Task LocalItemDatedMoreThanFiveMinutesAheadLosesAgainstAnyOperation(int millisecondsAhead, bool remoteWins)
+    {
+        var now = Date(1_000);
+        var store = new Store([Entry("teh", "local", now.AddMilliseconds(millisecondsAhead))]);
+        var remote = Entry("teh", "peer", Date(10));
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(remote, ItemId(remote), "peer"), "peer");
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, new CloudFolderSyncState { DeviceId = "win-a" }, Entitled, now);
+
+        // Within the limit the local item wins; beyond it, its own operation is held back too.
+        Assert.Equal(remoteWins ? "peer" : "local", Assert.Single(store.DictionaryEntries).Replacement);
+    }
+
+    [Theory]
+    [InlineData("term", null, false, null)]
+    [InlineData("term", "null", true, null)]
+    [InlineData("term", "0.65", true, 0.65f)]
+    [InlineData("term", "-1", true, 0f)]
+    [InlineData("term", "1.5", true, 1f)]
+    [InlineData("term", "1e999", true, null)]
+    [InlineData("correction", "0.65", true, null)]
+    [InlineData("correction", "\"text\"", true, null)]
+    public void SimilarityIsReadForTermsOnly(string entryType, string? json, bool present, float? expected)
+    {
+        var entry = CloudFolderSyncJson.Deserialize<UserDataSyncDictionaryEntry>($$"""
+            {"entryType":"{{entryType}}","original":"word","replacement":"text","caseSensitive":false,"isEnabled":true,
+             "createdAt":"2023-11-14T22:13:21.000Z","updatedAt":"2023-11-14T22:13:30.000Z"{{(json is null ? "" : ",\"ctcMinSimilarity\":" + json)}}}
+            """)!;
+
+        Assert.Equal(present, entry.IsCtcMinSimilarityFieldPresent);
+        Assert.Equal(expected, entry.CtcMinSimilarity);
+    }
+
+    [Fact]
+    public void EachEntryTypeWritesOnlyItsOwnFields()
+    {
+        var term = CloudFolderSyncJson.Serialize(Entry("word", null, Date(10)) with { IsRegex = true });
+        Assert.DoesNotContain("isRegex", term);
+        Assert.Contains("\"ctcMinSimilarity\": null", term);
+
+        var correction = CloudFolderSyncJson.Serialize(Entry("teh", "the", Date(10)) with { CtcMinSimilarity = 0.65f });
+        Assert.Contains("\"isRegex\": false", correction);
+        Assert.DoesNotContain("ctcMinSimilarity", correction);
+    }
+
+    [Theory]
+    [InlineData(null, 0.65f)]
+    [InlineData("null", null)]
+    [InlineData("0.5", 0.5f)]
+    public async Task MissingSimilarityKeepsTheLocalValue(string? json, float? expected)
+    {
+        var local = Entry("word", null, Date(10)) with { CtcMinSimilarity = 0.65f };
+        var store = new Store([local]);
+        var state = new CloudFolderSyncState { DeviceId = "win-a" };
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(20));
+        var remote = local with
+        {
+            IsEnabled = false, UpdatedAt = Date(25), IsCtcMinSimilarityFieldPresent = json is not null,
+            CtcMinSimilarity = json is null or "null" ? null : 0.5f
+        };
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(remote, ItemId(remote), "peer"), "peer");
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+
+        var synced = Assert.Single(store.DictionaryEntries);
+        Assert.False(synced.IsEnabled);
+        Assert.Equal(expected, synced.CtcMinSimilarity);
+        // The kept value goes out once, so the sender learns it.
+        Assert.Equal(json is null ? 1 : 0, (await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(40))).OperationsWritten);
+        Assert.Equal(0, (await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(50))).OperationsWritten);
+    }
+
+    [Fact]
+    public void StatedSimilarityWinsInTheSameMillisecond()
+    {
+        var entry = Entry("word", null, Date(10));
+        var winner = Assert.Single(CloudFolderSyncEngine.WinningOperations(
+        [
+            CloudFolderSyncOperation.UpsertDictionary(entry, ItemId(entry), "a"),
+            CloudFolderSyncOperation.UpsertDictionary(entry with { IsCtcMinSimilarityFieldPresent = false }, ItemId(entry), "b")
+        ]).Values);
+        Assert.Equal("a", winner.DeviceId);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    public async Task OwnSupersededUpsertIsRemovedOnceOlderThanNinetyDays(int millisecondsPast, bool kept)
+    {
+        var old = Entry("word", null, Date(10));
+        WriteOwn(CloudFolderSyncOperation.UpsertDictionary(old, ItemId(old), Own, "old"));
+        var newer = old with { UpdatedAt = Date(20) };
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(newer, ItemId(newer), "peer", "new"), "peer");
+
+        await SyncEmptyDevice(Date(10).AddDays(90).AddMilliseconds(millisecondsPast));
+
+        Assert.Equal(kept ? ["old"] : [], OwnOperationIds());
+        // Operations of other devices are never removed.
+        Assert.Single(OperationFiles("peer"));
+    }
+
+    [Fact]
+    public async Task OwnWinningUpsertStays()
+    {
+        var entry = Entry("word", null, Date(20));
+        WriteOwn(CloudFolderSyncOperation.UpsertDictionary(entry, ItemId(entry), Own, "winner"));
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(entry with { UpdatedAt = Date(10) }, ItemId(entry), "peer"), "peer");
+
+        await SyncEmptyDevice(MuchLater);
+
+        Assert.Equal(["winner"], OwnOperationIds());
+    }
+
+    [Fact]
+    public async Task OwnDeletionStaysWhileAnotherOperationOfItsItemRemains()
+    {
+        var entry = Entry("word", null, Date(10));
+        WriteOwn(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, ItemId(entry), Own, Date(20), "delete"));
+        var upsert = CloudFolderSyncOperation.UpsertDictionary(entry, ItemId(entry), "peer", "upsert");
+        WritePeerOperation(upsert, "peer");
+
+        await SyncEmptyDevice(Date(20).AddDays(90));
+        await SyncEmptyDevice(MuchLater);
+        Assert.Equal(["delete"], OwnOperationIds());
+
+        File.Delete(Assert.Single(OperationFiles("peer")));
+        await SyncEmptyDevice(MuchLater);
+        Assert.Empty(OwnOperationIds());
+    }
+
+    [Fact]
+    public async Task OwnDeletionGoesOnlyAfterTheUpsertItOutweighs()
+    {
+        var entry = Entry("word", null, Date(10));
+        WriteOwn(CloudFolderSyncOperation.UpsertDictionary(entry, ItemId(entry), Own, "upsert"));
+        WriteOwn(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, ItemId(entry), Own, Date(20), "delete"));
+
+        await SyncEmptyDevice(MuchLater);
+        Assert.Equal(["delete"], OwnOperationIds());
+        await SyncEmptyDevice(MuchLater);
+        Assert.Empty(OwnOperationIds());
+    }
+
+    [Fact]
+    public async Task OperationHeldBackForItsDateSupersedesNothing()
+    {
+        var entry = Entry("word", null, Date(10));
+        WriteOwn(CloudFolderSyncOperation.UpsertDictionary(entry, ItemId(entry), Own, "current"));
+        WritePeerOperation(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, ItemId(entry), "peer", MuchLater.AddMinutes(6)), "peer");
+
+        await SyncEmptyDevice(MuchLater);
+
+        Assert.Equal(["current"], OwnOperationIds());
+    }
+
+    [Fact]
+    public async Task NothingIsRemovedWhileAFileCannotBeRead()
+    {
+        var entry = Entry("word", null, Date(10));
+        WriteOwn(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, ItemId(entry), Own, Date(20), "delete"));
+        var folder = Path.Join(CloudFolderSyncEngine.PackagePath(_tempDir), "ops", "peer");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Join(folder, "partial.json"), "{");
+
+        await SyncEmptyDevice(MuchLater);
+
+        Assert.Equal(["delete"], OwnOperationIds());
+    }
+
+    [Fact]
+    public async Task LiteralStaysWhileItHidesAnOlderLegacyRegex()
+    {
+        var literal = Entry(@"\d", "literal", Date(20));
+        WriteOwn(CloudFolderSyncOperation.UpsertDictionary(literal, ItemId(literal), Own, "literal"));
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(literal with { UpdatedAt = Date(30) }, ItemId(literal), "peer", "newer"), "peer");
+        var regex = literal with { IsRegex = true, UpdatedAt = Date(10) };
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(regex, ItemId(literal), "peer", "regex") with { SchemaVersion = 1 }, "peer");
+
+        await SyncEmptyDevice(MuchLater);
+        Assert.Equal(["literal"], OwnOperationIds());
+
+        File.Delete(OperationFiles("peer").Single(file => file.EndsWith("regex.json", StringComparison.Ordinal)));
+        await SyncEmptyDevice(MuchLater);
+        Assert.Empty(OwnOperationIds());
+    }
+
+    [Fact]
+    public async Task LegacyRegexReplacedInVersionTwoStaysWhileItHidesAnOlderLiteral()
+    {
+        var regex = Entry(@"\d", "regex", Date(20)) with { IsRegex = true };
+        var foldedId = UserDataSyncIdentity.DictionaryItemId(regex.EntryType, regex.Original);
+        WriteOwn(CloudFolderSyncOperation.UpsertDictionary(regex, foldedId, Own, "legacy-regex") with { SchemaVersion = 1 });
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(regex with { UpdatedAt = Date(30) }, ItemId(regex), "peer", "regex"), "peer");
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(regex with { IsRegex = false, UpdatedAt = Date(10) }, foldedId, "peer", "literal"), "peer");
+
+        await SyncEmptyDevice(MuchLater);
+        Assert.Equal(["legacy-regex"], OwnOperationIds());
+        Assert.True(Assert.Single((await SyncEmptyDevice(MuchLater)).DictionaryEntries).IsRegex);
+    }
+
+    [Theory]
+    [InlineData("snippet:Straße")]
+    [InlineData("snippet:c3RyYcOfZQ")]
+    public async Task UpsertStaysWhileADeletionNeedsItToFindItsEntry(string legacyId)
+    {
+        var snippet = Snippet("Straße", Date(20));
+        WriteOwn(CloudFolderSyncOperation.UpsertSnippet(snippet, legacyId, Own, "upsert"));
+        WritePeerOperation(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Snippets, legacyId, "peer", Date(30), "delete"), "peer");
+        // Without the alias from the upsert above, this older copy would come back.
+        WritePeerOperation(CloudFolderSyncOperation.UpsertSnippet(snippet with { UpdatedAt = Date(10) },
+            UserDataSyncIdentity.SnippetItemId("Straße"), "peer", "older"), "peer");
+
+        Assert.Empty((await SyncEmptyDevice(MuchLater)).Snippets);
+        Assert.Equal(["upsert"], OwnOperationIds());
+
+        File.Delete(OperationFiles("peer").Single(file => file.EndsWith("delete.json", StringComparison.Ordinal)));
+        WritePeerOperation(CloudFolderSyncOperation.UpsertSnippet(snippet with { UpdatedAt = Date(40) },
+            UserDataSyncIdentity.SnippetItemId("Straße"), "peer", "newer"), "peer");
+        await SyncEmptyDevice(MuchLater);
+        Assert.Empty(OwnOperationIds());
+    }
+
+    private const string Own = "win-a";
+    private static readonly DateTime MuchLater = Date(0).AddDays(200);
+
+    // Reads the folder as this device would after losing its local state, so every operation is looked at again.
+    private async Task<Store> SyncEmptyDevice(DateTime now)
+    {
+        var store = new Store([]);
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, new CloudFolderSyncState { DeviceId = Own }, Entitled, now);
+        return store;
+    }
+
+    private void WriteOwn(CloudFolderSyncOperation operation) => WritePeerOperation(operation, Own);
+
+    private string[] OwnOperationIds() => OperationFiles(Own).Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal).ToArray()!;
+
     // The ID Windows 1.3 derived: lowercased and with every nonspacing mark removed.
     private static string LegacyId(string original, string prefix = "dictionary:term:")
     {
@@ -283,8 +576,17 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
                 switch (mutation)
                 {
                     case UserDataSyncMutation.UpsertDictionary upsert:
+                        var similarity = DictionaryEntries.Find(entry => ItemId(entry) == ItemId(upsert.Entry))?.CtcMinSimilarity;
                         DictionaryEntries.RemoveAll(entry => ItemId(entry) == ItemId(upsert.Entry));
-                        DictionaryEntries.Add(upsert.Entry with { IsRegexFieldPresent = true });
+                        DictionaryEntries.Add(upsert.Entry with
+                        {
+                            IsRegexFieldPresent = true, IsCtcMinSimilarityFieldPresent = true,
+                            CtcMinSimilarity = upsert.Entry.StoredCtcMinSimilarity(similarity)
+                        });
+                        break;
+                    case UserDataSyncMutation.UpsertSnippet upsert:
+                        Snippets.RemoveAll(snippet => UserDataSyncIdentity.SnippetItemId(snippet.Trigger) == UserDataSyncIdentity.SnippetItemId(upsert.Snippet.Trigger));
+                        Snippets.Add(upsert.Snippet);
                         break;
                     case UserDataSyncMutation.DeleteDictionary delete:
                         DictionaryEntries.RemoveAll(entry => ItemId(entry) == delete.ItemId);

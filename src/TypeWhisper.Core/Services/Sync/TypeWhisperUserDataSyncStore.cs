@@ -151,7 +151,7 @@ public sealed class TypeWhisperUserDataSyncStore : IUserDataSyncStore
                 Replacement = replacement,
                 CaseSensitive = synced.CaseSensitive,
                 IsRegex = targetType == DictionaryEntryType.Correction && (synced.IsRegexFieldPresent ? synced.IsRegex : existing.IsRegex),
-                CtcMinSimilarity = synced.CtcMinSimilarity,
+                CtcMinSimilarity = synced.StoredCtcMinSimilarity(existing.CtcMinSimilarity),
                 IsEnabled = synced.IsEnabled,
                 Source = synced.Source,
                 UpdatedAt = synced.UpdatedAt

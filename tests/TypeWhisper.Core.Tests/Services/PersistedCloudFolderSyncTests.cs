@@ -60,6 +60,26 @@ public sealed class PersistedCloudFolderSyncTests : IDisposable
         Assert.Equal(0, repeated.MutationsApplied);
     }
 
+    [Fact]
+    public async Task UpdateWithoutSimilarityKeepsTheOneInTheProfile()
+    {
+        var a = Client("a");
+        var time = DateTime.UtcNow.AddHours(-1);
+        Write("a", "dictionary.json", new[] { Word("word", time) });
+        var peerFolder = Path.Combine(CloudFolderSyncEngine.PackagePath(Folder), "ops", "peer");
+        Directory.CreateDirectory(peerFolder);
+        var incoming = new UserDataSyncDictionaryEntry(UserDataSyncDictionaryEntryType.Term, "word", null, true, true, time, time.AddMinutes(1))
+            { IsCtcMinSimilarityFieldPresent = false };
+        File.WriteAllText(Path.Combine(peerFolder, "update.json"), CloudFolderSyncJson.Serialize(CloudFolderSyncOperation.UpsertDictionary(
+            incoming, UserDataSyncIdentity.DictionaryItemId(incoming.EntryType, incoming.Original), "peer")));
+
+        await a.SyncAsync(() => true);
+
+        var entry = Assert.Single(Read<DictionaryEntry[]>("a", "dictionary.json"));
+        Assert.True(entry.CaseSensitive);
+        Assert.Equal(.65f, entry.CtcMinSimilarity);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
