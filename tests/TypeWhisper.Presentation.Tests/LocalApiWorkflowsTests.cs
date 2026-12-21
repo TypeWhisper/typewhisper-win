@@ -93,6 +93,8 @@ public sealed class LocalApiWorkflowsTests : IAsyncLifetime
     [InlineData("%20", HttpStatusCode.BadRequest, "bad_request")]
     [InlineData("run", HttpStatusCode.BadRequest, "bad_request")]
     [InlineData("3a5f3f0e-0000-4000-8000-000000000000", HttpStatusCode.NotFound, "not_found")]
+    [InlineData("0F0A4C5E-6D0C-4A55-9F0E-3C8A1F1F2B7D", HttpStatusCode.NotFound, "not_found")]
+    [InlineData("0f0a4c5e6d0c4a559f0e3c8a1f1f2b7d", HttpStatusCode.NotFound, "not_found")]
     public async Task MalformedAndUnknownIdsChangeNothing(string id, HttpStatusCode status, string code)
     {
         Seed(Shortcut(FirstId, "CTRL+J"));
@@ -105,10 +107,10 @@ public sealed class LocalApiWorkflowsTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("0f0a4c5e6d0c4a559f0e3c8a1f1f2b7d", "0F0A4C5E-6D0C-4A55-9F0E-3C8A1F1F2B7D")]
+    [InlineData("0f0a4c5e6d0c4a559f0e3c8a1f1f2b7d", "0f0a4c5e6d0c4a559f0e3c8a1f1f2b7d")]
     [InlineData("dev-workflow-cleanup", "dev-workflow-cleanup")]
     [InlineData("team/übersetzen", "team%2F%C3%BCbersetzen")]
-    public async Task DeleteAcceptsOtherUuidSpellingsAndStoredNonUuidIds(string stored, string requested)
+    public async Task DeleteAcceptsEveryStoredIdAsListed(string stored, string requested)
     {
         Seed(Shortcut(stored, "CTRL+J"));
         using var response = await _client.DeleteAsync("v1/workflows/" + requested);
@@ -119,11 +121,14 @@ public sealed class LocalApiWorkflowsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ExactIdWinsOverAnotherSpellingOfTheSameUuid()
+    public async Task RepeatedDeleteKeepsAWorkflowWithAnotherSpellingOfTheSameUuid()
     {
-        Seed(Shortcut(FirstId, "CTRL+J"), Shortcut(FirstId.ToUpperInvariant(), "CTRL+K"));
-        Assert.Equal(HttpStatusCode.OK, (await _client.DeleteAsync("v1/workflows/" + FirstId.ToUpperInvariant())).StatusCode);
-        Assert.Equal(FirstId, Assert.Single(Stored()).Id);
+        var other = FirstId.ToUpperInvariant();
+        Seed(Shortcut(FirstId, "CTRL+J"), Shortcut(other, "CTRL+K"));
+        Assert.Equal(HttpStatusCode.OK, (await _client.DeleteAsync("v1/workflows/" + FirstId)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.DeleteAsync("v1/workflows/" + FirstId)).StatusCode);
+        Assert.Equal(other, Assert.Single(Stored()).Id);
+        Assert.Equal("CTRL+K", _backend.Value);
     }
 
     [Fact]

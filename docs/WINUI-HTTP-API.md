@@ -74,7 +74,7 @@ Endpoint parity does not make platform-specific assets or all Mac transcription 
 {"workflows": [{"id": "0f0a4c5e-6d0c-4a55-9f0e-3c8a1f1f2b7d", "name": "Clean up", "template": "cleanedText"}]}
 ```
 
-`template` is one of `cleanedText`, `translation`, `emailReply`, `meetingNotes`, `checklist`, `json`, `summary`, `dictation` and `custom`. The list is in the order of the Workflows page. Windows lists every workflow, including disabled ones and those that only dictate, so each one can be deleted by its ID. The Mac lists only workflows it can run on text. `GET /v1/rules` returns enablement, app and website matches and languages for the same IDs.
+`template` is one of `cleanedText`, `translation`, `emailReply`, `meetingNotes`, `checklist`, `json`, `summary`, `dictation` and `custom`. The list is in the order of the Workflows page. Windows lists every workflow, including disabled ones, those that only dictate and those this version cannot edit. The last group cannot be deleted either (409). The Mac lists only workflows it can run on text. `GET /v1/rules` returns enablement, app and website matches and languages for the same IDs.
 
 `DELETE /v1/workflows/{id}` deletes one workflow the way the Workflows page does, without asking for confirmation. Its shortcuts are released and an open Workflows page is updated. It takes no body or query parameters.
 
@@ -86,7 +86,7 @@ Endpoint parity does not make platform-specific assets or all Mac transcription 
 | 409 | This version of TypeWhisper does not support the workflow and cannot edit or delete it |
 | 500 | The workflow could not be deleted; `error.message` says whether its shortcuts still apply |
 
-Workflows that TypeWhisper creates or imports have UUIDs. They match in any case and with or without hyphens. The storage format also allows other IDs. Such an ID is accepted while a workflow has it and must match exactly; percent-encode characters that are not allowed in a URL path.
+Workflows that TypeWhisper creates or imports have UUIDs. The storage format also allows other IDs, which are accepted while a workflow has them. Send every ID exactly as `GET /v1/workflows` returns it: a different case or missing hyphens count as another ID and get 404. Percent-encode characters that are not allowed in a URL path.
 
 A script that creates workflows with `POST /v1/settings/import` can list them after the restart, find them by name and delete them.
 

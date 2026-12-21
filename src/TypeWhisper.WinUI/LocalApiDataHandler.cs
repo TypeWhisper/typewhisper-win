@@ -30,7 +30,7 @@ internal sealed class LocalApiDataHandler(string dictionaryPath, string workflow
     private static LocalApiResponse Error(int status, string message) => LocalApiResponse.Json(status,
         new { error = new { code = status switch { 400 => "bad_request", 404 => "not_found", 405 => "method_not_allowed", 409 => "conflict", _ => "error" }, message = Loc.English(message) } });
 
-    // The Mac response shape. Every stored workflow is listed, so that each one can be deleted by its ID.
+    // The Mac response shape. Every stored workflow is listed, also those this version cannot edit or delete.
     private LocalApiResponse ListWorkflows(LocalApiRequest request)
     {
         if (request.Method != "GET") return Error(405, "Use GET.");
@@ -51,11 +51,10 @@ internal sealed class LocalApiDataHandler(string dictionaryPath, string workflow
         RejectArguments(request);
         var store = new ManualWorkflowStore(workflowPath);
         var workflows = ReadWorkflows(store);
-        // New and imported workflows get UUIDs, but the store accepts any ID, so an ID that is stored is always valid.
-        var isUuid = Guid.TryParse(id, out var uuid);
-        var current = workflows.FirstOrDefault(workflow => workflow.Id == id)
-            ?? (isUuid ? workflows.FirstOrDefault(workflow => Guid.TryParse(workflow.Id, out var candidate) && candidate == uuid) : null);
-        if (current is null) return isUuid ? Error(404, "Workflow not found.") : Error(400, "Invalid workflow ID.");
+        // Only the exact stored ID matches: with another spelling of the same UUID, a repeated request could delete a
+        // second workflow. The store accepts any ID, so one that is stored is valid even if it is not a UUID.
+        var current = workflows.FirstOrDefault(workflow => string.Equals(workflow.Id, id, StringComparison.Ordinal));
+        if (current is null) return Guid.TryParse(id, out _) ? Error(404, "Workflow not found.") : Error(400, "Invalid workflow ID.");
         if (!ManualWorkflowStore.IsEditable(current)) return Error(409, "This version of TypeWhisper cannot edit or delete this workflow.");
         ct.ThrowIfCancellationRequested();
         try
