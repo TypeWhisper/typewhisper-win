@@ -50,6 +50,38 @@ public sealed class StreamingDictionaryRoutingTests
         Assert.Equal(TranscriptionPurpose.Verbatim, TranscriptionRequestContext.Purpose);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheLiveStreamGetsTheDictationFieldUnlessItOnlyPreviews(bool previewOnly)
+    {
+        var engine = new Mock<ITranscriptionEnginePlugin>();
+        engine.SetupGet(e => e.SupportsStreaming).Returns(true);
+        engine.SetupGet(e => e.SupportsStreamingCompletion).Returns(true);
+        engine.SetupGet(e => e.SupportsDictionaryTerms).Returns(true);
+        engine.SetupGet(e => e.DictionaryTermsBudget).Returns(DictionaryTermsBudget.Default);
+        engine.Setup(e => e.SupportsStreamingForPrompt(It.IsAny<string?>())).Returns(!previewOnly);
+        engine.Setup(e => e.SupportsStreamingPreviewForPrompt(It.IsAny<string?>())).Returns(previewOnly);
+        IDictationFieldReader? offered = null;
+        engine.Setup(e => e.StartStreamingWithLanguageHintsAndPromptAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback(() => offered = TranscriptionRequestContext.DictationField).ReturnsAsync(new Session());
+        var reader = new FieldReader();
+        var asked = 0;
+        await using var stream = new StreamingDictation((use, ct) => use(engine.Object, ct), ["en"], _ => { }, () => { }, default, ["Term"],
+            dictationField: () => { asked++; return reader; });
+        stream.Append(new float[160]);
+        await stream.FinishAsync().WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Same(previewOnly ? null : reader, offered);
+        Assert.Equal(previewOnly ? 0 : 1, asked);
+        Assert.Null(TranscriptionRequestContext.DictationField);
+    }
+
+    private sealed class FieldReader : IDictationFieldReader
+    {
+        public Task<DictationFieldContext?> ReadAsync(int maximumCharacters, CancellationToken ct) =>
+            Task.FromResult<DictationFieldContext?>(null);
+    }
+
     [Fact]
     public async Task PreviewStreamRunsWithoutThePromptAndLeavesTheFinalTextToTheCompleteRecording()
     {

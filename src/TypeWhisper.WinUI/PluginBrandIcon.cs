@@ -74,6 +74,7 @@ public sealed class PluginBrandIcon : UserControl
             "com.typewhisper.supertonic-tts" => "supertone",
             "com.typewhisper.reson8" => "reson8",
             "com.typewhisper.speechmatics" => "speechmatics",
+            "com.typewhisper.speechify" => "speechify",
             "com.typewhisper.zoom" => "zoom",
             // Other packages of Cohere Transcribe, such as one for a different runtime, share its icon.
             _ when PluginId.StartsWith("com.typewhisper.cohere-transcribe-", StringComparison.Ordinal) => "cohere",
@@ -90,6 +91,7 @@ public sealed class PluginBrandIcon : UserControl
             "github-copilot" => light ? "github-copilot-light" : "github-copilot-dark",
             "openrouter" => light ? "openrouter-light" : "openrouter-dark",
             "speechmatics" => light ? "speechmatics-light" : "speechmatics-dark",
+            "speechify" => light ? "speechify-light" : "speechify-dark",
             "elevenlabs" when light => "elevenlabs-light",
             _ => brand
         };

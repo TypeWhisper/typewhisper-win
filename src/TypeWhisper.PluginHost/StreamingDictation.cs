@@ -28,14 +28,16 @@ public sealed class StreamingDictation : IAsyncDisposable
     /// <summary>
     /// The callback must retain the provider for the entire streaming operation. <paramref name="promptAllowed"/> is
     /// asked under the lease, right before the stream opens: false drops the dictionary prompt for this stream.
+    /// <paramref name="dictationField"/> is asked there too; the reader it returns is offered to the provider as
+    /// <see cref="TranscriptionRequestContext.DictationField"/> while the stream opens, unless the stream only previews.
     /// </summary>
     public StreamingDictation(
         Func<Func<ITranscriptionEnginePlugin, CancellationToken, Task<string>>, CancellationToken, Task<string>> use,
         IReadOnlyList<string> languages, Action<string> publish, Action failed, CancellationToken ct, IReadOnlyList<string>? dictionaryTerms = null,
-        Func<bool>? promptAllowed = null)
+        Func<bool>? promptAllowed = null, Func<IDictationFieldReader?>? dictationField = null)
     {
         _cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        _result = RunAsync(use, languages.ToArray(), publish, failed, dictionaryTerms?.ToArray(), promptAllowed);
+        _result = RunAsync(use, languages.ToArray(), publish, failed, dictionaryTerms?.ToArray(), promptAllowed, dictationField);
     }
 
     /// <summary>Copies capture samples without blocking the audio thread. An overflow invalidates the entire stream.</summary>
@@ -62,7 +64,8 @@ public sealed class StreamingDictation : IAsyncDisposable
 
     private async Task<string?> RunAsync(
         Func<Func<ITranscriptionEnginePlugin, CancellationToken, Task<string>>, CancellationToken, Task<string>> use,
-        IReadOnlyList<string> languages, Action<string> publish, Action failed, IReadOnlyList<string>? dictionaryTerms, Func<bool>? promptAllowed)
+        IReadOnlyList<string> languages, Action<string> publish, Action failed, IReadOnlyList<string>? dictionaryTerms, Func<bool>? promptAllowed,
+        Func<IDictationFieldReader?>? dictationField)
     {
         try
         {
@@ -84,6 +87,8 @@ public sealed class StreamingDictation : IAsyncDisposable
                 }
                 using var connect = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 connect.CancelAfter(TimeSpan.FromSeconds(15));
+                // A preview's text is never kept, so it gets no text from the field.
+                using var field = TranscriptionRequestContext.BeginDictationField(IsPreviewOnly ? null : dictationField?.Invoke());
                 await using var session = await engine.StartStreamingWithLanguageHintsAndPromptAsync(languages, prompt, connect.Token).ConfigureAwait(false);
                 connect.CancelAfter(Timeout.InfiniteTimeSpan);
                 var confirmed = new List<string>();

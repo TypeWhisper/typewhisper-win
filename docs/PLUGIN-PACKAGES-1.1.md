@@ -190,6 +190,29 @@ activation, follows no redirect, and checks it against the catalog. Without acce
 offers the Premium page instead of an installation, and updates skip the plugin. Such an entry
 in `plugins` makes the host reject the catalog.
 
+## Dictation field (plugin API 1.4.0)
+
+A cloud engine can fit the text to the field a dictation goes into, the way Speechify's Homer
+uses the text around the cursor. `TranscriptionRequestContext.DictationField` holds an
+`IDictationFieldReader` while the host starts the live stream of a dictation:
+
+- `ReadAsync(maximumCharacters, ct)` reads the focused field of the app the user dictates into
+  and returns a `DictationFieldContext`: `AppName`, `ProcessName`, `IsSearchField`, and up to
+  `maximumCharacters` before and after the cursor, without a selection, which the dictation
+  replaces. A password field and a field without readable text give the app with empty text.
+  Null means the app is no longer in front or the read took longer than 500 ms.
+- The host offers a reader only for a dictation into the window it started in, and only while
+  the managed settings let the engine receive text. Recordings, files, the HTTP API, workflows
+  that send the text to another app, dictation target plugins and preview-only streams get null.
+- The value flows with the call like the purpose. A plugin reads it in the streaming call,
+  before its first await that may complete asynchronously, and keeps the reader for the session.
+
+The text belongs to another app. A plugin reads it only when the user turned that on in the
+plugin's settings, sends it only to its own service and neither logs nor stores it.
+
+A plugin that declares a `minHostVersion` below `1.4.0` reads the property in a separate method
+and treats `MissingMemberException` and `TypeLoadException` as null, since older hosts lack it.
+
 ## Lifecycle
 
 `ITypeWhisperPlugin.ActivateAsync(host)` loads resources when the provider is enabled.

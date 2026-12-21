@@ -1,0 +1,15 @@
+{
+  "Text style": "Стиль текста",
+  "Formal": "Официальный",
+  "Casual": "Непринуждённый",
+  "Very casual": "Очень непринуждённый",
+  "Word for word": "Дословно",
+  "Text around the cursor": "Текст вокруг курсора",
+  "With Send, each dictation also gives Speechify the app's name, the kind of field and up to 2,000 characters before and after the cursor, so Homer can fit the text to the field. Password fields are never read, and neither are recordings, files or workflows that send the text to another app. Needs TypeWhisper 1.4 or later.": "При выборе «Отправлять» каждая диктовка также передаёт Speechify название приложения, тип поля и до 2000 символов до и после курсора, чтобы Homer подстроил текст под поле. Поля паролей никогда не читаются, как и записи, файлы и рабочие процессы, которые отправляют текст в другое приложение. Требуется TypeWhisper 1.4 или новее.",
+  "Don't send": "Не отправлять",
+  "Send": "Отправлять",
+  "Homer 1 transcribes English only. Formal: full punctuation and capitalization, filler words and false starts removed, numbers and lists formatted. Casual: lighter punctuation and capitalization, as in chat messages. Very casual: the lightest, as in quick texts. Word for word: the words as you said them, with punctuation and filler words. Recordings and files always get the words as spoken. Speechify sends live text only about every nine seconds, so a short dictation shows its text when you stop, a fraction of a second later.": "Homer 1 распознаёт только английский. Официальный: полная пунктуация и заглавные буквы, слова-паразиты и оговорки удалены, числа и списки отформатированы. Непринуждённый: более лёгкая пунктуация и заглавные буквы, как в сообщениях чата. Очень непринуждённый: самый лёгкий, как в коротких сообщениях. Дословно: слова так, как вы их сказали, с пунктуацией и словами-паразитами. Записи и файлы всегда получают слова в том виде, в каком они произнесены. Speechify присылает текст во время диктовки лишь примерно раз в девять секунд, поэтому короткая диктовка появляется после остановки, через долю секунды.",
+  "Check connection": "Проверить подключение",
+  "Verify the entered key without sending audio or saving changes. Create a key at platform.speechify.ai under API Keys, with the audio:dictation or audio:all scope. Speechify bills each second of audio it receives.": "Проверить введённый ключ без отправки аудио и без сохранения изменений. Создайте ключ на platform.speechify.ai в разделе API Keys с областью audio:dictation или audio:all. Speechify тарифицирует каждую секунду полученного аудио.",
+  "Connection verified. No changes saved.": "Подключение проверено. Изменения не сохранены."
+}

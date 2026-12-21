@@ -1,4 +1,5 @@
 using TypeWhisper.PluginHost;
+using TypeWhisper.PluginSDK.Models;
 
 namespace TypeWhisper.WinUI;
 
@@ -39,13 +40,35 @@ internal sealed partial class LocalDictationSession
                 if (_disposed || !ReferenceEquals(_cloudStream, stream) || !_audio.IsRecording) return;
                 LivePreviewText = Loc.T("Live connection interrupted. The full recording will be transcribed after stopping.");
                 LivePreviewChanged?.Invoke();
-            }), _operationCancellation.Token, terms, promptAllowed: () => PluginRuntime.TranscriptionPromptRefusal(selection) is null);
+            }), _operationCancellation.Token, terms, promptAllowed: () => PluginRuntime.TranscriptionPromptRefusal(selection) is null,
+            dictationField: () => DictationFieldFor(selection));
         _cloudStream = stream;
         if (!_streamAudio.Attach(samples => stream.Append(samples)))
         {
             // A bounded startup-buffer overflow falls back to the complete captured recording.
             await StopCloudStreamAsync();
         }
+    }
+
+    /// <summary>
+    /// The field the dictation started in, offered to an engine that may receive text. A workflow that sends the text to
+    /// another app, a plugin that delivers into its app and the setup test window offer none. Asked under the lease, right
+    /// before the stream opens, so a text-policy change during the wait for the gate applies.
+    /// </summary>
+    private IDictationFieldReader? DictationFieldFor(string selection)
+    {
+        if (PluginRuntime.TranscriptionPromptRefusal(selection) is not null || TargetAppAtStart is not null || _targetPlugin is not null
+            || _setupOutputAtStart is not null || _target == IntPtr.Zero) return null;
+        return new DictationFieldReader(_target, _targetProcessId);
+    }
+
+    private sealed class DictationFieldReader(IntPtr target, uint processId) : IDictationFieldReader
+    {
+        // More text than any provider takes would only slow the read down.
+        private const int MaximumCharacters = 10_000;
+
+        public Task<DictationFieldContext?> ReadAsync(int maximumCharacters, CancellationToken ct) =>
+            InsertionContextReader.ReadForPluginAsync(target, processId, Math.Clamp(maximumCharacters, 1, MaximumCharacters), ct);
     }
 
     private async Task StopCloudStreamAsync()

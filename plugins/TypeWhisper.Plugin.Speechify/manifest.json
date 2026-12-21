@@ -1,0 +1,17 @@
+{
+  "id": "com.typewhisper.speechify",
+  "locality": "cloud",
+  "name": "Speechify",
+  "version": "1.0.0",
+  "minHostVersion": "1.3.1",
+  "author": "TypeWhisper",
+  "description": "Cloud dictation in English with Speechify Homer 1, which removes filler words and false starts and formats numbers and lists. The final text arrives a fraction of a second after you stop. Requires an API key from Speechify.",
+  "descriptions": {
+    "de": "Cloud-Diktat auf Englisch mit Speechify Homer 1, das Füllwörter und Fehlstarts entfernt und Zahlen und Listen formatiert. Der fertige Text ist einen Sekundenbruchteil nach dem Stoppen da. Erfordert einen API-Schlüssel von Speechify."
+  },
+  "categories": ["transcription"],
+  "requiresApiKey": true,
+  "iconSystemName": "waveform.badge.mic",
+  "assemblyName": "TypeWhisper.Plugin.Speechify.dll",
+  "pluginClass": "TypeWhisper.Plugin.Speechify.SpeechifyPlugin"
+}
