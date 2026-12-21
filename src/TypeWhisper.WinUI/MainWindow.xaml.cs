@@ -390,6 +390,7 @@ public sealed partial class MainWindow : Window
         PrepareModuleShortcuts();
         _dictation.DictationRequested += () => SuppressStartupWhatsNew();
         _dictation.Changed += ObserveWhatsNewActivity;
+        _httpApi.WorkflowShortcuts = () => _workflowShortcuts;
         _httpApi.DataChanged += () =>
         {
             _lexicon?.RefreshApiData();

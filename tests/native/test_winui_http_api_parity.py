@@ -23,6 +23,7 @@ PREFIX = "HttpApiParity20260908"
 HISTORY_ID = "611e9625-773b-450a-a0cf-a4af0175e57b"
 KEEP_ID = "d7cec676-f4fc-43c1-aa0e-b34fa1c2926e"
 WORKFLOW_ID = "e2bc2f34-5c86-4634-ab62-cd0d2548ed87"
+DELETE_WORKFLOW_ID = "5d9a1c1e-3f0b-4b0e-9a43-6f0f7a5f2c10"
 ROUTES = [
     ("POST", "/v1/transcribe"), ("POST", "/v1/transcribe/local-file"),
     ("GET", "/v1/status"), ("GET", "/v1/models"),
@@ -30,6 +31,7 @@ ROUTES = [
     ("GET", "/v1/history"), ("DELETE", "/v1/history"),
     ("GET", "/v1/rules"), ("PUT", "/v1/rules/toggle"),
     ("GET", "/v1/profiles"), ("PUT", "/v1/profiles/toggle"),
+    ("GET", "/v1/workflows"), ("DELETE", "/v1/workflows/not-a-uuid"),
     ("POST", "/v1/dictation/start"), ("POST", "/v1/dictation/stop"),
     ("GET", "/v1/dictation/status"), ("GET", "/v1/dictation/transcription"),
     ("POST", "/v1/recorder/start"), ("POST", "/v1/recorder/stop"),
@@ -57,9 +59,10 @@ def prepare(profile):
             RawText=PREFIX + " raw fixture " + suffix, FinalText=PREFIX + " final fixture " + suffix,
             AppName=PREFIX, DurationSeconds=1.5, Language="en", EngineUsed="sherpa-onnx", ModelUsed="canary-180m")
             for entry_id, suffix in [(HISTORY_ID, "delete"), (KEEP_ID, "retain")]]),
-        ("workflows.json", [dict(Id=WORKFLOW_ID, Name=PREFIX + " Workflow", IsEnabled=False,
+        ("workflows.json", [dict(Id=workflow_id, Name=PREFIX + " Workflow" + suffix, IsEnabled=False,
             SortOrder=9900, Template="Custom", Trigger={"Kind": "Manual"},
-            Behavior={"ProviderOverride": "none"}, CreatedAt=now, UpdatedAt=now)]),
+            Behavior={"ProviderOverride": "none"}, CreatedAt=now, UpdatedAt=now)
+            for workflow_id, suffix in [(WORKFLOW_ID, ""), (DELETE_WORKFLOW_ID, " delete")]]),
     ]:
         path = profile / filename
         existing = json.loads(path.read_text(encoding="utf-8-sig")) if path.exists() else []
@@ -70,7 +73,7 @@ def prepare(profile):
             if item.get("Id") in own_ids and not (item.get("Name", "").startswith(PREFIX) or item.get("AppName") == PREFIX):
                 raise RuntimeError("Fixture identity collision; refusing to replace unrelated data.")
         write_json(path, [item for item in existing if item.get("Id") not in own_ids] + fixtures)
-    print(json.dumps({"prepared": True, "history_fixtures": 2, "workflow_fixtures": 1}))
+    print(json.dumps({"prepared": True, "history_fixtures": 2, "workflow_fixtures": 2}))
 
 
 class Acceptance:
@@ -125,7 +128,7 @@ class Acceptance:
         raise AssertionError("Session polling timed out")
 
     def matrix(self):
-        self.check(len(ROUTES) == 31, "31 Mac method/path pairs")
+        self.check(len(ROUTES) == 33, "33 Mac method/path pairs")
         for method, path in ROUTES:
             query, payload = None, None
             if path == "/v1/dictation/start":
@@ -169,6 +172,14 @@ class Acceptance:
             if current["is_enabled"] != original:
                 restored = self.json("/v1/rules/toggle", "PUT", query={"id": WORKFLOW_ID})
                 self.check(restored["is_enabled"] == original, "workflow toggle restored")
+        listed = {item["id"]: item for item in self.json("/v1/workflows")["workflows"]}
+        self.check(listed[DELETE_WORKFLOW_ID] == {"id": DELETE_WORKFLOW_ID, "name": PREFIX + " Workflow delete", "template": "custom"},
+            "workflow list has the Mac shape")
+        path = "/v1/workflows/" + DELETE_WORKFLOW_ID
+        self.check(self.json(path, "DELETE")["id"] == DELETE_WORKFLOW_ID, "workflow fixture deletion")
+        remaining = {item["id"] for item in self.json("/v1/workflows")["workflows"]}
+        self.check(remaining == set(listed) - {DELETE_WORKFLOW_ID}, "workflow deletion preserves the others")
+        self.request(path, "DELETE", expected=(404,))
 
     def dictionary(self):
         term, original = PREFIX + "Term" + uuid.uuid4().hex[:8], PREFIX + "Original" + uuid.uuid4().hex[:8]
