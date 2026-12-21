@@ -790,6 +790,27 @@
       ]
     },
     {
+      "id": "com.typewhisper.speechify",
+      "name": "Speechify",
+      "version": "1.0.0",
+      "minHostVersion": "1.3.1",
+      "author": "TypeWhisper",
+      "description": "Cloud dictation in English with Speechify Homer 1, which removes filler words and false starts and formats numbers and lists. The final text arrives a fraction of a second after you stop. Requires an API key from Speechify.",
+      "categories": [
+        "transcription"
+      ],
+      "locality": "cloud",
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-speechify-v1.0.0/com.typewhisper.speechify-1.0.0-win-x64.zip",
+      "sha256": "23288a1754082df720078793e86a9a4ef33baf9acd517ec1aa6043286ae47b38",
+      "size": 44353,
+      "platforms": [
+        "windows"
+      ],
+      "supportedArchitectures": [
+        "x64"
+      ]
+    },
+    {
       "id": "com.typewhisper.speechmatics",
       "name": "Speechmatics",
       "version": "1.2.6",
