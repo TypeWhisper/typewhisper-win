@@ -49,6 +49,33 @@ public static class TranscriptionRequestContext
         return scope;
     }
 
+    private static readonly AsyncLocal<IDictationFieldReader?> CurrentDictationField = new();
+
+    /// <summary>
+    /// Reads the field the current dictation goes into, or null. Plugin API 1.4.0.
+    /// </summary>
+    /// <remarks>
+    /// The host offers it only while it starts the live stream of a dictation into the app the user dictates into
+    /// (<see cref="ITranscriptionEnginePlugin.StartStreamingWithLanguageHintsAndPromptAsync"/> and the other streaming
+    /// starts), and only when the managed settings let the engine receive text. It is null for recordings, files, the
+    /// HTTP API, workflows that send the text to another app or an action, and on hosts before 1.4.0. A plugin reads the property in
+    /// that call, before its first await that may complete asynchronously, and keeps the reader for the session. A
+    /// plugin that declares a <c>minHostVersion</c> below 1.4.0 reads it in a separate method and treats a
+    /// <see cref="MissingMemberException"/> or <see cref="TypeLoadException"/> as null, since older hosts lack it.
+    /// </remarks>
+    public static IDictationFieldReader? DictationField => CurrentDictationField.Value;
+
+    /// <summary>
+    /// Offers <paramref name="reader"/> as <see cref="DictationField"/> for the calls made in this flow until the returned
+    /// scope is disposed, which restores the previous value. For hosts; plugins only read <see cref="DictationField"/>.
+    /// </summary>
+    public static IDisposable BeginDictationField(IDictationFieldReader? reader)
+    {
+        var scope = new FieldScope(CurrentDictationField.Value);
+        CurrentDictationField.Value = reader;
+        return scope;
+    }
+
     private sealed class Scope(TranscriptionPurpose previous) : IDisposable
     {
         private int _disposed;
@@ -56,6 +83,16 @@ public static class TranscriptionRequestContext
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) == 0) CurrentPurpose.Value = previous;
+        }
+    }
+
+    private sealed class FieldScope(IDictationFieldReader? previous) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0) CurrentDictationField.Value = previous;
         }
     }
 }

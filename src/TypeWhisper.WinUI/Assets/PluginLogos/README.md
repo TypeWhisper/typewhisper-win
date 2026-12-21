@@ -36,3 +36,5 @@ Gemma: `gemma-color.svg` from [Lobe Icons](https://github.com/lobehub/lobe-icons
 - Microsoft AI: the Microsoft Azure icon reused unchanged from the TypeWhisper website brand assets (`public/brand-logos/microsoft-ai/logo.svg`), which the macOS Microsoft AI plugin also bundles as `azure.svg`.
 
 - Zoom Scribe: the official SVG website icon of [Zoom AI Services](https://www.zoom.com/en/products/ai-services/), retrieved November 20, 2026. Paths, gradient and colors are unchanged; the gradient definition moved before the paths and `white` is written as `#FFFFFF` for native rendering.
+
+- Speechify: the iconmark reused unchanged from the TypeWhisper website brand assets (`public/brand-logos/speechify/logo-light.svg` and `logo-dark.svg`), which come from Speechify's brand page; near-black fill for light backgrounds and white for dark ones.

@@ -1,0 +1,15 @@
+{
+  "Text style": "Text style",
+  "Formal": "Formal",
+  "Casual": "Casual",
+  "Very casual": "Very casual",
+  "Word for word": "Word for word",
+  "Text around the cursor": "Text around the cursor",
+  "With Send, each dictation also gives Speechify the app's name, the kind of field and up to 2,000 characters before and after the cursor, so Homer can fit the text to the field. Password fields are never read, and neither are recordings, files or workflows that send the text to another app or an action. Needs TypeWhisper 1.4 or later.": "With Send, each dictation also gives Speechify the app's name, the kind of field and up to 2,000 characters before and after the cursor, so Homer can fit the text to the field. Password fields are never read, and neither are recordings, files or workflows that send the text to another app or an action. Needs TypeWhisper 1.4 or later.",
+  "Don't send": "Don't send",
+  "Send": "Send",
+  "Homer 1 transcribes English only. Formal: full punctuation and capitalization, filler words and false starts removed, numbers and lists formatted. Casual: lighter punctuation and capitalization, as in chat messages. Very casual: the lightest, as in quick texts. Word for word: the words as you said them, with punctuation and filler words. Recordings and files always get the words as spoken. Speechify sends live text only about every nine seconds, so a short dictation shows its text when you stop, a fraction of a second later.": "Homer 1 transcribes English only. Formal: full punctuation and capitalization, filler words and false starts removed, numbers and lists formatted. Casual: lighter punctuation and capitalization, as in chat messages. Very casual: the lightest, as in quick texts. Word for word: the words as you said them, with punctuation and filler words. Recordings and files always get the words as spoken. Speechify sends live text only about every nine seconds, so a short dictation shows its text when you stop, a fraction of a second later.",
+  "Check connection": "Check connection",
+  "Verify the entered key without sending audio or saving changes. Create a key at platform.speechify.ai under API Keys, with the audio:dictation or audio:all scope. Speechify bills each second of audio it receives.": "Verify the entered key without sending audio or saving changes. Create a key at platform.speechify.ai under API Keys, with the audio:dictation or audio:all scope. Speechify bills each second of audio it receives.",
+  "Connection verified. No changes saved.": "Connection verified. No changes saved."
+}

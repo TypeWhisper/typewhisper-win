@@ -115,6 +115,9 @@ public sealed partial class DiagnosticLogFile
         // text it delivered.
         ["ready"] = Flag, ["shown"] = Flag, ["stage"] = Token, ["step"] = Token, ["translate"] = Flag,
         ["delivered"] = Number, ["parts"] = Number,
+        // Text around the cursor offered to a plugin (plugin API 1.4.0): whether the field's text was readable and
+        // whether it is a search field, never the text.
+        ["fieldText"] = Flag, ["search"] = Flag,
     }.ToFrozenDictionary(StringComparer.Ordinal);
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly JsonSerializerOptions Options = new()

@@ -1,0 +1,15 @@
+{
+  "Text style": "Textstil",
+  "Formal": "Formell",
+  "Casual": "Locker",
+  "Very casual": "Sehr locker",
+  "Word for word": "Wortwörtlich",
+  "Text around the cursor": "Text um den Cursor",
+  "With Send, each dictation also gives Speechify the app's name, the kind of field and up to 2,000 characters before and after the cursor, so Homer can fit the text to the field. Password fields are never read, and neither are recordings, files or workflows that send the text to another app or an action. Needs TypeWhisper 1.4 or later.": "Mit Senden bekommt Speechify bei jedem Diktat auch den Namen der App, die Art des Felds und bis zu 2.000 Zeichen vor und nach dem Cursor, damit Homer den Text an das Feld anpasst. Passwortfelder werden nie gelesen, ebenso wenig Aufnahmen, Dateien oder Workflows, die den Text an eine andere App oder eine Aktion schicken. Erfordert TypeWhisper 1.4 oder neuer.",
+  "Don't send": "Nicht senden",
+  "Send": "Senden",
+  "Homer 1 transcribes English only. Formal: full punctuation and capitalization, filler words and false starts removed, numbers and lists formatted. Casual: lighter punctuation and capitalization, as in chat messages. Very casual: the lightest, as in quick texts. Word for word: the words as you said them, with punctuation and filler words. Recordings and files always get the words as spoken. Speechify sends live text only about every nine seconds, so a short dictation shows its text when you stop, a fraction of a second later.": "Homer 1 transkribiert nur Englisch. Formell: volle Zeichensetzung und Großschreibung, Füllwörter und Fehlstarts entfernt, Zahlen und Listen formatiert. Locker: leichtere Zeichensetzung und Großschreibung wie in Chatnachrichten. Sehr locker: am leichtesten, wie in kurzen Nachrichten. Wortwörtlich: die Wörter so, wie du sie gesagt hast, mit Zeichensetzung und Füllwörtern. Aufnahmen und Dateien bekommen immer die gesprochenen Wörter. Speechify schickt Live-Text nur etwa alle neun Sekunden. Ein kurzes Diktat erscheint deshalb erst beim Stoppen, einen Sekundenbruchteil später.",
+  "Check connection": "Verbindung prüfen",
+  "Verify the entered key without sending audio or saving changes. Create a key at platform.speechify.ai under API Keys, with the audio:dictation or audio:all scope. Speechify bills each second of audio it receives.": "Den eingegebenen Schlüssel ohne Audio und ohne Speichern prüfen. Einen Schlüssel erstellst du auf platform.speechify.ai unter API Keys, mit dem Scope audio:dictation oder audio:all. Speechify rechnet jede Sekunde Audio ab, die es erhält.",
+  "Connection verified. No changes saved.": "Verbindung geprüft. Keine Änderungen gespeichert."
+}
