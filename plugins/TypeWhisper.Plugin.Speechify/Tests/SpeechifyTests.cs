@@ -222,7 +222,7 @@ public partial class SpeechifyTests
     [InlineData("en-GB")]
     [InlineData("de,en")]
     public void EnglishAndAutomaticDetectionPass(string? languages) =>
-        SpeechifyPlugin.CheckLanguages(languages is null ? [null] : languages.Split(',', StringSplitOptions.RemoveEmptyEntries));
+        SpeechifyPlugin.CheckLanguages(languages is null ? new string?[] { null } : languages.Split(',', StringSplitOptions.RemoveEmptyEntries));
 
     [Theory]
     [InlineData("de")]

@@ -87,8 +87,8 @@ public partial class SpeechifyTests
         var server = new FakeSpeechifyServer();
         var (plugin, _) = await ActivatedAsync(server);
         await using var session = await plugin.StartStreamingAsync(null, default);
-        var events = new List<StreamingTranscriptEvent>();
-        session.TranscriptReceived += events.Add;
+        var events = new System.Collections.Concurrent.ConcurrentQueue<StreamingTranscriptEvent>();
+        session.TranscriptReceived += events.Enqueue;
         var first = Assert.Single(server.Sockets);
         // 250 seconds in one-second chunks, then a pause Speechify reports.
         for (var i = 0; i < 250; i++) await session.SendAudioAsync(Seconds(1), default);
@@ -98,6 +98,8 @@ public partial class SpeechifyTests
         await Task.Delay(100);
         await session.SendAudioAsync(Seconds(1), default);
         await WaitUntilAsync(() => server.Sockets.Count == 2);
+        // The first dictation's final text shows in the preview while the second one runs.
+        await WaitUntilAsync(() => events.Any(e => !e.IsFinal && e.Text == "Formatted text."));
         await session.SendAudioAsync(Seconds(2), default);
         await session.FinalizeAsync(default);
 
@@ -106,8 +108,6 @@ public partial class SpeechifyTests
         Assert.Equal(3 * 32_000, second.Audio.Length);
         Assert.Equal("input.close", FakeSpeechifyServer.Type(first.SentText.Last()));
         Assert.Equal("Formatted text. Formatted text. 1", Assert.Single(events, e => e.IsFinal).Text);
-        // The first dictation's final text shows in the preview while the second one runs.
-        Assert.Contains(events, e => !e.IsFinal && e.Text == "Formatted text.");
     }
 
     [Fact]
@@ -118,12 +118,12 @@ public partial class SpeechifyTests
         await using var session = await plugin.StartStreamingAsync(null, default);
         var socket = Assert.Single(server.Sockets);
         socket.Server(FakeSpeechifyServer.Error("internal_error"));
-        await session.SendAudioAsync(Seconds(0.2), default);
-        await WaitUntilAsync(() => socket.Aborted);
+        // Audio sent before the error is read still goes out; the next audio after it fails the session.
         await Assert.ThrowsAnyAsync<Exception>(async () =>
         {
-            for (var i = 0; i < 50; i++) { await session.SendAudioAsync(Seconds(0.2), default); await Task.Delay(10); }
+            for (var i = 0; i < 200; i++) { await session.SendAudioAsync(Seconds(0.2), default); await Task.Delay(10); }
         });
+        Assert.True(socket.Aborted);
         await Assert.ThrowsAnyAsync<Exception>(() => session.FinalizeAsync(default));
     }
 

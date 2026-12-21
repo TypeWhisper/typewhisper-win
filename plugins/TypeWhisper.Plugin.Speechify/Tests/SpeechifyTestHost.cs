@@ -10,7 +10,6 @@ public partial class SpeechifyTests {
         };
 
         private readonly Dictionary<string, JsonElement> _settings = [];
-        public bool FailWrites;
         public bool FailSettings;
         public int SettingWrites;
         public Dictionary<string, string?> Secrets { get; } = [];
@@ -18,7 +17,6 @@ public partial class SpeechifyTests {
 
         public Task StoreSecretAsync(string key, string value)
         {
-            if (FailWrites) throw new IOException();
             Secrets[key] = value;
             return Task.CompletedTask;
         }
@@ -28,7 +26,6 @@ public partial class SpeechifyTests {
 
         public Task DeleteSecretAsync(string key)
         {
-            if (FailWrites) throw new IOException();
             Secrets.Remove(key);
             return Task.CompletedTask;
         }
@@ -40,7 +37,7 @@ public partial class SpeechifyTests {
 
         public void SetSetting<T>(string key, T value)
         {
-            if (FailWrites || FailSettings) throw new IOException();
+            if (FailSettings) throw new IOException();
             SettingWrites++;
             _settings[key] = JsonSerializer.SerializeToElement(value, JsonOptions);
         }
