@@ -1,11 +1,13 @@
+using TypeWhisper.PluginHost;
+
 namespace TypeWhisper.WinUI;
 
 internal sealed partial class LocalDictationSession
 {
     // Restores the selected transcription model after a workflow recording; owned by the dictation gate.
     private IAsyncDisposable? _workflowModelOverride;
-    // The language selected in Dictation before a workflow model replaced the provider.
-    private string? _languageBeforeWorkflowModel;
+    // The languages selected in Dictation before a workflow model replaced the provider.
+    private IReadOnlyList<string> _languagesBeforeWorkflowModel = [];
 
     // Whether the start has to load a workflow model other than the loaded one.
     private bool SwitchesWorkflowModel(string? model) =>
@@ -25,13 +27,13 @@ internal sealed partial class LocalDictationSession
     // Loads a dictation workflow's transcription model without saving it as the selection.
     private async Task<bool> RejectWorkflowModelAsync(string? model, Action<string, bool>? rejected)
     {
-        _languageBeforeWorkflowModel = null;
+        _languagesBeforeWorkflowModel = [];
         if (string.IsNullOrWhiteSpace(model)) return false;
-        var language = Language;
+        var languages = SelectedLanguages;
         try
         {
             _workflowModelOverride = await BeginApiModelOverrideAsync(null, model, awaitDownload: false, CancellationToken.None);
-            if (_workflowModelOverride is not null) _languageBeforeWorkflowModel = language;
+            if (_workflowModelOverride is not null) _languagesBeforeWorkflowModel = languages;
             AppDiagnostics.Write($"dictation.workflow-model engine={ActiveEngineId} model={ActiveModelId} switched={_workflowModelOverride is not null}");
             return false;
         }
@@ -54,10 +56,15 @@ internal sealed partial class LocalDictationSession
         }
     }
 
-    // "Use global setting" keeps the language selected in Dictation when the workflow model accepts it,
-    // and otherwise that model's own setting.
-    private string InheritedLanguage() => _languageBeforeWorkflowModel is { } before && before != "auto"
-        && LanguageChoices.Contains(before, StringComparer.OrdinalIgnoreCase) ? before : Language;
+    // "Use global setting" keeps the languages selected in Dictation that the workflow model accepts,
+    // and without any the model's own setting.
+    private SpokenLanguageRequest InheritedLanguage()
+    {
+        // For a model that takes no language, the choice is for text processing, where several languages say nothing.
+        if (_languagesBeforeWorkflowModel.Count > 1 && SupportedLanguages.Count == 0 && !AcceptsLanguageHints) return LanguageRequest;
+        var inherited = SpokenLanguageSelection.Resolve(_languagesBeforeWorkflowModel, LanguageChoices, AcceptsLanguageHints);
+        return inherited == SpokenLanguageRequest.Automatic ? LanguageRequest : inherited;
+    }
 
     // A capture that ended outside the start and stop paths, such as a lost microphone, still restores the model and
     // then applies a selection the recording held back.

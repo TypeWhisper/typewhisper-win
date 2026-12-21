@@ -69,6 +69,7 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
     public string? SelectedModelId => _inner.SelectedModelId;
     public bool SupportsTranslation => _inner.SupportsTranslation;
     public bool SupportsLanguageHints => _inner.SupportsLanguageHints;
+    public bool SupportsPcmLanguageHints => _inner is IPcmTranscriptionEnginePlugin { SupportsPcmLanguageHints: true };
     public bool SupportsModelDownload => _inner.SupportsModelDownload;
     public bool SupportsModelRemoval => _inner.SupportsModelRemoval;
     public bool SupportsLocalLivePreview => _inner.SupportsLocalLivePreview;
@@ -134,6 +135,11 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
     public Task<PluginTranscriptionResult> TranscribePcmWithPromptAsync(ReadOnlyMemory<float> samples, string? language, bool translate, string? prompt,
         CancellationToken cancellationToken) =>
         TranscribeCoreAsync(new() { AudioFormat = TranscriptionWorkerAudioFormats.Pcm, Language = language, Translate = translate, Prompt = prompt },
+            MemoryMarshal.AsBytes(samples.Span).ToArray(), cancellationToken);
+
+    public Task<PluginTranscriptionResult> TranscribePcmWithLanguageHintsAsync(ReadOnlyMemory<float> samples, IReadOnlyList<string> languageHints,
+        bool translate, string? prompt, CancellationToken cancellationToken) =>
+        TranscribeCoreAsync(new() { AudioFormat = TranscriptionWorkerAudioFormats.Pcm, LanguageHints = languageHints.ToArray(), Translate = translate, Prompt = prompt },
             MemoryMarshal.AsBytes(samples.Span).ToArray(), cancellationToken);
 
     public Task<PluginTranscriptionResult> TranscribeAsync(byte[] wavAudio, string? language, bool translate, string? prompt, CancellationToken ct) =>

@@ -33,7 +33,7 @@ internal sealed partial class LocalDictationSession
             try
             {
                 var adapter = new ModuleTranscriptionEngineAdapter(engine, LocalCtcVocabulary.HostVersion.ToString(), ModelDownloadRefusal,
-                    () => TextPreferences.Current.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries), AppDiagnostics.WriteFailure);
+                    () => EarlierLanguageHints, AppDiagnostics.WriteFailure);
                 if (!PluginRuntime.RegisterBuiltIn(adapter.Manifest, adapter))
                 {
                     AppDiagnostics.Write(ModuleContributionCatalog.RejectionStage("transcription-engine", id, "duplicate"));

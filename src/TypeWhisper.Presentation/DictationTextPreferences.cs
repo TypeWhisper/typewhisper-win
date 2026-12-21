@@ -8,7 +8,10 @@ namespace TypeWhisper.Presentation;
 /// <summary>Immutable text-processing choices captured when recording starts.</summary>
 public sealed record DictationTextPreferences
 {
-    /// <summary>Ordered preferred ISO language codes separated by commas; empty means unrestricted detection.</summary>
+    /// <summary>
+    /// Ordered preferred ISO language codes separated by commas; empty means unrestricted detection. Imported from version
+    /// 1.0 or saved before each provider had its own spoken languages, and the default for providers without a choice.
+    /// </summary>
     public string PreferredLanguageHints { get; init; } = "";
     /// <summary>Allows quiet captures of at least forty milliseconds to reach final transcription.</summary>
     public bool TranscribeShortQuietClipsAggressively { get; init; }
@@ -29,8 +32,7 @@ public sealed record DictationTextPreferences
     public IReadOnlyList<DictationSpokenFormattingProfile> SpokenFormattingProfiles { get; init; } = [];
 
     internal bool IsValid => PreferredLanguageHints is not null &&
-        (PreferredLanguageHints.Length == 0 || (PreferredLanguageHints.Split(',').Length <= 2 &&
-            PreferredLanguageHints.Split(',').All(code => code.Length is 2 or 3 && code.All(c => c is >= 'a' and <= 'z')) &&
+        (PreferredLanguageHints.Length == 0 || (PreferredLanguageHints.Split(',').All(code => code.Length is 2 or 3 && code.All(c => c is >= 'a' and <= 'z')) &&
             PreferredLanguageHints.Split(',').Distinct(StringComparer.Ordinal).Count() == PreferredLanguageHints.Split(',').Length)) &&
         Enum.IsDefined(EnglishOutputVariant) &&
         (GermanOutputVariant is GermanOutputVariant.AsTranscribed or GermanOutputVariant.Switzerland) &&

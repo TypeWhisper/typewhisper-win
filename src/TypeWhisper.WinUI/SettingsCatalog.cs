@@ -47,7 +47,6 @@ internal static partial class SettingsCatalog
         Choice("Dictation", "Mode", Loc.T("Recording mode"), "Toggle", [Loc.Mark("Toggle"), Loc.Mark("Push to talk"), Loc.Mark("Hybrid")]),
         Choice("Advanced", "CancellationBehavior", Loc.T("Cancellation behavior"), "Double", [Loc.Mark("Double"), Loc.Mark("Single"), Loc.Mark("Instant"), Loc.Mark("Disabled")], Loc.T("Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels and passes through to the app. Applies to recording and processing.")),
         Choice("Dictation", "Language", Loc.T("Spoken language"), "Automatic", [Loc.Mark("Automatic"), Loc.Mark("English"), Loc.Mark("German"), Loc.Mark("French"), Loc.Mark("Spanish"), Loc.Mark("Italian")]),
-        Choice("Dictation", "LanguageHints", Loc.T("Preferred languages"), "Unrestricted", [Loc.Mark("Unrestricted"), Loc.Mark("German and English"), Loc.Mark("German"), Loc.Mark("English"), Loc.Mark("French"), Loc.Mark("Spanish")], Loc.T("Sample language selection; no language codes required.")),
         Choice("Dictation", "TranscriptionTask", Loc.T("Task"), "Transcribe", [Loc.Mark("Transcribe"), Loc.Mark("Translate")]),
         Choice("Dictation", "TranslationTargetLanguage", Loc.T("Translate into"), "English", [Loc.Mark("English"), Loc.Mark("German"), Loc.Mark("French"), Loc.Mark("Spanish"), Loc.Mark("Italian")]),
         Toggle("Dictation", "AutoPaste", Loc.T("After recording"), true, Loc.T("Insert the text directly, copy it to the clipboard, or review the result first.")),
@@ -280,7 +279,7 @@ internal static partial class SettingsCatalog
         _ when field.Category == "Shortcuts" => "keyboard",
         "SelectedMicrophoneDevice" => "microphone",
         "RecorderSystemAudioDeviceId" or "AudioDuckingLevel" or "SpokenFeedbackProviderId" => "speaker",
-        "UiLanguage" or "Language" or "LanguageHints" or "TranslationTargetLanguage"
+        "UiLanguage" or "Language" or "TranslationTargetLanguage"
             or "EnglishOutputVariant" or "GermanOutputVariant" or "DictationRecoveryLanguage"
             or "WatchFolderLanguage" or "VocabularyBoostingEnabledPackIds"
             or "VocabularyBoostingSelectedIndustryPresetId" => "dictionary",

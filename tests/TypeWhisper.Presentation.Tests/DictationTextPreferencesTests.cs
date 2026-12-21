@@ -24,7 +24,7 @@ public sealed class DictationTextPreferencesTests : IDisposable
         var next = new DictationTextPreferences
         {
             TranscribeShortQuietClipsAggressively = true,
-            PreferredLanguageHints = "de,en",
+            PreferredLanguageHints = "de,en,fr",
             TranscriptionNumberNormalizationEnabled = false,
             ShortUtterancePunctuationEnabled = false,
             EnglishOutputVariant = EnglishOutputVariant.UnitedKingdom,
@@ -89,7 +89,6 @@ public sealed class DictationTextPreferencesTests : IDisposable
 
     [Theory]
     [InlineData("de,de")]
-    [InlineData("de,en,fr")]
     [InlineData("de,")]
     [InlineData("DE")]
     [InlineData("auto")]

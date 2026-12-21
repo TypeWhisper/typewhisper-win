@@ -848,7 +848,6 @@ public sealed partial class SettingsWindow : Window
         ["SpokenFeedbackProviderId"] = "SpokenFeedbackEnabled",
         ["SilenceAutoStopSeconds"] = "SilenceAutoStopEnabled",
         ["TranslationTargetLanguage"] = "TranscriptionTask",
-        ["LanguageHints"] = "Language",
         ["LockPasteToFocusedField"] = "AutoPaste",
         ["VocabularyBoostingEnabledPackIds"] = "VocabularyBoostingEnabled",
         ["VocabularyBoostingSelectedIndustryPresetId"] = "VocabularyBoostingEnabled"

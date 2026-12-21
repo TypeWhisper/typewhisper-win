@@ -1,4 +1,5 @@
 using TypeWhisper.Core.Services;
+using TypeWhisper.PluginHost;
 using TypeWhisper.Presentation;
 using TypeWhisper.PluginSDK.Models;
 
@@ -71,12 +72,11 @@ internal sealed partial class LocalDictationSession
         {
             ct = _operationCancellation.Begin(ct);
             Changed?.Invoke();
-            var language = Language;
+            var (language, hints) = LanguageRequest;
             var translate = TranscriptionTaskPreferences.Current == TypeWhisper.Core.Interfaces.TranscriptionTask.Translate;
             if (translate && !SupportsTranslation) throw new NotSupportedException(Loc.T("Select a translation-capable model first."));
             var registry = UsesRegistryProvider;
             var selection = RegistrySelectionId(_providerId);
-            var hints = TextPreferences.Current.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries);
             await _livePreview.StopAsync();
             ct.ThrowIfCancellationRequested();
             var samples = await MediaFoundationFileDecoder.LoadAsync(path, ct);

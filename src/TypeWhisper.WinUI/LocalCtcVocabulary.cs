@@ -15,7 +15,8 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
     // 1.3.2: masked secret text settings (PluginTextSettingKind.Secret), such as a backup endpoint's API key.
     // 1.4.0: Premium access (IPluginHostServices.HasPremiumAccess and the members beside it) and catalog entries that
     // only Premium can download.
-    internal static readonly Version HostVersion = new(1, 4, 0);
+    // 1.4.1: several spoken languages for local engines (IPcmTranscriptionEnginePlugin.SupportsPcmLanguageHints).
+    internal static readonly Version HostVersion = new(1, 4, 1);
     internal event Action? Changed;
     internal bool Busy { get; private set; }
     internal string? Status { get; private set; }

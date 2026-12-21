@@ -353,6 +353,28 @@ public sealed class LocalModelManagementTests : IDisposable
         Assert.Throws<ArgumentException>(() => runtime.SelectLanguage("xx"));
     }
     [Fact]
+    public async Task SeveralLanguagesReachALocalModelThatAcceptsThem()
+    {
+        _engine.SetupGet(e => e.SupportedLanguages).Returns(["en", "de", "fr"]);
+        _engine.SetupGet(e => e.SupportsPcmLanguageHints).Returns(true);
+        _engine.Setup(e => e.TranscribePcmWithLanguageHintsAsync(It.IsAny<ReadOnlyMemory<float>>(), new[] { "fr", "de" }, false, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PluginTranscriptionResult("Bonjour", "fr", 1, null));
+        await using (var runtime = Create())
+        {
+            await runtime.InitializeAsync();
+            runtime.SelectLanguages(["fr", "de"]);
+            Assert.Equal("Bonjour", (await runtime.DecodeAsync([0f], false)).Text);
+            Assert.Throws<ArgumentException>(() => runtime.SelectLanguages(["fr", "xx"]));
+            Assert.Throws<ArgumentException>(() => runtime.SelectLanguages([]));
+        }
+        // Another model of the plugin takes one language: the first, while the selection stays saved.
+        _engine.SetupGet(e => e.SupportsPcmLanguageHints).Returns(false);
+        await using var restarted = Create(); await restarted.InitializeAsync();
+        Assert.Equal(["fr", "de"], restarted.SelectedLanguages);
+        Assert.Equal("fr", restarted.Language);
+        Assert.Throws<ArgumentException>(() => restarted.SelectLanguages(["de", "en"]));
+    }
+    [Fact]
     public async Task ModelThatDetectsTheLanguageKeepsTheChoiceForTextProcessingOnly()
     {
         new VocabularyHostServices(_root).SetSetting("Language", "en");

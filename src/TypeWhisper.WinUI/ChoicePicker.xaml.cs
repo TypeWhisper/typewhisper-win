@@ -22,10 +22,15 @@ public sealed partial class ChoicePicker : UserControl
     private int _comparisonVariant;
     private TextBlock? _comparisonValue;
     private TextBlock? _comparisonDescription;
-    private readonly List<(Choice Option, HandCursorButton Button)> _rows = [];
+    private readonly List<(Choice Option, HandCursorButton Button, TypeWhisperGlyph Check)> _rows = [];
+    private bool _several;
+    private IReadOnlyList<string> _selectedIds = [];
     internal string SelectedId { get; private set; } = "";
     internal bool IsPopupOpen { get; private set; }
     internal event Action<string>? SelectionChanged;
+    // Several choices can be selected: a click reports the choice and leaves the popup open. The owner decides what is
+    // selected then and passes it to SetOptions.
+    internal event Action<string>? Toggled;
 
     // Long lists such as spoken languages or provider models get a search field.
     private const int SearchThreshold = 10;
@@ -53,12 +58,42 @@ public sealed partial class ChoicePicker : UserControl
 
     internal void SetOptions(IReadOnlyList<Choice> options, string selectedId, string? placeholder = null)
     {
+        _several = false;
+        Show(options, [selectedId], options.FirstOrDefault(option => option.Id == selectedId)?.Label ?? placeholder ?? Loc.T("Choose a model"));
+    }
+
+    internal void SetOptions(IReadOnlyList<Choice> options, IReadOnlyList<string> selectedIds, string label)
+    {
+        _several = true;
+        Show(options, selectedIds, label);
+    }
+
+    private void Show(IReadOnlyList<Choice> options, IReadOnlyList<string> selectedIds, string label)
+    {
+        // With the same choices an open list keeps its rows, so a click does not move the focus or the scroll position.
+        var sameRows = IsPopupOpen && options.SequenceEqual(_options);
         _options = options;
-        SelectedId = selectedId;
-        ChoiceLabel.Text = options.FirstOrDefault(option => option.Id == selectedId)?.Label ?? placeholder ?? Loc.T("Choose a model");
+        _selectedIds = selectedIds;
+        SelectedId = selectedIds.FirstOrDefault() ?? "";
+        ChoiceLabel.Text = label;
         UpdateSelectedIcon();
         UpdateComparisonContent();
-        if (IsPopupOpen) RebuildChoices(restoreFocus: true);
+        if (sameRows) UpdateSelection();
+        else if (IsPopupOpen) RebuildChoices(restoreFocus: true);
+    }
+
+    private void UpdateSelection()
+    {
+        _selectedButton = null;
+        foreach (var (option, button, check) in _rows)
+        {
+            var selected = _selectedIds.Contains(option.Id);
+            check.Opacity = selected ? 1 : 0;
+            if (selected) button.Background = (Brush)Application.Current.Resources["SelectionSurfaceBrush"];
+            else button.ClearValue(BackgroundProperty);
+            if (selected && option.Enabled) _selectedButton ??= button;
+            AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
+        }
     }
 
     private void UpdateSelectedIcon()
@@ -142,13 +177,11 @@ public sealed partial class ChoicePicker : UserControl
         var focused = focusedElement as HandCursorButton;
         var focusedId = focused is not null && Choices.Children.Contains(focused) ? focused.Tag as string : null;
         var focusState = focusedId is not null ? focused!.FocusState : _keyboard ? FocusState.Keyboard : FocusState.Programmatic;
-        _selectedButton = null;
         _rows.Clear();
         var compact = _comparisonVariant is 2 or 3;
         ChoiceHeading.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         foreach (var option in _options)
         {
-            var selected = option.Id == SelectedId;
             var grid = new Grid { ColumnSpacing = 12 };
             var branded = !string.IsNullOrEmpty(option.PluginId);
             if (branded)
@@ -165,24 +198,19 @@ public sealed partial class ChoicePicker : UserControl
                 TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["MutedBrush"] });
             Grid.SetColumn(labels, branded ? 1 : 0);
             grid.Children.Add(labels);
-            var check = new TypeWhisperGlyph { Kind = "check", Width = 16, Height = 16, Opacity = selected ? 1 : 0 };
+            var check = new TypeWhisperGlyph { Kind = "check", Width = 16, Height = 16 };
             Grid.SetColumn(check, branded ? 2 : 1);
             grid.Children.Add(check);
             var button = new HandCursorButton { Content = grid, MinHeight = compact ? 36 : 56, Padding = new Thickness(12, compact ? 6 : 9, 12, compact ? 6 : 9),
                 HorizontalAlignment = HorizontalAlignment.Stretch, Style = (Style)Application.Current.Resources["MenuButtonStyle"] };
             button.Tag = option.Id;
             button.IsEnabled = option.Enabled;
-            if (selected)
-            {
-                button.Background = (Brush)Application.Current.Resources["SelectionSurfaceBrush"];
-                if (option.Enabled) _selectedButton = button;
-            }
             AutomationProperties.SetName(button, Loc.T("{0} option {1}", _automationName, option.Id));
             AutomationProperties.SetHelpText(button, $"{option.Label}. {option.Description}");
-            AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
             button.Click += (_, _) => Choose(option);
-            _rows.Add((option, button));
+            _rows.Add((option, button, check));
         }
+        UpdateSelection();
         SearchBox.Visibility = Searchable ? Visibility.Visible : Visibility.Collapsed;
         ApplyFilter();
         if (!restoreFocus || searching && Searchable) return;
@@ -194,8 +222,10 @@ public sealed partial class ChoicePicker : UserControl
 
     private void Choose(Choice option)
     {
+        if (_several) { Toggled?.Invoke(option.Id); return; }
         var changed = SelectedId != option.Id;
         SelectedId = option.Id;
+        _selectedIds = [option.Id];
         ChoiceLabel.Text = option.Label;
         UpdateSelectedIcon();
         UpdateComparisonContent();
@@ -273,7 +303,11 @@ public sealed partial class ChoicePicker : UserControl
             // Enter takes the best match, so typing "ger" and Enter picks German.
             // A disabled best match (an unavailable saved language) is not skipped for a weaker one.
             if (ChoiceSearch.Text.Trim().Length > 0 && Choices.Children.FirstOrDefault() is HandCursorButton { IsEnabled: true } best)
+            {
                 Choose(_rows.First(row => ReferenceEquals(row.Button, best)).Option);
+                // The next word typed replaces this one, so several choices can be added in a row.
+                if (_several) ChoiceSearch.SelectAll();
+            }
             e.Handled = true;
         }
         else if (e.Key == global::Windows.System.VirtualKey.Space && !inSearch && ContinuesSearch)

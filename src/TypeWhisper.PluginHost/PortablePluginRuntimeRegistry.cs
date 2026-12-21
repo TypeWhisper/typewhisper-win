@@ -1050,7 +1050,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
                 lock (_sync) _selectionOwners[id] = slot.Id;
                 transcriptionSnapshots.Add(new(slot.Id, id, engine.ProviderDisplayName, engine.IsConfigured,
                     engine.SelectedModelId, Array.AsReadOnly(engine.TranscriptionModels.ToArray()), engine.SupportsTranslation, engine is IPcmTranscriptionEnginePlugin,
-                    Array.AsReadOnly(engine.SupportedLanguages.ToArray()), engine.ProviderId, engine.SupportsLanguageHints)
+                    Array.AsReadOnly(engine.SupportedLanguages.ToArray()), engine.ProviderId, LanguageHintTranscription.AcceptsLanguageHints(engine))
                     { ModelStates = CaptureModelStates(slot, id, engine), SupportsLocalLivePreview = engine.SupportsLocalLivePreview, SupportsStreaming = engine.SupportsStreaming && engine.SupportsStreamingCompletion, Locality = slot.Locality });
             }
             var providers = (plugin is ILlmProviderPlugin directLlm ? new[] { directLlm } : [])

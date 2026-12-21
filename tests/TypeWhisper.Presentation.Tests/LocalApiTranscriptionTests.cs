@@ -71,18 +71,18 @@ public sealed class LocalApiTranscriptionTests
         multipart.Add(new ByteArrayContent([1, 2]), "file", "a.wav");
         multipart.Add(new StringContent("de"), "language_hint");
         multipart.Add(new StringContent("en"), "language_hint");
+        multipart.Add(new StringContent("es"), "language_hint");
         multipart.Add(new StringContent("fr"), "target_language");
         multipart.Add(new StringContent(boolean), "apply_corrections");
         var parsed = LocalApiTranscription.Parse(Request(await multipart.ReadAsByteArrayAsync(),
             multipart.Headers.ContentType!.ToString(), query: new Dictionary<string, string?> { ["await_download"] = "1" }));
-        Assert.Equal(new[] { "de", "en" }, parsed.LanguageHints);
+        Assert.Equal(new[] { "de", "en", "es" }, parsed.LanguageHints);
         Assert.Equal("fr", parsed.TargetLanguage);
         Assert.Equal(expected, parsed.ApplyCorrections);
         Assert.True(parsed.AwaitDownload);
     }
 
     [Theory]
-    [InlineData("\"language_hints\":[\"de\",\"en\",\"fr\"]")]
     [InlineData("\"language_hints\":[\"de,en\"]")]
     [InlineData("\"language_hints\":[\"en\"],\"language\":\"de\"")]
     [InlineData("\"language_hints\":\"de\"")]
@@ -117,7 +117,6 @@ public sealed class LocalApiTranscriptionTests
     [InlineData("unknown", "value")]
     [InlineData("apply_corrections", "maybe")]
     [InlineData("await_download", "2")]
-    [InlineData("language_hints", "de,en,fr")]
     [InlineData("language_hint", "de,en")]
     [InlineData("task", "summarize")]
     [InlineData("response_format", "verbose_json")]

@@ -118,6 +118,36 @@ public sealed class LanguageHintTranscriptionTests
         engine.Verify(e => e.TranscribePcmAsync(It.IsAny<ReadOnlyMemory<float>>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never());
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("TypeWhisper")]
+    public async Task CapablePcmEnginesGetEveryLanguageWithTheOriginalSamples(string? term)
+    {
+        var engine = new Mock<IPcmTranscriptionEnginePlugin>();
+        engine.SetupGet(e => e.SupportsPcmLanguageHints).Returns(true);
+        engine.SetupGet(e => e.SupportsDictionaryTerms).Returns(true);
+        engine.SetupGet(e => e.SupportedLanguages).Returns(["en", "de", "fr"]);
+        float[] samples = [0.5f]; string[] hints = ["fr", "de", "en"];
+        var result = new PluginTranscriptionResult("Hallo", "de", 1, null);
+        engine.Setup(e => e.TranscribePcmWithLanguageHintsAsync(samples, hints, false, term, default)).ReturnsAsync(result);
+        Assert.True(LanguageHintTranscription.AcceptsLanguageHints(engine.Object));
+        Assert.Same(result, await LanguageHintTranscription.DecodeAsync(engine.Object, samples,
+            () => throw new InvalidOperationException("Must not encode PCM"), null, hints, false, default, term is null ? null : [term]));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("TypeWhisper")]
+    public async Task PcmEnginesWithoutTheLanguageHintMemberUseTheFirstLanguage(string? prompt)
+    {
+        var engine = new Mock<IPcmTranscriptionEnginePlugin> { CallBase = true };
+        float[] samples = [0.5f];
+        var result = new PluginTranscriptionResult("Hallo", "de", 1, null);
+        engine.Setup(e => e.TranscribePcmAsync(samples, "de", false, default)).ReturnsAsync(result);
+        Assert.False(LanguageHintTranscription.AcceptsLanguageHints(engine.Object));
+        Assert.Same(result, await engine.Object.TranscribePcmWithLanguageHintsAsync(samples, ["de", "en"], false, prompt, default));
+    }
+
     [Fact]
     public async Task UnsupportedHintIsRejectedBeforeAudioEncoding()
     {

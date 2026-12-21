@@ -5,11 +5,6 @@ namespace TypeWhisper.WinUI;
 // Runtime binding stays separate from the remaining preview settings catalog.
 internal sealed class LiveDictationSettings(LocalDictationSession session, Action<string> openPluginSettings)
 {
-    internal static string LanguageName(string code)
-    {
-        try { return System.Globalization.CultureInfo.GetCultureInfo(code).DisplayName; }
-        catch (System.Globalization.CultureNotFoundException) { return code; }
-    }
     internal void Configure(string category, StackPanel content, List<ChoicePicker> pickers)
     {
         LiveRecorderSettings.Configure(category, content, pickers, session.RecorderPreferences, session.GetRecorderOutputDevices);
@@ -17,7 +12,6 @@ internal sealed class LiveDictationSettings(LocalDictationSession session, Actio
         LiveHistoryRetentionSettings.Configure(category, content, pickers, session.HistoryRetention);
         LiveRecordingModeSettings.Configure(category, content, pickers, session);
         LiveTextProcessingSettings.Configure(category, content, pickers, session);
-        LiveLanguageHintSettings.Configure(category, content, pickers, session);
         LiveSpokenFormattingSettings.Configure(category, content, pickers, session);
         LiveTranscriptionTaskSettings.Configure(category, content, pickers, session);
         if (category == "Audio")
@@ -104,22 +98,21 @@ internal sealed class LiveDictationSettings(LocalDictationSession session, Actio
                 else if (selected is not null) openPluginSettings(selected.PluginId);
             };
             var languageRow = SettingsRow.Require(content, "Language").Reset(pickers);
-            var language = new ChoicePicker();
-            language.Configure(Loc.T("Spoken language"), "language", Loc.T("Dictation language"));
+            SpokenLanguageEditor languages = null!;
+            void ShowLanguage(string? error)
+            {
+                languageRow.Description = languages.Description;
+                languageRow.Status = error ?? languages.Notice;
+            }
+            languages = new(session, "language", Loc.T("Dictation language"), () => selectedProviderId == session.ActiveProviderId, ShowLanguage);
             void RefreshLanguage() => languageRow.DispatcherQueue.TryEnqueue(() =>
             {
                 if (!languageRow.IsLoaded) return;
-                var detects = session.SupportedLanguages.Count == 0;
-                var options = session.LanguageChoices.Select(code => new Choice(code, LanguageName(code),
-                    detects ? Loc.T("Used for spoken commands and formatting; the model still detects the language") : Loc.T("Supported by the active model")))
-                    .OrderBy(choice => detects ? choice.Label : "", StringComparer.CurrentCulture).ToArray();
-                language.SetOptions(detects || session.UsesRegistryProvider ? new Choice[] { new("auto", Loc.T("Automatic"), Loc.T("Language detection by the model")) }.Concat(options).ToArray() : options, options.Length == 0 ? "auto" : session.Language);
-                language.IsEnabled = selectedProviderId == session.ActiveProviderId && session.CanChangeProvider && (session.UsesRegistryProvider ? session.IsReady : session.CanSelectModel) && options.Length > 0;
+                languages.Refresh(); ShowLanguage(null);
             });
             ViewSubscriptions.Attach(languageRow, () => { session.Models.Changed += RefreshLanguage; session.Changed += RefreshLanguage; RefreshLanguage(); },
                 () => { session.Models.Changed -= RefreshLanguage; session.Changed -= RefreshLanguage; });
-            language.SelectionChanged += id => { var error = session.SelectLanguage(id); RefreshLanguage(); languageRow.Status = error ?? ""; };
-            languageRow.Set(Loc.T("Spoken language"), control: language); pickers.Add(language);
+            languageRow.Set(Loc.T("Spoken language"), control: languages.Picker).Below(languages.Order); pickers.Add(languages.Picker);
             provider.SelectionChanged += _ => RefreshLanguage();
         }
     }

@@ -48,10 +48,17 @@ public interface ITranscriptionEnginePlugin : ITypeWhisperPlugin
         byte[] wavAudio, string? language, bool translate, string? prompt, CancellationToken ct);
 
     /// <summary>Whether the selected model consumes multiple ordered language hints through the WAV method.</summary>
-    /// <remarks>False by default: the compatibility method only selects the first language and is not multi-language detection.</remarks>
+    /// <remarks>
+    /// The user can select any number of spoken languages. An engine that returns true gets all of them it lists in
+    /// <see cref="SupportedLanguages"/>, in the user's order, through the methods that take language hints; an engine
+    /// without a language list gets every selected language. False by default: the host then passes the first selected
+    /// language as the only one. Read when the host refreshes the engine's capabilities, so it may differ per model.
+    /// Local engines that take PCM samples opt in through
+    /// <see cref="IPcmTranscriptionEnginePlugin.SupportsPcmLanguageHints"/> instead.
+    /// </remarks>
     bool SupportsLanguageHints => false;
 
-    /// <summary>Transcribes WAV audio with ordered language hints.</summary>
+    /// <summary>Transcribes WAV audio with ordered language hints. A single selected language arrives through <see cref="TranscribeAsync"/>.</summary>
     Task<PluginTranscriptionResult> TranscribeWithLanguageHintsAsync(
         byte[] wavAudio, IReadOnlyList<string> languageHints, bool translate, string? prompt, CancellationToken ct) =>
         TranscribeAsync(wavAudio, FirstLanguageHint(languageHints), translate, prompt, ct);
@@ -122,7 +129,10 @@ public interface ITranscriptionEnginePlugin : ITypeWhisperPlugin
     Task<IStreamingSession> StartStreamingAsync(string? language, CancellationToken ct)
         => throw new NotSupportedException();
 
-    /// <summary>Opens a real-time streaming session with ordered language hints.</summary>
+    /// <summary>
+    /// Opens a real-time streaming session with ordered language hints: none for automatic detection, one for an
+    /// explicit language, several only for engines that opt into <see cref="SupportsLanguageHints"/>.
+    /// </summary>
     Task<IStreamingSession> StartStreamingWithLanguageHintsAsync(
         IReadOnlyList<string> languageHints, CancellationToken ct) =>
         StartStreamingAsync(FirstLanguageHint(languageHints), ct);

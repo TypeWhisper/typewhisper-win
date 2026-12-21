@@ -667,12 +667,12 @@ public sealed partial class WorkflowsView : UserControl
         // A workflow model, like a provider without a language list, offers every language.
         var codes = !_languagesForWorkflowModel && _session?.LanguageChoices is { Count: > 0 } choices ? choices : SpokenLanguageChoices.All;
         var detects = _languagesForWorkflowModel || _session?.SupportedLanguages.Count == 0;
-        var languages = codes.Select(code => new Choice(code, LiveDictationSettings.LanguageName(code), Loc.T("Use this language for recordings with this workflow")))
+        var languages = codes.Select(code => new Choice(code, SpokenLanguageEditor.LanguageName(code), Loc.T("Use this language for recordings with this workflow")))
             .OrderBy(choice => detects ? choice.Label : "", StringComparer.CurrentCulture);
         // Like the Dictation picker, Automatic is offered only for models that detect the language.
         Choice[] automatic = _languagesForWorkflowModel || _session?.DetectsLanguage != false ? [new("auto", Loc.T("Automatic"), Loc.T("Language detection by the model"))] : [];
         Choice[] options = [new("", Loc.T("Use global setting"), Loc.T("Use the spoken language selected in Dictation")), .. automatic, .. languages];
-        ConfigLanguage.SetOptions(options, language, Loc.T("{0} (unavailable)", LiveDictationSettings.LanguageName(language)));
+        ConfigLanguage.SetOptions(options, language, Loc.T("{0} (unavailable)", SpokenLanguageEditor.LanguageName(language)));
     }
 
     private void ConfigureTranscriptionModels(string model)
