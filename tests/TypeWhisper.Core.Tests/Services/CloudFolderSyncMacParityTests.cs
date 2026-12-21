@@ -64,6 +64,9 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
         Assert.Equal("dictionary:term:c3RyYXNzZQ", UserDataSyncIdentity.DictionaryItemId(UserDataSyncDictionaryEntryType.Term, "Straße"));
         Assert.Equal(UserDataSyncIdentity.SnippetItemId("STRASSE"), UserDataSyncIdentity.SnippetItemId("Straße"));
         Assert.Equal("snippet:ZmlsZQ", UserDataSyncIdentity.SnippetItemId("\uFB01le"));
+        Assert.Equal(UserDataSyncIdentity.SnippetItemId("istanbul"), UserDataSyncIdentity.SnippetItemId("\u0130stanbul"));
+        // The Mac also trims ZERO WIDTH SPACE, which .NET's Trim keeps.
+        Assert.Equal("typewhisper", UserDataSyncIdentity.NormalizedKey("\u200B TypeWhisper\u200B"));
         // Voiced kana and Hebrew points are part of the key on the Mac, so these are separate entries.
         Assert.NotEqual(UserDataSyncIdentity.SnippetItemId("が"), UserDataSyncIdentity.SnippetItemId("か"));
         Assert.NotEqual(UserDataSyncIdentity.SnippetItemId("שָׁלוֹם"), UserDataSyncIdentity.SnippetItemId("שלום"));
@@ -109,6 +112,9 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
 
     [Theory]
     [InlineData("Straße")]
+    [InlineData("\u0130stanbul")]
+    [InlineData("\uFB01le")]
+    [InlineData("\u200BTypeWhisper")]
     [InlineData("が")]
     public async Task UpgradedDeviceDoesNotDeleteEntriesItSyncedUnderTheOldWindowsId(string original)
     {
@@ -135,17 +141,76 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
         Assert.Equal(original, Assert.Single(store.DictionaryEntries).Original);
     }
 
-    [Fact]
-    public async Task DeletionFromADeviceThatStillUsesTheOldWindowsIdRemovesTheEntry()
+    [Theory]
+    [InlineData("Straße")]
+    [InlineData("\u0130stanbul")]
+    [InlineData("\uFB01le")]
+    [InlineData("\u200BTypeWhisper")]
+    public async Task DeletionFromADeviceThatStillUsesTheOldWindowsIdRemovesTheEntry(string original)
     {
-        var store = new Store([Entry("Straße", null, Date(10))]);
+        var store = new Store([Entry(original, null, Date(10))], [Snippet(original, Date(10))]);
         var state = new CloudFolderSyncState { DeviceId = "win-a" };
         await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(20));
 
-        WritePeerOperation(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, LegacyId("Straße"), "win-old", Date(25)), "win-old");
+        WritePeerOperation(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, LegacyId(original), "win-old", Date(25)), "win-old");
+        WritePeerOperation(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Snippets, LegacyId(original, "snippet:"), "win-old", Date(25)), "win-old");
         await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
 
         Assert.Empty(store.DictionaryEntries);
+        Assert.Empty(store.Snippets);
+    }
+
+    [Theory]
+    // Two entries under two old IDs that now share one, and an entry respelled before the first sync after the update.
+    [InlineData("Straße", "strasse")]
+    [InlineData("STRASSE")]
+    public async Task OldWindowsIdOfAnEntryThatNowHasAnotherSpellingIsRetiredWithoutADeletion(params string[] originals)
+    {
+        var store = new Store(originals.Select((original, index) => Entry(original, null, Date(10 + index))));
+        var state = new CloudFolderSyncState { DeviceId = "win-a", KnownLocalItemIds = [LegacyId("Straße")] };
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+
+        var published = CloudFolderSyncJson.Deserialize<CloudFolderSyncOperation>(File.ReadAllText(Assert.Single(OperationFiles("win-a"))))!;
+        Assert.Equal(CloudFolderSyncOperationKind.Upsert, published.Kind);
+        Assert.Equal(originals.Length, store.DictionaryEntries.Count);
+    }
+
+    [Fact]
+    public async Task EntryDeletedBeforeTheUpdateIsStillDeletedOnOtherDevices()
+    {
+        var other = new Store([Entry("Straße", null, Date(10))]);
+        var otherState = new CloudFolderSyncState { DeviceId = "win-b" };
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, other, otherState, Entitled, Date(15));
+        // The entry was synced under its old ID and removed here before the update.
+        var state = new CloudFolderSyncState { DeviceId = "win-a", KnownLocalItemIds = [LegacyId("Straße")] };
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, new Store([]), state, Entitled, Date(20));
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, other, otherState, Entitled, Date(30));
+
+        Assert.Empty(other.DictionaryEntries);
+    }
+
+    [Fact]
+    public async Task RegexSyncedUnderTheOldWindowsIdMigratesWithoutADeletion()
+    {
+        var rule = Entry("Straße\\d+", "#", Date(10)) with { IsRegex = true };
+        var legacyId = LegacyId(rule.Original, "dictionary:correction:");
+        var synced = CloudFolderSyncOperation.UpsertDictionary(rule, legacyId, "win-a", "synced") with { SchemaVersion = 1 };
+        WritePeerOperation(synced, "win-a");
+        var store = new Store([rule]);
+        var state = new CloudFolderSyncState
+        {
+            DeviceId = "win-a", KnownLocalItemIds = [legacyId], AppliedOperationIds = ["synced"],
+            ExportedItemVersions = new() { [legacyId] = "2023-11-14T22:13:30.000Z" }
+        };
+
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));
+
+        var published = OperationFiles("win-a").Select(file => CloudFolderSyncJson.Deserialize<CloudFolderSyncOperation>(File.ReadAllText(file))!)
+            .Where(operation => operation.OperationId != "synced").ToArray();
+        Assert.Equal((2, CloudFolderSyncOperationKind.Upsert), (Assert.Single(published).SchemaVersion, published[0].Kind));
+        Assert.Equal(rule, Assert.Single(store.DictionaryEntries));
     }
 
     [Fact]
@@ -164,12 +229,12 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
     }
 
     // The ID Windows 1.3 derived: lowercased and with every nonspacing mark removed.
-    private static string LegacyId(string original)
+    private static string LegacyId(string original, string prefix = "dictionary:term:")
     {
         var decomposed = original.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
         var key = string.Concat(decomposed.Where(ch => CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark))
             .Normalize(NormalizationForm.FormC);
-        return "dictionary:term:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(key)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        return prefix + Convert.ToBase64String(Encoding.UTF8.GetBytes(key)).Replace('+', '-').Replace('/', '_').TrimEnd('=');
     }
 
     private static string ItemId(UserDataSyncDictionaryEntry entry) =>
@@ -178,6 +243,9 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
     private static UserDataSyncDictionaryEntry Entry(string original, string? replacement, DateTime updatedAt) =>
         new(replacement is null ? UserDataSyncDictionaryEntryType.Term : UserDataSyncDictionaryEntryType.Correction,
             original, replacement, CaseSensitive: false, IsEnabled: true, CreatedAt: Date(1), updatedAt, DictionaryEntrySource.Manual);
+
+    private static UserDataSyncSnippet Snippet(string trigger, DateTime updatedAt) =>
+        new(trigger, "text", CaseSensitive: false, IsEnabled: true, Tags: [], CreatedAt: Date(1), updatedAt);
 
     private static DateTime Date(double seconds) =>
         DateTimeOffset.FromUnixTimeMilliseconds(1_700_000_000_000 + (long)(seconds * 1000)).UtcDateTime;
@@ -201,11 +269,12 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
         File.WriteAllText(Path.Join(folder, operation.OperationId + ".json"), CloudFolderSyncJson.Serialize(operation));
     }
 
-    private sealed class Store(IEnumerable<UserDataSyncDictionaryEntry> entries) : IUserDataSyncStore
+    private sealed class Store(IEnumerable<UserDataSyncDictionaryEntry> entries, IEnumerable<UserDataSyncSnippet>? snippets = null) : IUserDataSyncStore
     {
         public List<UserDataSyncDictionaryEntry> DictionaryEntries { get; } = entries.ToList();
+        public List<UserDataSyncSnippet> Snippets { get; } = snippets?.ToList() ?? [];
 
-        public UserDataSyncSnapshot Snapshot() => new(DictionaryEntries, []);
+        public UserDataSyncSnapshot Snapshot() => new(DictionaryEntries, Snippets);
 
         public void Apply(IReadOnlyList<UserDataSyncMutation> mutations)
         {
@@ -219,6 +288,9 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
                         break;
                     case UserDataSyncMutation.DeleteDictionary delete:
                         DictionaryEntries.RemoveAll(entry => ItemId(entry) == delete.ItemId);
+                        break;
+                    case UserDataSyncMutation.DeleteSnippet delete:
+                        Snippets.RemoveAll(snippet => UserDataSyncIdentity.SnippetItemId(snippet.Trigger) == delete.ItemId);
                         break;
                 }
             }

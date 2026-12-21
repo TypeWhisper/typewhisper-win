@@ -210,6 +210,25 @@ public static class UserDataSyncIdentity
         $"snippet:{EncodedKey(LegacyNormalizedKey(trigger))}";
 
     /// <summary>
+    /// Returns the current item ID for an ID of a term, literal correction or snippet that contains an old key, or
+    /// null when the ID is current or cannot be read.
+    /// </summary>
+    internal static string? CurrentItemId(string itemId)
+    {
+        var prefix = new[] { "dictionary:term:", "dictionary:correction:", "snippet:" }
+            .FirstOrDefault(prefix => itemId.StartsWith(prefix, StringComparison.Ordinal));
+        if (prefix is null || itemId.StartsWith(RegexCorrectionPrefix, StringComparison.Ordinal)) return null;
+        var encoded = itemId[prefix.Length..].Replace('-', '+').Replace('_', '/');
+        try
+        {
+            var key = Encoding.UTF8.GetString(Convert.FromBase64String(encoded.PadRight((encoded.Length + 3) / 4 * 4, '=')));
+            var current = prefix + EncodedKey(NormalizedKey(key));
+            return current == itemId ? null : current;
+        }
+        catch (FormatException) { return null; }
+    }
+
+    /// <summary>
     /// The key Windows used before it matched the Mac: lowercased instead of case-folded, so <c>Straße</c> kept its
     /// <c>ß</c>, and every nonspacing mark removed, so <c>が</c> became <c>か</c>.
     /// </summary>
