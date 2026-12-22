@@ -71,7 +71,7 @@ internal static class OpenAiIdToken
             if (Read(token, signingKeys, clientId, nonce, now) is { } identity) return identity;
         }
         catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException or KeyNotFoundException
-            or CryptographicException) { }
+            or CryptographicException) { /* A malformed token or key list fails like a wrong one. */ }
         throw new OpenAiChatGptException(OpenAiChatGptError.SignInFailed);
     }
 

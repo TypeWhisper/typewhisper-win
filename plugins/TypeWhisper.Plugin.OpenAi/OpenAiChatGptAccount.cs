@@ -122,8 +122,8 @@ internal sealed class OpenAiChatGptAccount(HttpClient httpClient, TimeProvider c
                 await host.DeleteSecretAsync(key);
             }
             if (session is not null) await host.DeleteSecretAsync(LegacySessionKey);
-            foreach (var key in LegacySettingKeys)
-                if (host.GetSetting<object>(key) is not null) host.SetSetting<object?>(key, null);
+            foreach (var key in LegacySettingKeys.Where(key => host.GetSetting<object>(key) is not null))
+                host.SetSetting<object?>(key, null);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -524,7 +524,7 @@ internal sealed class OpenAiChatGptAccount(HttpClient httpClient, TimeProvider c
             {
                 if (JsonSerializer.Deserialize<TokenResponse>(body) is { AccessToken.Length: > 0 } tokens) return tokens;
             }
-            catch (JsonException) { }
+            catch (JsonException) { /* Reported below like a reply without a token. */ }
         }
 
         var code = OpenAiChatGptClient.ErrorCode(body);

@@ -95,7 +95,10 @@ internal sealed class OpenAiSignInServer : IDisposable
             await stream.WriteAsync(body, timeout.Token);
             client.Client.Shutdown(SocketShutdown.Send);
         }
-        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException) { }
+        catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
+        {
+            // The browser closed the connection or was too slow. A code that arrived still counts.
+        }
         finally
         {
             Close(client);

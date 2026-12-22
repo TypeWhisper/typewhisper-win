@@ -982,9 +982,11 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     {
         await _chatGpt.SignInAsync(registration, asksForConsent, SignInPage, _openBrowser, ct);
         SetAuthMode(OpenAiAuthMode.ChatGpt);
-        // The user is signed in now, whatever happens to the model list.
         try { await RefreshAvailableLlmModelsAsync(ct); }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or UnauthorizedAccessException)
+        {
+            // The user is signed in now, whatever happens to the model list.
+        }
     }
 
     // Each account has its own models.
