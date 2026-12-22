@@ -8,8 +8,8 @@ namespace TypeWhisper.Plugin.OpenAi;
 /// <summary>The random values of one sign-in.</summary>
 internal sealed class OpenAiSignInAttempt
 {
-    // Windows does not open links that are much longer than this.
-    private const int MaxUrlLength = 2000;
+    // Windows 11 passed links of this length to the browser unchanged. Longer ones were not tried.
+    private const int MaxUrlLength = 8000;
 
     public string State { get; } = Random();
     public string Nonce { get; } = Random();
@@ -43,7 +43,7 @@ internal sealed class OpenAiSignInAttempt
         if (asksForConsent) items.Add(("prompt", "consent"));
 
         var url = OpenAiChatGptService.AuthorizeUrl + "?" + string.Join('&', items.Select(Encoded));
-        // The email address already names the account, so a long token can stay out.
+        // The token skips OpenAI's account selection. Without it, the email address still names the account.
         if (idTokenHint is not null && Encoded(("id_token_hint", idTokenHint)) is var hint && url.Length + hint.Length < MaxUrlLength)
             url += "&" + hint;
         return new(url);

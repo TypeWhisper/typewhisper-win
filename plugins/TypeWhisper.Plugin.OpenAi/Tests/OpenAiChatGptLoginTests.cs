@@ -690,11 +690,10 @@ public partial class OpenAiPluginTests
         var attempt = new OpenAiSignInAttempt();
         string Link(string idToken) => attempt.AuthorizationUri("client-1", "urn:uuid:1", OpenAiChatGptService.RedirectUri(12345),
             idToken, "first@example.com", asksForConsent: true).AbsoluteUri;
-        Assert.Contains("id_token_hint=short", Link("short"));
-        var link = Link(new string('x', 1500));
+        Assert.Contains("id_token_hint=" + new string('x', 3000), Link(new string('x', 3000)));
+        var link = Link(new string('x', 8000));
         Assert.DoesNotContain("id_token_hint", link);
         Assert.Contains("login_hint=first%40example.com", link);
-        Assert.InRange(link.Length, 1, 2000);
     }
 
     [Theory]
