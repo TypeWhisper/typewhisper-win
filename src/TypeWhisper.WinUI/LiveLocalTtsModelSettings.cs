@@ -13,6 +13,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
     private readonly LocalDictationSession _session;
     private readonly string _pluginId;
     private readonly StackPanel _licenses = new() { Spacing = 8 };
+    private readonly List<PasswordBox> _credentials = [];
     private readonly TextBlock _title = new() { FontSize = 18, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock _description = Note("");
     private readonly TextBlock _state = Note("");
@@ -72,7 +73,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
         {
             session.Changed -= UpdateButtons;
             _lifetime?.Cancel(); _lifetime?.Dispose(); _lifetime = null;
-            foreach (var credential in _licenses.Children.OfType<PasswordBox>()) credential.Password = "";
+            foreach (var credential in _credentials) credential.Password = "";
         };
         UpdateButtons();
     }
@@ -93,7 +94,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
             _accepted = state.Item4.Where(r => r.IsRequired).All(r => r.IsSatisfied);
             _title.Text = info.DisplayName;
             _description.Text = Loc.T("Local speech output · {0}\n{1} languages · Audio is generated on this device.", info.SizeDescription, info.LanguageCount);
-            _licenses.Children.Clear();
+            _licenses.Children.Clear(); _credentials.Clear();
             foreach (var requirement in state.Item4.Where(r => r.Kind == PluginModelDownloadRequirementKind.License))
             {
                 _licenses.Children.Add(Note(requirement.Description));
@@ -132,7 +133,10 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
                     if (saved) credential.Password = "";
                 };
                 clear.Click += async (_, _) => await RunAsync((model, ct) => model.ClearModelDownloadCredentialAsync(info.Id, requirement.Id, ct));
-                _licenses.Children.Add(credential); _licenses.Children.Add(save); _licenses.Children.Add(clear);
+                _credentials.Add(credential);
+                _licenses.Children.Add(ApiKeyPages.ForToken(_pluginId, requirement.Id) is not { } page ? credential
+                    : KeyPageRow.ForToken(credential, page, opened => _message.Text = opened ? "" : Loc.T("The browser could not be opened.")));
+                _licenses.Children.Add(save); _licenses.Children.Add(clear);
             }
             _progress.Visibility = _downloaded ? Visibility.Visible : Visibility.Collapsed;
             _progress.Value = _downloaded ? 100 : 0;
@@ -194,7 +198,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
     {
         if (!DispatcherQueue.HasThreadAccess) { DispatcherQueue.TryEnqueue(UpdateButtons); return; }
         var available = !_busy && _session.CanStartPluginSettingsAction;
-        foreach (var control in _licenses.Children.OfType<Control>()) control.IsEnabled = available;
+        foreach (var control in _licenses.Children.OfType<Control>().Concat(_credentials)) control.IsEnabled = available;
         _download.Content = _downloaded ? Loc.T("Load model") : Loc.T("Download & Load");
         var downloadRefusal = _downloaded ? null : LocalDictationSession.ModelDownloadRefusal();
         _download.IsEnabled = available && _accepted && !_loaded && downloadRefusal is null;

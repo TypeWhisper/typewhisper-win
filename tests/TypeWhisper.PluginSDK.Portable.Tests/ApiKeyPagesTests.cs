@@ -44,11 +44,28 @@ public sealed class ApiKeyPagesTests
     [InlineData("com.example.third-party")]
     public void OtherPluginsHaveNoPage(string id) => Assert.Null(ApiKeyPages.For(id));
 
+    [Theory]
+    [InlineData("com.typewhisper.cohere-transcribe", "huggingFaceToken", "cohere-local")]
+    [InlineData("com.typewhisper.supertonic-tts", "hugging-face-token", "supertonic")]
+    public void OptionalTokenFieldsHaveAPage(string id, string field, string slug)
+    {
+        Assert.Equal("https://app.typewhisper.com/go/api-key/" + slug, ApiKeyPages.ForToken(id, field)?.AbsoluteUri);
+        Assert.Null(ApiKeyPages.For(id));
+        // The host finds the field by the ID the plugin gives it.
+        Assert.Contains(Sources(Assert.Single(Manifests(), item => item.Id == id).Folder), file => File.ReadAllText(file).Contains($"= \"{field}\";"));
+    }
+
+    [Theory]
+    [InlineData("com.typewhisper.microsoft-ai", "backupApiKey")]
+    [InlineData("com.typewhisper.cohere-transcribe", "acceleration")]
+    public void OtherFieldsHaveNoTokenPage(string id, string field) => Assert.Null(ApiKeyPages.ForToken(id, field));
+
     private static string[] PluginsWithKeyField() => Manifests()
-        .Where(item => Directory.EnumerateFiles(item.Folder, "*.cs", SearchOption.AllDirectories)
-            .Where(file => !Regex.IsMatch(Path.GetRelativePath(item.Folder, file), @"^(Tests|obj|bin)[\\/]"))
-            .Any(file => Regex.IsMatch(File.ReadAllText(file), @"\bIApiKeyPlugin\b")))
+        .Where(item => Sources(item.Folder).Any(file => Regex.IsMatch(File.ReadAllText(file), @"\bIApiKeyPlugin\b")))
         .Select(item => item.Id).ToArray();
+
+    private static IEnumerable<string> Sources(string folder) => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)
+        .Where(file => !Regex.IsMatch(Path.GetRelativePath(folder, file), @"^(Tests|obj|bin)[\\/]"));
 
     private static IEnumerable<(string Folder, string Id, bool RequiresKey)> Manifests()
     {
