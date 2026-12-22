@@ -97,8 +97,8 @@ internal sealed class OpenAiChatGptAccount(HttpClient httpClient, TimeProvider c
     {
         Task? renewal;
         lock (_sync) renewal = _renewal;
-        // A renewal uses up the refresh token, so its result has to be saved.
-        if (renewal is not null) await Task.WhenAny(renewal, Task.Delay(TimeSpan.FromSeconds(5)));
+        // A renewal uses up the refresh token, so its result has to be saved. It ends after RequestTimeout at the latest.
+        if (renewal is not null) await renewal.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         await SaveAgainIfNeededAsync();
         lock (_sync) _host = null;
     }
