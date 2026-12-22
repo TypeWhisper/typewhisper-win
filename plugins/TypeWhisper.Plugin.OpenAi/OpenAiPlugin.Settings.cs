@@ -59,8 +59,8 @@ public sealed partial class OpenAiPlugin
     private string ChatGptChoiceTitle => _chatGpt.Status switch
     {
         OpenAiChatGptStatus.Connected when _chatGpt.IsUsageLimitReached => L("ChatGPT plan (usage limit reached)"),
-        OpenAiChatGptStatus.Connected => _chatGpt.ActiveRegistration?.Email is { } email
-            ? Format("Using ChatGPT plan ({0})", email) : L("Using ChatGPT plan"),
+        OpenAiChatGptStatus.Connected => _chatGpt.ActiveRegistration?.Name is { } name
+            ? Format("Using ChatGPT plan ({0})", name) : L("Using ChatGPT plan"),
         OpenAiChatGptStatus.PlanUsageNotAllowed => L("ChatGPT plan (not allowed yet)"),
         OpenAiChatGptStatus.SignInChanged or OpenAiChatGptStatus.SignInEnded => L("ChatGPT plan (sign in again below)"),
         _ => L("ChatGPT plan (sign in below)")
@@ -130,10 +130,10 @@ public sealed partial class OpenAiPlugin
 
         var help = L("Opens your browser. Sign in there to use your ChatGPT plan for text processing.");
         var registrations = _chatGpt.Registrations;
-        yield return new("login", registrations.FirstOrDefault()?.Email is { } email
-            ? Format("Continue with ChatGPT ({0})", email) : L("Continue with ChatGPT"), help);
+        yield return new("login", registrations.FirstOrDefault()?.Name is { } name
+            ? Format("Continue with ChatGPT ({0})", name) : L("Continue with ChatGPT"), help);
         foreach (var registration in registrations.Skip(1))
-            yield return new(OtherAccountPrefix + registration.ClientId, Format("Continue as {0}", registration.Email ?? registration.ClientId), help);
+            yield return new(OtherAccountPrefix + registration.ClientId, Format("Continue as {0}", registration.Name ?? registration.ClientId), help);
         if (registrations.Count > 0) yield return new("login-new", L("Add account"), help);
     }
 

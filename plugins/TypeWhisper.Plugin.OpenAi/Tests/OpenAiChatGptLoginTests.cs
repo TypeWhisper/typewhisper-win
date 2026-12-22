@@ -185,6 +185,31 @@ public partial class OpenAiPluginTests
     }
 
     [Fact]
+    public async Task WorkspacesOfOneAccountStaySeparate()
+    {
+        // OpenAI issues a client ID for each workspace, but the account and its email address are the same.
+        using var openAi = new FakeOpenAi { IssuedClientId = "client-2" };
+        var host = ChatGptHost(SignedIn());
+        using var plugin = CreateChatGptPlugin(openAi);
+        await plugin.ActivateAsync(host);
+        await plugin.ExecuteSettingsActionAsync("logout", default);
+        await plugin.ExecuteSettingsActionAsync("login-new", default);
+        Assert.Equal("Using ChatGPT plan (first@example.com #2)", ChatGptTitle(plugin));
+        Assert.Equal(["client-2", "client-1"], Saved(host).Registrations.Select(known => known.ClientId));
+
+        await plugin.ExecuteSettingsActionAsync("logout", default);
+        Assert.Equal(["Continue with ChatGPT (first@example.com #2)", "Continue as first@example.com", "Add account"],
+            plugin.SettingsActions.Where(action => action.Id.StartsWith("login")).Select(action => action.Title));
+        await plugin.ExecuteSettingsActionAsync("login:client-1", default);
+        Assert.Equal("client-1", openAi.AuthorizeQuery["client_id"]);
+        Assert.Equal("Using ChatGPT plan (first@example.com)", ChatGptTitle(plugin));
+
+        await plugin.ExecuteSettingsActionAsync("logout", default);
+        await plugin.ExecuteSettingsActionAsync("login:client-2", default);
+        Assert.Equal("Using ChatGPT plan (first@example.com #2)", ChatGptTitle(plugin));
+    }
+
+    [Fact]
     public async Task SigningInWithAnotherAccountThanTheChosenOneIsRefused()
     {
         using var openAi = new FakeOpenAi { Subject = "account-2" };

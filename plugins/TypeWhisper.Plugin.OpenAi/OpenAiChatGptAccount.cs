@@ -28,14 +28,19 @@ internal enum OpenAiChatGptStatus
 internal sealed class OpenAiChatGptAccount(HttpClient httpClient, TimeProvider clock, Action changed)
 {
     /// <summary>
-    /// TypeWhisper's registration with one ChatGPT account. It outlives a sign-out, so that signing in again does
-    /// not register TypeWhisper a second time.
+    /// TypeWhisper's registration with one workspace of a ChatGPT account. It outlives a sign-out, so that signing in
+    /// again does not register TypeWhisper a second time.
     /// </summary>
     /// <param name="ClientId">Issued by OpenAI.</param>
-    /// <param name="Subject">OpenAI's ID of the account.</param>
+    /// <param name="Subject">OpenAI's ID of the account. Registrations for several workspaces share it.</param>
     /// <param name="Email">Shown in the settings.</param>
     /// <param name="IdToken">Tells OpenAI which account signs in again. Removed on sign-out.</param>
-    internal sealed record Registration(string ClientId, string Subject, string? Email, string? IdToken);
+    /// <param name="Number">Tells registrations of the same account apart, because OpenAI does not name the workspace.</param>
+    internal sealed record Registration(string ClientId, string Subject, string? Email, string? IdToken, int Number = 1)
+    {
+        [JsonIgnore]
+        public string? Name => Number > 1 && Email is not null ? $"{Email} #{Number}" : Email;
+    }
 
     internal sealed record Credentials(string ClientId, string AccessToken, string? RefreshToken, IReadOnlyList<string> Scopes,
         DateTimeOffset ExpiresAt)
@@ -317,8 +322,8 @@ internal sealed class OpenAiChatGptAccount(HttpClient httpClient, TimeProvider c
         {
             Registrations =
             [
-                new(clientId, identity.Subject, identity.Email, tokens.IdToken),
-                .. stored.Registrations.Where(known => known.ClientId != clientId && known.Subject != identity.Subject)
+                new(clientId, identity.Subject, identity.Email, tokens.IdToken, NumberFor(clientId, identity.Subject, stored.Registrations)),
+                .. stored.Registrations.Where(known => known.ClientId != clientId)
             ],
             Credentials = credentials,
             PendingClientId = registration is null ? null : stored.PendingClientId,
@@ -371,6 +376,10 @@ internal sealed class OpenAiChatGptAccount(HttpClient httpClient, TimeProvider c
         }
         catch (Exception ex) when (ex is PluginRequestException or OperationCanceledException) { return false; }
     }
+
+    private static int NumberFor(string clientId, string subject, IReadOnlyList<Registration> registrations) =>
+        registrations.FirstOrDefault(known => known.ClientId == clientId)?.Number
+            ?? registrations.Where(known => known.Subject == subject).Select(known => known.Number).DefaultIfEmpty().Max() + 1;
 
     private static Stored Without(Stored stored, string clientId) =>
         stored with { Registrations = [.. stored.Registrations.Where(known => known.ClientId != clientId)] };
