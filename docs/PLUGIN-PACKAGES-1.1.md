@@ -147,6 +147,15 @@ a choice that only applies to another choice hides with it.
 Plugins that read the purpose or set `FormerIds` declare `minHostVersion` `1.3.1`; older hosts
 lack these members.
 
+## Get API key button
+
+The host renders **Get API key** beside its API key field and opens
+`https://app.typewhisper.com/go/api-key/<slug>`, which redirects to the provider. A plugin
+needs no code for it: its ID and the slug of its add-on page on typewhisper.com are listed in
+`src/TypeWhisper.Presentation/ApiKeyPages.cs`. A new plugin with `IApiKeyPlugin` is added there
+once the redirect exists, or to the exceptions in `ApiKeyPagesTests` when its key has no single
+provider, as with OpenAI Compatible.
+
 ## Secret text settings (plugin API 1.3.2)
 
 The host renders one masked API key field per plugin. A plugin that needs a second secret,
