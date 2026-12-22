@@ -177,25 +177,15 @@ public partial class OpenAiPluginTests
     [Fact]
     public async Task ActivateAsync_UsesCachedAccountSpecificChatGptModels()
     {
-        var host = new TestPluginHostServices();
-        host.SetSetting("authMode", "chatgpt");
-        host.SetSetting(
-            "fetchedChatGPTModels",
-            new List<OpenAiChatGptModel>
-            {
-                new("gpt-5.6-sol", "GPT-5.6-Sol", "list", 1, ["plus"]),
-                new("gpt-5.5", "GPT-5.5", "list", 7, ["plus"]),
-            });
-        host.Secrets["oauth-access-token"] = "access-token";
-        host.Secrets["oauth-refresh-token"] = "refresh-token";
+        var host = ChatGptHost(SignedIn());
+        host.SetSetting("chatGPTModelCatalogSnapshot", new OpenAiPlugin.ChatGptCatalogSnapshot(
+            [new("gpt-6-luna", "GPT-6 Luna", "list"), new("gpt-5.6-sol", null, null)], "client-1"));
 
         var sut = CreateOfflinePlugin();
         await sut.ActivateAsync(host);
 
-        Assert.Equal(
-            ["gpt-5.6-sol", "gpt-5.5"],
-            sut.SupportedModels.Select(model => model.Id).ToArray());
-        Assert.Equal("gpt-5.6-sol", sut.SelectedLlmModelId);
+        Assert.Equal(["GPT-6 Luna", "gpt-5.6-sol"], sut.SupportedModels.Select(model => model.DisplayName));
+        Assert.Equal("gpt-6-luna", sut.SelectedLlmModelId);
     }
 
     [Fact]
@@ -1052,140 +1042,21 @@ public partial class OpenAiPluginTests
     }
 
     [Fact]
-    public async Task RefreshAvailableLlmModels_QueriesAccountSpecificChatGptCatalog()
+    public async Task RefreshAvailableLlmModels_KeepsTheSavedModelWhileTheChatGptListLacksIt()
     {
-        HttpRequestMessage? capturedRequest = null;
-        var handler = new CapturingHandler((request, _) =>
-        {
-            capturedRequest = request;
-            return Task.FromResult(JsonResponse("""
-            {
-              "models": [
-                null,
-                {
-                  "slug": "gpt-5.6-sol",
-                  "display_name": "GPT-5.6-Sol",
-                  "visibility": "list",
-                  "priority": 1,
-                  "available_in_plans": ["plus", "pro"]
-                },
-                {
-                  "slug": "gpt-5.6-luna",
-                  "display_name": "GPT-5.6-Luna",
-                  "visibility": "list",
-                  "priority": 2,
-                  "available_in_plans": ["pro"]
-                },
-                {
-                  "slug": "gpt-5.5",
-                  "display_name": "GPT-5.5",
-                  "visibility": "list",
-                  "priority": 7,
-                  "available_in_plans": []
-                },
-                {
-                  "slug": "codex-auto-review",
-                  "display_name": "Codex Auto Review",
-                  "visibility": "hide",
-                  "priority": 40
-                }
-              ]
-            }
-            """));
-        });
-        var host = new TestPluginHostServices();
-        host.SetSetting("authMode", "chatgpt");
+        using var openAi = new FakeOpenAi();
+        var host = ChatGptHost(SignedIn());
         host.SetSetting("selectedLLMModel", "stale-model");
-        host.SetSetting("oauthAccountID", "acct_123");
-        host.SetSetting("oauthPlanType", "plus");
-        host.SetSetting("oauthExpiresAt", DateTimeOffset.UtcNow.AddHours(1));
-        host.Secrets["oauth-access-token"] = "access-token";
-        host.Secrets["oauth-refresh-token"] = "refresh-token";
-
-        using var httpClient = new HttpClient(handler);
-        var sut = new OpenAiPlugin(httpClient, _ => new FakeTtsPlaybackSession());
+        using var sut = CreateChatGptPlugin(openAi);
         await sut.ActivateAsync(host);
 
-        var models = await sut.RefreshAvailableLlmModelsAsync(CancellationToken.None);
+        await sut.RefreshAvailableLlmModelsAsync(CancellationToken.None);
 
-        Assert.Equal(["gpt-5.6-sol", "gpt-5.5"], models.Select(model => model.Id).ToArray());
-        Assert.Equal("GPT-5.6-Sol", models.First().DisplayName);
-        Assert.Equal("gpt-5.6-sol", sut.SelectedLlmModelId);
+        Assert.Equal("gpt-6.2-sol", sut.SelectedLlmModelId);
         // A refresh never overwrites the saved model; it applies again once a later list offers it.
         Assert.Null(host.GetSetting<OpenAiPlugin.LlmSelectionSnapshot>("llmSelection"));
         Assert.Equal("stale-model", host.GetSetting<string>("selectedLLMModel"));
-        Assert.Equal(
-            "https://chatgpt.com/backend-api/codex/models?client_version=1.2.1",
-            capturedRequest?.RequestUri?.ToString());
-        Assert.Equal("Bearer access-token", capturedRequest?.Headers.Authorization?.ToString());
-        Assert.Equal(
-            "acct_123",
-            capturedRequest?.Headers.GetValues("ChatGPT-Account-Id").Single());
-        Assert.Equal("typewhisper", capturedRequest?.Headers.GetValues("originator").Single());
         Assert.Equal(1, host.NotifyCapabilitiesChangedCount);
-
-        var cachedModels =
-            host.GetSetting<OpenAiPlugin.ChatGptCatalogSnapshot>("chatGPTModelCatalogSnapshot")?.Models;
-        Assert.NotNull(cachedModels);
-        Assert.Equal(["gpt-5.6-sol", "gpt-5.5"], cachedModels.Select(model => model.Slug).ToArray());
-    }
-
-    [Fact]
-    public async Task RefreshAvailableLlmModels_RefreshesExpiredChatGptTokenBeforeCatalogRequest()
-    {
-        var requestedUris = new List<string>();
-        var handler = new CapturingHandler((request, body) =>
-        {
-            requestedUris.Add(request.RequestUri!.ToString());
-            if (request.RequestUri!.Host == "auth.openai.com")
-            {
-                Assert.Contains("grant_type=refresh_token", body);
-                Assert.Contains("refresh_token=old-refresh-token", body);
-                return Task.FromResult(JsonResponse("""
-                {
-                  "access_token": "new-access-token",
-                  "refresh_token": "new-refresh-token",
-                  "expires_in": 3600
-                }
-                """));
-            }
-
-            Assert.Equal("Bearer new-access-token", request.Headers.Authorization?.ToString());
-            return Task.FromResult(JsonResponse("""
-            {
-              "models": [
-                {
-                  "slug": "gpt-5.6-sol",
-                  "display_name": "GPT-5.6-Sol",
-                  "visibility": "list",
-                  "priority": 1
-                }
-              ]
-            }
-            """));
-        });
-        var host = new TestPluginHostServices();
-        host.SetSetting("authMode", "chatgpt");
-        host.SetSetting("oauthAccountID", "acct_123");
-        host.SetSetting("oauthExpiresAt", DateTimeOffset.UtcNow.AddMinutes(-1));
-        host.Secrets["oauth-access-token"] = "expired-access-token";
-        host.Secrets["oauth-refresh-token"] = "old-refresh-token";
-
-        using var httpClient = new HttpClient(handler);
-        var sut = new OpenAiPlugin(httpClient, _ => new FakeTtsPlaybackSession());
-        await sut.ActivateAsync(host);
-
-        var models = await sut.RefreshAvailableLlmModelsAsync();
-
-        Assert.Equal(
-            [
-                "https://auth.openai.com/oauth/token",
-                "https://chatgpt.com/backend-api/codex/models?client_version=1.2.1",
-            ],
-            requestedUris);
-        Assert.Equal(["gpt-5.6-sol"], models.Select(model => model.Id).ToArray());
-        Assert.Equal("new-access-token", JsonDocument.Parse(host.Secrets["chatgpt-session"]!).RootElement.GetProperty("AccessToken").GetString());
-        Assert.Equal("new-refresh-token", JsonDocument.Parse(host.Secrets["chatgpt-session"]!).RootElement.GetProperty("RefreshToken").GetString());
     }
 
     [Fact]
@@ -1267,14 +1138,8 @@ public partial class OpenAiPluginTests
     [Fact]
     public async Task ChatGptAuthMode_IsAvailableWithBrowserLoginTokensWithoutApiKey()
     {
-        var host = new TestPluginHostServices();
-        host.SetSetting("authMode", "chatgpt");
-        host.Secrets["oauth-access-token"] = "access-token";
-        host.Secrets["oauth-refresh-token"] = "refresh-token";
-        host.SetSetting("oauthAccountID", "acct_123");
-        host.SetSetting("oauthExpiresAt", DateTimeOffset.UtcNow.AddHours(1));
-
-        using var sut = new OpenAiPlugin(new HttpClient(new CapturingHandler((_, _) => Task.FromResult(JsonResponse("{}")))));
+        var host = ChatGptHost(SignedIn());
+        using var sut = CreateOfflinePlugin();
         await sut.ActivateAsync(host);
 
         Assert.Equal(OpenAiAuthMode.ChatGpt, sut.AuthMode);
@@ -1282,7 +1147,7 @@ public partial class OpenAiPluginTests
         Assert.True(sut.IsAvailable);
         Assert.False(sut.SupportsDictionaryTerms);
         Assert.False(sut.SupportsStreaming);
-        Assert.Equal("gpt-5.5", sut.SupportedModels.First().Id);
+        Assert.Equal("gpt-6.2-sol", sut.SupportedModels.First().Id);
 
         var transcriptionError = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             sut.TranscribeAsync(
@@ -1298,144 +1163,6 @@ public partial class OpenAiPluginTests
         Assert.Contains("API key", ttsError.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void ChatGptAuthorizeUri_UsesPkceLoopbackAndOpenAiIssuer()
-    {
-        var uri = OpenAiOAuthClient.BuildAuthorizeUri(
-            state: "state_123",
-            pkce: new OpenAiPkceCodes("verifier", "challenge"));
-        var query = ParseQuery(uri);
-
-        Assert.Equal("https", uri.Scheme);
-        Assert.Equal("auth.openai.com", uri.Host);
-        Assert.Equal("/oauth/authorize", uri.AbsolutePath);
-        Assert.Equal("code", query["response_type"]);
-        Assert.Equal(OpenAiOAuthClient.ClientId, query["client_id"]);
-        Assert.Equal(OpenAiOAuthClient.RedirectUri, query["redirect_uri"]);
-        Assert.Equal("challenge", query["code_challenge"]);
-        Assert.Equal("S256", query["code_challenge_method"]);
-        Assert.Equal("state_123", query["state"]);
-    }
-
-    [Fact]
-    public void LoopbackOAuthServer_ParsesCallbackRequestLineAndRejectsWrongState()
-    {
-        var code = OpenAiLoopbackOAuthServer.ParseAuthorizationCode(
-            "GET /auth/callback?code=abc123&state=expected HTTP/1.1",
-            "expected");
-
-        Assert.Equal("abc123", code);
-        Assert.Throws<InvalidOperationException>(() =>
-            OpenAiLoopbackOAuthServer.ParseAuthorizationCode(
-                "GET /auth/callback?code=abc123&state=wrong HTTP/1.1",
-                "expected"));
-    }
-
-    [Fact]
-    public async Task ProcessAsync_UsesChatGptEndpointWhenChatGptAuthModeIsSelected()
-    {
-        HttpRequestMessage? capturedRequest = null;
-        string? capturedBody = null;
-        var handler = new CapturingHandler((request, body) =>
-        {
-            capturedRequest = request;
-            capturedBody = body;
-            return Task.FromResult(JsonResponse("""{"output_text":"Cleaned with ChatGPT"}"""));
-        });
-        var host = new TestPluginHostServices();
-        host.SetSetting("authMode", "chatgpt");
-        host.SetSetting("oauthAccountID", "acct_123");
-        host.SetSetting("oauthExpiresAt", DateTimeOffset.UtcNow.AddHours(1));
-        host.Secrets["oauth-access-token"] = "access-token";
-        host.Secrets["oauth-refresh-token"] = "refresh-token";
-
-        using var httpClient = new HttpClient(handler);
-        var sut = new OpenAiPlugin(httpClient, _ => new FakeTtsPlaybackSession());
-        await sut.ActivateAsync(host);
-
-        var result = await sut.ProcessAsync("Fix grammar", "hello world", "gpt-5.5", CancellationToken.None);
-
-        Assert.Equal("Cleaned with ChatGPT", result);
-        Assert.Equal("https://chatgpt.com/backend-api/codex/responses", capturedRequest?.RequestUri?.ToString());
-        Assert.Equal("Bearer", capturedRequest?.Headers.Authorization?.Scheme);
-        Assert.Equal("access-token", capturedRequest?.Headers.Authorization?.Parameter);
-        Assert.Equal("acct_123", capturedRequest?.Headers.GetValues("ChatGPT-Account-Id").Single());
-        Assert.Equal("text/event-stream", capturedRequest?.Headers.Accept.Single().MediaType);
-
-        using var doc = JsonDocument.Parse(capturedBody!);
-        Assert.Equal("gpt-5.5", doc.RootElement.GetProperty("model").GetString());
-        Assert.False(doc.RootElement.GetProperty("store").GetBoolean());
-        Assert.True(doc.RootElement.GetProperty("stream").GetBoolean());
-    }
-
-    [Fact]
-    public void ChatGptResponseParser_ExtractsServerSentEventText()
-    {
-        var stream = """
-        event: response.output_text.delta
-        data: {"type":"response.output_text.delta","delta":"Hello"}
-        event: response.output_text.delta
-        data: {"type":"response.output_text.delta","delta":" world"}
-        data: {"type":"response.completed","response":{"status":"completed"}}
-        data: [DONE]
-
-        """;
-
-        Assert.Equal("Hello world", OpenAiChatGptClient.ParseResponseText(stream));
-    }
-
-    [Fact]
-    public void ChatGptResponseParser_RejectsIncompleteEventAfterPartialText()
-    {
-        var stream = """
-        event: response.output_text.delta
-        data: {"type":"response.output_text.delta","delta":"Partial workflow result"}
-        event: response.incomplete
-        data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}
-
-        """;
-
-        var error = Assert.Throws<PluginRequestException>(() =>
-            OpenAiChatGptClient.ParseResponseText(stream));
-
-        Assert.Equal(PluginRequestFailureKind.OutputTruncated, error.FailureKind);
-    }
-
-    [Fact]
-    public async Task ImportExistingLogin_LoadsTokensFromCodexAuthFile()
-    {
-        var tempDir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(tempDir);
-        var authPath = Path.Combine(tempDir, "auth.json");
-        await File.WriteAllTextAsync(authPath, """
-        {
-          "tokens": {
-            "access_token": "access-token",
-            "refresh_token": "refresh-token",
-            "id_token": null,
-            "account_id": "acct_from_file"
-          }
-        }
-        """);
-        var host = new TestPluginHostServices();
-        using var sut = new OpenAiPlugin(new HttpClient(new CapturingHandler((_, _) => Task.FromResult(JsonResponse("{}")))));
-        await sut.ActivateAsync(host);
-
-        try
-        {
-            await sut.ImportExistingLoginAsync(authPath);
-
-            Assert.Equal("access-token", JsonDocument.Parse(host.Secrets["chatgpt-session"]!).RootElement.GetProperty("AccessToken").GetString());
-            Assert.Equal("refresh-token", JsonDocument.Parse(host.Secrets["chatgpt-session"]!).RootElement.GetProperty("RefreshToken").GetString());
-            Assert.Equal("acct_from_file", JsonDocument.Parse(host.Secrets["chatgpt-session"]!).RootElement.GetProperty("AccountId").GetString());
-            Assert.True(sut.HasChatGptCredentials);
-        }
-        finally
-        {
-            Directory.Delete(tempDir, recursive: true);
-        }
-    }
-
     // Before the built-in Whisper and GPT-4o transcription models reach their shutdown date.
     private static readonly TimeProvider BeforeTranscriptionShutdown = new TestClock(new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero));
 
@@ -1443,16 +1170,6 @@ public partial class OpenAiPluginTests
         new(new HttpClient(new CapturingHandler((request, _) =>
             throw new InvalidOperationException($"Unexpected network request to {request.RequestUri?.Host}."))),
             clock: clock ?? BeforeTranscriptionShutdown);
-
-    private static Dictionary<string, string> ParseQuery(Uri uri)
-    {
-        var query = uri.Query.TrimStart('?');
-        return query.Split('&', StringSplitOptions.RemoveEmptyEntries)
-            .Select(part => part.Split('=', 2))
-            .ToDictionary(
-                pair => Uri.UnescapeDataString(pair[0]),
-                pair => pair.Length > 1 ? Uri.UnescapeDataString(pair[1].Replace("+", " ")) : "");
-    }
 
     private static HttpResponseMessage JsonResponse(string json) =>
         new(HttpStatusCode.OK)

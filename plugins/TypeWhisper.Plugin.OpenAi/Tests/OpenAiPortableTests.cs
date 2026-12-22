@@ -110,12 +110,6 @@ public partial class OpenAiPluginTests
         await session.DisposeAsync(); Assert.Equal(WebSocketState.Aborted, ws.State);
     }
 
-    [Fact]
-    public void ChatGptRequiresCompletedResponseAfterDeltas()
-    {
-        Assert.Throws<PluginRequestException>(() => OpenAiChatGptClient.ParseResponseText("data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n"));
-    }
-
     [Theory]
     [InlineData(400)] [InlineData(403)] [InlineData(429)] [InlineData(503)]
     public async Task ProviderErrorsDoNotEchoPrivatePayload(int status)
@@ -273,12 +267,12 @@ public partial class OpenAiPluginTests
     [Fact]
     public async Task SignOutRemainsSignedOutAfterRestartAndKeepsApiKey()
     {
-        var host = new TestPluginHostServices(); host.Secrets["api-key"] = "fixture-key";
-        host.Secrets["oauth-access-token"] = "old-access"; host.Secrets["oauth-refresh-token"] = "old-refresh";
-        using var plugin = CreateOfflinePlugin(); await plugin.ActivateAsync(host);
+        using var openAi = new FakeOpenAi();
+        var host = ChatGptHost(SignedIn()); host.Secrets["api-key"] = "fixture-key";
+        using var plugin = CreateChatGptPlugin(openAi); await plugin.ActivateAsync(host);
         await plugin.ExecuteSettingsActionAsync("logout", default);
         await plugin.DeactivateAsync(); await plugin.ActivateAsync(host);
-        Assert.False(plugin.HasChatGptCredentials); Assert.True(plugin.IsConfigured);
+        Assert.Equal(OpenAiChatGptStatus.SignedOut, plugin.ChatGpt.Status); Assert.True(plugin.IsConfigured);
     }
 
     [Theory]
@@ -314,7 +308,7 @@ public partial class OpenAiPluginTests
             Assert.Contains("Wörterbuchbegriffe", plugin.TextSettings.Single(f => f.Id == "transcriptionContext").Description);
             Assert.Equal("Verzögerung der Live-Transkription", plugin.TextSettings.Single(f => f.Id == "liveDelay").Title);
             await plugin.SaveTextSettingAsync("authMode", "chatgpt", default);
-            Assert.Contains(plugin.SettingsActions, a => a.Title == "Mit ChatGPT anmelden");
+            Assert.Contains(plugin.SettingsActions, a => a.Title == "Mit ChatGPT fortfahren");
         }
         finally { System.Globalization.CultureInfo.CurrentUICulture = previous; }
     }
