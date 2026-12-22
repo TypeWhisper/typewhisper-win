@@ -94,6 +94,13 @@ public sealed class WorkerProbePlugin : IPcmTranscriptionEnginePlugin, ITranscri
         CancellationToken cancellationToken) =>
         Result(language, samples.Length, LastSample(samples), cancellationToken, prompt);
 
+    /// <inheritdoc />
+    public bool SupportsPcmLanguageHints => true;
+    /// <inheritdoc />
+    public Task<PluginTranscriptionResult> TranscribePcmWithLanguageHintsAsync(ReadOnlyMemory<float> samples, IReadOnlyList<string> languageHints,
+        bool translate, string? prompt, CancellationToken cancellationToken) =>
+        Result(string.Join('+', languageHints), samples.Length, LastSample(samples), cancellationToken, prompt);
+
     private static string? LastSample(ReadOnlyMemory<float> samples) =>
         samples.IsEmpty ? null : samples.Span[^1].ToString(System.Globalization.CultureInfo.InvariantCulture);
 

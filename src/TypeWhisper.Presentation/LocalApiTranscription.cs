@@ -134,7 +134,6 @@ public static class LocalApiTranscription
         if (format is not ("json" or "text" or "srt" or "vtt")) throw Bad("Unsupported response_format.");
         var hintsValue = options.GetValueOrDefault("language_hints") ?? options.GetValueOrDefault("language_hint");
         var hints = string.IsNullOrEmpty(hintsValue) ? [] : hintsValue.Split(',').Select(LanguageCode).ToArray();
-        if (hints.Length > 2) throw Bad("At most two language hints are supported.");
         if (hints.Length > 0 && options.ContainsKey("language")) throw Bad("Use either language or language hints, not both.");
         var target = options.GetValueOrDefault("target_language");
         return new(audio, fileName, localPath, options.GetValueOrDefault("language"), task, format,

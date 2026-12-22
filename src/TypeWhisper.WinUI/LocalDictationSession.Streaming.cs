@@ -23,10 +23,7 @@ internal sealed partial class LocalDictationSession
             return Task.FromResult(engine.SupportsStreamingForPrompt(prompt) || engine.SupportsStreamingPreviewForPrompt(prompt));
         }, _operationCancellation.Token);
         if (!canStream) return;
-        var languages = _languageAtStart != "auto" ? new[] { _languageAtStart }
-            : ActiveRegistryProvider.SupportsLanguageHints
-                ? _textAtStart.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                : Array.Empty<string>();
+        var languages = _languageAtStart != "auto" ? [_languageAtStart] : _hintsAtStart;
         StreamingDictation? stream = null;
         stream = new StreamingDictation((use, ct) => PluginRuntime.UseTranscriptionAsync(selection, use, ct),
             languages, text => _fileDispatcher.TryEnqueue(() =>

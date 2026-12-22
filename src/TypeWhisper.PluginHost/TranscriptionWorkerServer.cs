@@ -248,6 +248,8 @@ public static class TranscriptionWorkerServer
         private async Task<PluginTranscriptionResult> TranscribeAsync(TranscriptionWorkerMessage message, byte[] payload, CancellationToken ct) =>
             message.AudioFormat switch
             {
+                TranscriptionWorkerAudioFormats.Pcm when message.LanguageHints is { } hints =>
+                    await engine.TranscribePcmWithLanguageHintsAsync(ToSamples(payload), hints, message.Translate, message.Prompt, ct).ConfigureAwait(false),
                 TranscriptionWorkerAudioFormats.Pcm when message.Prompt is { } prompt =>
                     await engine.TranscribePcmWithPromptAsync(ToSamples(payload), message.Language, message.Translate, prompt, ct).ConfigureAwait(false),
                 TranscriptionWorkerAudioFormats.Pcm => await engine.TranscribePcmAsync(ToSamples(payload), message.Language, message.Translate, ct).ConfigureAwait(false),

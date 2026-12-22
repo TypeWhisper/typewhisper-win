@@ -7,6 +7,8 @@ namespace TypeWhisper.WinUI;
 internal sealed partial class LocalDictationSession
 {
     private string _languageAtStart = "auto";
+    // Several languages for a model that accepts them; _languageAtStart is then "auto".
+    private IReadOnlyList<string> _hintsAtStart = [];
     private AutomaticWorkflowSnapshot? _workflowAtStart;
     private string? _targetHostAtStart;
     // Policy can fix the pair for every workflow or supply the default for a profile that has not saved one.

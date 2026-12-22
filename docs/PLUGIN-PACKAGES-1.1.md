@@ -179,6 +179,44 @@ A plugin that needs TypeWhisper Premium reads the access through `IPluginHostSer
 
 Older hosts report no access. Plugins that rely on it declare `minHostVersion` `1.4.0`.
 
+## Several spoken languages (plugin API 1.4.1)
+
+The user can select several spoken languages, in order of preference, for a model that accepts
+them. What a transcription engine gets:
+
+- **Automatic detection:** `TranscribeAsync` or `TranscribePcmAsync` with `language` null.
+- **One language:** the same methods with that language.
+- **Several languages:** the methods with language hints, with every selected language that
+  `SupportedLanguages` lists, in the user's order. An engine without a language list gets all of
+  them.
+
+A regional selection such as `en-US` arrives as `en` at an engine that lists only `en`.
+
+An engine opts in for the selected model and implements the matching methods:
+
+| Audio | Property | Methods |
+| --- | --- | --- |
+| WAV, such as cloud providers | `ITranscriptionEnginePlugin.SupportsLanguageHints` | `TranscribeWithLanguageHintsAsync`, and `TranscribeStreamingWithLanguageHintsAsync` if it streams progress |
+| Live stream | `ITranscriptionEnginePlugin.SupportsLanguageHints` | `StartStreamingWithLanguageHintsAsync`, or `StartStreamingWithLanguageHintsAndPromptAsync` with dictionary terms |
+| PCM samples, such as local models | `IPcmTranscriptionEnginePlugin.SupportsPcmLanguageHints` | `TranscribePcmWithLanguageHintsAsync` |
+
+Without the opt-in the spoken-language picker offers one language at a time, and an engine that
+is asked for several, for example by a workflow that uses this model, gets the first one it
+lists. Do not opt in for a model that only takes one language: use the default instead of sending
+the first hint yourself, so the user sees what the model does. A streaming session gets an empty
+list for automatic detection and one entry for one language. The local API can also send a single
+hint through the hint methods.
+
+Opting in does not raise `minHostVersion`:
+
+- The WAV and streaming members are part of plugin API 1.1. Hosts before 1.4.1 offer at most two
+  languages there.
+- Hosts before 1.4.1 do not know the PCM members. They offer one language and pass it to
+  `TranscribePcmAsync` or `TranscribePcmWithPromptAsync`. Implement `SupportsPcmLanguageHints` and
+  `TranscribePcmWithLanguageHintsAsync` as public members: with explicit interface implementations
+  (`bool IPcmTranscriptionEnginePlugin.SupportsPcmLanguageHints`) the plugin does not load in
+  these hosts.
+
 ### Plugins only Premium can download
 
 The catalog lists such plugins under `premiumPlugins` beside `plugins`, so hosts before 1.4,

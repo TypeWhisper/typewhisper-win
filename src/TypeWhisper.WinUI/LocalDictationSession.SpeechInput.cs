@@ -1,6 +1,7 @@
 using TypeWhisper.Core.Interfaces;
 using TypeWhisper.Core.Models;
 using TypeWhisper.ModuleKit;
+using TypeWhisper.PluginHost;
 using TypeWhisper.Presentation;
 using TypeWhisper.WinUI.Platform;
 
@@ -115,9 +116,8 @@ internal sealed partial class LocalDictationSession
             _providerSelection = RegistrySelectionId(owner._providerId);
             _engineId = owner.ActiveEngineId;
             _modelId = owner.ActiveModelId;
-            _language = owner.Language;
+            (_language, _hints) = owner.LanguageRequest;
             _text = owner.TextPreferences.Current;
-            _hints = _text.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries);
             _boostVocabulary = DictionaryBoostingPreferences.Load();
             _rescoresWithCtc = !_registryProvider && ParakeetModels.IsParakeetTdt(_modelId);
         }

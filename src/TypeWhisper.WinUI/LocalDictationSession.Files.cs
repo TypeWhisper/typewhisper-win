@@ -45,9 +45,8 @@ internal sealed partial class LocalDictationSession
             var modelName = ActiveModelName;
             var providerSelection = RegistrySelectionId(_providerId);
             var registryProvider = UsesRegistryProvider;
-            var language = apiRequest is null ? Language : apiRequest.Language ?? "auto";
-            var hints = apiRequest is null ? TextPreferences.Current.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries) : apiRequest.LanguageHints ?? [];
-            if (apiRequest is not null && hints.Count > 0 && (!registryProvider || ActiveRegistryProvider?.SupportsLanguageHints != true))
+            var (language, hints) = apiRequest is null ? LanguageRequest : new(apiRequest.Language ?? "auto", apiRequest.LanguageHints ?? []);
+            if (apiRequest is not null && hints.Count > 0 && !AcceptsLanguageHints)
                 throw new LocalApiRequestException(422, "This provider does not support language hints. Use --language or automatic detection.");
             var translation = apiRequest?.TargetLanguage is { } target ? ApiTranslationProcessor(target) : null;
             var segmentTranslation = apiRequest?.TargetLanguage is { } segmentTarget
@@ -192,7 +191,7 @@ internal sealed partial class LocalDictationSession
                     () => PcmWaveEncoder.Encode(samples, engine.MaximumAudioUploadBytes),
                     spoken, hints, translate, token, PromptTermsFor(providerSelection, dictionaryTerms)), ct);
         DenyLocalTranscriptionIfRefused();
-        return _transcriptionPlugin.DecodeResultAsync(samples, spoken, translate, ct);
+        return _transcriptionPlugin.DecodeResultAsync(samples, spoken, translate, ct, hints);
     }
 
     // savedRecordId is the History record saved for the result, or null when History did not save it.

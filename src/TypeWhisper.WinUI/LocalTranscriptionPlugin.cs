@@ -1,3 +1,4 @@
+using TypeWhisper.Core.Models;
 using TypeWhisper.PluginHost;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Helpers;
@@ -43,15 +44,38 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
     internal string? ActiveModelId { get; private set; }
     internal string? SelectedModelId => _lease?.Engine.SelectedModelId;
     internal IReadOnlyList<string> SupportedLanguages => _lease?.Engine.SupportedLanguages ?? [];
-    // A model without a language list detects the language itself. Its choice is kept apart from the model language,
-    // so a language saved for Canary does not silently apply to Parakeet.
-    private string LanguageSetting => SupportedLanguages.Count == 0 ? "TextLanguage" : "Language";
-    internal string Language => SpokenLanguageChoices.Resolve(SupportedLanguages, _host.GetSetting<string>(LanguageSetting));
-    internal void SelectLanguage(string language)
+    internal bool AcceptsLanguageHints => Ready && _lease is { } lease && LanguageHintTranscription.AcceptsLanguageHints(lease.Engine);
+    // A model that takes no language detects it itself. Its choice only drives text processing and is kept apart from
+    // the model language, so a language saved for Canary does not silently apply to Parakeet.
+    private const string TextLanguageSetting = "TextLanguage";
+    private bool TakesLanguage => SupportedLanguages.Count > 0 || AcceptsLanguageHints;
+    /// <summary>The ordered languages the user selected; several only from a model that accepts them.</summary>
+    internal IReadOnlyList<string> SelectedLanguages
     {
-        if (!Ready || !SpokenLanguageChoices.CanSelect(SupportedLanguages, language))
+        get
+        {
+            var supported = SupportedLanguages;
+            if (!TakesLanguage) return AppSettings.NormalizeLanguageHints([SpokenLanguageChoices.Resolve(supported, _host.GetSetting<string>(TextLanguageSetting))]);
+            var saved = SpokenLanguageSelection.Read(_host);
+            // A model that lists its languages does not detect them, so it always gets one of them.
+            return supported.Count == 0 || saved.Any(supported.Contains) ? saved : [SpokenLanguageChoices.Resolve(supported, null)];
+        }
+    }
+    /// <summary>What a transcription asks the active model for.</summary>
+    internal SpokenLanguageRequest LanguageRequest => TakesLanguage
+        ? SpokenLanguageSelection.Resolve(SelectedLanguages, SupportedLanguages, AcceptsLanguageHints)
+        : SelectedLanguages is [var text] ? new(text, []) : SpokenLanguageRequest.Automatic;
+    internal string Language => LanguageRequest.Language;
+    internal void SelectLanguage(string language) => SelectLanguages(AppSettings.NormalizeLanguageHints([language]));
+    internal void SelectLanguages(IReadOnlyList<string> languages)
+    {
+        // A saved language the model does not list may stay in the selection; only new ones are judged.
+        if (!Ready || languages.Count == 0 && SupportedLanguages.Count > 0 || languages.Count > 1 && !AcceptsLanguageHints
+            || languages.Except(SelectedLanguages).Any(language => !SpokenLanguageChoices.CanSelect(SupportedLanguages, language)))
             throw new ArgumentException(Loc.T("This model does not support that language."));
-        _host.SetSetting(LanguageSetting, language); Changed?.Invoke();
+        if (TakesLanguage) SpokenLanguageSelection.Save(_host, languages);
+        else _host.SetSetting(TextLanguageSetting, languages is [var text] ? text : "auto");
+        Changed?.Invoke();
     }
     internal string ActiveModelName => Models.FirstOrDefault(m => m.Model.Id == ActiveModelId)?.Model.DisplayName ?? Loc.T("No model loaded");
     internal string? DownloadingModelId { get; private set; }
@@ -504,24 +528,30 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         }
     }
 
-    internal async Task<(string Text, VocabularyTokenTiming[] Timings, string? DetectedLanguage, float? NoSpeechProbability)> DecodeAsync(float[] samples, bool includeTimings, bool translate = false, CancellationToken ct = default, string? language = null)
+    internal async Task<(string Text, VocabularyTokenTiming[] Timings, string? DetectedLanguage, float? NoSpeechProbability)> DecodeAsync(float[] samples, bool includeTimings, bool translate = false, CancellationToken ct = default, SpokenLanguageRequest? language = null)
     {
-        var result = await DecodeResultAsync(samples, language ?? Language, translate, ct);
+        language ??= LanguageRequest;
+        var result = await DecodeResultAsync(samples, language.Language, translate, ct, language.Hints);
         return (result.Text, includeTimings ? result.TokenTimings.ToArray() : [], result.DetectedLanguage, result.NoSpeechProbability);
     }
 
     internal async Task<TypeWhisper.PluginSDK.Models.PluginTranscriptionResult> DecodeResultAsync(float[] samples,
-        string? language, bool translate, CancellationToken ct)
+        string? language, bool translate, CancellationToken ct, IReadOnlyList<string>? languageHints = null)
     {
         if (!Ready) throw new InvalidOperationException(Loc.T("Choose and load a model before dictating."));
         if (translate && !SupportsTranslation)
             throw new NotSupportedException(Loc.T("The selected local model cannot translate audio to English. Choose a translation-capable model or switch to Transcribe."));
         ct.ThrowIfCancellationRequested();
-        var result = await _lease!.Engine.TranscribePcmAsync(samples,
-            SpokenLanguageChoices.ForEngine(SupportedLanguages, language), translate, ct);
+        var engine = _lease!.Engine;
+        var result = await LanguageHintTranscription.DecodeAsync(engine, samples, () => PcmWaveEncoder.Encode(samples, engine.MaximumAudioUploadBytes),
+            EngineLanguage(language), languageHints ?? [], translate, ct);
         ct.ThrowIfCancellationRequested();
         return result;
     }
+
+    // A model without a language list gets the language only if it accepts hints; otherwise the choice is for text processing.
+    private string? EngineLanguage(string? language) => SupportedLanguages.Count == 0 && AcceptsLanguageHints
+        ? language == "auto" ? null : language : SpokenLanguageChoices.ForEngine(SupportedLanguages, language);
 
     private async Task ReleaseAsync()
     {

@@ -152,6 +152,19 @@ public sealed class TranscriptionWorkerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task SeveralLanguagesReachThePcmEngineInTheWorkerProcess()
+    {
+        Assert.True(_engine.SupportsPcmLanguageHints);
+        var result = await LanguageHintTranscription.DecodeAsync(_engine, new float[] { 0, 0.5f },
+            () => throw new InvalidOperationException("Must not encode PCM"), null, ["de", "en", "fr"], false, default, ["TypeWhisper"]);
+        var fields = Fields(result);
+        Assert.Equal(_engine.WorkerProcessId.ToString(), fields["pid"]);
+        Assert.Equal("de+en+fr", result.DetectedLanguage);
+        Assert.Equal("2", fields["length"]);
+        Assert.Equal("TypeWhisper", fields["prompt"]);
+    }
+
+    [Fact]
     public async Task TheDictationPurposeReachesTheEngineInTheWorkerProcess()
     {
         Assert.Equal("Verbatim", Fields(await _engine.TranscribePcmAsync(new float[] { 0 }, null, false, default))["purpose"]);

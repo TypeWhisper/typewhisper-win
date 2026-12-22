@@ -41,7 +41,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         finally { _gate.Release(); Changed?.Invoke(); }
     }
     internal DictationTextPreferencesStore TextPreferences { get; } = new(WinUIProfile.DataPath("dictation-text.json"));
-    internal bool SupportsLanguageHints => UsesRegistryProvider && ActiveRegistryProvider?.SupportsLanguageHints == true;
+    /// <summary>Whether the active model takes several spoken languages at once.</summary>
+    internal bool AcceptsLanguageHints => UsesRegistryProvider ? ActiveRegistryProvider?.SupportsLanguageHints == true : Models.AcceptsLanguageHints;
     internal TranscriptionTaskPreferencesStore TranscriptionTaskPreferences { get; } = new(WinUIProfile.DataPath("transcription-task.json"));
     internal bool SupportsTranslation => UsesRegistryProvider ? ActiveRegistryProvider?.SupportsTranslation == true : Models.SupportsTranslation;
     private TranscriptionTask _taskAtStart;
@@ -188,12 +189,22 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         _ => SelectRegistryModelAsync(providerId, modelId)
     };
     internal IReadOnlyList<string> SupportedLanguages => UsesRegistryProvider ? ActiveRegistryProvider?.SupportedLanguages ?? [] : Models.SupportedLanguages;
-    /// <summary>Languages the spoken-language picker offers; a local model without its own list offers every language.</summary>
     /// <summary>Whether the spoken-language picker offers automatic detection for the active model.</summary>
     internal bool DetectsLanguage => UsesRegistryProvider || SupportedLanguages.Count == 0;
+    /// <summary>Languages a workflow can ask the active model for; a local model without its own list offers every language.</summary>
     internal IReadOnlyList<string> LanguageChoices => UsesRegistryProvider ? SupportedLanguages : SpokenLanguageChoices.For(SupportedLanguages);
-    internal string Language => !UsesRegistryProvider ? Models.Language : SupportedLanguages.Count == 0 ? "auto" : ActiveRegistryProvider is { } provider
-        ? WinUIPluginPackages.CreateServices(provider.PluginId).GetSetting<string>("Language") ?? "auto" : "auto";
+    /// <summary>Languages the user can select; a provider without its own list offers every language if it accepts hints.</summary>
+    internal IReadOnlyList<string> SelectableLanguages => AcceptsLanguageHints ? SpokenLanguageChoices.For(SupportedLanguages) : LanguageChoices;
+    /// <summary>The ordered spoken languages selected for the active provider; empty for automatic detection.</summary>
+    internal IReadOnlyList<string> SelectedLanguages => !UsesRegistryProvider ? Models.SelectedLanguages : ActiveRegistryProvider is { } provider
+        ? SpokenLanguageSelection.Read(WinUIPluginPackages.CreateServices(provider.PluginId), AcceptsLanguageHints ? EarlierLanguageHints : null) : [];
+    // Preferred languages saved before each provider had its own selection. They applied only to providers that accept hints.
+    private IReadOnlyList<string> EarlierLanguageHints => TextPreferences.Current.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries);
+    /// <summary>What a transcription asks the active model for.</summary>
+    internal SpokenLanguageRequest LanguageRequest => UsesRegistryProvider
+        ? SpokenLanguageSelection.Resolve(SelectedLanguages, SupportedLanguages, AcceptsLanguageHints) : Models.LanguageRequest;
+    /// <summary>The single language a transcription asks for, or "auto", also when several are selected.</summary>
+    internal string Language => LanguageRequest.Language;
     private bool CanStartSessionOperation => SessionOperationRefusal() is null;
     internal bool CanChangeProvider => CanStartSessionOperation && !PluginRuntime.IsBusy;
     internal bool CanStartPluginSettingsAction => CanChangeProvider && _gate.CurrentCount > 0;
@@ -348,18 +359,19 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             _gate.Release(); Changed?.Invoke();
         }
     }
-    internal string? SelectLanguage(string language)
+    internal string? SelectLanguages(IReadOnlyList<string> languages)
     {
         if (!(UsesRegistryProvider ? CanChangeProvider && IsReady : CanSelectModel) || !_gate.Wait(0)) return Loc.T("Finish dictation before changing the language.");
         try
         {
             if (UsesRegistryProvider)
             {
-                if (language != "auto" && !SupportedLanguages.Contains(language)) return Loc.T("This provider does not support that language.");
+                // A saved language that the current model does not list may stay; only new ones are judged.
+                if (languages.Count > 1 && !AcceptsLanguageHints || languages.Except(SelectedLanguages).Any(language => !SelectableLanguages.Contains(language))) return Loc.T("This provider does not support that language.");
                 if (ActiveRegistryProvider is not { } provider) return Loc.T("The selected provider is unavailable.");
-                WinUIPluginPackages.CreateServices(provider.PluginId).SetSetting("Language", language);
+                SpokenLanguageSelection.Save(WinUIPluginPackages.CreateServices(provider.PluginId), languages);
             }
-            else Models.SelectLanguage(language);
+            else Models.SelectLanguages(languages);
             return null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return Loc.T("Could not save language: {0}", ex.Message); }
@@ -439,8 +451,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         var result = await PluginRuntime.UseTranscriptionAsync(RegistrySelectionId(_providerId), (engine, ct) =>
         {
             return LanguageHintTranscription.DecodeAsync(engine, samples,
-                () => PcmWaveEncoder.Encode(samples, engine.MaximumAudioUploadBytes), language,
-                _textAtStart.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries), translate, ct,
+                () => PcmWaveEncoder.Encode(samples, engine.MaximumAudioUploadBytes), language, _hintsAtStart, translate, ct,
                 PromptTermsFor(RegistrySelectionId(_providerId), dictionary?.EnabledTerms));
         }, cancellation);
         return (result.Text, result.TokenTimings.ToArray(), result.DetectedLanguage, result.NoSpeechProbability);
@@ -961,7 +972,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _outputAtStart = OutputPreferences.Current;
                 _textAtStart = TextPreferences.Current;
                 _processorsAtStart = PluginRuntime.PostProcessors.ToArray();
-                _languageAtStart = InheritedLanguage();
+                (_languageAtStart, _hintsAtStart) = InheritedLanguage();
                 _recoveryAtStart = RecoveryPreferences.Current;
                 LivePreviewText = "";
                 _hasConfirmedPreviewText = false;
@@ -1039,6 +1050,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     if (reviewTask != _taskAtStart) { _taskAtStart = reviewTask; Changed?.Invoke(); }
                     AppDiagnostics.Write("dictation.language-rejected");
                 }
+                // A workflow's own language, also automatic detection, replaces every language selected in Dictation.
+                if (!WorkflowSpokenLanguage.Inherits(WorkflowSpokenLanguage.SelectedLanguageFor(_workflowAtStart))) _hintsAtStart = [];
                 if (resolvedLanguage != _languageAtStart)
                 {
                     _languageAtStart = resolvedLanguage;
@@ -1381,7 +1394,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _operationCancellation.Token);
         if (!UsesRegistryProvider) DenyLocalTranscriptionIfRefused();
         return (UsesRegistryProvider ? await DecodeRegistryAsync(samples, linked.Token)
-            : await _transcriptionPlugin.DecodeAsync(samples, false, _taskAtStart == TranscriptionTask.Translate, linked.Token, _languageAtStart)).Text;
+            : await _transcriptionPlugin.DecodeAsync(samples, false, _taskAtStart == TranscriptionTask.Translate, linked.Token, new(_languageAtStart, _hintsAtStart))).Text;
     }
     // A dictation's text: the provider may clean it up and leaves speaker labels out (TranscriptionPurpose.Dictation).
     private async Task<(string Text, VocabularyTokenTiming[] Timings, string? DetectedLanguage, float? NoSpeechProbability)> DecodeFinalAsync(float[] samples, bool includeTimings = true)
@@ -1390,7 +1403,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         if (UsesRegistryProvider) return await DecodeRegistryAsync(samples, _operationCancellation.Token);
         // The registry enforces policy for its roles; the local engine is checked here.
         DenyLocalTranscriptionIfRefused();
-        return await _transcriptionPlugin.DecodeAsync(samples, includeTimings, _taskAtStart == TranscriptionTask.Translate, _operationCancellation.Token, _languageAtStart);
+        return await _transcriptionPlugin.DecodeAsync(samples, includeTimings, _taskAtStart == TranscriptionTask.Translate, _operationCancellation.Token, new(_languageAtStart, _hintsAtStart));
     }
     private void StopSilenceMonitoring()
     {

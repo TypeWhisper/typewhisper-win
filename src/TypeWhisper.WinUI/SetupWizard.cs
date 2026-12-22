@@ -23,9 +23,10 @@ public sealed partial class SetupWizard : UserControl
     private readonly HandCursorButton _back;
     private readonly List<ChoicePicker> _pickers = [];
     private readonly SetupReadiness _feedback = new();
-    private ChoicePicker? _providerPicker, _modelPicker, _languagePicker;
+    private ChoicePicker? _providerPicker, _modelPicker;
+    private SpokenLanguageEditor? _languages;
     private ContentControl? _providerSettings;
-    private TextBlock? _modelLabel, _providerLabel, _languageLabel, _engineStatus;
+    private TextBlock? _modelLabel, _providerLabel, _languageLabel, _languageNotice, _engineStatus;
     private string? _renderedProvider;
     private string? _selectedProvider;
     private string? _observedProvider;
@@ -131,7 +132,7 @@ public sealed partial class SetupWizard : UserControl
     {
         _body.Children.Clear(); _pickers.Clear(); _shortcutRecorder = null; _testBox = null;
         _appImportStatus = null;
-        _providerPicker = _modelPicker = _languagePicker = null;
+        _providerPicker = _modelPicker = null; _languages = null;
         _providerSettings = null; _modelLabel = _engineStatus = null; _renderedProvider = null;
         _pluginInstallPanel = null;
         RenderSteps();
@@ -174,8 +175,12 @@ public sealed partial class SetupWizard : UserControl
         _body.Children.Add(_providerSettings);
         _modelPicker = Create(Loc.T("Ready model"));
         _modelLabel = (TextBlock)_body.Children[^2];
-        _languagePicker = Create(Loc.T("Spoken language"));
-        _languageLabel = (TextBlock)_body.Children[^2];
+        _languages = new SpokenLanguageEditor(_session, "chip", Loc.T("Spoken language"), () => !_selecting && _selectedProvider == _session.ActiveProviderId,
+            error => { if (_closing) return; _feedback.ReportPersistence(error); RefreshModelPickers(); RefreshStatus(); });
+        _languageLabel = Copy(Loc.T("Spoken language"), 12);
+        _languageNotice = Copy("", 12); _languageNotice.Foreground = Resource("MutedBrush");
+        _body.Children.Add(_languageLabel); _body.Children.Add(_languages.Picker); _pickers.Add(_languages.Picker);
+        _body.Children.Add(_languages.Order); _body.Children.Add(_languageNotice);
         _providerPicker.SelectionChanged += id => { if (_refreshingModels || _closing) return; _selectedProvider = id; RefreshModelPickers(); };
         _modelPicker.SelectionChanged += async id =>
         {
@@ -185,22 +190,11 @@ public sealed partial class SetupWizard : UserControl
             catch (Exception ex) when (ex is not OutOfMemoryException) { _feedback.ReportPersistence(Loc.T("Model selection failed: {0}", ex.Message)); }
             finally { _selecting = false; if (!_closing) { RefreshModelPickers(); RefreshStatus(); } }
         };
-        _languagePicker.SelectionChanged += id =>
-        {
-            if (_refreshingModels || _closing) return;
-            _feedback.ReportPersistence(_session.SelectLanguage(id)); RefreshModelPickers(); RefreshStatus();
-        };
         RefreshModelPickers();
-    }
-    private static string LanguageName(string code)
-    {
-        if (code == "auto") return Loc.T("Automatic");
-        try { return System.Globalization.CultureInfo.GetCultureInfo(code).DisplayName; }
-        catch (System.Globalization.CultureNotFoundException) { return code; }
     }
     private void RefreshModelPickers()
     {
-        if (_closing || _providerPicker is null || _modelPicker is null || _languagePicker is null) return;
+        if (_closing || _providerPicker is null || _modelPicker is null || _languages is null) return;
         _refreshingModels = true;
         try
         {
@@ -219,21 +213,20 @@ public sealed partial class SetupWizard : UserControl
             _modelPicker.SetOptions(selected?.Models.Where(item => item.Ready || item.Id == requiredModel)
                 .Select(item => new Choice(item.Id, item.Name, item.Ready ? Loc.T("Ready") : LocalDictationSession.ModelDownloadRefusal() ?? Loc.T("Download in provider settings"), item.Ready)).ToArray() ?? [],
                 requiredModel ?? (_selectedProvider == _session.ActiveProviderId ? selected?.SelectedModelId ?? "" : ""), Loc.T("Choose a ready model; otherwise configure the plugin"));
-            var detects = _session.SupportedLanguages.Count == 0;
-            var codes = _session.LanguageChoices;
-            var choices = codes.Select(code => new Choice(code, LanguageName(code), detects
-                ? Loc.T("Used for spoken commands and formatting; the model still detects the language") : Loc.T("Supported by the active model")))
-                .OrderBy(choice => detects ? choice.Label : "", StringComparer.CurrentCulture);
-            _languagePicker.SetOptions((detects || _session.UsesRegistryProvider ? new[] { new Choice("auto", LanguageName("auto"), Loc.T("Language detection by the model")) }.Concat(choices) : choices)
-                .DistinctBy(choice => choice.Id).ToArray(), _session.Language);
+            _languages.Refresh();
             var canChange = !_selecting && _session.CanChangeProvider;
             var locked = LocalDictationSession.TranscriptionSelectionLocked;
             _providerPicker.IsEnabled = canChange && !locked;
             _modelPicker.IsEnabled = canChange && !locked && selected?.Ready == true;
-            _languagePicker.IsEnabled = canChange && _session.IsReady && codes.Count > 0 && _selectedProvider == _session.ActiveProviderId;
             var local = selected?.Id == "local";
             var available = providers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _providerPicker.Visibility = _languagePicker.Visibility = available;
+            _providerPicker.Visibility = _languages.Picker.Visibility = available;
+            if (available == Visibility.Collapsed) _languages.Order.Visibility = available;
+            if (_languageNotice is not null)
+            {
+                _languageNotice.Text = _languages.Notice.Length > 0 ? _languages.Notice : _languages.Description;
+                _languageNotice.Visibility = _languageNotice.Text.Length > 0 ? available : Visibility.Collapsed;
+            }
             if (_providerLabel is not null) _providerLabel.Visibility = available;
             if (_languageLabel is not null) _languageLabel.Visibility = available;
             _modelPicker.Visibility = local ? Visibility.Collapsed : available;

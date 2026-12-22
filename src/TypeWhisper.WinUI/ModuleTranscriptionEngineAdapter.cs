@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using Microsoft.UI.Xaml;
 using TypeWhisper.Core.Models;
 using TypeWhisper.ModuleKit;
+using TypeWhisper.PluginHost;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Models;
 
@@ -316,14 +317,8 @@ internal sealed class ModuleTranscriptionEngineAdapter : IPcmTranscriptionEngine
             ?? model.Languages.FirstOrDefault();
     }
 
-    private static string? ListedLanguage(string? language, IReadOnlyList<string> languages)
-    {
-        if (string.IsNullOrWhiteSpace(language) || language == "auto") return null;
-        var trimmed = language.Trim();
-        if (languages.Contains(trimmed)) return trimmed;
-        var primary = trimmed.Split('-', '_')[0].ToLowerInvariant();
-        return languages.Contains(primary) ? primary : null;
-    }
+    private static string? ListedLanguage(string? language, IReadOnlyList<string> languages) =>
+        string.IsNullOrWhiteSpace(language) || language == "auto" ? null : SpokenLanguageSelection.Listed(language.Trim(), languages);
 
     // Reads the 16 kHz mono WAV the host sends: 16-bit PCM or 32-bit float.
     internal static float[] ReadWave(byte[] wav)
