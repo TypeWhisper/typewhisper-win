@@ -596,7 +596,8 @@ public partial class OpenAiPluginTests
         using var openAi = new FakeOpenAi();
         using var renewed = new ManualResetEventSlim();
         var host = ChatGptHost(SignedIn(expiresIn: TimeSpan.Zero));
-        var account = new Account(new HttpClient(openAi), new HookedClock(() =>
+        using var httpClient = new HttpClient(openAi);
+        var account = new Account(httpClient, new HookedClock(() =>
         {
             // Read for the last time while the renewed tokens replace the old ones.
             if (openAi.To("/token").Any()) renewed.Set();
