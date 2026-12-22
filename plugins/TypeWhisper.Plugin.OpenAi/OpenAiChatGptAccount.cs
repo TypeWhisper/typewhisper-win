@@ -229,7 +229,8 @@ internal sealed class OpenAiChatGptAccount(HttpClient httpClient, TimeProvider c
             if (host is null) return;
             lock (_sync) _isUnsaved = true;
             await host.StoreSecretAsync(StorageKey, JsonSerializer.Serialize(stored));
-            lock (_sync) _isUnsaved = false;
+            // The state may have changed again while it was written.
+            lock (_sync) if (ReferenceEquals(_stored, stored)) _isUnsaved = false;
         }
         finally { _storage.Release(); }
     }
@@ -482,6 +483,8 @@ internal sealed class OpenAiChatGptAccount(HttpClient httpClient, TimeProvider c
                     ExpiresAt = tokens.ExpiresAt(clock.GetUtcNow())
                 };
                 _stored = _stored with { Credentials = current };
+                // From here on a deactivation does not wait for the renewal anymore, so it has to save the tokens itself.
+                _isUnsaved = true;
                 renewed = current.Token;
             }
             else if (failure is TokenRefusedException refused)

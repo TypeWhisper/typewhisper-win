@@ -48,7 +48,12 @@ internal sealed class FakeOpenAi : HttpMessageHandler
     public Func<Request, Task<HttpResponseMessage?>>? Answer { get; set; }
 
     public Task Browsing { get; private set; } = Task.CompletedTask;
-    public void OpenBrowser(Uri url) => Browsing = BrowseAsync(url);
+    public void OpenBrowser(Uri url)
+    {
+        Browsing = BrowseAsync(url);
+        // Otherwise the sign-in would wait for a callback that never comes.
+        if (Browsing.IsFaulted) Browsing.GetAwaiter().GetResult();
+    }
 
     private async Task BrowseAsync(Uri url)
     {

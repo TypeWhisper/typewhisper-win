@@ -89,7 +89,7 @@ public partial class OpenAiPluginTests
         var host = new TestPluginHostServices();
         host.SetSetting("authMode", "chatgpt");
         // An expired login would need a token refresh, which must never happen in the background.
-        host.Secrets["chatgpt-login"] = System.Text.Json.JsonSerializer.Serialize(SignedIn(expiresIn: TimeSpan.FromHours(-1)));
+        host.Secrets["chatgpt-login"] = System.Text.Json.JsonSerializer.Serialize(SignedIn(expiresAt: RefreshNow.AddHours(-1)));
         using var sut = CreateRefreshingPlugin(handler);
 
         await sut.ActivateAsync(host);
@@ -105,7 +105,7 @@ public partial class OpenAiPluginTests
         var handler = new CatalogHandler(request => Task.FromResult(CatalogResponse(RefreshedCatalog)));
         var host = CatalogHost("sk-live", fetchedAt: null);
         host.SetSetting("authMode", "chatgpt");
-        host.Secrets["chatgpt-login"] = System.Text.Json.JsonSerializer.Serialize(SignedIn(expiresIn: TimeSpan.FromHours(-1)));
+        host.Secrets["chatgpt-login"] = System.Text.Json.JsonSerializer.Serialize(SignedIn(expiresAt: RefreshNow.AddHours(-1)));
         using var sut = CreateRefreshingPlugin(handler);
 
         await sut.ActivateAsync(host);
@@ -456,7 +456,7 @@ public partial class OpenAiPluginTests
         var host = CatalogHost("sk-live", RefreshNow);
         host.SetSetting("authMode", "chatgpt");
         // An expired login would need a token refresh, which must never happen in the background.
-        host.Secrets["chatgpt-login"] = System.Text.Json.JsonSerializer.Serialize(SignedIn(expiresIn: TimeSpan.FromHours(-1)));
+        host.Secrets["chatgpt-login"] = System.Text.Json.JsonSerializer.Serialize(SignedIn(expiresAt: RefreshNow.AddHours(-1)));
         using var sut = new OpenAiPlugin(new HttpClient(handler), refreshApiModelsAutomatically: true, clock: clock);
 
         await sut.ActivateAsync(host);

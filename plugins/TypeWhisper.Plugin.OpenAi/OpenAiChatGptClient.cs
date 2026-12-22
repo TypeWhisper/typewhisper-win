@@ -113,7 +113,9 @@ internal sealed class OpenAiChatGptClient(HttpClient httpClient, OpenAiChatGptAc
         var text = new StringBuilder();
         foreach (var line in eventStream.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
-            if (!line.StartsWith("data:", StringComparison.Ordinal) || Parse(line[5..]) is not { } json) continue;
+            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            // A damaged event may have carried a part of the text.
+            if (Parse(line[5..]) is not { } json) break;
             using (json)
             {
                 var data = json.RootElement;

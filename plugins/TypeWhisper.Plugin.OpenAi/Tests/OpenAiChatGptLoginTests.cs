@@ -1,4 +1,5 @@
 using System.Net;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using TypeWhisper.Plugin.OpenAi;
@@ -14,11 +15,11 @@ public partial class OpenAiPluginTests
     private static OpenAiPlugin CreateChatGptPlugin(FakeOpenAi openAi, TimeProvider? clock = null) =>
         new(new HttpClient(openAi), _ => new FakeTtsPlaybackSession(), clock: clock, openBrowser: openAi.OpenBrowser);
 
-    private static Account.Stored SignedIn(string clientId = "client-1", string scopes = FakeOpenAi.AllScopes, TimeSpan? expiresIn = null) => new()
+    private static Account.Stored SignedIn(string clientId = "client-1", string scopes = FakeOpenAi.AllScopes, TimeSpan? expiresIn = null, DateTimeOffset? expiresAt = null) => new()
     {
         HostId = "urn:uuid:00000000-0000-0000-0000-000000000001",
         Registrations = [new(clientId, "account-1", "first@example.com", "id-token")],
-        Credentials = new(clientId, "access-0", "refresh-0", scopes.Split(' '), DateTimeOffset.UtcNow + (expiresIn ?? TimeSpan.FromHours(1))),
+        Credentials = new(clientId, "access-0", "refresh-0", scopes.Split(' '), expiresAt ?? DateTimeOffset.UtcNow + (expiresIn ?? TimeSpan.FromHours(1))),
         LegacyLoginRemoved = true
     };
 
@@ -589,6 +590,30 @@ public partial class OpenAiPluginTests
         Assert.Equal("refresh-1", Saved(host).Credentials!.RefreshToken);
     }
 
+    [Fact]
+    public async Task DeactivationSavesARenewalThatHasNotReachedTheStorage()
+    {
+        using var openAi = new FakeOpenAi();
+        using var renewed = new ManualResetEventSlim();
+        var host = ChatGptHost(SignedIn(expiresIn: TimeSpan.Zero));
+        var account = new Account(new HttpClient(openAi), new HookedClock(() =>
+        {
+            // Read for the last time while the renewed tokens replace the old ones.
+            if (openAi.To("/token").Any()) renewed.Set();
+        }), changed: () => { });
+        await account.ActivateAsync(host);
+        // Keeps the renewal between the new tokens and their save.
+        var storage = (SemaphoreSlim)typeof(Account).GetField("_storage", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(account)!;
+        await storage.WaitAsync();
+        var token = account.TokenAsync(rejected: null, default);
+        Assert.True(renewed.Wait(TimeSpan.FromSeconds(10)));
+        var deactivation = account.DeactivateAsync();
+        storage.Release();
+        await deactivation;
+        await token;
+        Assert.Equal("refresh-1", Saved(host).Credentials!.RefreshToken);
+    }
+
     [Theory]
     [InlineData(403, "subscription_sharing_user_not_eligible", OpenAiChatGptError.PlanUsageNotEligible, false)]
     [InlineData(429, "subscription_sharing_usage_limit_exceeded", OpenAiChatGptError.UsageLimitReached, false)]
@@ -733,6 +758,15 @@ public partial class OpenAiPluginTests
         Assert.Equal(PluginRequestFailureKind.OutputTruncated, Assert.Throws<PluginRequestException>(() => OpenAiChatGptClient.ParseReply("""
             data: {"type":"response.output_text.delta","delta":"Partial workflow result"}
             data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}
+
+            """)).FailureKind);
+
+    [Fact]
+    public void ReplyWithADamagedEventIsAnError() =>
+        Assert.Equal(PluginRequestFailureKind.Network, Assert.Throws<PluginRequestException>(() => OpenAiChatGptClient.ParseReply("""
+            data: {"type":"response.output_text.delta","delta":"Hello"}
+            data: {"type":"response.output_text.delta","delta":" wor
+            data: {"type":"response.completed","response":{"status":"completed"}}
 
             """)).FailureKind);
 
