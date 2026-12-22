@@ -94,6 +94,8 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(responses[-1], {"status": "ok", "device": "cpu", "req_id": 7})
             self.assertEqual([(name, source) for name, source, _ in calls], [("processor", root), ("model", root)])
             self.assertTrue(all(kwargs["local_files_only"] and "revision" not in kwargs for _, _, kwargs in calls))
+            # Hub kernels are precompiled code outside the hashed lock files.
+            self.assertIs(calls[1][2]["use_kernels"], False)
 
     def test_paths_beyond_max_path_are_reported_unless_long_paths_are_enabled(self):
         names = ["config.json", "model-00001-of-00003.safetensors"]

@@ -293,8 +293,10 @@ def cmd_serve():
                 source, options = model_source()
                 processor = AutoProcessor.from_pretrained(source, local_files_only=True, **options)
                 tokenizer = processor.tokenizer
+                # transformers 5.25 turns Hub kernels on by default. They are precompiled code outside the hashed
+                # lock files, so keep the PyTorch implementations.
                 model = AutoModelForSpeechSeq2Seq.from_pretrained(
-                    source, local_files_only=True,
+                    source, local_files_only=True, use_kernels=False,
                     torch_dtype=inference_dtype(torch, device), **options
                 )
                 model = model.to(device).eval()

@@ -22,7 +22,8 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
     // Raise the suffix when a lock file change must reach existing runtimes. Setup then runs pip again over the
     // installed packages; pip skips every wheel that is already at its locked version, so torch is not downloaded
     // again. v2: filelock 4.3.0 security fixes, and runtimes installed before the lock files move to the locked set.
-    internal static string RuntimeRevision => TorchRequirement.Replace("==", "-", StringComparison.Ordinal) + "-v2";
+    // v3: transformers 5.25.0 (CVE-2026-145808) with huggingface_hub 2.4.0.
+    internal static string RuntimeRevision => TorchRequirement.Replace("==", "-", StringComparison.Ordinal) + "-v3";
     internal static string RuntimeWheels(string device)
     {
         var flavor = RuntimeFlavor(device);
@@ -80,7 +81,7 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.2.10";
+    public string PluginVersion => "1.2.11";
 
     // ITranscriptionEnginePlugin
     /// <summary>
