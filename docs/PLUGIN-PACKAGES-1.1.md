@@ -156,6 +156,9 @@ needs no code for it: its ID and the slug of its add-on page on typewhisper.com 
 once the redirect exists, or to the exceptions in `ApiKeyPagesTests` when its key has no single
 provider, as with OpenAI Compatible.
 
+Optional Hugging Face token fields of local models get **Get token** the same way. They are
+listed there by plugin ID and the ID of the text setting or download requirement.
+
 ## Secret text settings (plugin API 1.3.2)
 
 The host renders one masked API key field per plugin. A plugin that needs a second secret,

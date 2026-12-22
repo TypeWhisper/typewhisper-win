@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using TypeWhisper.PluginSDK;
+using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
@@ -312,6 +313,8 @@ internal sealed partial class LivePluginTextSettings
             input.LostFocus += (_, _) => border.BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"];
             if (field.Kind == PluginTextSettingKind.Folder && input is TextBox { AcceptsReturn: false } folder)
                 group.Children.Add(FolderRow(border, folder, field.Title));
+            else if (field.Kind == PluginTextSettingKind.Secret && ApiKeyPages.ForToken(_id, field.Id) is { } page)
+                group.Children.Add(KeyPageRow.ForToken(border, page, opened => SetStatus(opened ? "" : Loc.T("The browser could not be opened."))));
             else group.Children.Add(border);
             if (input is ScriptCodeEditor { Tag: TextBlock positionNote }) group.Children.Add(positionNote);
             panel.Children.Add(group);

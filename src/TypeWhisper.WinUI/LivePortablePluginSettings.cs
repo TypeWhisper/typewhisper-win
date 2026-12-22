@@ -2,7 +2,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using TypeWhisper.Presentation;
-using global::Windows.System;
 
 namespace TypeWhisper.WinUI;
 
@@ -86,8 +85,13 @@ internal sealed class LivePortablePluginSettings : UserControl
         _keyLabel.Content = SettingsHelp.Label(Loc.T("API key"), Loc.T("The plugin stores the key through encrypted Windows user storage. An empty field keeps the saved key."), 14);
         _credentials.Children.Add(_keyLabel);
         AutomationProperties.SetName(_key, Loc.T("Plugin API key"));
-        var getKey = ApiKeyPages.For(id) is { } page ? GetKeyButton(page) : null;
-        _credentials.Children.Add(getKey is null ? _key : KeyRow(getKey));
+        // The button stays available with a stored key, so the key is easy to replace.
+        _credentials.Children.Add(ApiKeyPages.For(id) is not { } page ? _key : new KeyPageRow(_key, page, Loc.T("Get API key"),
+            Loc.T("Opens the API key page of this provider in your browser."), opened =>
+            {
+                _message = opened ? null : Loc.T("The browser could not be opened.");
+                Refresh();
+            }));
         _save = Button(Loc.T("Save key"), async () =>
         {
             var error = await session.SaveRegistryKeyAsync(id, _key.Password);
@@ -183,47 +187,6 @@ internal sealed class LivePortablePluginSettings : UserControl
             }
         };
         return button;
-    }
-    // Stays available with a stored key, so the key is easy to replace.
-    private HandCursorButton GetKeyButton(Uri page)
-    {
-        var button = new HandCursorButton { Content = Loc.T("Get API key"), VerticalAlignment = VerticalAlignment.Center,
-            Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };
-        var help = Loc.T("Opens the API key page of this provider in your browser.");
-        AutomationProperties.SetName(button, Loc.T("Get API key"));
-        AutomationProperties.SetHelpText(button, help);
-        ToolTipService.SetToolTip(button, help);
-        button.Click += async (_, _) =>
-        {
-            bool opened;
-            try { opened = await Launcher.LaunchUriAsync(page); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { opened = false; }
-            if (!IsLoaded) return;
-            _message = opened ? null : Loc.T("The browser could not be opened.");
-            Refresh();
-        };
-        return button;
-    }
-    private Grid KeyRow(HandCursorButton getKey)
-    {
-        var row = new Grid { ColumnSpacing = 8 };
-        row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        row.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        row.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        row.Children.Add(_key);
-        row.Children.Add(getKey);
-        Grid.SetColumn(getKey, 1);
-        // A narrow page keeps the full width for the key and puts the button below it.
-        row.SizeChanged += (_, e) =>
-        {
-            var narrow = e.NewSize.Width < 460;
-            Grid.SetColumnSpan(_key, narrow ? 2 : 1);
-            Grid.SetRow(getKey, narrow ? 1 : 0);
-            Grid.SetColumn(getKey, narrow ? 0 : 1);
-            getKey.Margin = new Thickness(0, narrow ? 8 : 0, 0, 0);
-        };
-        return row;
     }
     private static TextBlock Label(string text, double size = 12) => new() { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap };
 }
