@@ -2,12 +2,12 @@
   "id": "com.typewhisper.openai",
   "locality": "cloud",
   "name": "OpenAI / ChatGPT",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "minHostVersion": "1.3.0",
   "author": "TypeWhisper",
-  "description": "OpenAI transcription, prompt processing, and text-to-speech with dynamic API and ChatGPT model catalogs. STT/TTS require an API key; prompts can use ChatGPT login.",
+  "description": "OpenAI transcription, prompt processing, and text-to-speech with dynamic API and ChatGPT model catalogs. STT/TTS require an API key; prompts can use a ChatGPT plan.",
   "descriptions": {
-    "de": "OpenAI-Transkription, Promptverarbeitung und Text-to-Speech mit dynamischen API- und ChatGPT-Modellkatalogen. STT/TTS benötigen einen API-Key; Prompts können den ChatGPT-Login nutzen."
+    "de": "OpenAI-Transkription, Promptverarbeitung und Text-to-Speech mit dynamischen API- und ChatGPT-Modellkatalogen. STT/TTS benötigen einen API-Key; Prompts können ein ChatGPT-Abo nutzen."
   },
   "category": "transcription",
   "categories": [

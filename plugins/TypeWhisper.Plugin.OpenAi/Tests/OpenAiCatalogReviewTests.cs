@@ -91,56 +91,40 @@ public partial class OpenAiPluginTests
     }
 
     [Fact]
-    public async Task FailedChatGptSnapshotWriteDoesNotPersistFetchedMarker()
+    public async Task FailedChatGptSnapshotWriteKeepsTheBuiltInList()
     {
-        using var client = new HttpClient(new CapturingHandler((_, _) =>
-            Task.FromResult(JsonResponse("""{"models":[]}"""))));
-        var host = new TestPluginHostServices();
-        host.SetSetting("authMode", "chatgpt");
-        host.SetSetting("oauthExpiresAt", DateTimeOffset.UtcNow.AddHours(1));
-        host.Secrets["oauth-access-token"] = "access-token";
-        host.Secrets["oauth-refresh-token"] = "refresh-token";
-        using var plugin = new OpenAiPlugin(client, _ => new FakeTtsPlaybackSession());
+        using var openAi = new FakeOpenAi { Answer = _ => Reply(FakeOpenAi.Json("""{"models":[]}""")) };
+        var host = ChatGptHost(SignedIn());
+        using var plugin = CreateChatGptPlugin(openAi);
         await plugin.ActivateAsync(host);
         host.FailSettingKey = "chatGPTModelCatalogSnapshot";
         await Assert.ThrowsAsync<IOException>(() => plugin.RefreshAvailableLlmModelsAsync());
-        Assert.Null(host.GetSetting<OpenAiPlugin.ChatGptCatalogSnapshot>("chatGPTModelCatalogSnapshot"));
+        Assert.NotEmpty(plugin.SupportedModels);
         using var reloaded = CreateOfflinePlugin();
         await reloaded.ActivateAsync(host);
         Assert.NotEmpty(reloaded.SupportedModels);
     }
 
     [Theory]
-    [InlineData("""{"models":[{"slug":"gpt-5.5","visibility":"list","available_in_plans":["pro"]}]}""")]
-    [InlineData("""{"models":[{"slug":"gpt-5.5","visibility":"hide"}]}""")]
+    [InlineData("""{"models":[{"slug":"gpt-6.2-sol","visibility":"hide"}]}""")]
     [InlineData("""{"models":[]}""")]
     public async Task EmptyChatGptCatalogReplacesCachedModelsAndSurvivesReload(string catalog)
     {
-        var fail = false;
-        using var client = new HttpClient(new CapturingHandler((_, _) =>
-            Task.FromResult(JsonResponse(fail ? "invalid" : catalog))));
-        var host = new TestPluginHostServices();
-        host.SetSetting("authMode", "chatgpt");
-        host.SetSetting("oauthPlanType", "plus");
-        host.SetSetting("oauthExpiresAt", DateTimeOffset.UtcNow.AddHours(1));
-        host.Secrets["oauth-access-token"] = "access-token";
-        host.Secrets["oauth-refresh-token"] = "refresh-token";
-        using var plugin = new OpenAiPlugin(client, _ => new FakeTtsPlaybackSession());
+        using var openAi = new FakeOpenAi { Answer = _ => Reply(FakeOpenAi.Json(catalog)) };
+        var host = ChatGptHost(SignedIn());
+        using var plugin = CreateChatGptPlugin(openAi);
         await plugin.ActivateAsync(host);
         Assert.NotEmpty(plugin.SupportedModels);
         await plugin.RefreshAvailableLlmModelsAsync();
         Assert.Empty(plugin.SupportedModels);
         Assert.Null(plugin.SelectedLlmModelId);
-        Assert.True(host.GetSetting<OpenAiPlugin.ChatGptCatalogSnapshot>("chatGPTModelCatalogSnapshot")!.HasFetched);
-        fail = true;
+        openAi.Answer = _ => Reply(FakeOpenAi.Json("invalid"));
         await plugin.RefreshAvailableLlmModelsAsync();
         Assert.Empty(plugin.SupportedModels);
         using var reloaded = CreateOfflinePlugin();
         await reloaded.ActivateAsync(host);
         Assert.Empty(reloaded.SupportedModels);
         Assert.Null(reloaded.SelectedLlmModelId);
-        await reloaded.ClearChatGptLoginAsync();
-        Assert.False(host.GetSetting<OpenAiPlugin.ChatGptCatalogSnapshot>("chatGPTModelCatalogSnapshot")!.HasFetched);
     }
 
     [Fact]

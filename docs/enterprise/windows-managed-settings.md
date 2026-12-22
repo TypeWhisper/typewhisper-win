@@ -251,7 +251,7 @@ whatever endpoint the user enters.
 | Groq | `api.groq.com` |
 | Meta | `api.meta.ai` |
 | Microsoft AI | the configured Azure Speech endpoint, such as `<region>.api.cognitive.microsoft.com` or `<resource>.cognitiveservices.azure.com`, and the backup endpoint if one is set |
-| OpenAI | `api.openai.com`; `auth.openai.com` and `chatgpt.com` for ChatGPT sign-in |
+| OpenAI | `api.openai.com`; `auth.openai.com` for ChatGPT sign-in, which also opens `auth.openai.com` and `chatgpt.com` in the browser |
 | OpenAI Compatible | the configured endpoint |
 | OpenRouter | `openrouter.ai` |
 | Reson8 | `api.reson8.dev` |

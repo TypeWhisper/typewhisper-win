@@ -26,8 +26,8 @@ public sealed partial class OpenAiPlugin
 
     private IReadOnlyList<PluginTextSetting> BuildTextSettings() =>
     [
-        Choice(AuthModeSettingName, "Connection method", "API key for OpenAI billing, or your separate ChatGPT login. Dictation and speech always require an API key.", _authMode.ToStorageValue(),
-            new("api-key", "OpenAI API key"), new("chatgpt", HasChatGptCredentials ? "ChatGPT (signed in)" : "ChatGPT (sign in below)")),
+        Choice(AuthModeSettingName, "Connection method", ConnectionHelp, _authMode.ToStorageValue(),
+            new("api-key", "OpenAI API key"), new("chatgpt", ChatGptChoiceTitle)),
         Choice(SelectedLlmModelSettingName, "Text model", "Default model for text processing. Refresh the model list after changing accounts.", _selectedLlmModelId ?? "", SupportedModels.Select(m => new PluginSettingChoice(m.Id, m.DisplayName)).ToArray()),
         Choice(ReasoningEffortSettingName, "Reasoning effort", "Applied only to models that support reasoning.", EffectiveReasoningEffort(_selectedLlmModelId ?? "") ?? "medium", SupportedReasoningEfforts(_selectedLlmModelId ?? "").Select(v => new PluginSettingChoice(v, v)).ToArray()),
         Choice(TemperatureModeSettingName, "Temperature", "Custom temperature applies only to compatible chat models.", _temperatureMode, new(TemperatureModeProviderDefault, "Provider default"), new(TemperatureModeCustom, "Custom")),
@@ -37,6 +37,36 @@ public sealed partial class OpenAiPlugin
         Choice(SelectedVoiceSettingName, "Default speech voice", "Default for speech requests without a voice selection. Choose the dictation readback voice in Audio settings.", SelectedVoiceId!, VoiceChoices()),
         new(TtsInstructionsSettingName, "Speech instructions", "Optional tone, pace or accent instructions sent to OpenAI.", _ttsInstructions, 4000) { IsMultiline = true }
     ];
+
+    private string ConnectionHelp
+    {
+        get
+        {
+            var help = L("Workflows and prompts use an OpenAI API key or the usage included in your ChatGPT plan. Dictation and speech always require an API key.");
+            return _authMode != OpenAiAuthMode.ChatGpt ? help : _chatGpt.Status switch
+            {
+                OpenAiChatGptStatus.Connected when _chatGpt.IsUsageLimitReached =>
+                    help + " " + L("Usage limit reached. Choose Manage usage to check the limits of your plan and of TypeWhisper."),
+                OpenAiChatGptStatus.PlanUsageNotAllowed => help + " " + L("TypeWhisper is not allowed to use your ChatGPT plan. Allow it, or choose OpenAI API key."),
+                OpenAiChatGptStatus.SignInChanged => help + " " + L("OpenAI has a new sign-in for apps. Sign in once more to keep using ChatGPT."),
+                OpenAiChatGptStatus.SignInEnded => help + " " + L("Your ChatGPT sign-in is no longer valid. Sign in again."),
+                _ => help
+            };
+        }
+    }
+
+    // The settings page has no other place that always shows the state of the sign-in.
+    private string ChatGptChoiceTitle => _chatGpt.Status switch
+    {
+        OpenAiChatGptStatus.Connected when _chatGpt.IsUsageLimitReached => L("ChatGPT plan (usage limit reached)"),
+        OpenAiChatGptStatus.Connected => _chatGpt.ActiveRegistration?.Email is { } email
+            ? Format("Using ChatGPT plan ({0})", email) : L("Using ChatGPT plan"),
+        OpenAiChatGptStatus.PlanUsageNotAllowed => L("ChatGPT plan (not allowed yet)"),
+        OpenAiChatGptStatus.SignInChanged or OpenAiChatGptStatus.SignInEnded => L("ChatGPT plan (sign in again below)"),
+        _ => L("ChatGPT plan (sign in below)")
+    };
+
+    private string Format(string text, string value) => string.Format(CultureInfo.CurrentCulture, L(text), value);
 
     // A saved retired voice stays visible as unavailable until another voice is chosen.
     private PluginSettingChoice[] VoiceChoices()
@@ -77,9 +107,35 @@ public sealed partial class OpenAiPlugin
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<PluginSettingsAction> SettingsActions => BuildSettingsActions()
-        .Where(a => a.Id == "refresh" || _authMode == OpenAiAuthMode.ChatGpt && (a.Id != "logout" || HasChatGptCredentials))
-        .Select(a => a with { Title = L(a.Title), Description = L(a.Description), Section = a.Id == "refresh" ? PluginSettingsSection.TextProcessing : PluginSettingsSection.Connection }).ToArray();
+    public IReadOnlyList<PluginSettingsAction> SettingsActions =>
+    [
+        .. _authMode == OpenAiAuthMode.ChatGpt ? ChatGptActions().Select(a => a with { Section = PluginSettingsSection.Connection }) : [],
+        new("refresh", L("Refresh models"), L("Fetches text models for the selected account and transcription models for the saved API key."))
+            { Section = PluginSettingsSection.TextProcessing }
+    ];
+
+    private const string OtherAccountPrefix = "login:";
+
+    private IEnumerable<PluginSettingsAction> ChatGptActions()
+    {
+        var status = _chatGpt.Status;
+        if (status is OpenAiChatGptStatus.Connected or OpenAiChatGptStatus.PlanUsageNotAllowed)
+        {
+            yield return status == OpenAiChatGptStatus.Connected
+                ? new("usage", L("Manage usage"), L("Opens the usage settings of your ChatGPT plan in your browser."))
+                : new("allow", L("Allow in ChatGPT"), L("Opens your browser. Allow TypeWhisper there to use your ChatGPT plan."));
+            yield return new("logout", L("Sign out of ChatGPT"), L("Removes this plugin's ChatGPT credentials; your API key is retained."));
+            yield break;
+        }
+
+        var help = L("Opens your browser. Sign in there to use your ChatGPT plan for text processing.");
+        var registrations = _chatGpt.Registrations;
+        yield return new("login", registrations.FirstOrDefault()?.Email is { } email
+            ? Format("Continue with ChatGPT ({0})", email) : L("Continue with ChatGPT"), help);
+        foreach (var registration in registrations.Skip(1))
+            yield return new(OtherAccountPrefix + registration.ClientId, Format("Continue as {0}", registration.Email ?? registration.ClientId), help);
+        if (registrations.Count > 0) yield return new("login-new", L("Add account"), help);
+    }
 
     private static PluginSettingsSection SectionFor(string id) => id switch
     {
@@ -89,29 +145,57 @@ public sealed partial class OpenAiPlugin
         _ => PluginSettingsSection.TextProcessing
     };
 
-    private static IReadOnlyList<PluginSettingsAction> BuildSettingsActions() =>
-    [
-        new("login", "Sign in with ChatGPT", "Opens your browser. Sign in there to use ChatGPT for text processing."),
-        new("import", "Import existing Codex login", "Explicitly copies the login from your local Codex auth file into this plugin's protected storage."),
-        new("logout", "Sign out of ChatGPT", "Removes this plugin's ChatGPT credentials; your API key is retained."),
-        new("refresh", "Refresh models", "Fetches text models for the selected account and transcription models for the saved API key.")
-    ];
-
     /// <inheritdoc />
     public async Task<string?> ExecuteSettingsActionAsync(string id, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        // The host shows a returned text, but only a general one for an exception.
+        try { return L(await RunSettingsActionAsync(id, cancellationToken)); }
+        catch (PluginRequestException ex) { return L(ex.Message); }
+    }
+
+    private async Task<string> RunSettingsActionAsync(string id, CancellationToken ct)
+    {
         switch (id)
         {
-            case "login": await LoginWithChatGptInBrowserAsync(cancellationToken); return "Signed in with ChatGPT.";
-            case "import": await ImportExistingLoginAsync(ct: cancellationToken); return "Existing ChatGPT login imported.";
-            case "logout": await ClearChatGptLoginAsync(); return "Signed out of ChatGPT.";
+            case "login": return await SignInAsync(_chatGpt.Registrations.FirstOrDefault());
+            case "login-new": return await SignInAsync(null);
+            case "allow": return await SignInAsync(_chatGpt.ActiveRegistration, asksForConsent: true);
+            case "usage":
+                _openBrowser(new(OpenAiChatGptService.UsageSettingsUrl));
+                return "The usage settings are open in your browser.";
+            case "logout":
+                return await _chatGpt.SignOutAsync(ct) ? "Signed out of ChatGPT."
+                    : "Signed out on this PC, but OpenAI did not confirm it. Also disconnect TypeWhisper in ChatGPT's settings.";
             case "refresh":
-                await RefreshAvailableLlmModelsAsync(cancellationToken);
+                await RefreshAvailableLlmModelsAsync(ct);
                 return _lastModelRefreshSucceeded
                     ? "Model list refreshed." : "Some models could not be refreshed. Saved models are kept for unavailable lists. Check your account and connection.";
-            default: throw new ArgumentException("Unknown settings action.");
+            default:
+                return _chatGpt.Registrations.FirstOrDefault(known => OtherAccountPrefix + known.ClientId == id) is { } registration
+                    ? await SignInAsync(registration) : throw new ArgumentException("Unknown settings action.");
         }
+
+        async Task<string> SignInAsync(OpenAiChatGptAccount.Registration? registration, bool asksForConsent = false)
+        {
+            await SignInWithChatGptAsync(registration, asksForConsent, ct);
+            return _chatGpt.Status == OpenAiChatGptStatus.Connected
+                ? "You're using your ChatGPT plan. Workflows and prompts in TypeWhisper now count toward its usage. You can manage it in ChatGPT's settings."
+                : new OpenAiChatGptException(OpenAiChatGptError.PlanUsageNotAllowed).Message;
+        }
+    }
+
+    private string SignInPage(OpenAiChatGptException? failure)
+    {
+        string? language = null;
+        try { language = _host?.Localization?.CurrentLanguage; }
+        catch (NotSupportedException) { /* As in PluginLocalization: headless hosts have no languages. */ }
+        language ??= CultureInfo.CurrentUICulture.Name;
+        return OpenAiSignInPage.Html(
+            new[] { "de", "ru" }.FirstOrDefault(known => language.StartsWith(known, StringComparison.OrdinalIgnoreCase)) ?? "en",
+            failure is null ? L("Back to TypeWhisper") : L("Sign-in failed"),
+            L(failure?.Message ?? "You can close this window. TypeWhisper finishes the sign-in."),
+            failed: failure is not null);
     }
 
     /// <inheritdoc />

@@ -20,8 +20,7 @@ namespace TypeWhisper.Plugin.OpenAi;
 public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProviderPlugin, ILlmRequestHedgingSupport, ITtsProviderPlugin, IApiKeyPlugin, IPluginTextSettings, IPluginSettingsActions, IPluginConnectionSettings
 {
     private const string BaseUrl = "https://api.openai.com";
-    private const string ChatGptModelsEndpoint = "https://chatgpt.com/backend-api/codex/models";
-    private const string PluginVersionValue = "1.2.1";
+    private const string PluginVersionValue = "1.3.0";
     private const int TranscriptionUploadBitRate = 48_000;
     private const string ApiKeySecretName = "api-key";
     private const string SelectedModelSettingName = "selectedModel";
@@ -32,8 +31,6 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     private const string HasFetchedApiCatalogSettingName = "hasFetchedApiModelCatalog";
     private const string ApiCatalogSnapshotSettingName = "apiModelCatalogSnapshot";
     private const string FetchedTranscriptionModelsSettingName = "fetchedTranscriptionModels";
-    private const string FetchedChatGptModelsSettingName = "fetchedChatGPTModels";
-    private const string HasFetchedChatGptCatalogSettingName = "hasFetchedChatGPTModelCatalog";
     private const string ChatGptCatalogSnapshotSettingName = "chatGPTModelCatalogSnapshot";
     private const string AuthModeSettingName = "authMode";
     private const string SelectedLlmModelSettingName = "selectedLLMModel";
@@ -42,27 +39,20 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     private const string TemperatureValueSettingName = "llmTemperatureValue";
     private const string TemperatureModeProviderDefault = "providerDefault";
     private const string TemperatureModeCustom = "custom";
-    private const string OAuthSessionSecretName = "chatgpt-session";
-    private sealed record SavedOAuthSession(string AccessToken, string RefreshToken, string? IdToken, string? AccountId, string? PlanType, DateTimeOffset? ExpiresAt);
-    private const string OAuthAccessTokenSecretName = "oauth-access-token";
 
     /// <inheritdoc />
     public bool SupportsRequestHedging => true;
-    private const string OAuthRefreshTokenSecretName = "oauth-refresh-token";
-    private const string OAuthIdTokenSecretName = "oauth-id-token";
-    private const string OAuthAccountIdSettingName = "oauthAccountID";
-    private const string OAuthPlanTypeSettingName = "oauthPlanType";
-    private const string OAuthExpiresAtSettingName = "oauthExpiresAt";
     private static readonly DictionaryTermsBudget DictionaryBudget = new(MaxTotalChars: 600);
 
     private readonly HttpClient _httpClient;
-    private readonly SemaphoreSlim _oauthRefreshLock = new(1, 1);
+    private readonly OpenAiChatGptAccount _chatGpt;
+    private readonly Action<Uri> _openBrowser;
     private readonly Func<byte[], ITtsPlaybackSession>? _ttsPlaybackFactory;
     private readonly Func<string, CancellationToken, Task<WebSocket>> _ttsSocketFactory;
     private readonly TimeProvider _clock;
     private readonly Func<byte[], OpenAiTranscriptionUpload> _compressedUploadFactory;
-    // Only the API-key catalog refreshes in the background. The ChatGPT catalog can rotate the login's
-    // tokens, so it refreshes only when the user asks.
+    // Only the API-key catalog refreshes in the background. The ChatGPT catalog can rotate the sign-in's
+    // tokens, so it refreshes only when the user asks or signs in.
     private readonly ModelCatalogAutoRefresh _apiCatalogRefresh;
     // Guards the key, the catalogs and the selections against a refresh that finishes on another thread.
     private readonly object _catalogLock = new();
@@ -84,17 +74,10 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     private bool _hasFetchedApiCatalog;
     private bool _lastModelRefreshSucceeded;
     private List<OpenAiFetchedModel> _fetchedTranscriptionModels = [];
-    private List<OpenAiChatGptModel> _fetchedChatGptModels = [];
-    private bool _hasFetchedChatGptCatalog;
+    private ChatGptCatalogSnapshot? _chatGptCatalog;
     private IReadOnlyList<TranscriptionModelEntry> _availableTranscriptionModelEntries = [];
     private OpenAiAuthMode _authMode = OpenAiAuthMode.ApiKey;
     private string? _selectedLlmModelId;
-    private string? _oauthAccessToken;
-    private string? _oauthRefreshToken;
-    private string? _oauthIdToken;
-    private string? _oauthAccountId;
-    private string? _oauthPlanType;
-    private DateTimeOffset? _oauthExpiresAt;
 
     // OpenAI shuts these models down on this date and names GPT Transcribe or GPT Live Transcribe as replacements.
     private static readonly DateOnly TranscriptionShutdown20270226 = new(2027, 2, 26);
@@ -148,17 +131,14 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
 
     private static readonly IReadOnlyList<PluginModelInfo> FallbackChatGptModels =
     [
-        new("gpt-5.5", "GPT-5.5"),
-        new("gpt-5.4", "GPT-5.4"),
-        new("gpt-5.4-mini", "GPT-5.4 Mini"),
-        new("gpt-5.4-nano", "GPT-5.4 Nano"),
-        new("gpt-5.3-codex", "GPT-5.3 Codex"),
-        new("gpt-5.3-codex-spark", "GPT-5.3 Codex Spark"),
-        new("gpt-5.2", "GPT-5.2"),
-        new("gpt-5.2-codex", "GPT-5.2 Codex"),
-        new("gpt-5.1-codex", "GPT-5.1 Codex"),
-        new("gpt-5.1-codex-max", "GPT-5.1 Codex Max"),
-        new("gpt-5.1-codex-mini", "GPT-5.1 Codex Mini"),
+        new("gpt-6.2-sol", "GPT-6.2 Sol"),
+        new("gpt-6.1-sol", "GPT-6.1 Sol"),
+        new("gpt-6.1-terra", "GPT-6.1 Terra"),
+        new("gpt-6-sol", "GPT-6 Sol"),
+        new("gpt-6-luna", "GPT-6 Luna"),
+        new("gpt-5.6-sol", "GPT-5.6 Sol"),
+        new("gpt-5.6-terra", "GPT-5.6 Terra"),
+        new("gpt-5.6-luna", "GPT-5.6 Luna"),
     ];
 
     /// <summary>
@@ -175,12 +155,15 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
         Func<byte[], OpenAiTranscriptionUpload>? compressedUploadFactory = null,
         bool refreshApiModelsAutomatically = false,
         TimeProvider? clock = null,
-        Func<string, CancellationToken, Task<WebSocket>>? ttsSocketFactory = null)
+        Func<string, CancellationToken, Task<WebSocket>>? ttsSocketFactory = null,
+        Action<Uri>? openBrowser = null)
     {
         _httpClient = httpClient;
         _ttsPlaybackFactory = ttsPlaybackFactory;
         _ttsSocketFactory = ttsSocketFactory ?? ConnectSpeechSocketAsync;
         _clock = clock ?? TimeProvider.System;
+        _chatGpt = new(httpClient, _clock, ChatGptAccountChanged);
+        _openBrowser = openBrowser ?? (static url => Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true })?.Dispose());
         _compressedUploadFactory = compressedUploadFactory ?? CreateCompressedUpload;
         _apiCatalogRefresh = new ModelCatalogAutoRefresh(refreshApiModelsAutomatically, clock);
     }
@@ -207,9 +190,7 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     {
         _host = host;
         _apiKey = NormalizeApiKey(await host.LoadSecretAsync(ApiKeySecretName));
-        _oauthAccessToken = NormalizeApiKey(await host.LoadSecretAsync(OAuthAccessTokenSecretName));
-        _oauthRefreshToken = NormalizeApiKey(await host.LoadSecretAsync(OAuthRefreshTokenSecretName));
-        _oauthIdToken = NormalizeApiKey(await host.LoadSecretAsync(OAuthIdTokenSecretName));
+        await _chatGpt.ActivateAsync(host);
         _authMode = OpenAiAuthModeExtensions.Parse(host.GetSetting<string>(AuthModeSettingName));
         _preferredLlmModelId = host.GetSetting<string>(SelectedLlmModelSettingName);
         if (host.GetSetting<LlmSelectionSnapshot>(LlmSelectionSettingName) is { } selection)
@@ -241,30 +222,7 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
             _fetchedTranscriptionModels = snapshot.TranscriptionModels ?? [];
             _apiCatalogFetchedAt = snapshot.HasFetched ? snapshot.FetchedAt : null;
         }
-        _fetchedChatGptModels =
-            host.GetSetting<List<OpenAiChatGptModel>>(FetchedChatGptModelsSettingName) ?? [];
-        _hasFetchedChatGptCatalog = host.GetSetting<bool>(HasFetchedChatGptCatalogSettingName) || _fetchedChatGptModels.Count > 0;
-        if (host.GetSetting<ChatGptCatalogSnapshot>(ChatGptCatalogSnapshotSettingName) is { } chatSnapshot)
-        {
-            _hasFetchedChatGptCatalog = chatSnapshot.HasFetched;
-            _fetchedChatGptModels = chatSnapshot.Models ?? [];
-        }
-        _oauthAccountId = host.GetSetting<string>(OAuthAccountIdSettingName);
-        _oauthPlanType = host.GetSetting<string>(OAuthPlanTypeSettingName);
-        _oauthExpiresAt = LoadExpiresAt(host);
-        if (await host.LoadSecretAsync(OAuthSessionSecretName) is { } savedSession)
-        {
-            // The bundled session is authoritative, even if corrupt: never revive old split credentials.
-            ApplyOAuthSession(new("", "", null, null, null, null));
-            try
-            {
-                var session = JsonSerializer.Deserialize<SavedOAuthSession>(savedSession);
-                if (session is not null && !string.IsNullOrWhiteSpace(session.AccessToken) && !string.IsNullOrWhiteSpace(session.RefreshToken))
-                    ApplyOAuthSession(session);
-            }
-            catch (JsonException) { host.Log(PluginLogLevel.Warning, "Stored ChatGPT login is invalid; sign in again."); }
-        }
-
+        _chatGptCatalog = host.GetSetting<ChatGptCatalogSnapshot>(ChatGptCatalogSnapshotSettingName);
         _preferredTranscriptionModelId = host.GetSetting<string>(SelectedModelSettingName)
             ?? FallbackTranscriptionModelEntries[0].Id;
         ApplyTranscriptionCatalog(_fetchedTranscriptionModels);
@@ -278,18 +236,18 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     /// <summary>
     /// Deactivates the plugin and releases provider resources.
     /// </summary>
-    public Task DeactivateAsync()
+    public async Task DeactivateAsync()
     {
         lock (_catalogLock)
         {
             _catalogVersion++;
             _host = null;
-            _apiKey = _oauthAccessToken = _oauthRefreshToken = _oauthIdToken = null;
+            _apiKey = null;
         }
 
         _apiCatalogRefresh.StopRechecks();
         _apiCatalogRefresh.Cancel();
-        return Task.CompletedTask;
+        await _chatGpt.DeactivateAsync();
     }
 
     // ITranscriptionEnginePlugin
@@ -589,7 +547,7 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     /// </summary>
     public bool IsAvailable => _authMode switch
     {
-        OpenAiAuthMode.ChatGpt => HasChatGptCredentials,
+        OpenAiAuthMode.ChatGpt => _chatGpt.Status == OpenAiChatGptStatus.Connected,
         _ => IsConfigured,
     };
 
@@ -608,10 +566,7 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     internal OpenAiAuthMode AuthMode => _authMode;
     internal DateTimeOffset? ApiCatalogFetchedAt => _apiCatalogFetchedAt;
     internal Task ApiCatalogRefreshTask => _apiCatalogRefresh.Current;
-    internal bool HasChatGptCredentials =>
-        !string.IsNullOrWhiteSpace(_oauthRefreshToken)
-        || !string.IsNullOrWhiteSpace(_oauthAccessToken);
-    internal string? ChatGptPlanType => _oauthPlanType;
+    internal OpenAiChatGptAccount ChatGpt => _chatGpt;
     internal string? SelectedLlmModelId => _selectedLlmModelId;
     internal string ReasoningEffort => _reasoningEffort;
     internal string TemperatureMode => _temperatureMode;
@@ -629,14 +584,16 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
 
         if (_authMode == OpenAiAuthMode.ChatGpt)
         {
-            var accessToken = await ValidOAuthAccessTokenAsync(ct);
-            var client = new OpenAiChatGptClient(_httpClient, accessToken, _oauthAccountId);
-            return await client.ProcessAsync(
-                systemPrompt,
-                userText,
-                modelId,
-                EffectiveReasoningEffort(modelId),
-                ct);
+            try
+            {
+                return await new OpenAiChatGptClient(_httpClient, _chatGpt).ProcessAsync(
+                    systemPrompt,
+                    userText,
+                    modelId,
+                    EffectiveReasoningEffort(modelId),
+                    ct);
+            }
+            catch (OpenAiChatGptException ex) { throw ex.Localized(L); }
         }
 
         if (!IsConfigured)
@@ -769,16 +726,17 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
         if (_authMode == OpenAiAuthMode.ChatGpt)
         {
             var apiRefreshed = !IsConfigured || await RefreshApiCatalogAsync(ct);
-            var chatGptModels = await FetchChatGptModelsAsync(ct);
-            if (chatGptModels is null)
+            var catalog = await FetchChatGptCatalogAsync(ct);
+            if (catalog is null)
                 return [];
 
-            var catalog = chatGptModels.ToList();
             lock (_catalogLock)
             {
-                _host?.SetSetting(ChatGptCatalogSnapshotSettingName, new ChatGptCatalogSnapshot(true, catalog));
-                _fetchedChatGptModels = catalog;
-                _hasFetchedChatGptCatalog = true;
+                // Signed out or in with another account meanwhile.
+                if (catalog.ClientId != _chatGpt.ActiveRegistration?.ClientId)
+                    return [];
+                _host?.SetSetting(ChatGptCatalogSnapshotSettingName, catalog);
+                _chatGptCatalog = catalog;
                 NormalizeSelectedLlmModel();
             }
 
@@ -923,65 +881,14 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
         }
     }
 
-    internal async Task<IReadOnlyList<OpenAiChatGptModel>?> FetchChatGptModelsAsync(
-        CancellationToken ct = default)
+    private async Task<ChatGptCatalogSnapshot?> FetchChatGptCatalogAsync(CancellationToken ct)
     {
-        if (!HasChatGptCredentials)
-            return null;
-
         try
         {
-            var accessToken = await ValidOAuthAccessTokenAsync(ct);
-            using var request = new HttpRequestMessage(
-                HttpMethod.Get,
-                $"{ChatGptModelsEndpoint}?client_version={Uri.EscapeDataString(PluginVersionValue)}");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            request.Headers.UserAgent.ParseAdd($"TypeWhisper-OpenAI-Plugin/{PluginVersionValue}");
-            request.Headers.TryAddWithoutValidation("originator", "typewhisper");
-            if (!string.IsNullOrWhiteSpace(_oauthAccountId))
-                request.Headers.TryAddWithoutValidation("ChatGPT-Account-Id", _oauthAccountId);
-
-            using var response = await _httpClient.SendAsync(request, ct);
-            if (!response.IsSuccessStatusCode)
-                return null;
-
-            var json = await response.Content.ReadAsStringAsync(ct);
-            var decoded = JsonSerializer.Deserialize<OpenAiChatGptModelsResponse>(
-                json,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            if (decoded?.Models is not { } catalogModels)
-                return null;
-
-            var visibleModels = catalogModels
-                .OfType<OpenAiChatGptModel>()
-                .Where(IsVisibleChatGptModel)
-                .DistinctBy(model => model.Slug, StringComparer.OrdinalIgnoreCase)
-                .OrderBy(model => model.Priority ?? int.MaxValue)
-                .ThenBy(model => model.Slug, StringComparer.Ordinal)
-                .ToList();
-            if (string.IsNullOrWhiteSpace(_oauthPlanType))
-                return visibleModels;
-
-            var planModels = visibleModels
-                .Where(model => model.AvailableInPlans is not { Count: > 0 }
-                    || model.AvailableInPlans.Contains(_oauthPlanType, StringComparer.OrdinalIgnoreCase))
-                .ToList();
-            return planModels;
+            var (models, clientId) = await new OpenAiChatGptClient(_httpClient, _chatGpt).FetchModelsAsync(ct);
+            return new(models, clientId);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            return null;
-        }
-        catch (HttpRequestException)
-        {
-            return null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is PluginRequestException or JsonException)
         {
             return null;
         }
@@ -1023,10 +930,6 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
         return !excludeSuffixes.Any(suffix => lowered.EndsWith(suffix, StringComparison.Ordinal))
             && !excludeContains.Any(fragment => lowered.Contains(fragment, StringComparison.Ordinal));
     }
-
-    internal static bool IsVisibleChatGptModel(OpenAiChatGptModel model) =>
-        !string.IsNullOrWhiteSpace(model.Slug)
-        && !string.Equals(model.Visibility, "hide", StringComparison.OrdinalIgnoreCase);
 
     internal void SetAuthMode(OpenAiAuthMode mode)
     {
@@ -1074,69 +977,21 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
         _temperatureValue = NormalizeTemperatureValue(value);
     }
 
-    internal async Task LoginWithChatGptInBrowserAsync(CancellationToken ct = default)
+    /// <summary>Signs in with ChatGPT in the browser. Without a registration, the user picks an account there.</summary>
+    internal async Task SignInWithChatGptAsync(OpenAiChatGptAccount.Registration? registration, bool asksForConsent, CancellationToken ct)
     {
-        var state = OpenAiOAuthClient.RandomState();
-        var pkce = OpenAiOAuthClient.GeneratePkceCodes();
-        await using var server = new OpenAiLoopbackOAuthServer(state);
-        server.Start();
-
-        var authUri = OpenAiOAuthClient.BuildAuthorizeUri(state, pkce);
-        Process.Start(new ProcessStartInfo
-        {
-            FileName = authUri.ToString(),
-            UseShellExecute = true
-        });
-
-        var code = await server.WaitForCodeAsync(ct);
-        var tokens = await OpenAiOAuthClient.ExchangeAuthorizationCodeAsync(_httpClient, code, pkce, ct);
-        await StoreOAuthTokensAsync(tokens, preferredAccountId: null);
+        await _chatGpt.SignInAsync(registration, asksForConsent, SignInPage, _openBrowser, ct);
         SetAuthMode(OpenAiAuthMode.ChatGpt);
-        await RefreshAvailableLlmModelsAsync(ct);
+        // The user is signed in now, whatever happens to the model list.
+        try { await RefreshAvailableLlmModelsAsync(ct); }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or UnauthorizedAccessException) { }
     }
 
-    internal async Task ImportExistingLoginAsync(string? authFilePath = null, CancellationToken ct = default)
+    // Each account has its own models.
+    private void ChatGptAccountChanged()
     {
-        authFilePath ??= Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".codex",
-            "auth.json");
-
-        if (!File.Exists(authFilePath))
-            throw new FileNotFoundException("No existing login file was found.", authFilePath);
-
-        var json = await File.ReadAllTextAsync(authFilePath, ct);
-        var store = JsonSerializer.Deserialize<OpenAiExistingLoginStore>(
-            json,
-            new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-            ?? throw new InvalidOperationException("Existing login file could not be parsed.");
-
-        if (store.Tokens is null)
-            throw new InvalidOperationException("Existing login file could not be parsed.");
-        var tokens = new OpenAiOAuthTokenResponse(
-            store.Tokens.IdToken,
-            store.Tokens.AccessToken,
-            store.Tokens.RefreshToken,
-            ExpiresIn: null);
-        await StoreOAuthTokensAsync(tokens, store.Tokens.AccountId);
-        SetAuthMode(OpenAiAuthMode.ChatGpt);
-        await RefreshAvailableLlmModelsAsync(ct);
-    }
-
-    internal async Task ClearChatGptLoginAsync()
-    {
-        if (_host is not null)
-        {
-            // A single protected record is authoritative. An empty record also prevents
-            // interrupted cleanup from restoring obsolete split credentials on restart.
-            await CommitOAuthSessionAsync(new("", "", null, null, null, null), resetCatalog: true);
-        }
-        if (_host is not null)
-        {
-            await _host.DeleteSecretAsync(OAuthAccessTokenSecretName);
-            await _host.DeleteSecretAsync(OAuthRefreshTokenSecretName);
-            await _host.DeleteSecretAsync(OAuthIdTokenSecretName);
-        }
+        lock (_catalogLock) NormalizeSelectedLlmModel();
+        _host?.NotifyCapabilitiesChanged();
     }
 
     // ITtsProviderPlugin
@@ -1328,7 +1183,6 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     public void Dispose()
     {
         _apiCatalogRefresh.Dispose();
-        _oauthRefreshLock.Dispose();
         _httpClient.Dispose();
     }
 
@@ -1345,9 +1199,13 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
                 || DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime) < shutdown)
             .ToList();
 
+    /// <summary>The fetched models, unless they belong to another account or to the login before 1.3.0.</summary>
+    private IReadOnlyList<OpenAiChatGptModel>? FetchedChatGptModels =>
+        _chatGptCatalog is { ClientId: { } clientId } catalog && clientId == _chatGpt.ActiveRegistration?.ClientId ? catalog.Models : null;
+
     private IReadOnlyList<PluginModelInfo> AvailableChatGptModels =>
-        _hasFetchedChatGptCatalog
-            ? _fetchedChatGptModels
+        FetchedChatGptModels is { } models
+            ? models
                 .Select(model => new PluginModelInfo(
                     model.Slug,
                     string.IsNullOrWhiteSpace(model.DisplayName)
@@ -1468,100 +1326,6 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
         }
     }
 
-    private async Task<string> ValidOAuthAccessTokenAsync(CancellationToken ct)
-    {
-        if (!string.IsNullOrWhiteSpace(_oauthAccessToken)
-            && _oauthExpiresAt is { } expiresAt
-            && expiresAt > DateTimeOffset.UtcNow.AddSeconds(60))
-        {
-            return _oauthAccessToken;
-        }
-
-        await _oauthRefreshLock.WaitAsync(ct);
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(_oauthAccessToken)
-                && _oauthExpiresAt is { } refreshedExpiresAt
-                && refreshedExpiresAt > DateTimeOffset.UtcNow.AddSeconds(60))
-            {
-                return _oauthAccessToken;
-            }
-
-            if (string.IsNullOrWhiteSpace(_oauthRefreshToken))
-                throw new PluginRequestException(
-                    "ChatGPT login is not configured.",
-                    PluginRequestFailureKind.Configuration);
-
-            var refreshed = await OpenAiOAuthClient.RefreshTokenAsync(_httpClient, _oauthRefreshToken, ct);
-            await StoreOAuthTokensAsync(refreshed, _oauthAccountId, _oauthPlanType);
-            return refreshed.AccessToken;
-        }
-        finally
-        {
-            _oauthRefreshLock.Release();
-        }
-    }
-
-    private async Task StoreOAuthTokensAsync(OpenAiOAuthTokenResponse tokens, string? preferredAccountId, string? fallbackPlanType = null)
-    {
-        var metadata = OpenAiOAuthClient.ExtractMetadata(tokens, preferredAccountId, fallbackPlanType);
-        var accountChanged = !string.Equals(
-            _oauthAccountId,
-            metadata.AccountId,
-            StringComparison.Ordinal);
-        if (string.IsNullOrWhiteSpace(tokens.AccessToken) || string.IsNullOrWhiteSpace(tokens.RefreshToken))
-            throw new InvalidDataException("ChatGPT did not return a complete login.");
-        var session = new SavedOAuthSession(tokens.AccessToken, tokens.RefreshToken, tokens.IdToken,
-            metadata.AccountId, metadata.PlanType, metadata.ExpiresAt);
-        await CommitOAuthSessionAsync(session, accountChanged);
-    }
-
-    private async Task CommitOAuthSessionAsync(SavedOAuthSession session, bool resetCatalog)
-    {
-        if (_host is null) throw new InvalidOperationException("The plugin is not active.");
-        var previousCatalog = new ChatGptCatalogSnapshot(_hasFetchedChatGptCatalog, _fetchedChatGptModels);
-        var previousSession = resetCatalog ? await _host.LoadSecretAsync(OAuthSessionSecretName) : null;
-        if (resetCatalog)
-            _host.SetSetting(ChatGptCatalogSnapshotSettingName, new ChatGptCatalogSnapshot(false, []));
-        try { await _host.StoreSecretAsync(OAuthSessionSecretName, JsonSerializer.Serialize(session)); }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            if (resetCatalog)
-            {
-                try
-                {
-                    if (string.Equals(await _host.LoadSecretAsync(OAuthSessionSecretName), previousSession, StringComparison.Ordinal))
-                        _host.SetSetting(ChatGptCatalogSnapshotSettingName, previousCatalog);
-                }
-                catch (Exception restoreError) when (restoreError is not OutOfMemoryException)
-                { _host.Log(PluginLogLevel.Warning, "Could not restore the previous model catalog after a failed ChatGPT account change."); }
-            }
-            throw;
-        }
-        lock (_catalogLock)
-        {
-            ApplyOAuthSession(session);
-            if (resetCatalog)
-            {
-                _fetchedChatGptModels = [];
-                _hasFetchedChatGptCatalog = false;
-            }
-            NormalizeSelectedLlmModel();
-        }
-
-        _host.NotifyCapabilitiesChanged();
-    }
-
-    private void ApplyOAuthSession(SavedOAuthSession session)
-    {
-        _oauthAccessToken = session.AccessToken;
-        _oauthRefreshToken = session.RefreshToken;
-        _oauthIdToken = session.IdToken;
-        _oauthAccountId = session.AccountId;
-        _oauthPlanType = session.PlanType;
-        _oauthExpiresAt = session.ExpiresAt;
-    }
-
     // Resolves the text model in use from the saved choice. Lists never overwrite the saved choice.
     private void NormalizeSelectedLlmModel(bool preserveUnknownWhenCatalogUnavailable = false) =>
         _selectedLlmModelId = NormalizedLlmModel(_authMode, preserveUnknownWhenCatalogUnavailable);
@@ -1583,7 +1347,7 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     private string? NormalizedLlmModel(OpenAiAuthMode mode, bool preserveUnknownWhenCatalogUnavailable)
     {
         var available = ModelsForAuthMode(mode);
-        var hasFetchedCatalog = mode == OpenAiAuthMode.ChatGpt ? _hasFetchedChatGptCatalog : _hasFetchedApiCatalog;
+        var hasFetchedCatalog = mode == OpenAiAuthMode.ChatGpt ? FetchedChatGptModels is not null : _hasFetchedApiCatalog;
         if (available.Count == 0)
             return hasFetchedCatalog ? null : _preferredLlmModelId;
 
@@ -1599,7 +1363,7 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
     }
 
     // A fetched API list is sorted by ID, so its first entry is not a sensible default. The ChatGPT
-    // catalog is sorted by priority and keeps its first entry.
+    // catalog keeps OpenAI's order, which starts with the recommended model.
     private static string DefaultLlmModel(OpenAiAuthMode mode, IReadOnlyList<PluginModelInfo> available) =>
         mode == OpenAiAuthMode.ChatGpt
             ? available[0].Id
@@ -1618,19 +1382,6 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
             EffectiveReasoningEffort(modelId))
             ? _temperatureValue
             : null;
-    }
-
-    private static DateTimeOffset? LoadExpiresAt(IPluginHostServices host)
-    {
-        try
-        {
-            var value = host.GetSetting<DateTimeOffset?>(OAuthExpiresAtSettingName);
-            return value == default ? null : value;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private static string? NormalizeApiKey(string? apiKey) =>
@@ -1734,7 +1485,6 @@ public sealed partial class OpenAiPlugin : ITranscriptionEnginePlugin, ILlmProvi
                 writer.WriteNullValue();
         }
     }
-    internal sealed record ChatGptCatalogSnapshot(bool HasFetched, List<OpenAiChatGptModel> Models);
+    internal sealed record ChatGptCatalogSnapshot(IReadOnlyList<OpenAiChatGptModel>? Models, string? ClientId);
     internal sealed record LlmSelectionSnapshot(string AuthMode, string? ModelId);
-    private sealed record OpenAiChatGptModelsResponse(List<OpenAiChatGptModel?> Models);
 }

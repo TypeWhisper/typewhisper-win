@@ -11,20 +11,22 @@ namespace TypeWhisper.Plugin.OpenAi;
 /// </summary>
 internal static class OpenAiApiTransport
 {
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(120);
+
     /// <summary>
-    /// Sends an HTTP request and handles common API error responses.
+    /// Sends an HTTP request and reads the whole reply. Any status is returned; only a request without a reply fails.
     /// </summary>
-    public static async Task<HttpResponseMessage> SendWithErrorHandlingAsync(
-        HttpClient httpClient, HttpRequestMessage request, CancellationToken ct)
+    public static async Task<HttpResponseMessage> SendAsync(
+        HttpClient httpClient, HttpRequestMessage request, TimeSpan timeLimit, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromSeconds(120));
-        HttpResponseMessage response;
+        timeout.CancelAfter(timeLimit);
         try
         {
-            response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             try { await response.Content.LoadIntoBufferAsync(8 * 1024 * 1024, timeout.Token); }
             catch { response.Dispose(); throw; }
+            return response;
         }
         catch (HttpRequestException ex)
         {
@@ -41,13 +43,19 @@ internal static class OpenAiApiTransport
                 PluginRequestFailureKind.Timeout,
                 innerException: ex);
         }
+    }
 
+    /// <summary>
+    /// Sends an HTTP request and handles common API error responses.
+    /// </summary>
+    public static async Task<HttpResponseMessage> SendWithErrorHandlingAsync(
+        HttpClient httpClient, HttpRequestMessage request, CancellationToken ct)
+    {
+        var response = await SendAsync(httpClient, request, RequestTimeout, ct);
         if (!response.IsSuccessStatusCode)
         {
             var statusCode = (int)response.StatusCode;
-            var retryAfter = response.Headers.RetryAfter?.Delta;
-            if (retryAfter is null && response.Headers.RetryAfter?.Date is { } retryAt)
-                retryAfter = retryAt - DateTimeOffset.UtcNow;
+            var retryAfter = RetryAfter(response);
             string errorBody;
             try
             {
@@ -69,26 +77,30 @@ internal static class OpenAiApiTransport
             if (OpenAiPlugin.ShouldRetryWithWav(detailed)) message = statusCode == 500
                 ? "OpenAI could not decode the audio (ffprobe failed)."
                 : "OpenAI rejected the audio format (unsupported audio format).";
-            var failureKind = statusCode switch
-            {
-                401 => PluginRequestFailureKind.Authentication,
-                403 => PluginRequestFailureKind.Permission,
-                408 => PluginRequestFailureKind.Timeout,
-                413 => PluginRequestFailureKind.RequestTooLarge,
-                429 => PluginRequestFailureKind.RateLimit,
-                >= 500 and <= 599 => PluginRequestFailureKind.ServerError,
-                >= 400 and <= 499 => PluginRequestFailureKind.InvalidRequest,
-                _ => PluginRequestFailureKind.Unknown
-            };
             throw new PluginRequestException(
                 message,
-                failureKind,
+                FailureKind(statusCode),
                 statusCode,
                 retryAfter);
         }
 
         return response;
     }
+
+    internal static TimeSpan? RetryAfter(HttpResponseMessage response) =>
+        response.Headers.RetryAfter?.Delta ?? response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow;
+
+    internal static PluginRequestFailureKind FailureKind(int statusCode) => statusCode switch
+    {
+        401 => PluginRequestFailureKind.Authentication,
+        403 => PluginRequestFailureKind.Permission,
+        408 => PluginRequestFailureKind.Timeout,
+        413 => PluginRequestFailureKind.RequestTooLarge,
+        429 => PluginRequestFailureKind.RateLimit,
+        >= 500 and <= 599 => PluginRequestFailureKind.ServerError,
+        >= 400 and <= 499 => PluginRequestFailureKind.InvalidRequest,
+        _ => PluginRequestFailureKind.Unknown
+    };
 
     /// <summary>
     /// Extracts a human-readable error message from an OpenAI-style error JSON body.

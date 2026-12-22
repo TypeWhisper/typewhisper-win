@@ -89,9 +89,7 @@ public partial class OpenAiPluginTests
         var host = new TestPluginHostServices();
         host.SetSetting("authMode", "chatgpt");
         // An expired login would need a token refresh, which must never happen in the background.
-        host.SetSetting("oauthExpiresAt", RefreshNow.AddHours(-1));
-        host.Secrets["oauth-access-token"] = "expired-access-token";
-        host.Secrets["oauth-refresh-token"] = "refresh-token";
+        host.Secrets["chatgpt-login"] = System.Text.Json.JsonSerializer.Serialize(SignedIn(expiresIn: TimeSpan.FromHours(-1)));
         using var sut = CreateRefreshingPlugin(handler);
 
         await sut.ActivateAsync(host);
@@ -107,9 +105,7 @@ public partial class OpenAiPluginTests
         var handler = new CatalogHandler(request => Task.FromResult(CatalogResponse(RefreshedCatalog)));
         var host = CatalogHost("sk-live", fetchedAt: null);
         host.SetSetting("authMode", "chatgpt");
-        host.SetSetting("oauthExpiresAt", RefreshNow.AddHours(-1));
-        host.Secrets["oauth-access-token"] = "expired-access-token";
-        host.Secrets["oauth-refresh-token"] = "refresh-token";
+        host.Secrets["chatgpt-login"] = System.Text.Json.JsonSerializer.Serialize(SignedIn(expiresIn: TimeSpan.FromHours(-1)));
         using var sut = CreateRefreshingPlugin(handler);
 
         await sut.ActivateAsync(host);
@@ -117,8 +113,7 @@ public partial class OpenAiPluginTests
 
         Assert.Equal(["https://api.openai.com/v1/models"], handler.Requests);
         Assert.Equal(["gpt-transcribe", "whisper-1"], sut.TranscriptionModels.Select(m => m.Id).ToArray());
-        Assert.Equal("refresh-token", host.Secrets["oauth-refresh-token"]);
-        Assert.False(host.Secrets.ContainsKey("chatgpt-session"));
+        Assert.Equal("refresh-0", Saved(host).Credentials!.RefreshToken);
     }
 
     [Fact]
@@ -461,9 +456,7 @@ public partial class OpenAiPluginTests
         var host = CatalogHost("sk-live", RefreshNow);
         host.SetSetting("authMode", "chatgpt");
         // An expired login would need a token refresh, which must never happen in the background.
-        host.SetSetting("oauthExpiresAt", RefreshNow.AddHours(-1));
-        host.Secrets["oauth-access-token"] = "expired-access-token";
-        host.Secrets["oauth-refresh-token"] = "refresh-token";
+        host.Secrets["chatgpt-login"] = System.Text.Json.JsonSerializer.Serialize(SignedIn(expiresIn: TimeSpan.FromHours(-1)));
         using var sut = new OpenAiPlugin(new HttpClient(handler), refreshApiModelsAutomatically: true, clock: clock);
 
         await sut.ActivateAsync(host);
@@ -478,9 +471,7 @@ public partial class OpenAiPluginTests
         Assert.Equal(OpenAiAuthMode.ChatGpt, sut.AuthMode);
         Assert.Equal(["gpt-transcribe", "whisper-1"], sut.TranscriptionModels.Select(m => m.Id).ToArray());
         Assert.Equal(RefreshNow.AddHours(24), sut.ApiCatalogFetchedAt);
-        Assert.Equal("expired-access-token", host.Secrets["oauth-access-token"]);
-        Assert.Equal("refresh-token", host.Secrets["oauth-refresh-token"]);
-        Assert.False(host.Secrets.ContainsKey("chatgpt-session"));
+        Assert.Equal("refresh-0", Saved(host).Credentials!.RefreshToken);
         Assert.Null(host.GetSetting<OpenAiPlugin.ChatGptCatalogSnapshot>("chatGPTModelCatalogSnapshot"));
     }
 

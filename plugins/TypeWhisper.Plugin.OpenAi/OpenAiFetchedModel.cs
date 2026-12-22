@@ -9,6 +9,4 @@ internal sealed record OpenAiFetchedModel(
 internal sealed record OpenAiChatGptModel(
     [property: JsonPropertyName("slug")] string Slug,
     [property: JsonPropertyName("display_name")] string? DisplayName,
-    [property: JsonPropertyName("visibility")] string? Visibility,
-    [property: JsonPropertyName("priority")] int? Priority,
-    [property: JsonPropertyName("available_in_plans")] List<string>? AvailableInPlans);
+    [property: JsonPropertyName("visibility")] string? Visibility);
