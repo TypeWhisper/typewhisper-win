@@ -1,0 +1,3 @@
+TypeWhisper 1.3.1 behebt ein Problem mit Tastenkürzeln, die Alt enthalten.
+
+- Diktierter Text kommt wieder in Apps an, die ihre Menüleiste ausblenden, zum Beispiel Element. Wenn du bei einem Kürzel wie Ctrl+Alt zuerst Alt losgelassen hast, ging der Text verloren.
