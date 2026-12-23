@@ -96,7 +96,7 @@ public sealed partial class DiagnosticLogFile
     private static readonly FrozenDictionary<string, Func<string, bool>> DataKeys = new Dictionary<string, Func<string, bool>>
     {
         // Focus, target and capture state.
-        ["accepted"] = Flag, ["current"] = Flag, ["empty"] = Flag, ["focusable"] = Flag, ["foreground"] = Flag,
+        ["accepted"] = Flag, ["available"] = Flag, ["current"] = Flag, ["empty"] = Flag, ["focusable"] = Flag, ["foreground"] = Flag,
         ["originalElement"] = Flag, ["ownProcess"] = Flag, ["previewOnly"] = Flag, ["setup"] = Flag, ["streaming"] = Flag, ["target"] = Flag,
         ["targetProcess"] = Flag, ["targetWindow"] = Flag, ["writable"] = Flag,
         // UI Automation control type ids and settings values.

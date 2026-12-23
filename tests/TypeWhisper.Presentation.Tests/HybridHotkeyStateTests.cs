@@ -601,4 +601,47 @@ public class HybridHotkeyStateTests
         Assert.Equal(HybridHotkeyAction.Start, state.Key(0x7D, true, 5000, bindings, mode: RecordingMode.Hold, held: Held));
         Assert.Equal([0x7C], state.DroppedKeys);
     }
+
+    [Theory]
+    // Ctrl+Alt with either key pressed or released first, Alt+D, right Alt as a generic key, and no Alt at all (#861).
+    [InlineData("CTRL+ALT", new[] { 0xA2, 0xA4 }, new[] { 0xA4, 0xA2 }, 0xA4)]
+    [InlineData("CTRL+ALT", new[] { 0xA4, 0xA2 }, new[] { 0xA2, 0xA4 }, 0xA4)]
+    [InlineData("ALT+D", new[] { 0xA4, 0x44 }, new[] { 0xA4, 0x44 }, 0xA4)]
+    [InlineData("CTRL+ALT", new[] { 0x11, 0x12 }, new[] { 0x12, 0x11 }, 0x12)]
+    [InlineData("CTRL+SHIFT", new[] { 0xA2, 0xA0 }, new[] { 0xA0, 0xA2 }, -1)]
+    public void OnlyTheReleaseOfAnAltUsedByAShortcutIsReported(string chord, int[] press, int[] release, int alt)
+    {
+        var state = new HybridHotkeyState();
+        var bindings = new HashSet<string> { chord };
+        // The tap that starts a dictation and the one that stops it.
+        foreach (var recording in new[] { false, true })
+        {
+            foreach (var key in press) { state.Key(key, true, 0, bindings, recording); Assert.False(state.ReleasesUsedAlt); }
+            foreach (var key in release)
+            {
+                state.Key(key, false, 100, bindings, true);
+                Assert.Equal(key == alt, state.ReleasesUsedAlt);
+            }
+        }
+    }
+
+    [Fact]
+    public void AltOutsideAShortcutStillOpensTheMenuOfTheAppInFront()
+    {
+        var state = new HybridHotkeyState();
+        var bindings = new HashSet<string> { "CTRL+ALT" };
+        void Tap(bool paused, params int[] keys)
+        {
+            foreach (var key in keys) state.Key(key, true, 0, bindings, paused: paused);
+            foreach (var key in keys.Reverse()) { state.Key(key, false, 10, bindings, paused: paused); Assert.False(state.ReleasesUsedAlt); }
+        }
+        Tap(false, 0xA4);
+        // A paused shortcut does nothing, so its keys belong to the app.
+        Tap(true, 0xA2, 0xA4);
+        // An Alt whose release got lost does not count for the next, unrelated press.
+        state.Key(0xA2, true, 20, bindings);
+        state.Key(0xA4, true, 20, bindings);
+        state.Key(0xA2, false, 30, bindings, held: _ => false);
+        Tap(false, 0xA4);
+    }
 }

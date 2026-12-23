@@ -60,8 +60,11 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
             var now = InputEventTiming.Now;
             // Two SystemParametersInfo calls; read only for an event that compares a gap, at most once per event.
             _state.ReadLostReleaseFrom(LostReleaseFromRepeatTiming);
-            Dispatch(_state.Key(key, down, now - InputEventTiming.Age(time, now), _bindings, isRecording(), mode, paused?.Invoke() == true,
-                Held, stale: InputEventTiming.IsStale(time, now)));
+            var action = _state.Key(key, down, now - InputEventTiming.Age(time, now), _bindings, isRecording(), mode, paused?.Invoke() == true,
+                Held, stale: InputEventTiming.IsStale(time, now));
+            // Input sent inside the hook reaches the app before the event the hook is handling, so here before Alt is up.
+            if (_state.ReleasesUsedAlt) AltMenuMask.Send();
+            Dispatch(action);
             LogDroppedKeys(_state.DroppedKeys, time);
         }
         void Mouse(int key, bool down, uint time, string? chord, bool editing)
