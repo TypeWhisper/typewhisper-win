@@ -135,10 +135,26 @@ internal static class ShortcutKeys
 
     internal static bool IsModifier(int key) => key is 0x10 or 0x11 or 0x12 or >= 0xA0 and <= 0xA5 or 0x5B or 0x5C;
 
-    // Keys that may be a shortcut without a modifier: F1-F24, Insert, Pause and the browser, volume,
+    // Codes that stand for text instead of a key: an input method hides the pressed key behind VK_PROCESSKEY,
+    // and VK_PACKET carries a character sent by another program.
+    internal static bool IsTextInput(int key) => key is 0xE5 or 0xE7;
+
+    // Keys the shortcut recorder takes from the keyboard hook. Esc, Tab and a bare Enter operate the editor, and
+    // modifiers and mouse buttons have their own events.
+    internal static bool RecordsFromHook(int key, bool withModifiers) =>
+        key is not (0x1B or 0x09) && (key != 0x0D || withModifiers) && !IsModifier(key) && !IsMouseButton(key) && !IsTextInput(key);
+
+    // Esc, Tab and Enter operate the shortcut editor. Esc also cancels a dictation and Enter submits it.
+    // Every other key may be a shortcut without a modifier.
+    internal static bool NeedsModifier(int key) => key is 0x1B or 0x09 or 0x0D;
+
+    // Keys that cost nothing as a shortcut without a modifier: F1-F24, Insert, Pause and the browser, volume,
     // media and launch keys. They don't type or edit text, and RegisterHotKey swallows their press.
-    // Lock keys still toggle their state, apps open the context menu when the menu key is released
-    // (RegisterHotKey lets that through), and Windows uses Print Screen and Sleep itself, so those
-    // keep needing a modifier. The middle and side mouse buttons don't type either.
-    internal static bool WorksAlone(int key) => key is >= 0x70 and <= 0x87 or 0x2D or 0x13 or >= 0xA6 and <= 0xB7 || IsMouseButton(key);
+    // The middle and side mouse buttons don't type either. The editor warns about every other key.
+    internal static bool FreeAlone(int key) => key is >= 0x70 and <= 0x87 or 0x2D or 0x13 or >= 0xA6 and <= 0xB7 || IsMouseButton(key);
+
+    // Keys that do their own job as well when they are a shortcut: lock keys still toggle their state, apps open
+    // the context menu when the menu key is released (RegisterHotKey lets that through), and Windows uses
+    // Print Screen and Sleep itself.
+    internal static bool KeepsItsJob(int key) => key is 0x14 or 0x90 or 0x91 or 0x5D or 0x2C or 0x5F;
 }

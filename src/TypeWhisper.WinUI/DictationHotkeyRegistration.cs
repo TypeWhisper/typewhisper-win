@@ -22,7 +22,7 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _queue;
     // Windows calls every low-level keyboard hook once per key event on the UI thread. A registration without a binding
     // has nothing to detect, so it is hooked only while it has one, unless it must always be (the main dictation shortcut
-    // also keeps AltGrControlDown current for the shortcut recorder).
+    // also keeps AltGrControlDown current for the shortcut recorder and passes it the keys pressed there).
     private readonly bool _hookWithoutBinding;
     // Owned clicks in input order. Windows passes input to the hooks one event at a time, so every click queued here
     // happened before the keyboard event the UI thread is about to handle. The keyboard hook handles them first,
@@ -103,7 +103,11 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
                 {
                     var down = message.ToInt64() is 0x100 or 0x104;
                     var up = message.ToInt64() is 0x101 or 0x105;
-                    if (ShortcutRecorder.AnyEditing) _state = new();
+                    if (ShortcutRecorder.AnyEditing)
+                    {
+                        _state = new();
+                        if (down && _hookWithoutBinding) ShortcutRecorder.CaptureHookKey((int)key.Key);
+                    }
                     else if (down || up) Feed(altGr ? HybridHotkeyState.AltGrControl : (int)key.Key, down, key.Time);
                 }
             }

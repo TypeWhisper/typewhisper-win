@@ -57,7 +57,9 @@ update component (Velopack) still writes a small log of its own to
 1. Follow the setup wizard to install a transcription plugin and select a model.
    Local models require a download; cloud providers require their own configuration.
 2. Select a microphone and check the recording shortcut. New profiles default to
-   **Ctrl+Shift**; existing profiles keep their saved shortcut.
+   **Ctrl+Shift**; existing profiles keep their saved shortcut. Any key except
+   Esc, Tab and Enter also works without Ctrl, Alt or Shift. A key that types or
+   edits text then no longer does so in any app; the shortcut editor warns about it.
 3. Focus a text field in another application. Start and stop dictation using the
    selected recording mode and shortcut.
 4. Wait for processing. With automatic insertion enabled, TypeWhisper attempts
