@@ -114,11 +114,15 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
             owned = _mousePresses.Button(key, down, modifiers, _mouseChords, true, out chord);
         }
         if (chord is { } pressed)
+        {
+            // On the hook thread, while the Alt of this click is still the one that is held.
+            AltMenuMask.SendIfHeld(pressed);
             _queue.TryEnqueue(() =>
             {
                 if (_registered && _mouseChords.Contains(pressed))
                     _dispatch.Invoke(pressed, time, InputEventTiming.Now, ShortcutRecorder.CaptureRegisteredShortcut);
             });
+        }
         return owned;
     }
 
@@ -137,7 +141,10 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
     {
         if (message == WmHotkey && _bindings.FirstOrDefault(binding => binding.Value == wParam.ToInt32()).Key is { } chord)
         {
-            _dispatch.Invoke(chord, unchecked((uint)NativeMethods.GetMessageTime()), InputEventTiming.Now,
+            var time = unchecked((uint)NativeMethods.GetMessageTime());
+            // After a long delay, Alt may be held for something else.
+            if (!InputEventTiming.IsStale(time, InputEventTiming.Now)) AltMenuMask.SendIfHeld(chord);
+            _dispatch.Invoke(chord, time, InputEventTiming.Now,
                 ShortcutRecorder.CaptureRegisteredShortcut);
         }
 

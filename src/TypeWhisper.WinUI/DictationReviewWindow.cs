@@ -24,9 +24,10 @@ internal sealed class DictationReviewWindow : Window
     {
         NativeWindowAppearance.ApplyAppTitleBar(this);
         // Stay above the paste target only until the user leaves this review, so it never covers that field afterwards.
+        // Closing an active review deactivates it once more, when its window no longer takes presenter changes.
         Activated += (_, e) =>
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated && AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+            if (!_allowClose && e.WindowActivationState == WindowActivationState.Deactivated && AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
                 presenter.IsAlwaysOnTop = false;
         };
         Title = result.ReviewTitle + " · TypeWhisper";

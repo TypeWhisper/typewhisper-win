@@ -29,6 +29,8 @@ internal static class ShortcutRules
         })
         .OrderBy(part => part switch { "CTRL" => 0, "ALT" => 1, "SHIFT" => 2, "WIN" => 3, _ => 4 }));
 
+    internal static bool UsesAlt(string chord) => Normalize(chord).Split('+').Contains("ALT");
+
     internal static string? Validate(string candidate, bool allowModifiersOnly)
     {
         var parts = Normalize(candidate).Split('+');
