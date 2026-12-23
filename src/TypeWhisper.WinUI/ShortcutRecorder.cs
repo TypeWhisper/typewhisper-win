@@ -4,12 +4,13 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using TypeWhisper.WinUI.Platform;
 using global::Windows.System;
 using global::Windows.UI.Core;
 
 namespace TypeWhisper.WinUI;
 
-// Local UI capture only: no keyboard hooks, RegisterHotKey or production settings.
+// Local UI capture only: installs no keyboard hook, RegisterHotKey or production settings.
 public sealed class ShortcutRecorder : UserControl
 {
     private static WeakReference<ShortcutRecorder>? _active;
@@ -26,6 +27,20 @@ public sealed class ShortcutRecorder : UserControl
         }
         return true;
     }
+    // WinUI raises no key events for F16 and F17, and a key that another program reserved with RegisterHotKey
+    // reaches no window at all. The dictation hook sees both. Keys that do arrive as routed events record the
+    // same shortcut again.
+    internal static void CaptureHookKey(int key)
+    {
+        if (_active is null || !_active.TryGetTarget(out var recorder) || !recorder.IsCapturing || !recorder.InFront) return;
+        // Read now: a short press can be over before the queue runs.
+        var modifiers = HeldModifiers();
+        if (!ShortcutKeys.RecordsFromHook(key, modifiers.Length > 0)) return;
+        recorder.DispatcherQueue.TryEnqueue(() => { if (recorder.IsCapturing && recorder.IsLoaded) recorder.MainKey(modifiers, key); });
+    }
+    // Keys typed into another app while the editor is open are not meant for it.
+    private bool InFront => IsLoaded && XamlRoot?.ContentIslandEnvironment is { } island
+        && Microsoft.UI.Win32Interop.GetWindowFromWindowId(island.AppWindowId) == NativeMethods.GetForegroundWindow();
     private readonly string _key;
     private readonly Func<string, string?>? _commit;
     private readonly string _defaultValue;
@@ -299,7 +314,7 @@ public sealed class ShortcutRecorder : UserControl
         _candidate = candidate;
         var error = Validate(candidate);
         _value.Text = ShortcutKeys.Display(candidate, ShortcutKeys.LayoutCharacter);
-        _hint.Text = error ?? Loc.T("Ready to use. Choose Use shortcut or press Enter to confirm.");
+        _hint.Text = error ?? ShortcutRules.LoneKeyWarning(candidate) ?? Loc.T("Ready to use. Choose Use shortcut or press Enter to confirm.");
         _apply.IsEnabled = error is null;
     }
     private static bool Down(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
@@ -307,12 +322,17 @@ public sealed class ShortcutRecorder : UserControl
     private static string Modifiers(bool mainKey = true)
     {
         var altGr = !mainKey && DictationHotkeyRegistration.AltGrControlDown;
-        return string.Join("+", new[]
-        {
-            Down(VirtualKey.RightControl) || Down(VirtualKey.Control) && !altGr ? "Ctrl" : "",
-            Down(VirtualKey.LeftMenu) || Down(VirtualKey.Menu) && !altGr ? "Alt" : "", Down(VirtualKey.Shift) ? "Shift" : "",
-            Down(VirtualKey.LeftWindows) || Down(VirtualKey.RightWindows) ? "Win" : ""
-        }.Where(value => value.Length > 0));
+        return Modifiers(Down(VirtualKey.RightControl) || Down(VirtualKey.Control) && !altGr,
+            Down(VirtualKey.LeftMenu) || Down(VirtualKey.Menu) && !altGr, Down(VirtualKey.Shift),
+            Down(VirtualKey.LeftWindows) || Down(VirtualKey.RightWindows));
+    }
+    private static string Modifiers(bool ctrl, bool alt, bool shift, bool win) => string.Join("+",
+        new[] { ctrl ? "Ctrl" : "", alt ? "Alt" : "", shift ? "Shift" : "", win ? "Win" : "" }.Where(value => value.Length > 0));
+    // The thread's key state lags behind a keyboard hook, so the hook asks for the state right now.
+    private static string HeldModifiers()
+    {
+        static bool Held(int key) => (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0;
+        return Modifiers(Held(0x11), Held(0x12), Held(0x10), Held(0x5B) || Held(0x5C));
     }
     private static bool AltGrKey(KeyRoutedEventArgs e) => e.Key is VirtualKey.Control or VirtualKey.LeftControl && !e.KeyStatus.IsExtendedKey
         || e.Key is VirtualKey.Menu or VirtualKey.RightMenu && e.KeyStatus.IsExtendedKey;
@@ -331,6 +351,8 @@ public sealed class ShortcutRecorder : UserControl
         if (e.Key == VirtualKey.Escape) { Cancel(); e.Handled = true; return; }
         if (e.Key == VirtualKey.Tab) { IsCapturing = false; return; }
         e.Handled = true;
+        // The keyboard hook has already passed on the key behind an input method.
+        if (ShortcutKeys.IsTextInput((int)e.Key)) return;
         var modifiers = Modifiers();
         if (e.Key == VirtualKey.Enter && modifiers.Length == 0 && _apply.IsEnabled) { Apply(); return; }
         if (AltGrKey(e))
@@ -353,8 +375,12 @@ public sealed class ShortcutRecorder : UserControl
             }
             return;
         }
+        MainKey(modifiers, (int)e.Key);
+    }
+    private void MainKey(string modifiers, int key)
+    {
         _hasMainKey = true;
-        var name = ShortcutKeys.Token((int)e.Key);
+        var name = ShortcutKeys.Token(key);
         Candidate(modifiers.Length == 0 ? name : $"{modifiers}+{name}");
     }
     // The middle and side mouse buttons, pressed over the editor. A shortcut that already uses the
@@ -371,10 +397,7 @@ public sealed class ShortcutRecorder : UserControl
         };
         if (key == 0) return;
         e.Handled = true;
-        _hasMainKey = true;
-        var modifiers = Modifiers();
-        var name = ShortcutKeys.Token(key);
-        Candidate(modifiers.Length == 0 ? name : $"{modifiers}+{name}");
+        MainKey(Modifiers(), key);
     }
     internal void CaptureKeyUp(KeyRoutedEventArgs e)
     {

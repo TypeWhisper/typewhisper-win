@@ -39,11 +39,19 @@ internal static class ShortcutRules
         if (keys.Length == 0)
             return allowModifiersOnly && parts.Length >= 2 ? null : Loc.T("Add a key to the modifier, such as Ctrl + Shift + K.");
         if (keys.Length != 1 || keys[0].Length == 0) return Loc.T("Press one key together with your modifiers.");
-        if (!ShortcutKeys.TryParse(keys[0], out var key)) return Loc.T("This key can't be used in a shortcut. Choose another key.");
+        if (!ShortcutKeys.TryParse(keys[0], out var key) || ShortcutKeys.IsTextInput(key)) return Loc.T("This key can't be used in a shortcut. Choose another key.");
         if (Normalize(candidate) is "ALT+F4" or "ALT+TAB" or "CTRL+ALT+DELETE") return Loc.T("This combination is reserved by Windows.");
-        if (parts.Length == 1 && !ShortcutKeys.WorksAlone(key))
-            return Loc.T("Use Ctrl, Alt or Shift with this key. Function keys, Insert, Pause and media keys also work alone.");
+        if (parts.Length == 1 && ShortcutKeys.NeedsModifier(key)) return Loc.T("Use Ctrl, Alt or Shift with Esc, Tab and Enter.");
         return null;
+    }
+
+    // Shown while recording: a shortcut without a modifier takes its key away from every app.
+    internal static string? LoneKeyWarning(string candidate)
+    {
+        if (!ShortcutKeys.TryParse(Normalize(candidate), out var key) || ShortcutKeys.FreeAlone(key)) return null;
+        return ShortcutKeys.KeepsItsJob(key)
+            ? Loc.T("Without Ctrl, Alt or Shift, this key triggers the shortcut and still does its usual job in Windows. Choose Use shortcut or press Enter to use it anyway.")
+            : Loc.T("Without Ctrl, Alt or Shift, this key no longer types or works as usual in any app while TypeWhisper runs. Choose Use shortcut or press Enter to use it anyway.");
     }
 
     // Only checked while recording, so shortcuts saved earlier keep working.

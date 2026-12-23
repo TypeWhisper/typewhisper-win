@@ -37,10 +37,11 @@ public class ShortcutKeysTests
     [InlineData(0xAD, "VolumeMute")]
     [InlineData(0xB3, "MediaPlayPause")]
     [InlineData(0xB7, "LaunchApp2")]
-    public void KeyWithoutTypingJobWorksAlone(int key, string token)
+    public void KeyWithoutTypingJobWorksAloneWithoutAWarning(int key, string token)
     {
         Assert.Null(ShortcutRules.Validate(token, allowModifiersOnly: true));
         Assert.Null(ShortcutRules.Validate(token, allowModifiersOnly: false));
+        Assert.Null(ShortcutRules.LoneKeyWarning(token));
         var bindings = new HashSet<string> { ShortcutRules.Normalize(token) };
         var state = new HybridHotkeyState();
         Assert.Equal(HybridHotkeyAction.Start, state.Key(key, true, 0, bindings));
@@ -48,29 +49,99 @@ public class ShortcutKeysTests
     }
 
     [Theory]
+    [InlineData(0x7C, false, true)]
+    [InlineData(0x7F, false, true)]
+    [InlineData(0x80, false, true)]
+    [InlineData(0x87, false, true)]
+    [InlineData(0x4B, true, true)]
+    [InlineData(0x0D, true, true)]
+    // These operate the shortcut editor: confirm, cancel, move to the buttons.
+    [InlineData(0x0D, false, false)]
+    [InlineData(0x1B, false, false)]
+    [InlineData(0x1B, true, false)]
+    [InlineData(0x09, true, false)]
+    // Modifiers and mouse buttons arrive through their own events; VK_PACKET carries text, not a key.
+    [InlineData(0xA2, false, false)]
+    [InlineData(0x5B, false, false)]
+    [InlineData(0x05, false, false)]
+    [InlineData(0xE7, false, false)]
+    [InlineData(0xE5, true, false)]
+    public void HookPassesOnlyMainKeysToTheRecorder(int key, bool withModifiers, bool recorded) =>
+        Assert.Equal(recorded, ShortcutKeys.RecordsFromHook(key, withModifiers));
+
+    [Fact]
+    public void EveryFunctionKeyWorksAloneFromTheHook()
+    {
+        for (var key = 0x70; key <= 0x87; key++)
+        {
+            Assert.True(ShortcutKeys.RecordsFromHook(key, withModifiers: false));
+            var token = ShortcutKeys.Token(key);
+            Assert.Null(ShortcutRules.Validate(token, allowModifiersOnly: false));
+            Assert.Equal(HybridHotkeyAction.Start, new HybridHotkeyState().Key(key, true, 0, new HashSet<string> { ShortcutRules.Normalize(token) }));
+        }
+    }
+
+    [Theory]
     [InlineData("A")]
     [InlineData("5")]
     [InlineData("Space")]
-    [InlineData("Enter")]
-    [InlineData("Tab")]
     [InlineData("Backspace")]
-    [InlineData("Esc")]
     [InlineData("Delete")]
     [InlineData("Home")]
     [InlineData("Up")]
     [InlineData("Comma")]
     [InlineData("Num1")]
     [InlineData("NumAdd")]
+    [InlineData("VK232")]
+    public void KeyThatTypesWorksAloneWithAWarning(string token)
+    {
+        Assert.Null(ShortcutRules.Validate(token, allowModifiersOnly: true));
+        Assert.Null(ShortcutRules.Validate(token, allowModifiersOnly: false));
+        Assert.Contains("no longer types", ShortcutRules.LoneKeyWarning(token));
+        Assert.Null(ShortcutRules.LoneKeyWarning("Ctrl+" + token));
+    }
+
+    [Theory]
     [InlineData("CapsLock")]
     [InlineData("NumLock")]
     [InlineData("ScrollLock")]
     [InlineData("Apps")]
     [InlineData("PrintScreen")]
     [InlineData("Sleep")]
-    public void KeyThatTypesOrTogglesNeedsAModifier(string token)
+    public void KeyThatKeepsItsJobWorksAloneWithAWarning(string token)
+    {
+        Assert.Null(ShortcutRules.Validate(token, allowModifiersOnly: false));
+        Assert.Contains("still does its usual job", ShortcutRules.LoneKeyWarning(token));
+        Assert.Null(ShortcutRules.LoneKeyWarning("Ctrl+" + token));
+    }
+
+    [Theory]
+    [InlineData("Esc")]
+    [InlineData("Tab")]
+    [InlineData("Enter")]
+    public void KeyThatOperatesTheEditorNeedsAModifier(string token)
     {
         Assert.NotNull(ShortcutRules.Validate(token, allowModifiersOnly: true));
         Assert.Null(ShortcutRules.Validate("Ctrl+" + token, allowModifiersOnly: true));
+    }
+
+    [Theory]
+    [InlineData("VK229")]
+    [InlineData("VK231")]
+    [InlineData("Ctrl+VK231")]
+    public void TextInputCodesAreNoShortcut(string candidate) =>
+        Assert.NotNull(ShortcutRules.Validate(candidate, allowModifiersOnly: true));
+
+    [Fact]
+    public void LetterShortcutIgnoresCapitalsAndOtherChords()
+    {
+        var bindings = new HashSet<string> { "A" };
+        var state = new HybridHotkeyState();
+        Assert.Null(state.Key(0xA0, true, 0, bindings));
+        Assert.Null(state.Key('A', true, 0, bindings));
+        Assert.Null(state.Key('A', false, 0, bindings));
+        Assert.Null(state.Key(0xA0, false, 0, bindings));
+        Assert.Equal(HybridHotkeyAction.Start, state.Key('A', true, 0, bindings));
     }
 
     [Fact]
