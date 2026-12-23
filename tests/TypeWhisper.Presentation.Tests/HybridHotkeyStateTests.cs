@@ -643,5 +643,12 @@ public class HybridHotkeyStateTests
         state.Key(0xA4, true, 20, bindings);
         state.Key(0xA2, false, 30, bindings, held: _ => false);
         Tap(false, 0xA4);
+        // Also when that press is the first event after the lost release.
+        state.Key(0xA2, true, 40, bindings);
+        state.Key(0xA4, true, 40, bindings);
+        state.Key(0xA2, false, 50, bindings, held: _ => true);
+        state.Key(0xA4, true, 60, bindings, held: _ => false);
+        state.Key(0xA4, false, 70, bindings);
+        Assert.False(state.ReleasesUsedAlt);
     }
 }

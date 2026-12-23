@@ -90,10 +90,7 @@ internal sealed class HybridHotkeyState
             return again ?? released;
         }
         HybridHotkeyAction? action = null;
-        // An Alt release that Windows never reported ends with the next event that finds Alt up.
-        _altUsed &= _down.Any(IsAlt);
-        ReleasesUsedAlt = !down && _altUsed && IsAlt(key);
-        if (ReleasesUsedAlt) _altUsed = false;
+        ReleasesUsedAlt = !down && _altUsed && IsAlt(key) && _down.Any(IsAlt);
         _dropped.Clear();
         foreach (var pressed in _down) _lastEvent.TryAdd(pressed, now);
         // Windows skips a low-level hook that misses its timeout, e.g. while capture starts on
@@ -111,6 +108,8 @@ internal sealed class HybridHotkeyState
             else if (_down.Count == 0) Block(false);
             if (_dropped.Count > 0) UnblockAfterLostRelease();
         }
+        // An Alt whose release got lost was dropped above; the next Alt is a new press.
+        if (ReleasesUsedAlt || !_down.Any(IsAlt)) _altUsed = false;
         if (_mode is not null && _mode != mode)
         {
             // A changed setting must never reinterpret keys which are already held.

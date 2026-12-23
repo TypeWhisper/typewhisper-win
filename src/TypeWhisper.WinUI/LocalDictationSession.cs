@@ -1244,7 +1244,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                         if (await ActivateTargetAppAsync(targetApp) is not { } activated) return false;
                         sent = activated;
                     }
-                    else if (NativeMethods.GetForegroundWindow() != _target) { AppDiagnostics.Write($"delivery.target-not-foreground {ForegroundKind()}"); return false; }
+                    else if (NativeMethods.GetForegroundWindow() is var front && front != _target) { AppDiagnostics.Write($"delivery.target-not-foreground {WindowKind(front)}"); return false; }
                     var window = sent?.Window ?? _target;
                     // A canceled or failed paste still returns to the window the user came from.
                     try
@@ -1423,9 +1423,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     }
 
     // For the diagnostic log: whose window is in front instead of the target, without naming the app.
-    private string ForegroundKind()
+    private string WindowKind(IntPtr window)
     {
-        var window = NativeMethods.GetForegroundWindow();
         NativeMethods.GetWindowThreadProcessId(window, out var process);
         return $"foreground={window != IntPtr.Zero} targetProcess={process != 0 && process == _targetProcessId} ownProcess={process == Environment.ProcessId}";
     }

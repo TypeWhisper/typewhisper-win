@@ -12,7 +12,7 @@ internal static class AltMenuMask
     private const ushort UnassignedKey = 0xE8;
     private const int Alt = 0x12;
 
-    /// <summary>For a registered shortcut, whose message can arrive after its keys were released.</summary>
+    /// <summary>For a registered shortcut or mouse button that was just pressed.</summary>
     internal static void SendIfHeld(string chord)
     {
         if (ShortcutRules.UsesAlt(chord) && (NativeMethods.GetAsyncKeyState(Alt) & 0x8000) != 0) Send();
