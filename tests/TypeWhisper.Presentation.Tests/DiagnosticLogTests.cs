@@ -80,6 +80,15 @@ public sealed class DiagnosticLogTests : IDisposable
     }
 
     [Fact]
+    public void AdmitsWhetherTheFieldWasReadableAndWhatIsInFront()
+    {
+        var context = new Dictionary<string, string> { ["available"] = "False" };
+        Assert.Equal(context, DiagnosticLogFile.Admit(new(_now, "delivery.context", Data: context)).Data);
+        var front = new Dictionary<string, string> { ["foreground"] = "True", ["targetProcess"] = "False", ["ownProcess"] = "False" };
+        Assert.Equal(front, DiagnosticLogFile.Admit(new(_now, "delivery.target-not-foreground", Data: front)).Data);
+    }
+
+    [Fact]
     public void AdmitsCloudRetryAndSplitCounters()
     {
         var line = DiagnosticLogFile.Admit(new(_now, "cloud.retry", Data: new Dictionary<string, string>

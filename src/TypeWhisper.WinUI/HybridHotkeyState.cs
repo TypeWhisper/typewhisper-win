@@ -52,6 +52,8 @@ internal sealed class HybridHotkeyState
     private string? _armed;
     private long _pressedAt;
     private bool _startedByGesture;
+    // Whether the Alt key held now completed a shortcut.
+    private bool _altUsed;
     private bool _blocked;
     // The keys held when the gesture was last invalidated.
     private readonly HashSet<int> _blockedWith = [];
@@ -88,6 +90,7 @@ internal sealed class HybridHotkeyState
             return again ?? released;
         }
         HybridHotkeyAction? action = null;
+        ReleasesUsedAlt = !down && _altUsed && IsAlt(key) && _down.Any(IsAlt);
         _dropped.Clear();
         foreach (var pressed in _down) _lastEvent.TryAdd(pressed, now);
         // Windows skips a low-level hook that misses its timeout, e.g. while capture starts on
@@ -105,6 +108,8 @@ internal sealed class HybridHotkeyState
             else if (_down.Count == 0) Block(false);
             if (_dropped.Count > 0) UnblockAfterLostRelease();
         }
+        // An Alt whose release got lost was dropped above; the next Alt is a new press.
+        if (ReleasesUsedAlt || !_down.Any(IsAlt)) _altUsed = false;
         if (_mode is not null && _mode != mode)
         {
             // A changed setting must never reinterpret keys which are already held.
@@ -133,6 +138,7 @@ internal sealed class HybridHotkeyState
         if (!_blocked && down && bindings.Contains(chord))
         {
             _armed = chord; _pressedAt = now;
+            _altUsed = _down.Any(IsAlt);
             _startedByGesture = !recording;
             // Keep a Stop inferred from a lost release when a hold-mode press is otherwise ignored.
             action = recording ? mode == RecordingMode.Hold ? action : HybridHotkeyAction.Stop : HybridHotkeyAction.Start;
@@ -163,6 +169,10 @@ internal sealed class HybridHotkeyState
         0xA0 or 0xA1 => 0x10, 0xA2 or 0xA3 => 0x11, 0xA4 or 0xA5 => 0x12, _ => -1
     }) || key == 0xA2 && _down.Contains(AltGrControl));
 
+    /// <summary>Whether the last event released an Alt key that was part of a shortcut, which must not open the menu of
+    /// the app in front.</summary>
+    internal bool ReleasesUsedAlt { get; private set; }
+
     /// <summary>Keys that the last event dropped as released because their key-up was lost.</summary>
     internal IReadOnlyList<int> DroppedKeys => _dropped;
 
@@ -176,6 +186,7 @@ internal sealed class HybridHotkeyState
         return true;
     }
 
+    private static bool IsAlt(int key) => key is 0x12 or 0xA4 or 0xA5;
     private static bool IsModifier(int key) => key == AltGrControl || ShortcutKeys.IsModifier(key);
     // With a main key AltGr is Ctrl+Alt, as for RegisterHotKey. Without one it counts as neither,
     // so typing "@" or "Ś" with AltGr does not start and cancel a modifier-only shortcut.
