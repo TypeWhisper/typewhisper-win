@@ -1,0 +1,3 @@
+TypeWhisper 1.3.1 fixes a problem with shortcuts that use Alt.
+
+- Dictated text arrives again in apps that hide their menu bar, such as Element. If you released Alt first with a shortcut like Ctrl+Alt, the text was lost.
