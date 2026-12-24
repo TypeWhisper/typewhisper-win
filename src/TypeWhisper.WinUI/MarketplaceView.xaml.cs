@@ -244,7 +244,7 @@ public sealed partial class MarketplaceView : UserControl
             : pending ? Loc.T("Restart TypeWhisper to use the update. The current version remains available until then.")
             : !item.Supported ? Loc.T("This package does not support your TypeWhisper version or Windows architecture.")
             : refusal is not null ? refusal
-            : storageError is not null ? Loc.T("The installed plugins could not be loaded, so nothing can be installed. Restart TypeWhisper to try again. Details: {0}", storageError)
+            : storageError is not null ? Loc.T("The installed plugins could not be loaded, so nothing can be installed. Restart TypeWhisper. If this message stays, export a support report under Advanced and report the problem. Details: {0}", storageError)
             : installed && !update ? Loc.T("Open plugin settings to finish setup or manage its models.")
             : Loc.T("The package is downloaded over HTTPS and checked against the catalog checksum."));
         MarketPrimaryButton.Visibility = refusal is null ? Visibility.Visible : Visibility.Collapsed;

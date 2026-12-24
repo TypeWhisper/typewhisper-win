@@ -96,8 +96,7 @@ public sealed class PortablePluginStore
             var next = new Dictionary<string, Receipt>(StringComparer.Ordinal);
             if (File.Exists(index))
             {
-                next = JsonSerializer.Deserialize<Dictionary<string, Receipt>>(await File.ReadAllTextAsync(index, ct), PortablePluginCatalog.Json)
-                    ?? throw new InvalidDataException("The installed plugin index is invalid.");
+                next = ParseIndex(await File.ReadAllTextAsync(index, ct));
                 var promoted = new List<(string Id, Receipt Staged)>();
                 foreach (var (id, receipt) in next.ToArray())
                 {
@@ -411,6 +410,18 @@ public sealed class PortablePluginStore
             if (dependency.Error is not null || dependency.Manifest?.Id != dependencyId)
                 throw new InvalidDataException("A required bundled dependency is missing or invalid: " + dependencyId);
         }
+    }
+
+    // Names the damaged file, relative to the profile, instead of the position the JSON reader stopped at.
+    private Dictionary<string, Receipt> ParseIndex(string json)
+    {
+        JsonException? cause = null;
+        try
+        {
+            if (JsonSerializer.Deserialize<Dictionary<string, Receipt>>(json, PortablePluginCatalog.Json) is { } index) return index;
+        }
+        catch (JsonException ex) { cause = ex; }
+        throw new InvalidDataException($"The installed plugin index {Path.GetFileName(Root)}/installed.json is damaged.", cause);
     }
 
     private void EnsureInitialized() { if (!_initialized) throw new InvalidOperationException("Plugin storage has not initialized."); }
