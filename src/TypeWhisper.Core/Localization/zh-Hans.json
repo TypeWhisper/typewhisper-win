@@ -3326,5 +3326,7 @@
   "This recording stops and is saved automatically in {0} min, at the {1}-hour limit.": "此录音将在 {0} 分钟后达到 {1} 小时的上限，届时会自动停止并保存。",
   "Recording stopped at the limit": "录音已在达到上限时停止",
   "The recording cannot be written to disk right now. Audio is kept in memory until writing works again.": "目前无法将录音写入磁盘。在可以重新写入之前，音频会保留在内存中。",
-  "The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.": "录音已达到 {0} 小时的上限并已停止，但无法保存。请在录音中重试保存。"
+  "The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.": "录音已达到 {0} 小时的上限并已停止，但无法保存。请在录音中重试保存。",
+  "Unavailable": "不可用",
+  "The installed plugins could not be loaded, so nothing can be installed. Restart TypeWhisper. If this message stays, export a support report under Advanced and report the problem. Details: {0}": "无法加载已安装的插件，因此无法安装任何插件。请重新启动 TypeWhisper。如果此消息仍然出现，请在“高级”中导出支持报告并反馈问题。详细信息：{0}"
 }

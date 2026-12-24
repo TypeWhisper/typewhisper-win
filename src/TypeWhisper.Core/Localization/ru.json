@@ -3326,5 +3326,7 @@
   "This recording stops and is saved automatically in {0} min, at the {1}-hour limit.": "Эта запись остановится и сохранится автоматически через {0} мин, по достижении лимита {1} ч.",
   "Recording stopped at the limit": "Запись остановлена по лимиту",
   "The recording cannot be written to disk right now. Audio is kept in memory until writing works again.": "Сейчас запись нельзя сохранить на диск. Аудио остаётся в памяти, пока запись на диск не станет возможной.",
-  "The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.": "Запись достигла лимита {0} ч и остановлена, но сохранить её не удалось. Повторите сохранение в диктофоне."
+  "The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.": "Запись достигла лимита {0} ч и остановлена, но сохранить её не удалось. Повторите сохранение в диктофоне.",
+  "Unavailable": "Недоступно",
+  "The installed plugins could not be loaded, so nothing can be installed. Restart TypeWhisper. If this message stays, export a support report under Advanced and report the problem. Details: {0}": "Не удалось загрузить установленные плагины, поэтому установка невозможна. Перезапустите TypeWhisper. Если это сообщение не исчезнет, экспортируйте отчёт для поддержки в разделе «Дополнительно» и сообщите о проблеме. Подробности: {0}"
 }

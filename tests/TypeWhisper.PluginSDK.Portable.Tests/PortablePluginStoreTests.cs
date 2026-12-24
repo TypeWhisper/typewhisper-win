@@ -239,6 +239,26 @@ public sealed class PortablePluginStoreTests : IDisposable
         Assert.False(File.Exists(Path.Combine(store.Root, "installed.json")));
     }
 
+    [Theory, InlineData("{"), InlineData("null")]
+    public async Task DamagedIndexNamesWhyNothingCanBeInstalledUntilItLoads(string content)
+    {
+        var store = Store();
+        Directory.CreateDirectory(store.Root);
+        var index = Path.Join(store.Root, "installed.json");
+        File.WriteAllText(index, content);
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.InitializeAsync());
+        Assert.False(store.Initialized);
+        Assert.Equal("The installed plugin index store/installed.json is damaged.", store.InitializationError);
+        Assert.Equal(content, File.ReadAllText(index));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.InstallAsync(Entry()));
+
+        File.Delete(index);
+        await store.InitializeAsync();
+        Assert.True(store.Initialized);
+        Assert.Null(store.InitializationError);
+        Assert.False(await store.InstallAsync(Entry()));
+    }
+
     [Fact]
     public async Task UpdatePreservesRunningVersionUntilRestart()
     {

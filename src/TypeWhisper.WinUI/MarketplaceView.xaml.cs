@@ -119,6 +119,11 @@ public sealed partial class MarketplaceView : UserControl
     private string? Refusal(MarketplaceItem item) => _runtime is not null && _entries.FirstOrDefault(entry => entry.Id == item.Plugin.Id) is { } entry
         ? _runtime.Packages.Store.InstallRefusal(entry) : null;
 
+    // Why the installed plugins could not be loaded, or null. Nothing can be installed then. A startup that fails before
+    // it reaches the plugin storage leaves only the session's error.
+    private string? StorageError => _runtime is null || _runtime.Packages.Store.Initialized ? null
+        : _runtime.Packages.Store.InitializationError ?? _runtime.LocalPluginError;
+
     private async Task RefreshCatalogAsync()
     {
         if (_runtime is null || _fetching || _installation is not null) return;
@@ -163,10 +168,11 @@ public sealed partial class MarketplaceView : UserControl
         bool Matches(MarketplaceItem item) => (_categoriesFilter.Length == 0 || item.CategoriesIds.Contains(_categoriesFilter, StringComparer.OrdinalIgnoreCase))
             && (item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
                 || item.Categories.Contains(query, StringComparison.OrdinalIgnoreCase));
+        var storageFailed = StorageError is not null;
         var listed = available.Where(Matches)
             .Select(item => item with { Installed = _isInstalled(item.Plugin.Id), Refusal = Refusal(item),
                 UpdateAvailable = HasUpdate(item), PendingRestart = _runtime?.Packages.Store.PendingRestart(item.Plugin.Id) == true,
-                PremiumLocked = item.Premium && !canDownloadPremium }).ToArray();
+                PremiumLocked = item.Premium && !canDownloadPremium, StorageFailed = storageFailed }).ToArray();
         var items = WithPremium(listed.Where(item => !item.Premium), [.. listed.Where(item => item.Premium), .. PremiumItems().Where(Matches)]);
         // An unchanged list keeps its rows; rebuilding it would create every row and decode its logo again.
         if (!items.SequenceEqual(FilteredItems))
@@ -225,17 +231,20 @@ public sealed partial class MarketplaceView : UserControl
         var busy = _installation is not null || _runtime.Packages.Updates.Busy;
         // An installed package with an update is judged like a new install: the update is a download.
         var refusal = installed && !update ? null : Refusal(item);
+        var storageError = StorageError;
+        var loading = storageError is null && !_runtime.Packages.Store.Initialized;
         MarketTitle.Text = item.Title;
         MarketSummary.Text = Loc.T("Discover");
         MarketDescription.Text = item.Description;
         MarketPublisher.Text = item.Publisher + " / " + item.Categories;
         MarketAccess.Text = item.Plugin.Permissions;
         MarketCompatibility.Text = Loc.T("Version {0} · Minimum host {1}", item.Plugin.Version, item.Plugin.MinimumHostVersion);
-        MarketStatus.Text = busy ? Loc.T("Installing…") : _error is not null ? pending ? Loc.T("Restart unavailable") : Loc.T("Installation failed") : pending ? Loc.T("Restart required") : !item.Supported ? Loc.T("Not compatible") : refusal is not null ? Loc.T("Not allowed") : update ? Loc.T("Update available") : installed ? Loc.T("Installed") : Loc.T("Available");
+        MarketStatus.Text = busy ? Loc.T("Installing…") : _error is not null ? pending ? Loc.T("Restart unavailable") : Loc.T("Installation failed") : pending ? Loc.T("Restart required") : !item.Supported ? Loc.T("Not compatible") : refusal is not null ? Loc.T("Not allowed") : storageError is not null ? Loc.T("Unavailable") : loading ? Loc.T("Loading installed plugins…") : update ? Loc.T("Update available") : installed ? Loc.T("Installed") : Loc.T("Available");
         MarketStatusExplanation.Text = _error ?? (busy ? _runtime.Packages.Updates.Busy ? PluginUpdateStatus.Text(_runtime.Packages.Updates) : _operationMessage ?? Loc.T("Preparing installation…")
             : pending ? Loc.T("Restart TypeWhisper to use the update. The current version remains available until then.")
             : !item.Supported ? Loc.T("This package does not support your TypeWhisper version or Windows architecture.")
             : refusal is not null ? refusal
+            : storageError is not null ? Loc.T("The installed plugins could not be loaded, so nothing can be installed. Restart TypeWhisper. If this message stays, export a support report under Advanced and report the problem. Details: {0}", storageError)
             : installed && !update ? Loc.T("Open plugin settings to finish setup or manage its models.")
             : Loc.T("The package is downloaded over HTTPS and checked against the catalog checksum."));
         MarketPrimaryButton.Visibility = refusal is null ? Visibility.Visible : Visibility.Collapsed;

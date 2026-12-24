@@ -3326,5 +3326,7 @@
   "This recording stops and is saved automatically in {0} min, at the {1}-hour limit.": "Diese Aufnahme stoppt in {0} Min. automatisch beim Limit von {1} Stunden und wird gespeichert.",
   "Recording stopped at the limit": "Aufnahme am Limit gestoppt",
   "The recording cannot be written to disk right now. Audio is kept in memory until writing works again.": "Die Aufnahme kann gerade nicht auf den Datenträger geschrieben werden. Das Audio bleibt im Arbeitsspeicher, bis das Schreiben wieder funktioniert.",
-  "The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.": "Die Aufnahme hat das Limit von {0} Stunden erreicht und wurde gestoppt, konnte aber nicht gespeichert werden. Versuche das Speichern im Recorder erneut."
+  "The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.": "Die Aufnahme hat das Limit von {0} Stunden erreicht und wurde gestoppt, konnte aber nicht gespeichert werden. Versuche das Speichern im Recorder erneut.",
+  "Unavailable": "Nicht verfügbar",
+  "The installed plugins could not be loaded, so nothing can be installed. Restart TypeWhisper. If this message stays, export a support report under Advanced and report the problem. Details: {0}": "Die installierten Plugins konnten nicht geladen werden, deshalb lässt sich nichts installieren. Starte TypeWhisper neu. Bleibt diese Meldung bestehen, exportiere unter „Erweitert“ einen Supportbericht und melde das Problem. Details: {0}"
 }
