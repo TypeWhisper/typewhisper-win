@@ -240,6 +240,25 @@ public sealed class PortablePluginStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task DamagedIndexNamesWhyNothingCanBeInstalledUntilItLoads()
+    {
+        var store = Store();
+        Directory.CreateDirectory(store.Root);
+        var index = Path.Combine(store.Root, "installed.json");
+        File.WriteAllText(index, "{");
+        var failure = await Assert.ThrowsAnyAsync<JsonException>(() => store.InitializeAsync());
+        Assert.False(store.Initialized);
+        Assert.Equal(failure.Message, store.InitializationError);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.InstallAsync(Entry()));
+
+        File.Delete(index);
+        await store.InitializeAsync();
+        Assert.True(store.Initialized);
+        Assert.Null(store.InitializationError);
+        Assert.False(await store.InstallAsync(Entry()));
+    }
+
+    [Fact]
     public async Task UpdatePreservesRunningVersionUntilRestart()
     {
         var store = Store(); await store.InitializeAsync(); await store.InstallAsync(Entry());

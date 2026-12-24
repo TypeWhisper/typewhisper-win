@@ -32,6 +32,8 @@ public sealed class PortablePluginStore
     /// whether the <see cref="Inventory"/> it read last is still current.</summary>
     public long Revision => Interlocked.Read(ref _revision);
     public bool Initialized => _initialized;
+    /// <summary>Why the latest <see cref="InitializeAsync"/> failed, or null. Nothing can be installed until one succeeds.</summary>
+    public string? InitializationError { get; private set; }
     /// <summary>
     /// Whether an identifier belongs to a plugin that is part of the host, such as a module's engine. No package with
     /// such an identifier is installed or bootstrapped. Set it before <see cref="InitializeAsync"/>.
@@ -165,10 +167,16 @@ public sealed class PortablePluginStore
                     if (RefusedForExecution(id, PackagePath(receipt.Directory))) next.Remove(id);
             }
             Commit(next);
+            InitializationError = null;
             _initialized = true;
             var keep = next.Values.SelectMany(r => new[] { r.Directory, r.PendingDirectory }).OfType<string>().ToHashSet(StringComparer.Ordinal);
             foreach (var dir in Directory.GetDirectories(Path.Combine(Root, "packages")))
                 if (!keep.Contains(Path.GetFileName(dir))) TryDelete(dir);
+        }
+        catch (Exception ex) when (!_initialized && ex is not (OutOfMemoryException or OperationCanceledException))
+        {
+            InitializationError = ex.Message;
+            throw;
         }
         finally { _operation.Release(); }
     }
