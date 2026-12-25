@@ -186,6 +186,18 @@ public sealed partial class HistoryView
 
     private Expander Details(TranscriptionRecord record)
     {
+        var details = new Expander { Header = Loc.T("Details"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 0, 0) };
+        // Most entries are left again without a look at these.
+        details.Expanding += (_, _) => details.Content ??= DetailRows(record);
+#if DEBUG
+        // Screenshots of a test profile show the details without a click.
+        if (WinUIProfile.IsTestProfile && Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_HISTORY_DETAILS_OPEN") == "1") details.IsExpanded = true;
+#endif
+        return details;
+    }
+
+    private Grid DetailRows(TranscriptionRecord record)
+    {
         var grid = new Grid { ColumnSpacing = 24, RowSpacing = 8 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -211,12 +223,7 @@ public sealed partial class HistoryView
             Grid.SetRow(text, grid.RowDefinitions.Count - 1); Grid.SetColumn(text, 1);
             grid.Children.Add(name); grid.Children.Add(text);
         }
-        var details = new Expander { Header = Loc.T("Details"), Content = grid, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 0, 0) };
-#if DEBUG
-        // Screenshots of a test profile show the details without a click.
-        if (WinUIProfile.IsTestProfile && Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_HISTORY_DETAILS_OPEN") == "1") details.IsExpanded = true;
-#endif
-        return details;
+        return grid;
     }
 
     private static Border FailureStrip(TranscriptionRecord record)

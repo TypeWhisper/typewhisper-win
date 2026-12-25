@@ -49,8 +49,10 @@ public sealed partial class SettingsWindow : Window
     internal bool ShowsPage(string category, IntPtr window) => WinRT.Interop.WindowNative.GetWindowHandle(this) == window
         && _currentCategory == category && !_searchActive && SetupHost.Child is null
         && FocusManager.GetFocusedElement(SettingsRoot.XamlRoot) is not (TextBox or PasswordBox or RichEditBox);
-    internal void SetIntegrationsContent(UIElement content) => IntegrationsHost.Child = content;
-    internal void DetachIntegrationsContent() => IntegrationsHost.Child = null;
+    // Fetched and drawn as soon as it is in the window, so that waits until the user goes there.
+    private UIElement? _integrationsContent;
+    internal void SetIntegrationsContent(UIElement content) => _integrationsContent = content;
+    internal void DetachIntegrationsContent() => IntegrationsHost.Child = _integrationsContent = null;
     internal Func<bool>? NavigateIntegrationBack { get; set; }
     internal Func<Task<bool>>? CanLeaveIntegrationAsync { get; set; }
     private bool _checkingNavigation;
@@ -469,7 +471,8 @@ public sealed partial class SettingsWindow : Window
         EditorScroll.Visibility = category == "Overlay editor" ? Visibility.Visible : Visibility.Collapsed;
         if (category == "Overlay editor") RefreshPreviewSize();
         var integration = NavigationPage(category) == "Integrations";
-        if (!integration) IntegrationDismissed?.Invoke();
+        if (integration) IntegrationsHost.Child ??= _integrationsContent;
+        else IntegrationDismissed?.Invoke();
         IntegrationsHost.Visibility = integration ? Visibility.Visible : Visibility.Collapsed;
         var workspace = WorkspaceCategories.Contains(category);
         ShowWide(category == "Home");
