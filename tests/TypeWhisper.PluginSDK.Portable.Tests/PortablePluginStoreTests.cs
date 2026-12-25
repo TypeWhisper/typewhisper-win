@@ -549,6 +549,20 @@ public sealed class PortablePluginStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ASlowDownloadThatKeepsSendingOutlastsTheLimit()
+    {
+        var entry = Entry();
+        using var http = new HttpClient(new SilentHandler(_download, TimeSpan.FromMilliseconds(300)));
+        var limit = TimeSpan.FromSeconds(2);
+        var store = new PortablePluginStore(Path.Combine(_root, "store"), new(1, 1, 0), http) { SilenceLimit = limit };
+        await store.InitializeAsync();
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        await store.InstallAsync(entry);
+        Assert.True(started.Elapsed > limit);
+        Assert.True(store.IsInstalled(Id));
+    }
+
+    [Fact]
     public async Task CancelingDuringTheSilenceIsStillACancellation()
     {
         var entry = Entry();
@@ -571,20 +585,25 @@ public sealed class PortablePluginStoreTests : IDisposable
         await Assert.ThrowsAsync<DownloadStalledException>(() => catalog.FetchAsync());
     }
 
-    /// <summary>Sends the bytes and then nothing more, or never answers.</summary>
-    private sealed class SilentHandler(byte[]? bytes) : HttpMessageHandler
+    /// <summary>Sends the bytes and then nothing more, or never answers. With a pause it sends a tenth at a time and then ends.</summary>
+    private sealed class SilentHandler(byte[]? bytes, TimeSpan? pause = null) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             if (bytes is null) await Task.Delay(Timeout.Infinite, ct);
-            return new(HttpStatusCode.OK) { RequestMessage = request, Content = new StreamContent(new SilentStream(bytes!)) };
+            return new(HttpStatusCode.OK) { RequestMessage = request, Content = new StreamContent(new SilentStream(bytes!, pause)) };
         }
 
-        private sealed class SilentStream(byte[] bytes) : MemoryStream(bytes)
+        private sealed class SilentStream(byte[] bytes, TimeSpan? pause) : MemoryStream(bytes)
         {
             public override bool CanSeek => false;
             public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
             {
+                if (pause is { } wait)
+                {
+                    await Task.Delay(wait, ct);
+                    return await base.ReadAsync(buffer[..Math.Min(buffer.Length, (int)Length / 10 + 1)], ct);
+                }
                 if (Position == Length) await Task.Delay(Timeout.Infinite, ct);
                 return await base.ReadAsync(buffer, ct);
             }
