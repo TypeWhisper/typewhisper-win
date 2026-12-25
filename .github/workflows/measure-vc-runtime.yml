@@ -51,6 +51,8 @@ jobs:
         with:
           name: app-fix
           path: C:\fix\current
+          run-id: 51795363041
+          github-token: ${{ github.token }}
       - run: dotnet build measure-start/prepare.csproj -c Release -v q
       - run: dotnet build measure-hook/hook.csproj -c Release -v q
       - shell: powershell
