@@ -30,21 +30,24 @@ public static class AppControlBlock
     /// Returns the exception in <paramref name="error"/>'s chain that reports the block; its message names the
     /// blocked file, which a plugin's own wrapping message may leave out.
     /// </summary>
-    public static Exception? Find(Exception? error) => Find(error, 32);
+    public static Exception? Find(Exception? error) => Search(error, IsBlocked);
+
+    private static bool IsBlocked(Exception error) =>
+        error is AppControlBlockedException
+        || error is Win32Exception win32 && ErrorCodes.Contains(win32.NativeErrorCode)
+        || ErrorCodes.Any(code => error.HResult == (unchecked((int)0x80070000) | code))
+        || SystemMessages.Value.Any(text => error.Message.Contains(text, StringComparison.OrdinalIgnoreCase));
 
     // Bounded, as a plugin's exception chain is not trusted to end; an aggregate's children share the budget.
-    private static Exception? Find(Exception? error, int budget)
+    internal static Exception? Search(Exception? error, Func<Exception, bool> matches, int budget = 32)
     {
         for (; error is not null && budget > 0; budget--, error = error.InnerException)
         {
-            if (error is AppControlBlockedException) return error;
-            if (error is Win32Exception win32 && ErrorCodes.Contains(win32.NativeErrorCode)) return error;
-            if (ErrorCodes.Any(code => error.HResult == (unchecked((int)0x80070000) | code))) return error;
-            if (SystemMessages.Value.Any(text => error.Message.Contains(text, StringComparison.OrdinalIgnoreCase))) return error;
+            if (matches(error)) return error;
             if (error is AggregateException aggregate)
             {
                 var remaining = budget - 1;
-                return aggregate.InnerExceptions.Select(child => Find(child, remaining)).FirstOrDefault(found => found is not null);
+                return aggregate.InnerExceptions.Select(child => Search(child, matches, remaining)).FirstOrDefault(found => found is not null);
             }
         }
         return null;
@@ -52,8 +55,13 @@ public static class AppControlBlock
 }
 
 /// <summary>
-/// Windows blocked one of a plugin's native files; see <see cref="AppControlBlock"/>. It is an
-/// <see cref="InvalidOperationException"/>, as the worker's errors without a kind of their own are.
+/// Windows did not load one of a plugin's native files. The message is the app's own explanation, so every page may
+/// show it, also where a plugin's error text stays hidden. It is an <see cref="InvalidOperationException"/>, as the
+/// worker's errors without a kind of their own are.
 /// </summary>
-public sealed class AppControlBlockedException(string message, Exception? innerException = null)
+public abstract class PluginFileNotLoadedException(string message, Exception? innerException)
     : InvalidOperationException(message, innerException);
+
+/// <summary>Windows blocked one of a plugin's native files; see <see cref="AppControlBlock"/>.</summary>
+public sealed class AppControlBlockedException(string message, Exception? innerException = null)
+    : PluginFileNotLoadedException(message, innerException);

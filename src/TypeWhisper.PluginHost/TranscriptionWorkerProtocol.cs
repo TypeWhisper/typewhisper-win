@@ -56,16 +56,28 @@ internal static class TranscriptionWorkerProtocol
 
     // Plugin exceptions keep their kind and message across the process boundary, because the host
     // shows the message and some callers distinguish unsupported requests from failures.
-    internal static TranscriptionWorkerError ToError(Exception exception) =>
-        // A file Windows blocked keeps the messages that name it, for the host's log (issue #823): the plugin's own
-        // and, when the block was found deeper in the chain, that one's too.
-        exception is not OperationCanceledException && AppControlBlock.Find(exception) is { } blocked
-            ? new("app-control", ReferenceEquals(blocked, exception) ? exception.Message : exception.Message + " " + blocked.Message)
-            : new(KindOf(exception), exception.Message);
+    internal static TranscriptionWorkerError ToError(Exception exception)
+    {
+        if (exception is OperationCanceledException) return new("canceled", exception.Message);
+        if (AppControlBlock.Find(exception) is { } blocked) return new("app-control", Detail(blocked));
+        if (MissingVisualCppRuntime.Find(exception) is { } failed) return new("missing-vc-runtime", Detail(failed));
+        return new(KindOf(exception), exception.Message);
+
+        // A file Windows did not load keeps the messages that name it, for the host's log (issue #823): the plugin's own
+        // and, when the cause was found deeper in the chain, that one's too.
+        string Detail(Exception cause) => ReferenceEquals(cause, exception) ? exception.Message : exception.Message + " " + cause.Message;
+    }
+
+    /// <summary>What the host logs for an error whose message for the user leaves out the plugin's own, which names the file.</summary>
+    internal static string? LogText(TranscriptionWorkerError error) => error.Kind switch
+    {
+        "app-control" => "Windows App Control blocked a native file: " + error.Message,
+        "missing-vc-runtime" => "The Visual C++ runtime is missing: " + error.Message,
+        _ => null
+    };
 
     private static string KindOf(Exception exception) => exception switch
     {
-        OperationCanceledException => "canceled",
         NotSupportedException => "not-supported",
         ArgumentException => "argument",
         FileNotFoundException or DirectoryNotFoundException => "file-not-found",
@@ -86,8 +98,9 @@ internal static class TranscriptionWorkerProtocol
         "unauthorized" => new UnauthorizedAccessException(error.Message),
         "io" => new IOException(error.Message),
         "timeout" => new TimeoutException(error.Message),
-        // The plugin's text names the blocked file for the log; the user is told why it is blocked.
+        // The plugin's text names the file for the log; the user is told why Windows did not load it.
         "app-control" => new AppControlBlockedException(AppControlBlock.Message, new InvalidOperationException(error.Message)),
+        "missing-vc-runtime" => new MissingVisualCppRuntimeException(new InvalidOperationException(error.Message)),
         _ => new InvalidOperationException(error.Message)
     };
 

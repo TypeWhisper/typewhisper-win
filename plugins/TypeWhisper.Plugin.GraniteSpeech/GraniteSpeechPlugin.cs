@@ -81,7 +81,7 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.2.11";
+    public string PluginVersion => "1.2.12";
 
     // ITranscriptionEnginePlugin
     /// <summary>
@@ -234,6 +234,7 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
             Log(PluginLogLevel.Info, "Step 1 complete: Python installed");
         }
 
+        AddVisualCppRuntime(Path.Combine(Path.GetDirectoryName(typeof(GraniteSpeechPlugin).Assembly.Location) ?? ".", "runtimes", "win-x64"), pythonDir);
         pythonDir = ExtendedPythonPath(pythonDir);
         pythonExe = Path.Combine(pythonDir, "python.exe");
 
@@ -631,6 +632,15 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
             content = content.Replace("#import site", "import site");
             File.WriteAllText(pthFile, content);
         }
+    }
+
+    // PyTorch needs the C++ parts of the Visual C++ runtime. Windows does not include them, and the embedded Python
+    // brings only vcruntime140. Beside python.exe every package finds them.
+    internal static void AddVisualCppRuntime(string runtimeDir, string pythonDir)
+    {
+        if (!Directory.Exists(runtimeDir)) return;
+        foreach (var file in Directory.GetFiles(runtimeDir, "*.dll"))
+            File.Copy(file, Path.Combine(pythonDir, Path.GetFileName(file)), overwrite: true);
     }
 
     private static bool ValidatePythonInstallation(string pythonDir)

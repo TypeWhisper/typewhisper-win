@@ -1,7 +1,7 @@
 # NVIDIA Nemotron Diarization portable plugin
 
 Local speaker diarization: tells who spoke when in a recording, for up to 8 speakers. Plugin ID
-`com.typewhisper.nemotron-diarization`, version `1.0.0`, minimum host `1.3.0`, manifest category `diarization`,
+`com.typewhisper.nemotron-diarization`, version `1.0.1`, minimum host `1.3.0`, manifest category `diarization`,
 locality `local`. It implements `IAudioDiarizationProvider` (see
 [Speaker diarization](../../docs/PLUGIN-PACKAGES-1.1.md#speaker-diarization-plugin-api-130)); the audio never
 leaves the PC.

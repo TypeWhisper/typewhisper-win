@@ -184,7 +184,7 @@ public sealed partial class WhisperCppPlugin :
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.2.25";
+    public string PluginVersion => "1.2.26";
 
     /// <summary>
     /// Gets the stable provider identifier used for model and settings selection.
@@ -729,8 +729,17 @@ public sealed partial class WhisperCppPlugin :
         RuntimeOptions.LibraryPath = preference == TranscriptionAccelerationPreference.AmdRocm
             ? ResolveRocmLibraryPathFromEnvironment()
             : null;
-        RuntimeOptions.RuntimeLibraryOrder = GetRuntimeLibraryOrder(preference).ToList();
+        RuntimeOptions.RuntimeLibraryOrder = GetLoadableRuntimeOrder(preference,
+            !OperatingSystem.IsWindows() || NativeLibrary.TryLoad("vulkan-1.dll", out _)).ToList();
     }
+
+    // The Vulkan files need vulkan-1.dll, which graphics drivers install. A file that does not load ends Whisper.net's
+    // search instead of leading on to the CPU: TryLoad throws in the app's plugin load context. Returning false there
+    // instead crashed the process in a test without the driver. So Auto leaves them out; an explicit choice of Vulkan
+    // reports the problem.
+    internal static IEnumerable<RuntimeLibrary> GetLoadableRuntimeOrder(TranscriptionAccelerationPreference preference, bool vulkanInstalled) =>
+        GetRuntimeLibraryOrder(preference).Where(library => vulkanInstalled || library != RuntimeLibrary.Vulkan
+            || preference != TranscriptionAccelerationPreference.Auto);
 
     private static TranscriptionAccelerationStatus CreatePendingAccelerationStatus(
         TranscriptionAccelerationPreference preference,
