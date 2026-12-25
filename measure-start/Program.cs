@@ -49,7 +49,7 @@ if (args[0] == "--serve")
     }
 }
 var root = Path.GetFullPath(args[0]); Directory.CreateDirectory(root);
-File.WriteAllText(Path.Combine(root, "setup.json"), "{\"Step\":0,\"Completed\":true}");
+File.WriteAllText(Path.Combine(root, "setup.json"), "{\"Step\":4,\"Completed\":true}");
 File.WriteAllText(Path.Combine(root, "whats-new.json"), "{\"LastSeenContentVersion\":100000}");
 var words = "the quick brown fox jumps over a lazy dog while seven old friends drink warm tea near the river".Split(' ');
 var random = new Random(7);
