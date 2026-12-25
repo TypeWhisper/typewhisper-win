@@ -10,6 +10,51 @@ internal sealed record FlyoutCommand(string Title, string Icon, Action Run, stri
 /// <summary>The dictations under one heading.</summary>
 internal sealed record FlyoutSection(HistoryDateGroup Group, IReadOnlyList<TranscriptionRecord> Records);
 
+/// <summary>A part of the list in the small window, from its top to its bottom edge.</summary>
+/// <param name="Entry">Whether this is a dictation, a command or a setting. Headings and the stage are not.</param>
+internal readonly record struct FlyoutPart(double Top, double Bottom, bool Entry);
+
+/// <summary>
+/// Where the list of the small window rests: it starts with a whole part and ends behind a whole entry, so no entry is
+/// cut off. What is left below stays empty.
+/// </summary>
+internal static class FlyoutRest
+{
+    private const double Rounding = 0.5;
+
+    /// <summary>The place at which the list rests, and how much of it shows there.</summary>
+    /// <param name="parts">Everything in the list from top to bottom.</param>
+    /// <param name="length">The length of the whole list.</param>
+    /// <param name="room">How much of it fits into the window.</param>
+    /// <param name="wanted">How far the user scrolled.</param>
+    /// <param name="forward">Whether the user scrolled down. The list then goes on to the next part instead of back.</param>
+    internal static (double Offset, double Height) At(IReadOnlyList<FlyoutPart> parts, double length, double room, double wanted, bool forward)
+    {
+        if (length <= room + Rounding || parts.Count == 0) return (0, room);
+        // A part with more text than the window shows is read by scrolling through it.
+        if (parts.Any(part => part.Bottom - part.Top > room && part.Top < wanted - Rounding && part.Bottom > wanted + room + Rounding)) return (wanted, room);
+        var end = parts.Select(part => part.Top).Where(top => length - top <= room + Rounding).DefaultIfEmpty(length - room).First();
+        var offset = parts.Select(part => part.Top).Where(top => forward ? top >= wanted - Rounding : top <= wanted + Rounding)
+            .DefaultIfEmpty(forward ? end : 0).Aggregate(forward ? Math.Min : Math.Max);
+        if (offset >= end - Rounding) return (end, length - end);
+        var bottom = parts.Where(part => part.Entry && part.Bottom > offset && part.Bottom <= offset + room + Rounding).Select(part => part.Bottom).DefaultIfEmpty(0).Max();
+        return (offset, bottom > offset ? bottom - offset : room);
+    }
+
+    /// <summary>How far the list has to scroll until a part shows as a whole.</summary>
+    /// <param name="offset">Where the list is now.</param>
+    /// <param name="index">The part to show.</param>
+    internal static double Showing(IReadOnlyList<FlyoutPart> parts, double room, double offset, int index)
+    {
+        var part = parts[index];
+        // The first entry under a heading brings the heading along.
+        var top = index > 0 && !parts[index - 1].Entry ? parts[index - 1].Top : part.Top;
+        if (top < offset || part.Bottom - top > room) return top;
+        return part.Bottom <= offset + room + Rounding ? offset
+            : parts.Select(other => other.Top).First(start => part.Bottom - start <= room + Rounding);
+    }
+}
+
 /// <summary>What the small window shows and finds.</summary>
 internal static class FlyoutContents
 {

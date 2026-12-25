@@ -54,11 +54,16 @@ internal sealed partial class FlyoutWindow : Window
     private readonly TextBlock _noticeText = Look.Text("", 13);
     private readonly StackPanel _rows = new() { Margin = new Thickness(8, 6, 8, 10), Spacing = 1 };
     private readonly ScrollViewer _scroll;
+    // The room for the list. The list itself ends behind the last entry that fits as a whole.
+    private readonly Grid _room = new();
+    private double _rest;
     private IReadOnlyList<TranscriptionRecord> _records = [];
     private readonly List<FlyoutRow> _items = [];
     private int _selected = -1;
     private bool _filling, _keepOpen;
     private Stopwatch? _opening;
+    private Action? _reveal;
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _latest;
 
     private readonly ChoicePicker _language;
     internal ChoicePicker Workflow { get; } = new();
@@ -87,7 +92,11 @@ internal sealed partial class FlyoutWindow : Window
         _top.Children.Add(_stage); _top.Children.Add(tiles); _top.Children.Add(_notice);
         var body = new StackPanel();
         body.Children.Add(_top); body.Children.Add(_rows);
-        _scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
+        _scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false, VerticalAlignment = VerticalAlignment.Top };
+        _room.Children.Add(_scroll);
+        _room.SizeChanged += (_, _) => Settle(_scroll.VerticalOffset, forward: false);
+        body.SizeChanged += (_, _) => Settle(_scroll.VerticalOffset, forward: false);
+        _scroll.ViewChanged += (_, args) => { if (!args.IsIntermediate) Settle(_scroll.VerticalOffset, _scroll.VerticalOffset > _rest); };
         AutomationProperties.SetName(_rows, Loc.T("Recent dictations"));
 
         // The colors here are those of the contrast theme, so Windows need not put boxes behind the text.
@@ -98,7 +107,7 @@ internal sealed partial class FlyoutWindow : Window
         _root.RowDefinitions.Add(new());
         _root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _root.Children.Add(BuildSearch());
-        Grid.SetRow(_scroll, 1); _root.Children.Add(_scroll);
+        Grid.SetRow(_room, 1); _root.Children.Add(_room);
         var footer = BuildFooter(); Grid.SetRow(footer, 2); _root.Children.Add(footer);
         AutomationProperties.SetName(_root, WinUIProfile.DisplayName);
         Content = _root;
@@ -110,6 +119,9 @@ internal sealed partial class FlyoutWindow : Window
             _services.LostFocus();
         };
         NativeWindowAppearance.MakeFloatingPanel(this);
+        _latest = DispatcherQueue.CreateTimer();
+        _latest.Interval = TimeSpan.FromMilliseconds(500); _latest.IsRepeating = false;
+        _latest.Tick += (_, _) => _reveal?.Invoke();
     }
 
     private Border BuildSearch()
@@ -172,18 +184,27 @@ internal sealed partial class FlyoutWindow : Window
         WindowActivation.GrantForeground();
         NativeMethods.SetForegroundWindow(handle);
         var frames = 0;
+        // Windows may draw nothing for a while, for example under heavy load. The window then shows without waiting.
+        _reveal = Reveal;
+        _latest.Start();
         CompositionTarget.Rendered += Drawn;
 
         void Drawn(object? sender, RenderedEventArgs args)
         {
             // The first frame can still be the one from before the content changed.
-            if (!_root.IsLoaded || ++frames < 2) return;
+            if (_reveal == Reveal && (!_root.IsLoaded || ++frames < 2)) return;
             CompositionTarget.Rendered -= Drawn;
+            if (_reveal == Reveal) Reveal();
+        }
+
+        void Reveal()
+        {
+            _reveal = null; _latest.Stop();
             Cloak(handle, false);
             if (_opening is null) return;
             LastOpening = _opening.Elapsed.TotalMilliseconds;
             _opening = null;
-            AppDiagnostics.Write($"flyout.opened delayMs={LastOpening:0}");
+            AppDiagnostics.Write($"flyout.opened delayMs={LastOpening:0} drawn={frames >= 2}");
             _search.Focus(FocusState.Programmatic);
         }
     }
@@ -315,14 +336,42 @@ internal sealed partial class FlyoutWindow : Window
         _selected = index;
         var row = _items[index];
         row.Selected = true;
-        // The first entry stays below its heading and the stage.
-        if (index == 0) _scroll.ChangeView(null, 0, null, true);
-        else
+        if (_room.ActualHeight > 0)
         {
-            row.UpdateLayout();
-            row.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+            // The entry unfolds first, so its new height counts.
+            _scroll.UpdateLayout();
+            var parts = Parts();
+            // The first entry stays below its heading and the stage.
+            Settle(index == 0 ? 0 : FlyoutRest.Showing(parts, _room.ActualHeight, _scroll.VerticalOffset, parts.Count - _rows.Children.Count + _rows.Children.IndexOf(row)), forward: false, animate: false);
         }
         if (announce) Say(Loc.T("{0}, {1} of {2}", row.Spoken, index + 1, _items.Count));
+    }
+
+    private List<FlyoutPart> Parts()
+    {
+        var parts = new List<FlyoutPart>();
+        foreach (var part in _top.Children.Concat(_rows.Children).OfType<FrameworkElement>())
+        {
+            var above = part.Parent == _top ? _top.ActualOffset.Y : _rows.ActualOffset.Y;
+            var top = above + part.ActualOffset.Y;
+            // A little air above a heading, none above an entry, whose neighbour is close.
+            parts.Add(new(parts.Count == 0 ? 0 : top - (part is FlyoutRow ? 1 : 8), top + part.ActualHeight, part is FlyoutRow));
+        }
+        return parts;
+    }
+
+    // Lets the list rest where no entry is cut off.
+    private void Settle(double wanted, bool forward, bool animate = true)
+    {
+        if (_room.ActualHeight <= 0) return;
+        var (offset, height) = FlyoutRest.At(Parts(), ((FrameworkElement)_scroll.Content).ActualHeight, _room.ActualHeight, wanted, forward);
+        _rest = offset;
+        if (Math.Abs(_scroll.Height - height) > 0.5 || double.IsNaN(_scroll.Height))
+        {
+            _scroll.Height = height;
+            if (!animate) _scroll.UpdateLayout();
+        }
+        if (Math.Abs(_scroll.VerticalOffset - offset) > 0.5) _scroll.ChangeView(null, offset, null, !animate || !Look.Motion);
     }
 
     // The focus stays in the search field while the arrow keys choose, so the choice is read out from there.
