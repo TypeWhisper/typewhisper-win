@@ -130,7 +130,8 @@ public sealed partial class MainWindow
         if (string.IsNullOrEmpty(text)) { palette.ShowMessage(Loc.T("The workflow returned no text. Your selected text was not changed.")); return; }
         if (target is { } destination)
         {
-            if (await _dictation.InsertIntoAsync(text, destination, palette.HideForInsertion)) { palette.Dismiss(); return; }
+            try { if (await _dictation.InsertIntoAsync(text, destination, palette.HideForInsertion)) { palette.Dismiss(); return; } }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("palette.insert.failed", ex); }
         }
         try
         {

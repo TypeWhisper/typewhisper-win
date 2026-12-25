@@ -90,7 +90,7 @@ internal sealed class DictationStageWindow : Window
         _strip.Children.Add(new TypeWhisperGlyph { Kind = "workflow", Width = 17, Height = 17, Margin = new Thickness(0, 7, 0, 0), VerticalAlignment = VerticalAlignment.Top, Foreground = Look.Brush("OnStageBrush") });
         Grid.SetColumn(_workflows, 1); _strip.Children.Add(_workflows);
         _workflows.Chosen += id => { _source.ChooseWorkflow(id); ShowWorkflows(); };
-        _workflows.Resized += Present;
+        _workflows.Resized += Arrange;
         var strip = new Border { Child = _strip, CornerRadius = new CornerRadius(0, 0, 8, 8),
             Background = Look.HighContrast ? null : new Microsoft.UI.Xaml.Media.SolidColorBrush(global::Windows.UI.Color.FromArgb(51, 0, 0, 0)) };
         var shell = new StackPanel();
@@ -181,24 +181,32 @@ internal sealed class DictationStageWindow : Window
         if (!state.ShowsCancelWarning && _title.Text != Clock(state.Duration)) _title.Text = Clock(state.Duration);
         ShowText();
         // The workflow is only known once the app in front was looked at, and the user can go to another display.
-        if (_ticks % 8 == 0) { ShowWorkflows(); Present(); }
+        if (_ticks % 8 == 0) { ShowWorkflows(); Arrange(); }
     }
 
     private static string Clock(TimeSpan duration) => $"{(int)duration.TotalMinutes}:{duration.Seconds:00}";
 
     private void Present()
     {
-        if (_bounds is not { } place) return;
+        if (_bounds is null) return;
+        Place(_bounds);
+        if (IsShown) return;
+        IsShown = true;
+        AppWindow.Show(activateWindow: false);
+        NativeWindowAppearance.RemoveSystemBorder(this);
+    }
+
+    // Only a new state shows the view. Hiding folds the workflows, and their new height must not bring it back.
+    private void Arrange() { if (IsShown && _bounds is not null) Place(_bounds); }
+
+    private void Place(Func<double, double, ScreenRect> place)
+    {
         _root.Measure(new(LogicalWidth, double.PositiveInfinity));
         ShownHeight = _root.DesiredSize.Height;
         // First on the display, because the size in pixels depends on its scaling.
         var bounds = place(LogicalWidth, ShownHeight);
         if (AppWindow.Position.X != bounds.X || AppWindow.Position.Y != bounds.Y || AppWindow.Size.Width != bounds.Width || AppWindow.Size.Height != bounds.Height)
             AppWindow.MoveAndResize(new RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
-        if (IsShown) return;
-        IsShown = true;
-        AppWindow.Show(activateWindow: false);
-        NativeWindowAppearance.RemoveSystemBorder(this);
     }
 
     // The view has no focus a screen reader could follow, so it says itself what changed.

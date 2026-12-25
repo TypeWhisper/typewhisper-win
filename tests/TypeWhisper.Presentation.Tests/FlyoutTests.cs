@@ -105,6 +105,33 @@ public sealed class FlyoutTests
     }
 
     [Fact]
+    public async Task AHeldEnterInsertsOnce()
+    {
+        var (delivery, released, started) = (new SingleDelivery(), new TaskCompletionSource(), 0);
+        Task Choose() => delivery.RunAsync(() => { started++; return released.Task; });
+        var first = Choose();
+        // The key repeats while the first choice waits for it.
+        Assert.True(Choose().IsCompleted && Choose().IsCompleted);
+        Assert.True(delivery.Running);
+        Assert.Equal(1, started);
+        released.SetResult();
+        await first;
+        await Choose();
+        Assert.Equal(2, started);
+    }
+
+    [Fact]
+    public async Task AFailedInsertionLetsTheUserChooseAgain()
+    {
+        var delivery = new SingleDelivery();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => delivery.RunAsync(() => Task.FromException(new InvalidOperationException())));
+        Assert.False(delivery.Running);
+        var again = false;
+        await delivery.RunAsync(() => { again = true; return Task.CompletedTask; });
+        Assert.True(again);
+    }
+
+    [Fact]
     public void ASecondClickOnTheIconClosesTheWindow()
     {
         var toggle = new FlyoutToggle();

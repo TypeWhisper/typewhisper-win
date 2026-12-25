@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         var icon = TrayIconBounds();
         var area = icon is { } bounds ? DisplayArea.GetFromPoint(new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), DisplayAreaFallback.Nearest)
             : ResolveInvocationDisplayArea();
-        OpenFlyout(_foregroundHistory?.LastTarget, area);
+        OpenFlyout(_foregroundHistory.LastTarget, area);
     }
 
     private void ToggleFlyout(PasteTarget? target)
@@ -46,7 +46,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A start by hand opens the small window. News about this version still opens beside it.</summary>
-    internal void OpenFlyoutAtStart() => OpenFlyout(_foregroundHistory?.LastTarget, ResolveInvocationDisplayArea(), keepNews: true);
+    internal void OpenFlyoutAtStart() => OpenFlyout(_foregroundHistory.LastTarget, ResolveInvocationDisplayArea(), keepNews: true);
 
     private void OpenFlyout(PasteTarget? target, DisplayArea area, string? message = null, bool keepNews = false)
     {
@@ -260,6 +260,8 @@ public sealed partial class MainWindow
         var error = _nextWorkflowId is not null && ReadWorkflows().FirstOrDefault(workflow => workflow.Id == id) is { } workflow ? WorkflowProblem(workflow) : null;
         if (error is not null) { _nextWorkflowId = null; ShowNextWorkflow(); }
         _flyout?.ShowNotice(error ?? "");
+        // The workflow can bring its own speech recognition along.
+        ShowNavigationStatus();
     }
 
     // The same check as for a workflow shortcut, before anything is recorded.
@@ -281,6 +283,7 @@ public sealed partial class MainWindow
         _dictation.LivePreviewEnabled = _transcriptPreviewEnabled;
         var next = NextWorkflow();
         _nextWorkflowId = null;
+        QueueNavigationStatus();
         if (next is { } chosen) ShowTaskStartError(await _dictation.StartAsync(chosen.Snapshot), chosen.Workflow);
         else ShowTaskStartError(await _dictation.StartAsync());
     }
@@ -289,5 +292,5 @@ public sealed partial class MainWindow
         ? _dictation.WorkflowModelShortcutStartRefusal(next.Snapshot.TranscriptionModel) : _dictation.ShortcutStartRefusal;
 
     /// <summary>Leaves a large window for the small one.</summary>
-    private void ShowSmall(DisplayArea area) => DispatcherQueue.TryEnqueue(() => OpenFlyout(_foregroundHistory?.LastTarget, area));
+    private void ShowSmall(DisplayArea area) => DispatcherQueue.TryEnqueue(() => OpenFlyout(_foregroundHistory.LastTarget, area));
 }
