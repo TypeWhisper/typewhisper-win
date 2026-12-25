@@ -147,21 +147,7 @@ internal sealed class OriginalDictationField : IAsyncDisposable
             _element.CurrentIsEnabled == 0 || _element.CurrentIsPassword != 0 ||
             !OriginalFieldFocus.IsEditableControl(_element.CurrentControlType,
                 _element.CurrentIsKeyboardFocusable != 0, HasWritableTextPattern, _element.CurrentClassName)) return false;
-        var walker = _automation.RawViewWalker;
-        IUIAutomationElement? parent = null;
-        try
-        {
-            var current = _element;
-            for (var depth = 0; depth < 64; depth++)
-            {
-                if ((IntPtr)current.CurrentNativeWindowHandle == _window) return true;
-                var next = walker.GetParentElement(current); Release(parent); parent = next;
-                if (next is null) return false;
-                current = next;
-            }
-            return false;
-        }
-        finally { Release(parent); Release(walker); }
+        return AutomationElementWindow.Contains(_automation, _element, _window);
     }
 
     private int WindowHostProcess()
