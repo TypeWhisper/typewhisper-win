@@ -3309,6 +3309,7 @@
   "The entry could not be deleted.": "項目を削除できませんでした。",
   "Show more": "さらに表示",
   "Show less": "表示を減らす",
+  "Windows could not load a file this plugin needs, and the Microsoft Visual C++ runtime is missing on this PC. Update the plugin in Integrations, or install the Microsoft Visual C++ Redistributable (x64) and restart TypeWhisper.": "このプラグインに必要なファイルを Windows が読み込めませんでした。この PC には Microsoft Visual C++ ランタイムがありません。「連携」でプラグインを更新するか、Microsoft Visual C++ 再頒布可能パッケージ (x64) をインストールして TypeWhisper を再起動してください。",
   "Windows blocked a file this plugin needs. Smart App Control or an App Control policy on this PC blocks unsigned code, and the plugin's native runtime is not signed. Use a cloud provider instead; on a managed PC, your administrator can allow the plugin.": "Windows がこのプラグインに必要なファイルをブロックしました。この PC のスマート アプリ コントロールまたは App Control ポリシーが署名されていないコードをブロックしており、プラグインのネイティブ ランタイムは署名されていません。代わりにクラウドプロバイダーを使用してください。管理対象の PC では、管理者がプラグインを許可できます。",
   "Without Ctrl, Alt or Shift, this key no longer types or works as usual in any app while TypeWhisper runs. Choose Use shortcut or press Enter to use it anyway.": "Ctrl、Alt、Shiftなしで使用すると、TypeWhisperの実行中は、どのアプリでもこのキーで入力したり通常の操作をしたりできなくなります。それでも使用する場合は、「ショートカットを使用」を選択するか、Enterを押してください。",
   "Without Ctrl, Alt or Shift, this key triggers the shortcut and still does its usual job in Windows. Choose Use shortcut or press Enter to use it anyway.": "Ctrl、Alt、Shiftなしで使用すると、このキーはショートカットを実行し、Windowsでの通常の動作もそのまま行います。それでも使用する場合は、「ショートカットを使用」を選択するか、Enterを押してください。",

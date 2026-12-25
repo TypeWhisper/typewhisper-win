@@ -46,7 +46,7 @@ public sealed partial class NemotronDiarizationPlugin : IAudioDiarizationProvide
     /// <inheritdoc />
     public string PluginName => "NVIDIA Nemotron Diarization";
     /// <inheritdoc />
-    public string PluginVersion => "1.0.0";
+    public string PluginVersion => "1.0.1";
     /// <inheritdoc />
     public string DiarizationProviderId => Id;
     /// <inheritdoc />

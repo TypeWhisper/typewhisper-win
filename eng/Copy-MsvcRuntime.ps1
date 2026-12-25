@@ -11,6 +11,10 @@ param(
     # Placed below runtimes/<rid>/; "native" for NuGet-style native folders, empty for whisper.cpp's layout.
     [string]$Subdirectory = "",
 
+    # Folders below OutputDirectory to use instead of runtimes/<rid>/<Subdirectory>, for packages that keep native
+    # files in several places. Windows looks for the runtime beside the file it loads. One runtime identifier only.
+    [string[]]$Folders = @(),
+
     [switch]$Required
 )
 
@@ -40,6 +44,11 @@ $normalizedRuntimeIdentifiers = @(
         Where-Object { $_.Length -gt 0 } |
         Select-Object -Unique
 )
+
+$folderList = @($Folders | ForEach-Object { $_ -split "[,;]" } | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 0 })
+if ($folderList.Count -gt 0 -and $normalizedRuntimeIdentifiers.Count -ne 1) {
+    throw "Folders need exactly one runtime identifier."
+}
 
 function Add-UniquePath {
     param(
@@ -172,7 +181,10 @@ foreach ($runtimeIdentifier in $normalizedRuntimeIdentifiers) {
     if (-not [string]::IsNullOrWhiteSpace($Subdirectory)) {
         $runtimeDirectory = Join-Path $runtimeDirectory $Subdirectory
     }
-    New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
+    $destinations = @(if ($folderList.Count -gt 0) { $folderList | ForEach-Object { Join-Path $OutputDirectory $_ } } else { $runtimeDirectory })
+    foreach ($destination in $destinations) {
+        New-Item -ItemType Directory -Path $destination -Force | Out-Null
+    }
 
     foreach ($dll in $requiredDlls) {
         $source = Find-RedistFile -InstallPaths $installPaths -Architecture $architecture -FileName $dll
@@ -181,8 +193,9 @@ foreach ($runtimeIdentifier in $normalizedRuntimeIdentifiers) {
             continue
         }
 
-        $destination = Join-Path $runtimeDirectory $dll
-        Copy-Item -LiteralPath $source.Path -Destination $destination -Force
+        foreach ($destination in $destinations) {
+            Copy-Item -LiteralPath $source.Path -Destination (Join-Path $destination $dll) -Force
+        }
         Write-Host "Copied $dll for $runtimeIdentifier from $($source.Path)"
     }
 }

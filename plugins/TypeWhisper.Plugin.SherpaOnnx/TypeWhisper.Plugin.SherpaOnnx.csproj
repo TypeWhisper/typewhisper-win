@@ -125,6 +125,9 @@ foreach (var item in SherpaNativeLibraries)
       <PluginOutputDir>$(AppOutputDir)\Plugins\com.typewhisper.sherpa-onnx\</PluginOutputDir>
     </PropertyGroup>
     <MakeDir Directories="$(PluginOutputDir)" />
+    <!-- For transcribe.cpp on the graphics card, which is downloaded without the Visual C++ runtime it links against
+         (TranscribeCppRuntime loads these files first). sherpa-onnx itself does not need them. -->
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/../../eng/Copy-MsvcRuntime.ps1&quot; -OutputDirectory &quot;$(TargetDir).&quot; -RuntimeIdentifiers win-x64 -Subdirectory native -Dlls msvcp140.dll,vcruntime140.dll,vcruntime140_1.dll -Required" Condition="'$(Configuration)' == 'Release' and '$(OS)' == 'Windows_NT'" />
     <ItemGroup>
       <_DependencyDlls Include="$(TargetDir)*.dll"
                        Exclude="$(TargetPath);$(TargetDir)TypeWhisper.PluginSDK.dll" />
@@ -177,6 +180,8 @@ foreach (var item in SherpaNativeLibraries)
     </ItemGroup>
     <Error Condition="'$(Configuration)' == 'Release' and !Exists('%(_RequiredRuntimeFiles.Identity)')"
            Text="Missing required sherpa-onnx runtime file: %(_RequiredRuntimeFiles.Identity)" />
+    <Error Condition="'$(Configuration)' == 'Release' and '$(OS)' == 'Windows_NT' and !Exists('$(PluginOutputDir)runtimes\win-x64\native\msvcp140.dll')"
+           Text="The Visual C++ runtime files are missing." />
   </Target>
   <Target Name="BundleDictionaryBoosting" AfterTargets="CopyToAppPlugins">
     <PropertyGroup>

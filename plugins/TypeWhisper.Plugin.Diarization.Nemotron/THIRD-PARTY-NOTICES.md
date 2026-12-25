@@ -12,6 +12,10 @@ The portable package includes full license texts in `Licenses/`:
   (`DirectML-LICENSE.txt`, `DirectML-ThirdPartyNotices.txt`).
 - The OpenMDW License Agreement 1.1 of the model (`OpenMDW-1.1.txt`).
 
+The Microsoft Visual C++ runtime files next to ONNX Runtime (`msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`,
+`vcruntime140_1.dll`), which it needs on PCs without the redistributable, are from Microsoft Corporation, redistributable
+under the Microsoft Visual Studio license terms.
+
 The model is not bundled with this plugin. When the user downloads it, the ONNX export
 [onnx-community/Nemotron-3-Diarization-ONNX](https://huggingface.co/onnx-community/Nemotron-3-Diarization-ONNX) of
 [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization) is licensed separately under the
