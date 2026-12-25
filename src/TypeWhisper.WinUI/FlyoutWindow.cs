@@ -90,6 +90,8 @@ internal sealed partial class FlyoutWindow : Window
         _scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
         AutomationProperties.SetName(_rows, Loc.T("Recent dictations"));
 
+        // The colors here are those of the contrast theme, so Windows need not put boxes behind the text.
+        _root.HighContrastAdjustment = ElementHighContrastAdjustment.None;
         _root.Background = Look.Brush("InkBrush");
         _root.BorderBrush = Look.Brush("HairlineBrush"); _root.BorderThickness = new Thickness(1); _root.CornerRadius = new CornerRadius(8);
         _root.RowDefinitions.Add(new() { Height = GridLength.Auto });

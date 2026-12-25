@@ -61,6 +61,8 @@ internal sealed class DictationStageWindow : Window
     internal DictationStageWindow(DictationStageSource source)
     {
         _source = source;
+        // The colors here are those of the contrast theme, so Windows need not put boxes behind the text.
+        _root.HighContrastAdjustment = ElementHighContrastAdjustment.None;
         Title = Loc.T("TypeWhisper Recording Overlay");
         _title.FontWeight = _buttonText.FontWeight = _workflow.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         // A translation places the key where its sentence needs it.
