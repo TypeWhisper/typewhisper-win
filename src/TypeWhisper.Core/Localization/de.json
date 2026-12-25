@@ -3534,5 +3534,22 @@
   "Choose or download the model that understands you.": "Wähle oder lade das Modell, das dich versteht.",
   "What understands you and what writes for you.": "Was dich versteht und was für dich schreibt.",
   "Choose the model that writes for your workflows.": "Wähle das Modell, das für deine Workflows schreibt.",
-  "Version {0}": "Version {0}"
+  "Version {0}": "Version {0}",
+  "Choose [what to record].": "Wähle, [was aufgenommen wird].",
+  "TypeWhisper records {0}.": "TypeWhisper nimmt {0} auf.",
+  "your microphone": "dein Mikrofon",
+  "the sound of this PC": "den Ton dieses PCs",
+  "your microphone and the sound of this PC": "dein Mikrofon und den Ton dieses PCs",
+  "Only what you say": "Nur was du sagst",
+  "What you hear, for example a video": "Was du hörst, zum Beispiel ein Video",
+  "For example an online meeting": "Zum Beispiel ein Online-Gespräch",
+  "You dictated {0} {1}.": "Du hast {1} {0} diktiert.",
+  "in the last {0} days": "in den letzten {0} Tagen",
+  "so far": "bisher",
+  "on {0}": "am {0}",
+  "from {0} to {1}": "vom {0} bis zum {1}",
+  "Stop and save": "Stoppen und speichern",
+  "Retry save": "Erneut speichern",
+  "Enter": "Eingabetaste",
+  "Both": "Beides"
 }

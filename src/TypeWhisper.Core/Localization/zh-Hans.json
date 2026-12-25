@@ -3534,5 +3534,22 @@
   "Choose or download the model that understands you.": "选择或下载能听懂你说话的模型。",
   "What understands you and what writes for you.": "听懂你说话的模型和为你撰写的模型。",
   "Choose the model that writes for your workflows.": "选择为你的工作流撰写文本的模型。",
-  "Version {0}": "版本 {0}"
+  "Version {0}": "版本 {0}",
+  "Choose [what to record].": "请选择[要录制的内容]。",
+  "TypeWhisper records {0}.": "TypeWhisper 录制{0}。",
+  "your microphone": "你的麦克风",
+  "the sound of this PC": "这台电脑的声音",
+  "your microphone and the sound of this PC": "你的麦克风和这台电脑的声音",
+  "Only what you say": "只录制你说的话",
+  "What you hear, for example a video": "你听到的声音，例如视频",
+  "For example an online meeting": "例如线上会议",
+  "You dictated {0} {1}.": "你{1}口述了 {0}。",
+  "in the last {0} days": "在过去 {0} 天里",
+  "so far": "到目前为止",
+  "on {0}": "在 {0}",
+  "from {0} to {1}": "从 {0} 到 {1}",
+  "Stop and save": "停止并保存",
+  "Retry save": "重试保存",
+  "Enter": "Enter",
+  "Both": "两者"
 }

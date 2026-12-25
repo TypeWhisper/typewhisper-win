@@ -18,7 +18,7 @@ internal sealed partial class ModelsView : UserControl
 {
     private readonly LocalDictationSession _session;
     private readonly StackPanel _page = new() { Margin = new Thickness(0, 0, 0, 28) };
-    private readonly TextBlock _speechSentence = Sentence(), _textSentence = Sentence();
+    private readonly TextBlock _speechSentence = SentenceBlock.Create(), _textSentence = SentenceBlock.Create();
     private readonly TextBlock _locked = Look.Caption("");
     private readonly TextBlock _nothingFound = Look.Text("", "MutedBrush");
     private readonly Section _speech, _text;
@@ -54,13 +54,6 @@ internal sealed partial class ModelsView : UserControl
         Content = _scroll;
         PreviewKeyDown += MoveFocus;
         ViewSubscriptions.Attach(this, Subscribe, Unsubscribe);
-    }
-
-    private static TextBlock Sentence()
-    {
-        var sentence = Look.Text("", 22);
-        sentence.LineHeight = 34;
-        return sentence;
     }
 
     /// <summary>Starts at the top with all models. Called whenever the page is opened.</summary>
@@ -135,31 +128,8 @@ internal sealed partial class ModelsView : UserControl
         _locked.Visibility = reason is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void Say(TextBlock sentence, IReadOnlyList<SentenceWords> words, bool locked)
-    {
-        // The words stay as they are while nothing changes, because one of them may hold the focus or an open list.
-        if (sentence.Tag is (IReadOnlyList<SentenceWords> shown, bool wasLocked) && wasLocked == locked && shown.SequenceEqual(words)) return;
-        sentence.Tag = (words, locked);
-        sentence.Inlines.Clear();
-        foreach (var (text, part) in words)
-        {
-            if (part == SentencePart.Plain || locked && part != SentencePart.Language)
-            {
-                sentence.Inlines.Add(new Run { Text = text, FontWeight = part == SentencePart.Plain ? FontWeights.Normal : FontWeights.SemiBold });
-                continue;
-            }
-            var link = new Hyperlink { Foreground = Look.Brush("AccentBrush"), FontWeight = FontWeights.SemiBold, UnderlineStyle = UnderlineStyle.Single, Inlines = { new Run { Text = text } } };
-            link.Click += (_, _) => Change(sentence, link, part);
-            sentence.Inlines.Add(link);
-        }
-    }
-
-    // Right below the words that were clicked.
-    private static FlyoutShowOptions Below(Hyperlink link)
-    {
-        var words = link.ContentStart.GetCharacterRect(LogicalDirection.Forward);
-        return new() { Position = new(words.Left, words.Bottom + 4), Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-    }
+    private void Say(TextBlock sentence, IReadOnlyList<SentenceWords> words, bool locked) =>
+        SentenceBlock.Show(sentence, words, part => !locked || part == SentencePart.Language, (link, part) => Change(sentence, link, part));
 
     // Keyboard -------------------------------------------------------------------------------
 

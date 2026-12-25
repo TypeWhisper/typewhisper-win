@@ -5,7 +5,7 @@ using TypeWhisper.Core.Models;
 namespace TypeWhisper.WinUI;
 
 /// <summary>What a part of a sentence says, and with that what a click on it changes. Plain words change nothing.</summary>
-internal enum SentencePart { Plain, Apps, Websites, Shortcut, Occasion, Work, Output, SpeechModel, SpeechPlace, Language, TextModel, TextPlace }
+internal enum SentencePart { Plain, Apps, Websites, Shortcut, Occasion, Work, Output, SpeechModel, SpeechPlace, Language, TextModel, TextPlace, RecordingSource, Amount }
 
 /// <summary>Some words of a sentence.</summary>
 internal readonly record struct SentenceWords(string Text, SentencePart Part);

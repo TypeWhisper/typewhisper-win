@@ -50,6 +50,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/HistoryTexts.cs" Link="HistoryTexts.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/WorkflowSentence.cs" Link="WorkflowSentence.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModelTexts.cs" Link="ModelTexts.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/PageSentences.cs" Link="PageSentences.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/RailGroup.cs" Link="RailGroup.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PluginInstallation.cs" Link="PluginInstallation.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PluginTexts.cs" Link="PluginTexts.cs" />

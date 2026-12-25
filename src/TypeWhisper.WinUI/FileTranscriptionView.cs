@@ -19,6 +19,7 @@ public sealed partial class FileTranscriptionView : UserControl
     private readonly TextBlock _notice = Text("", 12, true);
     private readonly Breadcrumbs _crumbs = new();
     private readonly Border _primaryHost = new();
+    private readonly Border _footer = new() { BorderThickness = new Thickness(0, 1, 0, 0) };
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private LocalDictationSession? _session;
     private readonly ScrollViewer _scroll;
@@ -45,10 +46,7 @@ public sealed partial class FileTranscriptionView : UserControl
         _tabs.SetItems([new("queue", Loc.T("Files")), new("watch", Loc.T("Watch folder"))], "queue");
         _tabs.SelectionChanged += id => { _watchTab = id == "watch"; _result = null; Render(); _tabs.SelectedControl.Focus(FocusState.Programmatic); };
         header.Children.Add(_crumbs);
-        var heading = Look.Title(Loc.T("File transcription"));
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        titleRow.Children.Add(heading); titleRow.Children.Add(_headingHelp);
-        header.Children.Add(titleRow); header.Children.Add(_tabs); root.Children.Add(header);
+        header.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _tabs, _headingHelp } }); root.Children.Add(header);
         _scroll = new ScrollViewer { Margin = new Thickness(0, 0, -20, 0), Padding = (Thickness)Application.Current.Resources["VerticalScrollGutter"], Content = _body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetRow(_scroll, 1); root.Children.Add(_scroll);
         AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite); Grid.SetRow(_notice, 2); root.Children.Add(_notice);
@@ -59,8 +57,8 @@ public sealed partial class FileTranscriptionView : UserControl
         actionRow.ColumnDefinitions.Add(new()); actionRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         actionRow.Children.Add(_actions); Grid.SetColumn(_primaryHost, 1); actionRow.Children.Add(_primaryHost);
         Grid.SetRow(actionRow, 1); footer.Children.Add(actionRow);
-        var border = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Brush("HairlineBrush") };
-        Grid.SetRow(border, 3); root.Children.Add(border);
+        _footer.Child = footer; _footer.BorderBrush = Brush("HairlineBrush");
+        Grid.SetRow(_footer, 3); root.Children.Add(_footer);
         Content = root;
         _queue.Changed += () =>
         {
@@ -108,6 +106,8 @@ public sealed partial class FileTranscriptionView : UserControl
         var previousName = focused is FrameworkElement element ? AutomationProperties.GetName(element) : "";
         _primaryHost.Child = null;
         RenderContent();
+        // Without a file there is nothing to start yet, only something to choose.
+        _footer.Visibility = _watchTab || _result is not null || _queue.Jobs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var primary = _actions.Children.OfType<HandCursorButton>().LastOrDefault(button =>
             button.Style == (Style)Application.Current.Resources["PrimaryButtonStyle"] || button.Content?.ToString() == Loc.T("Cancel run · Enter"));
         if (primary is not null) { _actions.Children.Remove(primary); _primaryHost.Child = primary; }
@@ -183,7 +183,7 @@ public sealed partial class FileTranscriptionView : UserControl
         var browse = Button(Loc.T("Choose files…"), async () => await ChooseFiles()); browse.IsEnabled = !_queue.Running && !_picking; importActions.Children.Add(browse);
         dropContent.Children.Add(importActions);
         dropContent.Children.Add(Text(Loc.T("Audio & video · up to 20 files · maximum 5 hours per file"), 11, true));
-        var drop = new Border { Child = dropContent, Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(16), AllowDrop = true };
+        var drop = new Border { Child = dropContent, Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(1), CornerRadius = Look.CardRadius, Padding = new Thickness(16, 40, 16, 40), AllowDrop = true };
         drop.DragOver += (_, e) => { e.AcceptedOperation = !_queue.Running && !_picking && e.DataView.Contains(StandardDataFormats.StorageItems) ? DataPackageOperation.Copy : DataPackageOperation.None; drop.BorderBrush = Brush(e.AcceptedOperation == DataPackageOperation.Copy ? "AccentBrush" : "HairlineBrush"); };
         drop.DragLeave += (_, _) => drop.BorderBrush = Brush("HairlineBrush");
         drop.Drop += async (_, e) =>
@@ -199,7 +199,7 @@ public sealed partial class FileTranscriptionView : UserControl
             catch (Exception) { _notice.Text = Loc.T("Could not accept this drop. Try Choose files instead."); }
             finally { drop.BorderBrush = Brush("HairlineBrush"); deferral.Complete(); }
         };
-        if (_queue.Jobs.Count == 0) _body.Children.Add(drop);
+        if (_queue.Jobs.Count == 0) _body.Children.Insert(0, drop);
         else _actions.Children.Add(Button(Loc.T("Add files…"), async () => await ChooseFiles()));
         if (_session?.IsReady != true) _body.Children.Add(Text(Loc.T("Choose a ready model under Speech recognition before starting."), 12, true));
         else if (!_queue.Running && !_session.CanTranscribeFile) _body.Children.Add(Text(Loc.T("Finish the current recording or model operation before starting."), 12, true));

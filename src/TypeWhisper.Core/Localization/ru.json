@@ -3534,5 +3534,22 @@
   "Choose or download the model that understands you.": "Выберите или скачайте модель, которая вас понимает.",
   "What understands you and what writes for you.": "Что вас понимает и что для вас пишет.",
   "Choose the model that writes for your workflows.": "Выберите модель, которая пишет для ваших сценариев.",
-  "Version {0}": "Версия {0}"
+  "Version {0}": "Версия {0}",
+  "Choose [what to record].": "Выберите, [что записывать].",
+  "TypeWhisper records {0}.": "TypeWhisper записывает {0}.",
+  "your microphone": "ваш микрофон",
+  "the sound of this PC": "звук этого ПК",
+  "your microphone and the sound of this PC": "ваш микрофон и звук этого ПК",
+  "Only what you say": "Только то, что говорите вы",
+  "What you hear, for example a video": "То, что вы слышите, например видео",
+  "For example an online meeting": "Например, онлайн-встреча",
+  "You dictated {0} {1}.": "Надиктовано {1}. {0}.",
+  "in the last {0} days": "за последние {0} дней",
+  "so far": "на сегодня",
+  "on {0}": "{0}",
+  "from {0} to {1}": "с {0} по {1}",
+  "Stop and save": "Остановить и сохранить",
+  "Retry save": "Повторить сохранение",
+  "Enter": "Enter",
+  "Both": "Оба источника"
 }

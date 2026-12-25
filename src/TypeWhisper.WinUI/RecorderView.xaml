@@ -10,64 +10,32 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <StackPanel Margin="12,0,12,12" Spacing="12">
-            <TextBlock x:Name="RecorderTitle" Text="Recorder" FontFamily="{StaticResource DisplayFont}" FontSize="{StaticResource TitleSize}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1" />
-            <local:TabBar x:Name="RecorderTabs" />
-        </StackPanel>
+        <local:TabBar x:Name="RecorderTabs" Margin="12,0,12,12" />
         <ScrollViewer Padding="{StaticResource VerticalScrollGutter}" x:Name="RecordingContent" Grid.Row="1" Margin="12,0,-8,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <StackPanel x:Name="RecorderDefaults" Grid.Row="2" Spacing="20" Margin="0,28,0,8" />
-            <StackPanel Spacing="9">
+            <StackPanel Spacing="20">
+                <Border x:Name="Stage" Background="{ThemeResource StageBrush}" BorderBrush="{ThemeResource OnStageBrush}" CornerRadius="{StaticResource CardRadius}" Padding="24,20,24,28">
+                    <StackPanel>
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="28" /></Grid.ColumnDefinitions>
+                            <Border x:Name="SentenceHost" Grid.Column="1" HorizontalAlignment="Center" />
+                            <Border x:Name="AudioSourceHelp" Grid.Column="2" VerticalAlignment="Top" />
+                        </Grid>
+                        <TextBlock x:Name="RecorderDuration" Text="00:00:00" FontFamily="{StaticResource DisplayFont}" FontSize="64" FontWeight="SemiLight"
+                            Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource OnStageBrush}" HorizontalAlignment="Center" />
+                        <Border x:Name="WaveHost" HorizontalAlignment="Center" Margin="0,2,0,8" />
+                        <TextBlock x:Name="RecorderStatus" Text="Ready to record" FontSize="14" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                            Foreground="{ThemeResource OnStageBrush}" AutomationProperties.LiveSetting="Polite" />
+                        <StackPanel x:Name="SessionActions" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center" Margin="0,18,0,0">
+                            <local:HandCursorButton x:Name="PrimaryButton" Click="Primary_Click" Style="{StaticResource StageButtonStyle}" />
+                            <local:HandCursorButton x:Name="PauseButton" Content="Pause" Click="Pause_Click" Visibility="Collapsed" MinHeight="46"
+                                Style="{StaticResource StageQuietButtonStyle}" AutomationProperties.Name="Pause or resume this recording" />
+                        </StackPanel>
+                        <TextBlock x:Name="SessionHint" FontSize="12" Foreground="{ThemeResource OnStageBrush}" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,14,0,0" />
+                    </StackPanel>
+                </Border>
                 <TextBox x:Name="RecordingName" Header="Recording name (optional)" PlaceholderText="Untitled recording" MaxLength="200" TextChanged="RecordingName_Changed" AutomationProperties.Name="Recording name" />
-                <Border x:Name="AudioSourceHelp" />
-                <Grid x:Name="SourceChoices" ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <local:HandCursorToggleButton x:Name="MicrophoneSource" Checked="Source_Changed" Unchecked="Source_Changed"
-                        Style="{StaticResource SourceToggleStyle}" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="Recorder source microphone">
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <local:TypeWhisperGlyph x:Name="MicrophoneIcon" Kind="microphone" Width="20" Height="20" />
-                            <TextBlock x:Name="MicrophoneLabel" Grid.Column="1" Text="Microphone" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <TextBlock x:Name="MicrophoneState" Grid.Column="2" Text="On" FontSize="11" VerticalAlignment="Center" />
-                        </Grid>
-                    </local:HandCursorToggleButton>
-                    <local:HandCursorToggleButton x:Name="SystemSource" Grid.Column="1" Checked="Source_Changed" Unchecked="Source_Changed"
-                        Style="{StaticResource SourceToggleStyle}" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="Recorder source system audio">
-                        <Grid ColumnSpacing="10">
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="22" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                            <local:TypeWhisperGlyph x:Name="SystemIcon" Kind="speaker" Width="20" Height="20" />
-                            <TextBlock x:Name="SystemLabel" Grid.Column="1" Text="System audio" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <TextBlock x:Name="SystemState" Grid.Column="2" Text="Off" FontSize="11" VerticalAlignment="Center" />
-                        </Grid>
-                    </local:HandCursorToggleButton>
-                </Grid>
+                <StackPanel x:Name="RecorderDefaults" Spacing="12" Margin="0,8,0,8" />
             </StackPanel>
-            <Grid Grid.Row="1" Margin="0,14,0,0">
-                <StackPanel x:Name="SessionPanel" VerticalAlignment="Top" Spacing="6">
-                    <TextBlock x:Name="RecorderStatus" Text="Ready to record" FontSize="14" HorizontalAlignment="Center"
-                        Foreground="{ThemeResource MutedBrush}" AutomationProperties.LiveSetting="Polite" />
-                    <TextBlock x:Name="RecorderDuration" Text="00:00" FontFamily="Cascadia Mono" FontSize="32"
-                        HorizontalAlignment="Center" />
-                    <Grid Height="28" MaxWidth="420" HorizontalAlignment="Stretch" IsHitTestVisible="False">
-                        <Border Height="8" CornerRadius="3" VerticalAlignment="Bottom" Background="{ThemeResource AccentBrush}">
-                            <Border.RenderTransform><ScaleTransform x:Name="SignalLevel" ScaleX="0" /></Border.RenderTransform>
-                        </Border>
-                    </Grid>
-                    <TextBlock x:Name="SessionHint" Text="Choose a source, then start your session." FontSize="12"
-                        Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" />
-                </StackPanel>
-            </Grid>
-        </Grid>
         </ScrollViewer>
         <Grid x:Name="LibraryPanel" Grid.Row="1" Margin="12,4,12,0" Visibility="Collapsed">
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
@@ -99,16 +67,15 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel x:Name="SessionActions" Grid.Row="1" Grid.ColumnSpan="3" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <StackPanel Grid.Row="1" Grid.ColumnSpan="3" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBlock x:Name="LibraryRecordingStatus" Visibility="Collapsed" VerticalAlignment="Center" FontSize="12" MaxWidth="240" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
                     <local:HandCursorButton x:Name="LibraryQueueButton" Content="Transcribe &#x00B7; T" Click="LibraryQueue_Click" Visibility="Collapsed" Style="{StaticResource SecondaryButtonStyle}" />
                     <local:HandCursorButton x:Name="LibraryFolderButton" Content="Folder &#x00B7; F" Click="LibraryFolder_Click" Visibility="Collapsed" Style="{StaticResource SecondaryButtonStyle}" />
                     <local:HandCursorButton x:Name="LibraryDeleteButton" Content="Delete &#x00B7; Del" Click="LibraryDelete_Click" Visibility="Collapsed" Style="{StaticResource DestructiveButtonStyle}" />
                     <local:HandCursorButton x:Name="LibraryPlayButton" Content="Play audio &#x00B7; Enter" Click="LibraryPlay_Click" Visibility="Collapsed" Style="{StaticResource PrimaryButtonStyle}" />
-                    <local:HandCursorButton x:Name="PauseButton" Content="Pause" Click="Pause_Click" Visibility="Collapsed"
+                    <local:HandCursorButton x:Name="LibraryPauseButton" Content="Pause" Click="Pause_Click" Visibility="Collapsed"
                         Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.Name="Pause or resume this recording" />
-                    <local:HandCursorButton x:Name="PrimaryButton" Content="Start recording" Click="Primary_Click"
-                        Style="{StaticResource PrimaryButtonStyle}" AutomationProperties.Name="Recorder primary action" />
+                    <local:HandCursorButton x:Name="LibraryPrimaryButton" Click="Primary_Click" Visibility="Collapsed" Style="{StaticResource PrimaryButtonStyle}" />
                 </StackPanel>
             </Grid>
         </Border>

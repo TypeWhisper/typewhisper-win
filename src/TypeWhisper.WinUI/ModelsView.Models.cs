@@ -413,7 +413,7 @@ internal sealed partial class ModelsView
             picker = Pick(speech ? Loc.T("Understands you") : Loc.T("Writes for your workflows"), speech ? SpeechChoices() : TextChoices(),
                 speech ? Id(true, _session.ActiveProviderId, _session.ActiveModelId ?? "") : chosen is null ? "" : Id(false, chosen.Provider, chosen.Model), Use);
         }
-        picker.OpenAt(sentence, Below(link), keyboard);
+        picker.OpenAt(sentence, SentenceBlock.Below(link), keyboard);
     }
 
     // On this PC or in the cloud: takes the first model that is ready there.
