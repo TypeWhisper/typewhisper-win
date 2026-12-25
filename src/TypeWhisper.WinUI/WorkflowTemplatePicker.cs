@@ -19,6 +19,8 @@ public sealed class WorkflowTemplatePicker : UserControl
         SizeChanged += (_, _) => LayoutCards();
     }
 
+    internal void Choose(string id) { SelectedId = id; UpdateSelection(); SelectionChanged?.Invoke(id); }
+
     internal void SetOptions(IReadOnlyList<Choice> options, string selectedId)
     {
         SelectedId = selectedId;
@@ -42,7 +44,7 @@ public sealed class WorkflowTemplatePicker : UserControl
                 VerticalContentAlignment = VerticalAlignment.Top, CornerRadius = new CornerRadius(8), IsEnabled = choice.Enabled };
             AutomationProperties.SetName(button, choice.Label + ". " + choice.Description);
             ToolTipService.SetToolTip(button, choice.Description);
-            button.Click += (_, _) => { SelectedId = choice.Id; UpdateSelection(); SelectionChanged?.Invoke(choice.Id); };
+            button.Click += (_, _) => Choose(choice.Id);
             button.KeyDown += (_, e) =>
             {
                 var next = e.Key switch

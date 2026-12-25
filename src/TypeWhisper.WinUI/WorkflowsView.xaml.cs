@@ -47,7 +47,7 @@ public sealed partial class WorkflowsView : UserControl
         ConfigTask = new(), ConfigLanguage = new(), ConfigTranscriptionModel = new(), ConfigProvider = new(), ConfigModel = new();
     private readonly ToggleSwitch ConfigEnabled = AppToggleSwitch.Create(true);
     private readonly StackPanel ConfigShortcutHost = new();
-    private readonly SettingsRow ConfigShortcutSection = new(), ConfigAppSection = new(), ConfigWebsiteSection = new(), ConfigContextSection = new(),
+    private readonly SettingsRow ConfigTriggerSection = new(), ConfigShortcutSection = new(), ConfigAppSection = new(), ConfigWebsiteSection = new(), ConfigContextSection = new(),
         ConfigTaskSection = new(), ConfigLanguageSection = new(), ConfigTranscriptionModelSection = new(), ConfigMemorySection = new(), ConfigInstructionSection = new(), ConfigProviderSection = new(),
         ConfigModelSection = new(), ConfigTranslationSection = new(), ConfigActionSection = new(), ConfigAutoEnterSection = new(),
         ConfigSubmitUnconfirmedSection = new();
@@ -188,7 +188,8 @@ public sealed partial class WorkflowsView : UserControl
         DefaultLlmButton.Content = Loc.T("Default LLM");
         TestWorkflowButton.Content = Loc.T("Test workflow…");
         CancelConfigurationButton.Content = Loc.T("Cancel");
-        NewWorkflowButton.Content = Loc.T("+  New workflow");
+        NewWorkflowButton.Content = Loc.T("+  New sentence");
+        WorkflowFallback.Text = Loc.T("In all other cases your text is inserted unchanged.");
         AutomationProperties.SetName(NewWorkflowButton, Loc.T("Create new workflow"));
         AutomationProperties.SetName(WorkflowPrimaryButton, Loc.T("Workflow primary action"));
         EntryActionMenu.Attach(this, WorkflowContextActions);
@@ -201,17 +202,7 @@ public sealed partial class WorkflowsView : UserControl
                 WorkflowList.Resources[$"ToggleSwitchFillOn{state}"] = (Brush)Application.Current.Resources["AccentBrush"];
                 WorkflowList.Resources[$"ToggleSwitchKnobFillOn{state}"] = (Brush)Application.Current.Resources["InkBrush"];
             }
-        // The first row follows the card's upper corners and the last its lower ones; the others get a line above.
-        WorkflowList.ContainerContentChanging += (_, args) =>
-        {
-            var first = args.ItemIndex == 0;
-            var last = args.ItemIndex == FilteredWorkflows.Count - 1;
-            args.ItemContainer.CornerRadius = new CornerRadius(first ? 11 : 0, first ? 11 : 0, last ? 11 : 0, last ? 11 : 0);
-            args.ItemContainer.BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0);
-            // A recycled row keeps its controls, so their names follow the workflow now shown.
-            if (args.Item is WorkflowDraft workflow && args.ItemContainer.ContentTemplateRoot is Panel row)
-                foreach (var control in row.Children.OfType<Control>()) NameRowAction(control, workflow);
-        };
+        InitializeRows();
         ConfigMemory.Configure(Loc.T("Memory context"), "file", Loc.T("Workflow memory source"));
         ConfigMemory.SelectionChanged += _ => UpdateConfigurationState();
         ConfigActionTarget.Configure(Loc.T("Action Target"), "plugin", Loc.T("Workflow action target"));
@@ -301,7 +292,7 @@ public sealed partial class WorkflowsView : UserControl
         ConfigurationFields.Children.Add(template);
 
         var trigger = new SettingsCard(Loc.T("Trigger"));
-        trigger.Children.Add(new SettingsRow().Set(Loc.T("Activation"), "",
+        trigger.Children.Add(ConfigTriggerSection.Set(Loc.T("Activation"), "",
             Loc.T("Matching app and website rules take precedence, followed by website, app, then global fallback. Lower priority numbers win within a group; equal priorities use the workflow name. Dictation shortcuts apply their workflow and transcription task for one recording, overriding these automatic rules. The selected action target receives the finished workflow result."), ConfigTrigger));
         // Its description says what the shortcut does for the chosen activation.
         trigger.Children.Add(ConfigShortcutSection.Set(Loc.T("Shortcut")).Below(ConfigShortcutHost));
@@ -356,7 +347,8 @@ public sealed partial class WorkflowsView : UserControl
         FilteredWorkflows.Clear();
         foreach (var item in _workflows.Where(item => query.Length == 0
             || item.Title.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || item.Description.Contains(query, StringComparison.OrdinalIgnoreCase))) FilteredWorkflows.Add(item);
+            || item.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || SentenceText(item).Contains(query, StringComparison.OrdinalIgnoreCase))) FilteredWorkflows.Add(item);
         WorkflowList.SelectedItem = FilteredWorkflows.FirstOrDefault(item => item.Id == selected?.Id) ?? FilteredWorkflows.FirstOrDefault();
         ShowPage(Page.List);
         WorkflowEmptyState.Visibility = FilteredWorkflows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -388,8 +380,8 @@ public sealed partial class WorkflowsView : UserControl
         var list = page == Page.List;
         WorkflowListPage.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
         WorkflowConfigurationPage.Visibility = ConfigurationValidation.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
-        WorkflowPageTitle.Text = list ? Loc.T("Workflows") : _creating ? Loc.T("New workflow") : _opened?.Title ?? Loc.T("Edit workflow");
-        WorkflowSummary.Text = list ? (FilteredWorkflows.Count == 1 ? Loc.T("1 workflow") : Loc.T("{0} workflows", FilteredWorkflows.Count)) : "";
+        WorkflowPageTitle.Text = list ? Loc.T("What happens to your text") : _creating ? Loc.T("New workflow") : _opened?.Title ?? Loc.T("Edit workflow");
+        WorkflowSummary.Text = list && _workflows.Count > 0 ? Loc.T("Click a blue word to change it.") : "";
         if (_loadError is not null) WorkflowSummary.Text = _loadError;
         else if (Shortcuts?.Error is { } shortcutError) WorkflowSummary.Text = shortcutError;
         NewWorkflowButton.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
@@ -397,6 +389,7 @@ public sealed partial class WorkflowsView : UserControl
         WorkflowPrimaryButton.Visibility = CancelConfigurationButton.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
         WorkflowPrimaryButton.Content = _creating ? Loc.T("Create workflow") : Loc.T("Save changes");
         TestWorkflowButton.Visibility = !list && !_creating ? Visibility.Visible : Visibility.Collapsed;
+        ShowFallback();
         DetailModeChanged?.Invoke(!list);
         if (!list) UpdateConfigurationState();
     }
@@ -435,12 +428,6 @@ public sealed partial class WorkflowsView : UserControl
         _session?.CurrentTranscriptionModel(workflow.TranscriptionModel) is { } current && current != workflow.TranscriptionModel
             ? workflow with { TranscriptionModel = current } : workflow;
 
-    private void Workflow_Click(object sender, ItemClickEventArgs e)
-    {
-        WorkflowList.SelectedItem = e.ClickedItem;
-        if (e.ClickedItem is WorkflowDraft workflow) Edit(workflow);
-    }
-
     private void RowToggle_Loaded(object sender, RoutedEventArgs e)
     {
         var toggle = (ToggleSwitch)sender;
@@ -448,16 +435,8 @@ public sealed partial class WorkflowsView : UserControl
         if (toggle.Tag is WorkflowDraft workflow) NameRowAction(toggle, workflow);
     }
 
-    private void RowDelete_Loaded(object sender, RoutedEventArgs e)
-    {
-        var button = (Button)sender;
-        ToolTipService.SetToolTip(button, Loc.T("Delete"));
-        if (button.Tag is WorkflowDraft workflow) NameRowAction(button, workflow);
-    }
-
-    // Screen readers hear which workflow a row's switch or delete button belongs to.
-    private static void NameRowAction(Control control, WorkflowDraft workflow) => AutomationProperties.SetName(control,
-        (control is ToggleSwitch ? Loc.T("Enable workflow") : Loc.T("Delete workflow")) + ": " + workflow.Title);
+    // Screen readers hear which workflow a row's switch belongs to.
+    private static void NameRowAction(ToggleSwitch toggle, WorkflowDraft workflow) => AutomationProperties.SetName(toggle, Loc.T("Enable workflow") + ": " + workflow.Title);
 
     // A recycled row sets its switch before its workflow; compare once both are in place.
     private void RowToggle_Toggled(object sender, RoutedEventArgs e)
@@ -469,28 +448,23 @@ public sealed partial class WorkflowsView : UserControl
         });
     }
 
-    private void RowDelete_Click(object sender, RoutedEventArgs e)
-    {
-        if (((FrameworkElement)sender).Tag is WorkflowDraft workflow) Delete(workflow);
-    }
-
     private void SetEnabled(WorkflowDraft workflow, bool enabled)
     {
         if (_closing || _run is not null || _store is null || _loadError is not null) return;
-        string summary;
         try
         {
             RequireUnchangedApiWorkflow(workflow);
             var updated = WorkflowDraft.FromStored(Shortcuts is { } shortcuts
                 ? shortcuts.SetEnabled(workflow.Id, enabled) : _store.SetEnabled(workflow.Id, enabled));
-            var index = _workflows.FindIndex(item => item.Id == updated.Id);
-            if (index >= 0) _workflows[index] = updated;
-            summary = updated.IsEnabled ? Loc.T("Workflow enabled") : Loc.T("Workflow disabled");
+            Replace(workflow, updated, row => (row.ContentTemplateRoot as Grid)?.Children.OfType<ToggleSwitch>().FirstOrDefault());
+            WorkflowSummary.Text = updated.IsEnabled ? Loc.T("Workflow enabled") : Loc.T("Workflow disabled");
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { summary = Loc.T("Enablement was not changed. {0}", ex.Message); }
-        // Rebuilding the list also puts a switch back that could not be saved.
-        Filter(_query);
-        WorkflowSummary.Text = summary;
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Rebuilding the list puts the switch back.
+            Filter(_query);
+            WorkflowSummary.Text = Loc.T("Enablement was not changed. {0}", ex.Message);
+        }
     }
 
     private void ClearSearch_Click(object sender, RoutedEventArgs e)
@@ -561,7 +535,11 @@ public sealed partial class WorkflowsView : UserControl
     private IEnumerable<EntryActionMenu.Action> WorkflowContextActions()
     {
         foreach (var action in EntryActionMenu.FromButtons(ContextActionsFooter)) yield return action;
-        if (_page != Page.List || WorkflowList.SelectedItem is not WorkflowDraft { IsEditable: true } workflow) yield break;
+        if (_page != Page.List) yield break;
+        yield return new(Loc.T("New workflow"), () => NewWorkflow_Click(this, new RoutedEventArgs()), !IsBusy && NewWorkflowButton.IsEnabled);
+        if (WorkflowList.SelectedItem is not WorkflowDraft selected) yield break;
+        yield return new(Loc.T("Delete workflow"), () => Delete(selected), !IsBusy);
+        if (selected is not { IsEditable: true } workflow) yield break;
         yield return new(Loc.T("Edit workflow"), () => Edit(workflow), !IsBusy);
         yield return new(Loc.T("Test workflow…"), () => TestWorkflow(workflow), !IsBusy);
         yield return new(Loc.T("Set shortcut for selected text…"), () => ConfigureShortcut("Hotkey"), !IsBusy);
@@ -576,11 +554,11 @@ public sealed partial class WorkflowsView : UserControl
         _creating = false;
         LoadConfiguration(activation);
         UpdateConfigurationState();
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (_page != Page.Configuration) return;
-            ConfigShortcutSection.StartBringIntoView();
             ConfigShortcutHost.Children.OfType<ShortcutRecorder>().FirstOrDefault()?.StartEditing();
+            Reveal(ConfigShortcutSection);
         });
     }
 
@@ -801,13 +779,7 @@ public sealed partial class WorkflowsView : UserControl
             IsEnabled = ConfigEnabled.IsOn, Description = ConfigEnabled.IsOn ? Loc.T("Manual workflow") : Loc.T("Disabled manual workflow") };
         try
         {
-            if (_store is null || _loadError is not null) throw new InvalidOperationException(Loc.T("Workflow storage is unavailable."));
-            RequireUnchangedApiWorkflow(_opened);
-            var stored = updated.ToStored();
-            if (Shortcuts is { } shortcuts) shortcuts.Save(stored);
-            else if (stored.Trigger.Kind == WorkflowTriggerKind.Hotkey) throw new InvalidOperationException(Loc.T("Wait for workflow shortcuts to initialize."));
-            else _store.Save(stored, allowAutomatic: true);
-            updated = WorkflowDraft.FromStored(stored);
+            updated = Store(_opened, updated);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
