@@ -1195,9 +1195,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             var text = processed.Text;
             _operationCancellation.Token.ThrowIfCancellationRequested();
             if (_disposed) return;
-            if (DictationLexiconSnapshot.RecordUsage(DictationSnippetSnapshot.StoragePath, processed.AppliedSnippetIds) is { } usageError)
-                notices.Add(usageError);
-            var snippetError = notices.Count == 0 ? null : string.Join(" · ", notices);
+            // Rewrites and flushes the snippet file, so the count is saved while the text is delivered.
+            var usageSave = DictationLexiconSnapshot.RecordUsageAsync(DictationSnippetSnapshot.StoragePath, processed.AppliedSnippetIds);
             var record = new TranscriptionRecord
             {
                 Id = recordingId.ToString(), Timestamp = _started, CreatedAt = DateTime.UtcNow,
@@ -1299,6 +1298,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 outcome = outcome with { Message = Loc.T("The window changed while the model was loading, so nothing was inserted. Copy the text, then paste it where you want it.") };
             preserveRecovery = outcome.Failed || record.Status != TranscriptionRecordStatus.Succeeded;
             AppDiagnostics.Write(outcome.NeedsReview ? "delivery.review" : "delivery.completed");
+            if (await usageSave is { } usageError) notices.Add(usageError);
+            var snippetError = notices.Count == 0 ? null : string.Join(" · ", notices);
             if (_disposed) return;
             if (!outcome.Committed) _operationCancellation.Token.ThrowIfCancellationRequested();
             if (_lastCompletedDictation.TryPublish(outcome, outcome.Committed ? CancellationToken.None : _operationCancellation.Token)) PublishApiDictationRecord(outcome.Record);
