@@ -787,7 +787,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             _cloudStream?.Cancel();
             if (_audio.IsRecording)
             {
-                await _audio.StopRecordingAsync();
+                // Nothing of a canceled dictation is kept, so its last word is not waited for either.
+                await _audio.StopRecordingAsync(new CancellationToken(canceled: true));
                 AppDiagnostics.Write("dictation.canceled");
             }
             if (!_audio.IsRecording) _submit.Reset();
