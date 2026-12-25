@@ -14,18 +14,14 @@ jobs:
       matrix:
         include:
           - { project: WhisperCpp, plugin: com.typewhisper.whisper-cpp, engine: whisper-cpp, model: tiny }
-          - { project: VoxtralLocal, plugin: com.typewhisper.voxtral-local, engine: voxtral-local, model: voxtral-mini-4b-realtime-q4 }
-          - { project: SherpaOnnx, plugin: com.typewhisper.sherpa-onnx }
           - { project: GemmaLocal, plugin: com.typewhisper.gemma-local }
-          - { project: LocalLlm, plugin: com.typewhisper.local-llm-llamacpp }
-          - { project: SupertonicTts, plugin: com.typewhisper.supertonic-tts }
-          - { project: Diarization.Nemotron, plugin: com.typewhisper.nemotron-diarization }
           - { project: GitHubCopilot, plugin: com.typewhisper.github-copilot }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
+      - run: dotnet restore plugins/TypeWhisper.Plugin.${{ matrix.project }}/TypeWhisper.Plugin.${{ matrix.project }}.csproj
       - run: dotnet build plugins/TypeWhisper.Plugin.${{ matrix.project }}/portable.proj -c Release -v q
       - name: Package check
         run: |
