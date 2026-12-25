@@ -301,23 +301,23 @@
     {
       "id": "com.typewhisper.gemma-local",
       "name": "Gemma 3 (Local)",
-      "version": "1.2.5",
-      "minHostVersion": "1.1.3",
+      "version": "1.2.6",
+      "minHostVersion": "1.3.0",
       "author": "TypeWhisper",
       "description": "Run Gemma 3 GGUF models locally with the bundled llama.cpp CPU runtime.",
       "categories": [
         "llm"
       ],
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-gemma-local-v1.2.5/com.typewhisper.gemma-local-1.2.5-win-x64.zip",
-      "sha256": "1cb87a57cd3cb07716a6ce61dbbce29f584904e5909c50a4447020f2d527fc01",
-      "size": 31836592,
+      "locality": "local",
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-gemma-local-v1.2.6/com.typewhisper.gemma-local-1.2.6-win-x64.zip",
+      "sha256": "08ae719fa53b2dc24e41229e34e02ed9b73b128b19226db92fc280ca6a239bae",
+      "size": 33471984,
       "platforms": [
         "windows"
       ],
       "supportedArchitectures": [
         "x64"
-      ],
-      "locality": "local"
+      ]
     },
     {
       "id": "com.typewhisper.gigaam",
