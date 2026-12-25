@@ -105,6 +105,13 @@ def inference_dtype(torch, device):
     return torch.bfloat16 if device == "cuda" and torch.cuda.is_bf16_supported() else torch.float32
 
 
+def skip_cuda_capture_query(torch):
+    """Without an NVIDIA driver the CUDA build of PyTorch crashes the process in this query, which transformers makes
+    for every audio input. Nothing can be capturing then, so the answer is always no."""
+    if not torch.cuda.is_available():
+        torch.cuda.is_current_stream_capturing = lambda: False
+
+
 def generation_budget(duration, available_context):
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError("Audio must have a positive, finite duration.")
@@ -265,6 +272,7 @@ def cmd_serve():
     from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
     device = "cuda" if os.environ.get("TYPEWHISPER_DEVICE", "Auto") != "Cpu" and torch.cuda.is_available() else "cpu"
+    skip_cuda_capture_query(torch)
     torch.set_num_threads(min(8, os.cpu_count() or 4))
     model = None
     processor = None
