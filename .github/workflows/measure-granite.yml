@@ -33,7 +33,7 @@ jobs:
           '@ | Set-Content C:\need.py
           Copy-Item C:\need.py eng\need.py; python eng\need.py
           $env:PATH = 'C:\Windows\System32;C:\Windows'
-          function Try($label) {
+          function Check($label) {
             foreach ($m in 'torch', 'torchaudio', 'transformers', 'soundfile', 'huggingface_hub', 'tokenizers', 'numpy') {
               $o = & C:\py\python.exe -c "import $m; print('ok')" 2>&1 | Out-String
               "== $label | $m | exit $LASTEXITCODE | " + (($o.Trim() -split "`n") | Select-Object -Last 2 | ForEach-Object { $_.Trim().Substring(0, [Math]::Min(300, $_.Trim().Length)) }) -join ' / '
@@ -41,9 +41,9 @@ jobs:
             $o = & C:\py\python.exe -c "import torch; a = torch.randn(512, 512); print('sum', bool((a @ a).sum() != 0), torch.nn.functional.scaled_dot_product_attention(a[None], a[None], a[None]).shape)" 2>&1 | Out-String
             "== $label | compute | exit $LASTEXITCODE | $(($o.Trim() -split "`n")[-1])"
           }
-          Try 'with the runtime'
+          Check 'with the runtime'
           ./measure-start/runtime.ps1 hide
-          Try 'without the runtime'
+          Check 'without the runtime'
           Copy-Item C:\Windows\System32\msvcp140.dll.hidden C:\py\msvcp140.dll
-          Try 'without it, msvcp140.dll beside python.exe'
+          Check 'without it, msvcp140.dll beside python.exe'
           exit 0
