@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 using TypeWhisper.Core;
 
@@ -22,8 +21,8 @@ internal static class MissingVisualCppRuntime
     internal static string Message => Loc.T("Windows could not load a file this plugin needs, and the Microsoft Visual C++ runtime is missing on this PC. Update the plugin in Integrations, or install the Microsoft Visual C++ Redistributable (x64) and restart TypeWhisper.");
 
     /// <summary>Returns the exception in <paramref name="error"/>'s chain that reports the failed load.</summary>
-    internal static Exception? Find(Exception error, string packageDirectory) =>
-        OperatingSystem.IsWindows() && Find(error, IsAvailable) is { } failure && !IsBroughtBy(packageDirectory) ? failure : null;
+    internal static Exception? Find(Exception error) =>
+        OperatingSystem.IsWindows() ? Find(error, IsAvailable) : null;
 
     internal static Exception? Find(Exception error, Func<string, bool> isAvailable) =>
         AppControlBlock.Search(error, IsFailedLoad) is { } failure && !RuntimeFiles.All(isAvailable) ? failure : null;
@@ -31,27 +30,6 @@ internal static class MissingVisualCppRuntime
     // Called in the process that ran the plugin. Windows finds a file by its name when it is installed or when the
     // plugin has loaded its own copy; then another file is missing, such as the Vulkan loader of a graphics driver.
     private static bool IsAvailable(string file) => NativeLibrary.TryLoad(file, out _);
-
-    // A plugin may unload its copy after the failure, as Whisper.net does. A copy beside only some of the native files
-    // does not help the others: Windows looks beside the file it loads.
-    internal static bool IsBroughtBy(string packageDirectory)
-    {
-        try
-        {
-            var folders = Directory.EnumerateFiles(packageDirectory, "*.dll", SearchOption.AllDirectories).Where(IsNative)
-                .Select(file => Path.GetDirectoryName(file)!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            return folders.Length > 0 && folders.All(folder => RuntimeFiles.All(file => File.Exists(Path.Join(folder, file))));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
-    }
-
-    private static bool IsNative(string file)
-    {
-        using var stream = File.OpenRead(file);
-        using var reader = new PEReader(stream);
-        try { return reader.PEHeaders is { CoffHeader.Machine: Machine.Amd64, PEHeader.CorHeaderTableDirectory.Size: 0 }; }
-        catch (BadImageFormatException) { return false; }
-    }
 
     private static bool IsFailedLoad(Exception error) =>
         error is DllNotFoundException

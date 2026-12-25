@@ -42,7 +42,7 @@ public sealed class AppControlBlockTests
     [Fact]
     public void TheWorkerKeepsThePluginsMessageWhenTheBlockIsFoundDeeper()
     {
-        var error = TranscriptionWorkerProtocol.ToError(new DllNotFoundException("Unable to load 'C:\\p\\crispasr.exe'.", new Win32Exception(4551)), "");
+        var error = TranscriptionWorkerProtocol.ToError(new DllNotFoundException("Unable to load 'C:\\p\\crispasr.exe'.", new Win32Exception(4551)));
 
         Assert.Equal("app-control", error.Kind);
         Assert.StartsWith("Unable to load 'C:\\p\\crispasr.exe'. ", error.Message);
@@ -64,7 +64,7 @@ public sealed class AppControlBlockTests
     [WindowsFact]
     public void TheWorkerReportsABlockWithItsOwnKindAndTheHostExplainsIt()
     {
-        var error = TranscriptionWorkerProtocol.ToError(new DllNotFoundException(SherpaLoaderMessage), "");
+        var error = TranscriptionWorkerProtocol.ToError(new DllNotFoundException(SherpaLoaderMessage));
         Assert.Equal("app-control", error.Kind);
         Assert.Equal(SherpaLoaderMessage, error.Message);
 
@@ -76,5 +76,5 @@ public sealed class AppControlBlockTests
 
     [Fact]
     public void ACanceledRequestStaysCanceled() =>
-        Assert.Equal("canceled", TranscriptionWorkerProtocol.ToError(new OperationCanceledException("Stopped.", new Win32Exception(4551)), "").Kind);
+        Assert.Equal("canceled", TranscriptionWorkerProtocol.ToError(new OperationCanceledException("Stopped.", new Win32Exception(4551))).Kind);
 }

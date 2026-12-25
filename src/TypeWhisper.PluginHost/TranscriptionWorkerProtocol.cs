@@ -56,11 +56,11 @@ internal static class TranscriptionWorkerProtocol
 
     // Plugin exceptions keep their kind and message across the process boundary, because the host
     // shows the message and some callers distinguish unsupported requests from failures.
-    internal static TranscriptionWorkerError ToError(Exception exception, string packageDirectory)
+    internal static TranscriptionWorkerError ToError(Exception exception)
     {
         if (exception is OperationCanceledException) return new("canceled", exception.Message);
         if (AppControlBlock.Find(exception) is { } blocked) return new("app-control", Detail(blocked));
-        if (MissingVisualCppRuntime.Find(exception, packageDirectory) is { } failed) return new("missing-vc-runtime", Detail(failed));
+        if (MissingVisualCppRuntime.Find(exception) is { } failed) return new("missing-vc-runtime", Detail(failed));
         return new(KindOf(exception), exception.Message);
 
         // A file Windows did not load keeps the messages that name it, for the host's log (issue #823): the plugin's own
