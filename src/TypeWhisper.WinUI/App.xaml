@@ -7,6 +7,34 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <controls:XamlControlsResources />
+                <!-- The default button of a dialog looks like the main button of a page. This stands after the resources
+                     it replaces: Windows looks into merged dictionaries before the colors below. -->
+                <ResourceDictionary>
+                    <ResourceDictionary.ThemeDictionaries>
+                        <ResourceDictionary x:Key="Dark">
+                            <SolidColorBrush x:Key="AccentButtonBackground" Color="#FF1466C0" />
+                            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#FF2974C6" />
+                            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#FF3C80CB" />
+                            <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="Transparent" />
+                        </ResourceDictionary>
+                        <ResourceDictionary x:Key="Light">
+                            <SolidColorBrush x:Key="AccentButtonBackground" Color="#FF0074D1" />
+                            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="#FF006ABE" />
+                            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="#FF0060AD" />
+                            <SolidColorBrush x:Key="AccentButtonForeground" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="#FFFFFFFF" />
+                            <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="Transparent" />
+                        </ResourceDictionary>
+                    </ResourceDictionary.ThemeDictionaries>
+                </ResourceDictionary>
             </ResourceDictionary.MergedDictionaries>
             <ResourceDictionary.ThemeDictionaries>
                 <ResourceDictionary x:Key="Dark">
