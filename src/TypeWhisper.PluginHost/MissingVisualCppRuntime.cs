@@ -33,7 +33,9 @@ internal static class MissingVisualCppRuntime
         error is DllNotFoundException
         || error is Win32Exception { NativeErrorCode: ModuleNotFound }
         || error.HResult == (unchecked((int)0x80070000) | ModuleNotFound)
-        || error.Message.Contains(SystemMessage.Value, StringComparison.OrdinalIgnoreCase);
+        || error.Message.Contains(SystemMessage.Value, StringComparison.OrdinalIgnoreCase)
+        // Whisper.net reports that none of its runtimes loaded, without a reliable reason.
+        || error.Message.StartsWith("Failed to load native whisper library", StringComparison.Ordinal);
 }
 
 /// <summary>A plugin's native file did not load and the PC has no Visual C++ runtime; see <see cref="MissingVisualCppRuntime"/>.</summary>

@@ -166,7 +166,13 @@ public sealed class PortablePluginPackage : IAsyncDisposable
         protected override IntPtr LoadUnmanagedDll(string name)
         {
             var path = _resolver.ResolveUnmanagedDllToPath(name);
-            return path is null ? IntPtr.Zero : LoadUnmanagedDllFromPath(path);
+            if (path is null) return IntPtr.Zero;
+            try { return LoadUnmanagedDllFromPath(path); }
+            // NativeLibrary.TryLoad with a full path asks here first and passes an exception on instead of returning
+            // false. Whisper.net then never got from its Vulkan files to the CPU ones. .NET reports the failure itself,
+            // but not that policy blocks the file, which the user has to read.
+            catch (Exception ex) when (ex is DllNotFoundException or BadImageFormatException
+                && Path.IsPathFullyQualified(name) && AppControlBlock.Find(ex) is null) { return IntPtr.Zero; }
         }
     }
 }
