@@ -79,7 +79,7 @@ public sealed partial class FileTranscriptionView : UserControl
         if (_watcher.Settings?.StartWithApp == true) _watcher.Start();
         session.Changed += () => DispatcherQueue.TryEnqueue(() => { if (IsLoaded && !_watchTab && !_queue.Running && !_picking && _result is null) Render(); });
     }
-    internal void Present() { _notice.Text = Loc.T("Uses the model selected in Dictation. Cloud providers receive the selected audio when you choose Start."); Render(); }
+    internal void Present() { _notice.Text = Loc.T("Uses the model selected under Speech recognition. Cloud providers receive the selected audio when you choose Start."); Render(); }
     internal void Stop() { _queue.Cancel(); _recoveryDialog?.Hide(); }
     internal bool ContainsSource(string path) => _queue.Jobs.Any(job =>
         string.Equals(job.Path, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase));
@@ -136,8 +136,8 @@ public sealed partial class FileTranscriptionView : UserControl
     {
         _body.Children.Clear(); _actions.Children.Clear(); _formatPicker = null; _primaryAction = null;
         SettingsHelp.Update(_headingHelp, _watchTab
-            ? Loc.T("Watch a folder for audio and video files. Finished files are transcribed and exported automatically while TypeWhisper is running, using the model selected in Dictation.")
-            : Loc.T("Choose audio or video files to transcribe using the model selected in Dictation. Up to 20 files, maximum 5 hours per file. Turn on queue recovery to keep results after closing the app."));
+            ? Loc.T("Watch a folder for audio and video files. Finished files are transcribed and exported automatically while TypeWhisper is running, using the model selected under Speech recognition.")
+            : Loc.T("Choose audio or video files to transcribe using the model selected under Speech recognition. Up to 20 files, maximum 5 hours per file. Turn on queue recovery to keep results after closing the app."));
         if (_watchTab) { RenderWatcher(); return; }
         _crumbs.SetItems(new(Loc.T("Files"), _result is null ? null : () => { _result = null; Render(); }), new(_result is null ? Loc.T("Queue") : Loc.T("Result")));
         if (_result is not null) { RenderResult(_result); return; }
@@ -201,7 +201,7 @@ public sealed partial class FileTranscriptionView : UserControl
         };
         if (_queue.Jobs.Count == 0) _body.Children.Add(drop);
         else _actions.Children.Add(Button(Loc.T("Add files…"), async () => await ChooseFiles()));
-        if (_session?.IsReady != true) _body.Children.Add(Text(Loc.T("Choose a ready model in Dictation before starting."), 12, true));
+        if (_session?.IsReady != true) _body.Children.Add(Text(Loc.T("Choose a ready model under Speech recognition before starting."), 12, true));
         else if (!_queue.Running && !_session.CanTranscribeFile) _body.Children.Add(Text(Loc.T("Finish the current recording or model operation before starting."), 12, true));
         if (_queue.Jobs.Count > 0)
         {
@@ -242,7 +242,7 @@ public sealed partial class FileTranscriptionView : UserControl
     private async Task RunQueue(FileTranscriptionJob? onlyJob = null)
     {
         if (_session is null || !_session.CanTranscribeFile || _queue.Running) return;
-        _notice.Text = Loc.T("Transcribing with the model selected in Dictation…");
+        _notice.Text = Loc.T("Transcribing with the model selected under Speech recognition…");
         try { await _queue.RunAsync(_session.TranscribeFileAsync, AcceptResult, onlyJob); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _notice.Text = Loc.T("File processing failed: {0}", ex.Message); return; }
         _notice.Text = Loc.T("{0} completed · {1} failed · {2} canceled", _queue.Jobs.Count(j => j.Status == FileTranscriptionStatus.Ready), _queue.Jobs.Count(j => j.Status == FileTranscriptionStatus.Failed), _queue.Jobs.Count(j => j.Status == FileTranscriptionStatus.Canceled));

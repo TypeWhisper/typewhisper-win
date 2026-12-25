@@ -110,8 +110,8 @@ internal sealed class ModuleLanguageModelAnswering : ILanguageModelAnswering
             throw Refused("Your organization does not allow this language model provider.");
         var state = Find(provider.Id);
         if (_runtime.Refusal(state?.SelectionId ?? provider.Id, provider.ModelId) is { } refused) throw Refused(refused);
-        if (state is null) throw NotSetUp($"{provider.Name} is not available. Turn it on in Integrations.");
-        if (!state.Ready) throw NotSetUp($"{state.Name} is not ready. Check its settings in Integrations.");
+        if (state is null) throw NotSetUp($"{provider.Name} is not available. Turn it on under Plugins.");
+        if (!state.Ready) throw NotSetUp($"{state.Name} is not ready. Check its settings under Plugins.");
         if (provider.ModelId is not { Length: > 0 } model || !state.ModelIds.Contains(model, StringComparer.Ordinal))
             throw NotSetUp($"{state.Name} does not offer the chosen model. Choose another one for the default workflow LLM.");
         return (state.SelectionId, model);

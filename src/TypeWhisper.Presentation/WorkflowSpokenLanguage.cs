@@ -32,6 +32,6 @@ public static class WorkflowSpokenLanguage
                 : throw new NotSupportedException(Loc.T("The current transcription model cannot detect the language automatically. Choose a language in the workflow."));
         if (choices.Count == 0) return language!;
         return choices.FirstOrDefault(code => code.Equals(language, StringComparison.OrdinalIgnoreCase))
-            ?? throw new NotSupportedException(Loc.T("The current transcription model does not support this workflow's spoken language. Choose another language in the workflow, or another model in Dictation."));
+            ?? throw new NotSupportedException(Loc.T("The current transcription model does not support this workflow's spoken language. Choose another language in the workflow, or another model under Speech recognition."));
     }
 }

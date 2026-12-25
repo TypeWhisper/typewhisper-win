@@ -250,7 +250,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
 
     internal async Task<string?> SetLocalPluginEnabledAsync(bool enabled)
     {
-        if (enabled && !Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)) return Loc.T("Install NVIDIA Parakeet under Integrations first.");
+        if (enabled && !Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)) return Loc.T("Install NVIDIA Parakeet under Plugins first.");
         if (_disposed || !await _gate.WaitAsync(0)) return Loc.T("Wait until dictation is ready before changing the plugin.");
         try
         {
@@ -261,7 +261,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             if (_disposed) return Loc.T("The application is shutting down.");
             var vocabularyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed);
             LocalPluginError = Models.Error ?? vocabularyError;
-            SetStatus(enabled ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it in Dictation.") : Loc.T("Local transcription plugin disabled"), DictationPhase.Idle);
+            SetStatus(enabled ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under Speech recognition.") : Loc.T("Local transcription plugin disabled"), DictationPhase.Idle);
             return LocalPluginError;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -318,7 +318,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         finally
         {
             _gate.Release();
-            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model in Dictation."), DictationPhase.Idle);
+            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model under Speech recognition."), DictationPhase.Idle);
         }
     }
     internal Task<string?> SelectDictationModelAsync(string id)
@@ -355,7 +355,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException) { return Loc.T("Could not uninstall plugin: {0}", ex.Message); }
         finally
         {
-            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose an installed provider in Dictation."), DictationPhase.Idle);
+            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose an installed provider under Speech recognition."), DictationPhase.Idle);
             _gate.Release(); Changed?.Invoke();
         }
     }
@@ -423,14 +423,14 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     }
     private async Task<string?> ChangeRegistryPluginAsync(string id, Func<Task> action, bool loadingModel = false)
     {
-        if (!IsPluginPresent(id)) return Loc.T("Install this plugin in Integrations first.");
+        if (!IsPluginPresent(id)) return Loc.T("Install this plugin under Plugins first.");
         if (!CanChangeProvider || Models.Busy || !await _gate.WaitAsync(0)) return Loc.T("Finish dictation and model operations before changing plugins.");
         try
         {
             SetStatus(loadingModel ? Loc.T("Loading model…") : Loc.T("Updating plugin…"), loadingModel ? DictationPhase.LoadingModel : DictationPhase.Configuring);
             await _livePreview.StopAsync();
             await action();
-            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider in Dictation."), DictationPhase.Idle);
+            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under Speech recognition."), DictationPhase.Idle);
             return null;
         }
         // A policy refusal carries its own safe message; it is the status and the result.
@@ -507,7 +507,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private string ReadyStatus(bool prepared)
     {
         _microphoneNotice = MicrophoneNotice();
-        return _microphoneStatus = !IsReady ? SelectionLockReason() ?? (UsesRegistryProvider ? Loc.T("The selected provider is unavailable or not configured. Open Integrations, then select a ready model in Dictation.") : !Models.Enabled ? Loc.T("Local transcription plugin disabled") : Models.Error ?? Loc.T("Download a model in plugin settings, then select it in Dictation."))
+        return _microphoneStatus = !IsReady ? SelectionLockReason() ?? (UsesRegistryProvider ? Loc.T("The selected provider is unavailable or not configured. Open Plugins, then select a ready model under Speech recognition.") : !Models.Enabled ? Loc.T("Local transcription plugin disabled") : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under Speech recognition."))
             : _microphoneNotice is { } notice ? Loc.T("{0} ready · {1}", ActiveModelName, notice)
             : prepared ? Loc.T("{0} ready · {1} to dictate", ActiveModelName, Loc.T(Shortcut)) : Loc.T("{0} ready · microphone preparation failed; check the device", ActiveModelName);
     }
@@ -889,7 +889,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     return;
                 }
                 AppDiagnostics.Write("dictation.not-ready");
-                SetStatus(Loc.T("No model is ready. Download a model or configure a cloud provider in plugin settings, then select it in Dictation."));
+                SetStatus(Loc.T("No model is ready. Download a model or configure a cloud provider in plugin settings, then select it under Speech recognition."));
                 return;
             }
             if (!_audio.IsRecording || adoptEarlyCapture)

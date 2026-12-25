@@ -61,7 +61,7 @@ internal sealed partial class LocalDictationSession
         if (TranscriptionPolicyRefusal() is { } refused) throw new ModuleSpeechInputException(ModuleSpeechInputErrorKind.Refused, refused);
         if (!IsReady)
             throw new ModuleSpeechInputException(ModuleSpeechInputErrorKind.NotSetUp,
-                Loc.T("No model is ready. Download a model or configure a cloud provider in plugin settings, then select it in Dictation."));
+                Loc.T("No model is ready. Download a model or configure a cloud provider in plugin settings, then select it under Speech recognition."));
         IDisposable reservation;
         try { reservation = ReserveRecorder(); }
         catch (InvalidOperationException busy) { throw new ModuleSpeechInputException(ModuleSpeechInputErrorKind.Busy, ModuleSpeechInput.BusyMessage, busy); }
