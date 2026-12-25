@@ -16,6 +16,8 @@ A lock file change reaches existing installs only when the runtime revision suff
 
 transformers 5.25 loads precompiled Hub kernels by default. The server passes `use_kernels=False`, so inference uses only the PyTorch code from the locked wheels.
 
+Automatic installs the CUDA build of PyTorch on every PC. Without an NVIDIA driver that build crashes in `torch.cuda.is_current_stream_capturing()`, which transformers calls for every audio input, so the server answers this query itself when CUDA is not available.
+
 PyTorch needs the Visual C++ runtime, which Windows does not include and the embedded Python brings only in part. The package ships the files, and setup copies them beside `python.exe`.
 
 Python is launched through Windows extended-length paths so pip can install deeply nested wheel contents inside the profile directory without changing Windows settings or relying on short-name aliases.
