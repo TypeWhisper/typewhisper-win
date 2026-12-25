@@ -64,11 +64,13 @@ internal sealed class LongList : UserControl
 
 /// <summary>
 /// Lets an ItemsRepeater take functions that create a row as its items. The repeater leaves a row that scrolled away
-/// to its factory and never removes it, so the row is dropped here and only its empty frame is used again.
+/// to its factory and never removes it, so the row is dropped here and only its empty frame is used again. A row with
+/// the focus or an open menu stays until it is done with it: without its row, the focus would jump out of the list.
 /// </summary>
 internal sealed class RowFactory : IElementFactory
 {
     private readonly Stack<Border> _frames = [];
+    private readonly List<Border> _inUse = [];
 
     public UIElement GetElement(ElementFactoryGetArgs args)
     {
@@ -79,8 +81,12 @@ internal sealed class RowFactory : IElementFactory
 
     public void RecycleElement(ElementFactoryRecycleArgs args)
     {
-        var frame = (Border)args.Element;
-        frame.Child = null;
-        _frames.Push(frame);
+        _inUse.Add((Border)args.Element);
+        foreach (var frame in _inUse.Where(frame => frame.Child?.ContextFlyout?.IsOpen != true && !Look.HasFocus(frame)).ToArray())
+        {
+            _inUse.Remove(frame);
+            frame.Child = null;
+            _frames.Push(frame);
+        }
     }
 }
