@@ -1,4 +1,4 @@
-name: Check when views give up what they attached (temporary)
+name: Check a plugin download that goes silent (temporary)
 on:
   push:
     branches: [seofood/measure-attach]
@@ -7,12 +7,11 @@ permissions:
 jobs:
   check:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         version: [before, after]
-        part: [saves]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,21 +21,23 @@ jobs:
           dotnet-version: '11.0.x'
       - shell: pwsh
         run: |
-          git worktree add --detach C:\app ('${{ matrix.version }}' -eq 'before' ? 'origin/main' : 'origin/seofood/plugin-page-buttons')
-          Copy-Item "measure-start/attach/${{ matrix.version }}.txt" C:\app\src\TypeWhisper.WinUI\ViewSubscriptions.cs
-          git -C C:\app log --oneline -1; git -C C:\app status --short
+          git worktree add --detach C:\app ('${{ matrix.version }}' -eq 'before' ? 'origin/main' : 'origin/seofood/plugin-download-reason')
+          git -C C:\app log --oneline -1
       - run: dotnet publish C:\app\src\TypeWhisper.WinUI\TypeWhisper.WinUI.csproj -c Release -r win-x64 -p:Platform=x64 -p:Version=0.0.1 --self-contained false -o C:\before\current
       - run: dotnet build measure-start/prepare.csproj -c Release -v q
       - shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'
-          New-Item -ItemType File C:\before\.portable -Force | Out-Null
-          dotnet run --project measure-start/prepare.csproj -c Release --no-build -- C:\before\Data 1 com.typewhisper.whisper-cpp com.typewhisper.gemma-local com.typewhisper.supertonic-tts com.typewhisper.nemotron-diarization
-          ./measure-start/attach/${{ matrix.part }}.ps1
+          New-Item -ItemType File C:\before\.portable -Force | Out-Null; New-Item -ItemType File C:\silent -Force | Out-Null
+          dotnet run --project measure-start/prepare.csproj -c Release --no-build -- C:\before\Data 1 com.typewhisper.openai-compatible
+          Start-Process dotnet -ArgumentList 'run --project measure-start/prepare.csproj -c Release --no-build -- --proxy' -RedirectStandardOutput C:\proxy.log -WindowStyle Hidden
+          Start-Sleep 5; $env:HTTPS_PROXY = 'http://127.0.0.1:9920'
+          ./measure-start/attach/discover.ps1
+          "== proxy"; Get-Content C:\proxy.log
           exit 0
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: shots-${{ matrix.version }}-${{ matrix.part }}
+          name: shots-${{ matrix.version }}
           path: C:\shots
           retention-days: 3
