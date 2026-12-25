@@ -16,7 +16,7 @@ public sealed class DeepgramPlugin : ITranscriptionEnginePlugin, IApiKeyPlugin
     private readonly HttpClient _httpClient;
 
     /// <summary>Creates the provider transport.</summary>
-    public DeepgramPlugin() : this(new HttpClient { Timeout = TimeSpan.FromMinutes(3) }) { }
+    public DeepgramPlugin() : this(new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(3) }) { }
     internal DeepgramPlugin(HttpClient httpClient) => _httpClient = httpClient;
     private IPluginHostServices? _host;
     private string? _apiKey;
@@ -46,7 +46,7 @@ public sealed class DeepgramPlugin : ITranscriptionEnginePlugin, IApiKeyPlugin
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.1.3";
+    public string PluginVersion => "1.1.4";
 
     /// <summary>
     /// Activates the plugin and loads any persisted configuration.
@@ -132,6 +132,9 @@ public sealed class DeepgramPlugin : ITranscriptionEnginePlugin, IApiKeyPlugin
         _host?.SetSetting("SelectedModelId", modelId);
         _selectedModelId = modelId;
     }
+
+    /// <inheritdoc />
+    public Task PrepareConnectionAsync(CancellationToken ct) => IsConfigured ? ConnectionWarmup.OpenAsync(_httpClient, BaseUrl, ct) : Task.CompletedTask;
 
     /// <summary>
     /// Transcribes PCM audio using the selected provider configuration.

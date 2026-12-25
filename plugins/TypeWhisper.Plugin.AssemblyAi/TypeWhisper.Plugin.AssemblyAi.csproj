@@ -3,12 +3,13 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.4.1</Version>
+    <Version>1.4.2</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Tests/**/*.cs" />
     <Using Include="TypeWhisper.Plugin.Shared" />
     <Compile Include="../shared/PluginLocalization.cs" Link="Shared/PluginLocalization.cs" />
+    <Compile Include="../shared/ConnectionWarmup.cs" Link="Shared/ConnectionWarmup.cs" />
     <InternalsVisibleTo Include="TypeWhisper.Plugin.AssemblyAi.Portable.Tests" />
     <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />
     <Content Include="manifest.json;Localization/*.json" CopyToOutputDirectory="PreserveNewest" />

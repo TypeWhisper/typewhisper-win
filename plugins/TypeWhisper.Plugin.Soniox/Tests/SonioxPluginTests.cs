@@ -28,8 +28,8 @@ public class SonioxPluginTests
         var manifest = LoadManifest();
         var sut = OfflineSoniox.Plugin();
 
-        Assert.Equal("1.5.0", manifest.GetProperty("version").GetString());
-        Assert.Equal("1.5.0", sut.PluginVersion);
+        Assert.Equal("1.5.1", manifest.GetProperty("version").GetString());
+        Assert.Equal("1.5.1", sut.PluginVersion);
     }
 
     [WindowsMediaFoundationFact]

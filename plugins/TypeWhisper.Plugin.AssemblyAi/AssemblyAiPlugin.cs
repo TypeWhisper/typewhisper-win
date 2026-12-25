@@ -49,7 +49,7 @@ public sealed partial class AssemblyAiPlugin : ITranscriptionEnginePlugin, IApiK
     /// <inheritdoc />
     public string PluginName => "AssemblyAI";
     /// <inheritdoc />
-    public string PluginVersion => "1.4.1";
+    public string PluginVersion => "1.4.2";
     /// <inheritdoc />
     public string ProviderId => "assemblyai";
     /// <inheritdoc />
@@ -137,6 +137,14 @@ public sealed partial class AssemblyAiPlugin : ITranscriptionEnginePlugin, IApiK
         if (!SupportsStreamingForPrompt(prompt)) throw new NotSupportedException("This configuration requires recorded-audio transcription.");
         return await AssemblyAiStreamingSession.ConnectAsync(key, Model, LiveModel, language, prompt, ct);
     }
+
+    /// <inheritdoc />
+    public Task PrepareConnectionAsync(CancellationToken ct) =>
+        IsConfigured ? ConnectionWarmup.OpenAsync(_http, DictationServer, ct) : Task.CompletedTask;
+
+    // Where a dictation goes unless its language, dictionary or length turns out to need the async API.
+    private string DictationServer => SyncRequestFor(Model, Mode, diarization: false, language: null, prompt: null, duration: null) is null ? BaseUrl
+        : Mode == AssemblyAiModes.Dictation ? DictationUrl : SyncUrl;
 
     /// <inheritdoc />
     public Task<PluginTranscriptionResult> TranscribeAsync(byte[] wavAudio, string? language, bool translate, string? prompt, CancellationToken ct) =>

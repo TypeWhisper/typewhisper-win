@@ -4,6 +4,8 @@ TypeWhisper does not collect telemetry or analytics. Local transcription and tex
 
 Audio, transcripts, prompts, or API keys leave the device only when the user explicitly configures and uses a cloud provider or integration.
 
+When a dictation with a cloud provider starts recording, TypeWhisper can already open the connection to that provider, so that the transcription does not wait for it. That request carries no audio, text or API key and goes only to the provider selected for the dictation.
+
 Local history and settings are stored on the user's machine and can be deleted by the user.
 
 ## Network connections

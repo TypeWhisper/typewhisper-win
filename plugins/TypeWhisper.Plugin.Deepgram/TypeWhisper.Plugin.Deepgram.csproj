@@ -9,6 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Tests/**/*.cs" />
+    <Using Include="TypeWhisper.Plugin.Shared" />
+    <Compile Include="../shared/ConnectionWarmup.cs" Link="Shared/ConnectionWarmup.cs" />
     <InternalsVisibleTo Include="TypeWhisper.Plugin.Deepgram.Tests" />
     <InternalsVisibleTo Include="TypeWhisper.PluginSDK.Portable.Tests" />
   </ItemGroup>

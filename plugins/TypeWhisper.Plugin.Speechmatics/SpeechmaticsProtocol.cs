@@ -28,6 +28,9 @@ public sealed partial class SpeechmaticsPlugin
         Field("liveLanguage","Live transcription language","Sprache für Live-Transkription","en",PluginSettingsSection.Transcription,LanguageChoices()) with { Description = Connection.L("Used when Spoken language is Automatic. Live transcription requires a fixed language.", "Wird bei automatischer Sprachauswahl verwendet. Live-Transkription benötigt eine feste Sprache.") }
     ];
     /// <inheritdoc />
+    public Task PrepareConnectionAsync(CancellationToken ct) =>
+        IsConfigured ? ConnectionWarmup.OpenAsync(Connection.Http,Server,ct) : Task.CompletedTask;
+    /// <inheritdoc />
     public async Task<PluginTranscriptionResult> TranscribeAsync(byte[] wavAudio,string? language,bool translate,string? prompt,CancellationToken ct)
     {
         ProviderConnection.Audio(wavAudio,translate,false,ct); var key=Connection.RequireKey(); var server=Server;

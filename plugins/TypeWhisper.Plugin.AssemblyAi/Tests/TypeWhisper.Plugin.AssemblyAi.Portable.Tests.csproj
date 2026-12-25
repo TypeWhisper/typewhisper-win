@@ -6,6 +6,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" /><PackageReference Include="xunit.runner.visualstudio" />
+    <Compile Include="../../shared/tests/ConnectionWarmupCheck.cs" Link="Shared/ConnectionWarmupCheck.cs" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../../src/TypeWhisper.PluginHost/TypeWhisper.PluginHost.csproj" />
     <ProjectReference Include="../TypeWhisper.Plugin.AssemblyAi.csproj" />
