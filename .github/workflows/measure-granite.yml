@@ -6,36 +6,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  whisper_final:
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '11.0.x'
-      - run: dotnet restore plugins/TypeWhisper.Plugin.WhisperCpp/TypeWhisper.Plugin.WhisperCpp.csproj
-      - run: dotnet build plugins/TypeWhisper.Plugin.WhisperCpp/portable.proj -c Release -v q
-      - run: Compress-Archive -Path "plugins/TypeWhisper.Plugin.WhisperCpp/bin/Release/portable-host/Plugins/com.typewhisper.whisper-cpp/*" -DestinationPath C:\new.zip
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: app-fix
-          path: C:\fix\current
-          run-id: 51793452321
-          github-token: ${{ github.token }}
-      - run: dotnet build measure-start/prepare.csproj -c Release -v q
-      - run: dotnet build measure-hook/hook.csproj -c Release -v q
-      - shell: powershell
-        run: |
-          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
-          function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
-          function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
-          setup C:\fix com.typewhisper.whisper-cpp tiny
-          use C:\fix com.typewhisper.whisper-cpp C:\new.zip
-          ./measure-start/engine.ps1 -App C:\fix -Label 'final, with Vulkan, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
-          ./measure-start/runtime.ps1 show; ./measure-start/vulkan.ps1 hide
-          ./measure-start/engine.ps1 -App C:\fix -Label 'final, no Vulkan' -Engine whisper-cpp -Model tiny -States show
-          ./measure-start/engine.ps1 -App C:\fix -Label 'final, no Vulkan, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
   granite_new:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -63,6 +33,8 @@ jobs:
           setup C:\fix com.typewhisper.granite-speech granite-4.0-1b-speech
           use C:\fix com.typewhisper.granite-speech C:\new.zip
           ./measure-start/engine.ps1 -App C:\fix -Label 'new package' -Engine granite-speech -Model granite-4.0-1b-speech -States hide
+          $ErrorActionPreference = 'Continue'; ./measure-start/granite-try.ps1
+          ./measure-start/engine.ps1 -App C:\fix -Label 'new package' -Engine granite-speech -Model granite-4.0-1b-speech -States show
           Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Include msvcp140*.dll, vcruntime140*.dll -ErrorAction SilentlyContinue | ForEach-Object { "== file $($_.FullName) $($_.VersionInfo.FileVersion)" }
           Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Filter setup.log | ForEach-Object { Get-Content $_.FullName -Tail 15 | ForEach-Object { "== log $_" } }
   granite_published:
@@ -87,5 +59,6 @@ jobs:
           function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
           function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
           setup C:\fix com.typewhisper.granite-speech granite-4.0-1b-speech
-          ./measure-start/engine.ps1 -App C:\fix -Label 'published package' -Engine granite-speech -Model granite-4.0-1b-speech -States hide
+          ./measure-start/engine.ps1 -App C:\fix -Label 'published package' -Engine granite-speech -Model granite-4.0-1b-speech -States show
+          $ErrorActionPreference = 'Continue'; ./measure-start/granite-try.ps1 -States show
           Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Filter setup.log | ForEach-Object { Get-Content $_.FullName -Tail 15 | ForEach-Object { "== log $_" } }
