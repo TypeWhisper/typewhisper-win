@@ -33,6 +33,17 @@
                             <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="Transparent" />
                             <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="Transparent" />
                         </ResourceDictionary>
+                        <ResourceDictionary x:Key="HighContrast">
+                            <SolidColorBrush x:Key="AccentButtonBackground" Color="{ThemeResource SystemColorHighlightColor}" />
+                            <SolidColorBrush x:Key="AccentButtonBackgroundPointerOver" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                            <SolidColorBrush x:Key="AccentButtonBackgroundPressed" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                            <SolidColorBrush x:Key="AccentButtonForeground" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                            <SolidColorBrush x:Key="AccentButtonForegroundPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+                            <SolidColorBrush x:Key="AccentButtonForegroundPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+                            <SolidColorBrush x:Key="AccentButtonBorderBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                            <SolidColorBrush x:Key="AccentButtonBorderBrushPointerOver" Color="{ThemeResource SystemColorHighlightColor}" />
+                            <SolidColorBrush x:Key="AccentButtonBorderBrushPressed" Color="{ThemeResource SystemColorHighlightColor}" />
+                        </ResourceDictionary>
                     </ResourceDictionary.ThemeDictionaries>
                 </ResourceDictionary>
             </ResourceDictionary.MergedDictionaries>
@@ -65,6 +76,7 @@
                     <SolidColorBrush x:Key="TileBrush" Color="#FF1466C0" />
                     <SolidColorBrush x:Key="OnTileBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="RecordBrush" Color="#FFC83028" />
+                    <SolidColorBrush x:Key="DestructiveFillBrush" Color="#FFC83028" />
                     <SolidColorBrush x:Key="DangerBrush" Color="#FFFF8B82" />
                     <SolidColorBrush x:Key="SuccessBrush" Color="#FF5FD38A" />
                 </ResourceDictionary>
@@ -96,6 +108,7 @@
                     <SolidColorBrush x:Key="TileBrush" Color="#FF0078D7" />
                     <SolidColorBrush x:Key="OnTileBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="RecordBrush" Color="#FFC83028" />
+                    <SolidColorBrush x:Key="DestructiveFillBrush" Color="#FFC83028" />
                     <SolidColorBrush x:Key="DangerBrush" Color="#FFB42820" />
                     <SolidColorBrush x:Key="SuccessBrush" Color="#FF0B7A3B" />
                 </ResourceDictionary>
@@ -127,7 +140,9 @@
                     <SolidColorBrush x:Key="OnStageButtonBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
                     <SolidColorBrush x:Key="TileBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="OnTileBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-                    <SolidColorBrush x:Key="RecordBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <!-- The mark lies on a button in the highlight color. -->
+                    <SolidColorBrush x:Key="RecordBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <SolidColorBrush x:Key="DestructiveFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="DangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="SuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
@@ -401,7 +416,7 @@
 
             <Style x:Key="DestructiveConfirmButtonStyle" TargetType="Button"
                    BasedOn="{StaticResource PrimaryButtonStyle}">
-                <Setter Property="Background" Value="{ThemeResource RecordBrush}" />
+                <Setter Property="Background" Value="{ThemeResource DestructiveFillBrush}" />
             </Style>
 
             <Style x:Key="IconButtonStyle" TargetType="Button"
