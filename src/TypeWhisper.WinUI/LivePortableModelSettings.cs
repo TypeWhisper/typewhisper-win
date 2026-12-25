@@ -288,11 +288,13 @@ internal sealed class LivePortableModelSettings : UserControl
 
     private async Task DownloadAsync(Row row)
     {
+        System.IO.File.AppendAllText("C:\\trace.txt", $"{DateTime.Now:HH:mm:ss.fff} click {row.Model.ModelId} working {_working} reading {_reading} lifetime {_lifetime is not null} enabled {row.Download.IsEnabled}\n");
         if (_working || _reading || _lifetime is not { } lifetime || !row.Download.IsEnabled) return;
         _working = true; UpdateButtons();
         try
         {
             var error = await _session.DownloadRegistryModelAsync(row.Model);
+            System.IO.File.AppendAllText("C:\\trace.txt", $"{DateTime.Now:HH:mm:ss.fff} result {error}\n");
             if (Current(lifetime)) _status.Text = error ?? Loc.T("Model downloaded. Choose Use model to select it.");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

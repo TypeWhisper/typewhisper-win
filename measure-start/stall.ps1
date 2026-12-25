@@ -36,7 +36,8 @@ while ($sw.Elapsed.TotalSeconds -lt $Wait -and -not (has 'The download stopped*'
 "== after $([int]$sw.Elapsed.TotalSeconds) s: message shown $(has 'The download stopped*')"; shot '02-after-the-silence'; files
 if (has 'The download stopped*') {
   Remove-Item C:\silent; "silent file there: $(Test-Path C:\silent)"; Start-Sleep 2; Get-Date -Format HH:mm:ss; press 'Download model'; $sw.Restart(); shot '03a-second-download-started'
-  while ($sw.Elapsed.TotalSeconds -lt 60 -and -not (has 'Use model')) { Start-Sleep 1 }
+  while ($sw.Elapsed.TotalSeconds -lt 25 -and -not (has 'Use model')) { Start-Sleep 1 }; if (-not (has 'Use model')) { press 'Download model'; Start-Sleep 15 }
   "== second download: model ready $(has 'Use model') after $([int]$sw.Elapsed.TotalSeconds) s"; shot '03-second-download'; files
 } else { press 'Cancel*'; Start-Sleep 2; shot '03-canceled'; files }
+"== trace"; Get-Content C:\trace.txt
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Get-Process TypeWhisper* -ErrorAction SilentlyContinue | Stop-Process -Force

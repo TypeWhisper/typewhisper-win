@@ -107,6 +107,7 @@ public sealed class ModelDownloadController
         Exception? fatal = null;
         try
         {
+            System.IO.File.AppendAllText("C:\\trace.txt", $"{DateTime.Now:HH:mm:ss.fff} run\n");
             Notify();
             request.Token.ThrowIfCancellationRequested();
             await download(new InlineProgress(value => Report(generation, value)), request.Token).ConfigureAwait(false);
@@ -116,7 +117,7 @@ public sealed class ModelDownloadController
         }
         catch (OperationCanceledException)
         { message = CanceledMessage(removal); }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
+        catch (Exception ex) when (ex is not OutOfMemoryException && Log(ex))
         { message = removal ? Loc.T("The model could not be removed. Refresh model status; some files may have been removed.") : DownloadFailureMessage(ex, ref fatal); }
         catch (Exception ex)
         { fatal = ex; message = removal ? Loc.T("The model removal could not finish.") : Loc.T("The model download could not finish."); }
@@ -145,6 +146,7 @@ public sealed class ModelDownloadController
         Notify();
     }
 
+    private static bool Log(Exception ex) { System.IO.File.AppendAllText("C:\\trace.txt", $"{DateTime.Now:HH:mm:ss.fff} failed {ex}\n"); return true; }
     private string DownloadFailureMessage(Exception exception, ref Exception? fatal)
     {
         string? described = null;
