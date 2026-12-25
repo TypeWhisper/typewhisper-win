@@ -223,15 +223,7 @@ public static partial class HistoryFolderSync
             var bytes = File.ReadAllBytes(source);
             var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
             var relative = $"assets/history/{Generation}/{id.ToString().ToLowerInvariant()}/{sha}.wav";
-            var destination = AssetPath(package, relative)!;
-            if (CloudFolderSyncFiles.HasLinkedFolder(package, destination)) throw new IOException("The audio folder in the sync folder is a link.");
-            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            // Assets are named by their content hash, so when two devices publish the same recording at once either
-            // flushed copy may win; the check below still verifies what ended up in the folder.
-            if (!File.Exists(destination))
-                AtomicFileWriter.WriteAllBytes(destination, bytes);
-            if (!Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(destination))).Equals(sha, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("The published audio does not match the local recording.");
+            CopyAsset(package, AssetPath(package, relative)!, bytes, sha);
             var at = Utc(record.Timestamp);
             return new HistorySyncAudio
             {
@@ -244,6 +236,35 @@ public static partial class HistoryFolderSync
             // The text still synchronizes; audio is retried on the next pass.
             System.Diagnostics.Trace.TraceWarning("History audio was not published: {0}", ex.Message);
             return null;
+        }
+    }
+
+    private static void CopyAsset(string package, string destination, byte[] bytes, string sha)
+    {
+        if (CloudFolderSyncFiles.HasLinkedFolder(package, destination)) throw new IOException("The audio folder in the sync folder is a link.");
+        Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+        // Assets are named by their content hash, so when two devices publish the same recording at once either
+        // flushed copy may win; the check below still verifies what ended up in the folder.
+        if (!File.Exists(destination))
+            AtomicFileWriter.WriteAllBytes(destination, bytes);
+        if (!Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(destination))).Equals(sha, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("The published audio does not match the local recording.");
+    }
+
+    // Puts a recording the folder lost back where its description says. A file the cloud provider only lists counts as there.
+    private static void RestoreAsset(string package, TranscriptionRecord record, HistorySyncAudio described, HistorySyncAudioAccess audio)
+    {
+        if (AssetPath(package, described.RelativeAssetPath) is not { } destination || File.Exists(destination)) return;
+        try
+        {
+            if (audio.LocalPath(record) is not { } source || new FileInfo(source) is not { Exists: true } file || file.Length != described.ByteCount) return;
+            var bytes = File.ReadAllBytes(source);
+            if (Convert.ToHexString(SHA256.HashData(bytes)).Equals(described.Sha256, StringComparison.OrdinalIgnoreCase))
+                CopyAsset(package, destination, bytes, described.Sha256);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            System.Diagnostics.Trace.TraceWarning("History audio was not put back: {0}", ex.Message);
         }
     }
 
@@ -408,6 +429,9 @@ public static partial class HistoryFolderSync
                 records[index] = raised;
                 changed = true;
             }
+            // Only here, where a deletion that just arrived has taken its entry already.
+            if (isAlive && audio is not null && current.AudioFileName is not null && entry.Audio is { HistoryAudio: { } shared })
+                RestoreAsset(package, current, shared, audio);
             // Not downloaded yet, or not for this PC: keep it for a later pass, also when this PC just described it again.
             if (wantsAudio && current.AudioFileName is null)
             {

@@ -32,6 +32,7 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
     private string Folder => Path.Join(_root, "cloud");
+    private string Assets => Path.Join(Folder, "typewhisper-sync", "assets");
     private string Recording => Path.Join(_root, "recording.wav");
     private Device this[string name] => _devices.TryGetValue(name, out var device) ? device : _devices[name] = new();
     private string[] Files => Directory.Exists(Folder) ? Directory.GetFiles(Path.Join(Folder, "typewhisper-sync", "ops"), "*.json", SearchOption.AllDirectories) : [];
@@ -761,6 +762,55 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
             Assert.Equal(descriptions + 1, Files.Count(file => Is(file, "audio")));
         }
         AssertEverywhere("edited,open,audio", "origin", "third");
+    }
+
+    [Theory]
+    [InlineData("origin")]
+    [InlineData("other")]
+    public void DeviceWithTheRecordingPutsItBackWithoutDescribingItAgain(string holder)
+    {
+        ShareOneEntry("origin", "other");
+        Directory.Delete(Assets, recursive: true);
+        Sync("third", 1);
+        Assert.Equal("x,open,no audio", Show("third"));
+        this[holder].AudioSync = false;
+        Sync(holder, 2);
+        Assert.False(Directory.Exists(Assets));
+        this[holder].AudioSync = true;
+        this[holder].HasRecording = false;
+        Sync(holder, 3);
+        Assert.False(Directory.Exists(Assets));
+        this[holder].HasRecording = true;
+        var files = Files.Length;
+        Sync(holder, 4);
+        Assert.Equal(files, Files.Length);
+        AssertEverywhere("x,open,audio", "third", "origin", "other");
+    }
+
+    [Fact]
+    public void RecordingDescribedAgainByADeviceWithoutItIsPutBackByOneThatHasIt()
+    {
+        ShareOneEntry("origin", "holder");
+        Directory.Delete(Assets, recursive: true);
+        Sync("edits", 1);
+        Delete("origin", 2);
+        Sync("origin", 2);
+        Edit("edits", 3);
+        Sync("edits", 4);
+        Assert.Equal(2, Files.Count(file => Is(file, "audio")));
+        Sync("holder", 5);
+        AssertEverywhere("edited,open,audio", "edits", "origin", "holder");
+    }
+
+    [Fact]
+    public void RecordingOfAnEntryWhoseDeletionJustArrivedIsNotPutBack()
+    {
+        ShareOneEntry("origin", "other");
+        Delete("origin", 1);
+        Sync("origin", 1);
+        Directory.Delete(Assets, recursive: true);
+        AssertEverywhere("missing", "other", "origin");
+        Assert.False(Directory.Exists(Assets));
     }
 
     [Fact]
