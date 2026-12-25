@@ -152,23 +152,23 @@
     {
       "id": "com.typewhisper.deepgram",
       "name": "Deepgram",
-      "version": "1.1.3",
-      "minHostVersion": "1.1.0",
+      "version": "1.1.4",
+      "minHostVersion": "1.3.0",
       "author": "TypeWhisper",
-      "description": "Live and recorded-audio transcription with Deepgram Nova models.",
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugins-v2-deepgram-1.1.3-20260910/com.typewhisper.deepgram-1.1.3-win-x64.zip",
-      "sha256": "dc38d5c01da29dac4cc9d66b5993c5b736cd5cb5cf7ef7ddc04002190a57c15c",
-      "size": 15850,
+      "description": "Deepgram Nova transcription engine",
+      "categories": [
+        "transcription"
+      ],
+      "locality": "cloud",
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-deepgram-v1.1.4/com.typewhisper.deepgram-1.1.4-win-x64.zip",
+      "sha256": "750f7f09b6ebbd2bf3fbe61a470d03b707f6a33b61e8ea4dab4a06297fae0249",
+      "size": 16559,
       "platforms": [
         "windows"
       ],
       "supportedArchitectures": [
         "x64"
-      ],
-      "categories": [
-        "transcription"
-      ],
-      "locality": "cloud"
+      ]
     },
     {
       "id": "com.typewhisper.elevenlabs",
