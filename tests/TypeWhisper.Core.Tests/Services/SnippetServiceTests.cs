@@ -348,7 +348,7 @@ public class SnippetServiceTests : IDisposable
     [Fact]
     public void UpdateSnippet_KeepsUpdatedAtMonotonic()
     {
-        var futureUpdatedAt = new DateTime(2100, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var futureUpdatedAt = DateTime.UtcNow.Date.AddHours(DateTime.UtcNow.Hour + 2);
         _sut.AddSnippet(new Snippet
         {
             Id = "1",
@@ -359,7 +359,7 @@ public class SnippetServiceTests : IDisposable
 
         _sut.UpdateSnippet(_sut.Snippets[0] with { Replacement = "Updated signature" });
 
-        Assert.Equal(futureUpdatedAt.AddTicks(1), _sut.Snippets[0].UpdatedAt);
+        Assert.Equal(futureUpdatedAt.AddMilliseconds(1), _sut.Snippets[0].UpdatedAt);
     }
 
     [Fact]

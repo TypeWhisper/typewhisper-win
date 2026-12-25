@@ -129,6 +129,8 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
         Assert.NotEqual(current, legacy);
         state.KnownLocalItemIds = [legacy];
         state.ExportedItemVersions = new() { [legacy] = state.ExportedItemVersions[current] };
+        var sent = Assert.Single(OperationFiles("win-a"));
+        File.WriteAllText(sent, File.ReadAllText(sent).Replace(current, legacy, StringComparison.Ordinal));
         var before = OperationFiles("win-a").ToHashSet();
 
         await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, Entitled, Date(30));

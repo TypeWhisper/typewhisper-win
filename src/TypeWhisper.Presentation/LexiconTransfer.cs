@@ -104,8 +104,7 @@ public static class LexiconTransfer
             {
                 var existing = local[syncId(entry)].ToArray();
                 var unchanged = Array.Find(existing, item => sameContent(item, entry));
-                // The folder keeps milliseconds, so a change needs at least one more than the entry it replaces.
-                var next = existing.Select(item => updatedAt(item).ToUniversalTime().AddMilliseconds(1)).Append(now).Max();
+                var next = ChangeDate.Next(now, existing.Length == 0 ? null : existing.Max(updatedAt));
                 return with(entry, id(entry), unchanged is null ? next : updatedAt(unchanged));
             }).ToArray(), imported.Count, 0);
         }

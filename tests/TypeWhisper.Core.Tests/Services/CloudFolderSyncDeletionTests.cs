@@ -4,7 +4,10 @@ using TypeWhisper.Core.Services.Sync;
 
 namespace TypeWhisper.Core.Tests.Services;
 
-/// <summary>Deleted dictionary entries and snippets stay deleted, whatever interrupts a pass or arrives late.</summary>
+/// <summary>
+/// Deleted dictionary entries and snippets stay deleted, and changes reach every device, whatever interrupts a pass,
+/// arrives late or comes from a clock that runs ahead.
+/// </summary>
 public sealed class CloudFolderSyncDeletionTests : IDisposable
 {
     private static readonly PaidEntitlements Entitled = new(true);
@@ -326,6 +329,149 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
         Assert.Equal(editedHere, Assert.Single(store.Entries).IsEnabled);
     }
 
+    // The entry comes from a device whose clock is three minutes ahead, and is changed here at once.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ChangeOfAnEntryDatedAheadReachesEveryDevice(bool snippet, bool delete)
+    {
+        var ahead = Start.AddMinutes(3);
+        Write("ahead", snippet ? CloudFolderSyncOperation.UpsertSnippet(Text("word", ahead), UserDataSyncIdentity.SnippetItemId("word"), "ahead", "first")
+            : CloudFolderSyncOperation.UpsertDictionary(Term("word", ahead), Id("word"), "ahead", "first"));
+        var stores = new Dictionary<string, Store> { ["pc"] = new(), ["mac"] = new(), ["ahead"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State);
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start);
+        Assert.All(stores.Values, store => Assert.Equal(["word"], store.Keys));
+
+        var changedAt = Start.AddSeconds(10); var pc = stores["pc"];
+        if (delete) pc.Clear();
+        else if (snippet) pc.Texts[0] = pc.Texts[0] with { IsEnabled = false, UpdatedAt = ChangeDate.Next(changedAt, pc.Texts[0].UpdatedAt) };
+        else pc.Entries[0] = pc.Entries[0] with { IsEnabled = false, UpdatedAt = ChangeDate.Next(changedAt, pc.Entries[0].UpdatedAt) };
+        await AssertEverywhere(stores, states, changedAt, delete ? [] : ["word off"]);
+    }
+
+    // An entry added again must outrank its deletion, which is dated after the entry it removed.
+    [Theory]
+    [InlineData("pc")]
+    [InlineData("mac")]
+    public async Task EntryAddedAgainAfterADeletionDatedAheadReachesEveryDevice(string adding)
+    {
+        var stores = new Dictionary<string, Store> { ["pc"] = new(Term("word", Start.AddMinutes(3))), ["mac"] = new(), ["third"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State);
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start);
+        stores["pc"].Clear();
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start.AddSeconds(10));
+        Assert.All(stores.Values, store => Assert.Empty(store.Keys));
+
+        stores[adding].Entries.Add(Term("word", Start.AddSeconds(20)) with { IsEnabled = false });
+        await AssertEverywhere(stores, states, Start.AddSeconds(20), ["word off"]);
+    }
+
+    // Otherwise a device that was off for a while would bring back what was deleted in the meantime.
+    [Fact]
+    public async Task EntryAddedBeforeTheDeletionWasReceivedDoesNotOutbidIt()
+    {
+        var stores = new Dictionary<string, Store> { ["pc"] = new(Term("word", Start.AddMinutes(3))), ["mac"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State);
+        await Sync(stores["pc"], states["pc"], Start);
+        stores["pc"].Clear(); await Sync(stores["pc"], states["pc"], Start.AddSeconds(10));
+        stores["mac"].Entries.Add(Term("word", Start.AddSeconds(20)));
+        await AssertEverywhere(stores, states, Start.AddSeconds(20), []);
+    }
+
+    // Files dated that far ahead wait. The own deletion must not remove the new entry once its time has come.
+    [Fact]
+    public async Task EntryAddedAgainWhileItsDeletionIsHeldBackStays()
+    {
+        var stores = new Dictionary<string, Store> { ["pc"] = new(Term("word", Start.AddHours(1))), ["mac"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State); var (pc, state) = (stores["pc"], states["pc"]);
+        await Sync(pc, state, Start);
+        pc.Clear(); await Sync(pc, state, Start.AddMinutes(1));
+        pc.Entries.Add(Term("word", Start.AddMinutes(2)) with { IsEnabled = false }); await Sync(pc, state, Start.AddMinutes(2));
+        await Sync(pc, state, Start.AddMinutes(30));
+        Assert.Equal(["word off"], pc.States);
+
+        await AssertEverywhere(stores, states, Start.AddHours(1).AddMinutes(1), ["word off"]);
+    }
+
+    // In 2099 the date is ignored and the change arrives at once. An hour ahead it can only arrive later.
+    [Theory]
+    [InlineData(24 * 365 * 73, 2)]
+    [InlineData(1, 61)]
+    public async Task ChangeOfAnEntryWithTheWrongDateIsNotLost(int hoursAhead, int arrivesAfterMinutes)
+    {
+        var stores = new Dictionary<string, Store> { ["pc"] = new(Term("word", Start.AddHours(hoursAhead))), ["mac"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State); var pc = stores["pc"];
+        await Sync(pc, states["pc"], Start);
+        pc.Entries[0] = pc.Entries[0] with { IsEnabled = false, UpdatedAt = ChangeDate.Next(Start.AddMinutes(1), pc.Entries[0].UpdatedAt) };
+        await Sync(pc, states["pc"], Start.AddMinutes(1));
+        Assert.Equal(["word off"], pc.States);
+        await AssertEverywhere(stores, states, Start.AddMinutes(arrivesAfterMinutes), ["word off"]);
+    }
+
+    // The first pass sent the entry with a date after the deletion, but ended before the entry here received that date.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangeAfterAnInterruptedPassOutranksWhatThatPassSent(bool changedAgain)
+    {
+        var stores = new Dictionary<string, Store> { ["pc"] = new(Term("word", Start.AddMinutes(3))), ["mac"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State); var pc = stores["pc"];
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start);
+        pc.Clear(); await Sync(pc, states["pc"], Start.AddSeconds(10));
+        pc.Entries.Add(Term("word", Start.AddSeconds(20)));
+        pc.BeforeApply = () => throw new IOException("full");
+        // One pass that ends before its progress is saved, and one that ends after.
+        var saved = CloudFolderSyncJson.Serialize(states["pc"]);
+        await Assert.ThrowsAsync<IOException>(() => Sync(pc, states["pc"], Start.AddSeconds(20)));
+        var files = OperationFiles("pc").Length;
+        states["pc"] = CloudFolderSyncJson.Deserialize<CloudFolderSyncState>(saved)!;
+        await Assert.ThrowsAsync<IOException>(() => Sync(pc, states["pc"], Start.AddSeconds(21)));
+        Assert.Equal(files, OperationFiles("pc").Length);
+        pc.BeforeApply = null;
+
+        if (changedAgain) pc.Entries[0] = pc.Entries[0] with { IsEnabled = false, UpdatedAt = Start.AddSeconds(30) };
+        await AssertEverywhere(stores, states, Start.AddSeconds(30), [changedAgain ? "word off" : "word"]);
+    }
+
+    // Windows 1.3 gave this entry another ID, so the deletion of the Mac did not reach it. Sending it again under the new
+    // ID is no change by the user.
+    [Fact]
+    public async Task EntrySentAgainUnderItsNewIdDoesNotOutbidADeletion()
+    {
+        const string word = "Straße";
+        var pc = new Store(Term(word, Start)); var state = State("pc");
+        var legacyId = "dictionary:term:" + Convert.ToBase64String("straße"u8).TrimEnd('=');
+        Assert.NotEqual(legacyId, Id(word));
+        state.KnownLocalItemIds.Add(legacyId); state.AppliedOperationIds.Add("deletion");
+        state.ExportedItemVersions[legacyId] = CloudFolderSyncEngine.RecordsFrom(pc.Snapshot())[Id(word)].Version;
+        Write("mac", CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, Id(word), "mac", Start.AddHours(1), "deletion"));
+
+        await Sync(pc, state, Start.AddHours(2));
+        var other = new Store(); await Sync(other, State("other"), Start.AddHours(3));
+
+        Assert.Equal([word], pc.Keys);
+        Assert.Empty(other.Keys);
+    }
+
+    /// <summary>All devices, and one that joins later, end with the same entries and then write nothing more.</summary>
+    private async Task AssertEverywhere(Dictionary<string, Store> stores, Dictionary<string, CloudFolderSyncState> states, DateTime from, string[] expected)
+    {
+        stores["new"] = new(); states["new"] = State("new");
+        foreach (var at in new[] { from, from.AddSeconds(10), from.AddMinutes(10) })
+        {
+            foreach (var (device, store) in stores) await Sync(store, states[device], at);
+            if (at != from) Assert.All(stores.Values, store => Assert.Equal(expected, store.States));
+        }
+        foreach (var (device, store) in stores)
+        {
+            var quiet = await Sync(store, states[device], from.AddMinutes(11));
+            Assert.Equal((0, 0), (quiet.OperationsWritten, quiet.MutationsApplied));
+        }
+    }
+
     private static Task Interrupt(PersistedCloudFolderSync client) => Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
         client.SyncAsync(() => true, (_, _) => throw new OperationCanceledException()));
 
@@ -378,6 +524,8 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
         public Store(UserDataSyncSnippet snippet) => Texts.Add(snippet);
         public string[] Keys => Entries.Select(entry => entry.Original).Concat(Texts.Select(snippet => snippet.Trigger)).Order(StringComparer.Ordinal).ToArray();
         public string[] Contents => Entries.Select(entry => entry.Replacement!).Concat(Texts.Select(snippet => snippet.Replacement)).ToArray();
+        public string[] States => Entries.Select(entry => entry.Original + (entry.IsEnabled ? "" : " off"))
+            .Concat(Texts.Select(snippet => snippet.Trigger + (snippet.IsEnabled ? "" : " off"))).ToArray();
         public void Clear() { Entries.Clear(); Texts.Clear(); }
         public UserDataSyncSnapshot Snapshot() => new(Entries.ToArray(), Texts.ToArray());
         public void Apply(IReadOnlyList<UserDataSyncMutation> mutations)

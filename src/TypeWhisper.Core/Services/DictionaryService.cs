@@ -115,7 +115,7 @@ public sealed class DictionaryService : IDictionaryService
         if (idx >= 0)
         {
             var existing = _cache[idx];
-            _cache[idx] = BackfillTimestamps(entry) with { UpdatedAt = NextUpdatedAt(existing.UpdatedAt) };
+            _cache[idx] = BackfillTimestamps(entry) with { UpdatedAt = ChangeDate.Next(existing.UpdatedAt) };
         }
         TryCommitMutation(rollback);
     }
@@ -359,7 +359,7 @@ public sealed class DictionaryService : IDictionaryService
                     {
                         Original = desiredTerm,
                         IsEnabled = true,
-                        UpdatedAt = NextUpdatedAt(entry.UpdatedAt)
+                        UpdatedAt = ChangeDate.Next(entry.UpdatedAt)
                     };
                     _cache[idx] = updated;
                     touchedTerms.Add(updated);
@@ -458,7 +458,7 @@ public sealed class DictionaryService : IDictionaryService
                     Replacement = replacement,
                     CaseSensitive = caseSensitive,
                     IsEnabled = true,
-                    UpdatedAt = NextUpdatedAt(existing.UpdatedAt)
+                    UpdatedAt = ChangeDate.Next(existing.UpdatedAt)
                 };
             }
         }
@@ -959,13 +959,6 @@ public sealed class DictionaryService : IDictionaryService
         var createdAt = entry.CreatedAt == default ? DateTime.UtcNow : NormalizeUtc(entry.CreatedAt);
         var updatedAt = entry.UpdatedAt == default ? createdAt : NormalizeUtc(entry.UpdatedAt);
         return entry with { CreatedAt = createdAt, UpdatedAt = updatedAt };
-    }
-
-    private static DateTime NextUpdatedAt(DateTime previousUpdatedAt)
-    {
-        var previous = previousUpdatedAt == default ? DateTime.UtcNow : NormalizeUtc(previousUpdatedAt);
-        var now = DateTime.UtcNow;
-        return now > previous ? now : previous.AddTicks(1);
     }
 
     private static DateTime NormalizeUtc(DateTime date) =>

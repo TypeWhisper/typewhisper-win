@@ -432,8 +432,10 @@ public static partial class CloudFolderSyncEngine
                 if (version is not null) state.ExportedItemVersions[id] = version;
             }
         }
+        var written = 0;
         if (localOperations.Count > 0)
         {
+            var unsent = DateAfterKnownChanges(localOperations, initialRecords, ReadOperations(operationsPath, cancellationToken).Operations, state, syncNow);
             // A new entry counts as known before its file can be in the folder. If the pass ends in between and the
             // entry is deleted here, its deletion is published and the file cannot bring it back. It does not count
             // as sent, so it is written again if it is still here.
@@ -446,7 +448,8 @@ public static partial class CloudFolderSyncEngine
                     .Concat(added.Select(id => KeyValuePair.Create(id, UnsentVersion))));
                 saveProgress?.Invoke();
             }
-            Write(localOperations, deviceOperationsPath, syncNow);
+            Write(unsent, deviceOperationsPath, syncNow);
+            written = unsent.Count;
             // From here on the folder holds every local entry and deletion, whatever happens to the rest of the pass.
             Remember(initialRecords.Keys, initialRecords.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Version)));
             saveProgress?.Invoke();
@@ -505,7 +508,7 @@ public static partial class CloudFolderSyncEngine
 
         return Task.FromResult(new CloudFolderSyncResult(
             operations.Count,
-            localOperations.Count,
+            written,
             mutations.Count,
             syncNow,
             plan.HeldItemIds.Count));
@@ -593,8 +596,9 @@ public static partial class CloudFolderSyncEngine
 
     // Versions truncate the local time, while operations round it, so an operation can be a millisecond later.
     private static bool IsExportedVersion(string? version, DateTime updatedAt) =>
-        version?[(version.LastIndexOf('|') + 1)..] is { } time &&
-        (time == VersionString(updatedAt) || time == VersionString(updatedAt.AddMilliseconds(-1)));
+        VersionDate(version) is { } time && (time == VersionString(updatedAt) || time == VersionString(updatedAt.AddMilliseconds(-1)));
+
+    private static string? VersionDate(string? version) => version?[(version.LastIndexOf('|') + 1)..];
 
     // The folded version-1 ID of a correction, followed by the one Windows 1.3 and older used if it differs.
     private static IEnumerable<string> FoldedIds(UserDataSyncDictionaryEntry entry) => new[]
@@ -985,6 +989,80 @@ public static partial class CloudFolderSyncEngine
         }
 
         return operations;
+    }
+
+    /// <summary>
+    /// Dates the changes made here after every change of the same entry this device knows, or they would lose against one
+    /// from a clock that runs ahead. An unknown one is not outbid: it can be a deletion made while this device was off.
+    /// Leaves out what an interrupted pass already sent.
+    /// </summary>
+    private static IReadOnlyList<CloudFolderSyncOperation> DateAfterKnownChanges(
+        IReadOnlyList<CloudFolderSyncOperation> localOperations,
+        IReadOnlyDictionary<string, CloudFolderSyncRecord> records,
+        IReadOnlyList<CloudFolderSyncOperation> folder,
+        CloudFolderSyncState state,
+        DateTime now)
+    {
+        var knownChanges = folder.Where(operation =>
+                (operation.DeviceId == state.DeviceId || state.AppliedOperationIds.Contains(operation.OperationId)) &&
+                IsValidOperation(operation) && !ChangeDate.IsFarAhead(operation.UpdatedAt, now))
+            .ToLookup(operation => operation.ItemId, StringComparer.Ordinal);
+        var unsent = new List<CloudFolderSyncOperation>();
+        foreach (var operation in localOperations)
+        {
+            var known = knownChanges[operation.ItemId];
+            if (operation.Kind == CloudFolderSyncOperationKind.Delete)
+            {
+                // The state that was deleted. Its file can be gone, and its version can be a millisecond early.
+                var deleted = Newest(known)?.UpdatedAt;
+                if (CloudFolderSyncTime.TryParse(VersionDate(state.ExportedItemVersions.GetValueOrDefault(operation.ItemId)) ?? "", out var synced) && !(deleted >= synced))
+                    deleted = synced.AddMilliseconds(1);
+                var deletedAt = ChangeDate.Next(now, deleted);
+                unsent.Add(operation with { UpdatedAt = deletedAt, DeletedAt = deletedAt });
+                continue;
+            }
+
+            var record = records[operation.ItemId];
+            var sent = known.Where(change => change.DeviceId == state.DeviceId);
+            var newest = Newest(sent.Concat(known.Where(change => change.Kind == CloudFolderSyncOperationKind.Delete)));
+            if (newest is not null && (record.UpdatedAt < newest.UpdatedAt ||
+                record.UpdatedAt == newest.UpdatedAt && newest.Kind == CloudFolderSyncOperationKind.Delete) && IsChangedHere(record))
+            {
+                if (!IsSameChange(operation, newest, ignoreDate: true))
+                    unsent.Add(WithDate(operation, newest.UpdatedAt.AddMilliseconds(1)));
+            }
+            else if (!sent.Any(change => IsSameChange(operation, change, ignoreDate: false)))
+                unsent.Add(operation);
+        }
+        return unsent;
+
+        static CloudFolderSyncOperation? Newest(IEnumerable<CloudFolderSyncOperation> changes)
+        {
+            CloudFolderSyncOperation? newest = null;
+            foreach (var change in changes)
+                if (newest is null || Prefers(change, newest)) newest = change;
+            return newest;
+        }
+
+        // Entries that are only sent again, in a newer format or under the ID that replaced an old one, keep their date.
+        bool IsChangedHere(CloudFolderSyncRecord record) =>
+            (record.Dictionary is { } entry ? FoldedIds(entry) : [UserDataSyncIdentity.LegacySnippetItemId(record.Snippet!.Trigger)])
+            .Prepend(record.ItemId)
+            .All(id => VersionDate(state.ExportedItemVersions.GetValueOrDefault(id)) != VersionDate(record.Version));
+    }
+
+    private static CloudFolderSyncOperation WithDate(CloudFolderSyncOperation operation, DateTime updatedAt) => operation with
+    {
+        UpdatedAt = updatedAt,
+        Dictionary = operation.Dictionary is { } dictionary ? dictionary with { UpdatedAt = updatedAt } : null,
+        Snippet = operation.Snippet is { } snippet ? snippet with { UpdatedAt = updatedAt } : null
+    };
+
+    private static bool IsSameChange(CloudFolderSyncOperation first, CloudFolderSyncOperation second, bool ignoreDate)
+    {
+        return Text(first) == Text(second);
+        string Text(CloudFolderSyncOperation operation) =>
+            CloudFolderSyncJson.Serialize((ignoreDate ? WithDate(operation, default) : operation) with { OperationId = "" });
     }
 
     private sealed record MutationPlan(

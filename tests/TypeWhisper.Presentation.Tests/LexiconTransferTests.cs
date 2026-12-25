@@ -163,12 +163,12 @@ public sealed class LexiconTransferTests : IDisposable
     public void ReplacingKeepsTheDateOfUnchangedEntriesAndRaisesThatOfChangedOnes(bool snippets)
     {
         Directory.CreateDirectory(_directory);
-        // Another device's clock can be a few minutes ahead.
-        var ahead = DateTime.UtcNow.AddMinutes(4);
+        // Another device's clock can be ahead.
+        var ahead = DateTime.UtcNow.Date.AddHours(DateTime.UtcNow.Hour + 2);
         File.WriteAllText(DictionaryPath, LexiconTransfer.WriteDictionary([Word("one", "same"), Word("two", "changed"), Word("three", "ahead") with { UpdatedAt = ahead }, Word("four", "gone")]));
         File.WriteAllText(SnippetPath, LexiconTransfer.WriteSnippets([Snippet("one", "same"), Snippet("two", "changed"), Snippet("three", "ahead") with { UpdatedAt = ahead }, Snippet("four", "gone")]));
         var store = new Lexicon(DictionaryPath, SnippetPath);
-        var old = SavedAt.AddYears(-1); var before = DateTime.UtcNow;
+        var old = SavedAt.AddYears(-1); var before = DateTime.UtcNow.AddMilliseconds(-1);
         Assert.Null(store.Import(snippets
             ? LexiconTransfer.WriteSnippets([Snippet("one", "same") with { CreatedAt = old, UpdatedAt = old, UsageCount = 3 }, Snippet("two", "changed") with { Tags = "mail" }, Snippet("three", "ahead") with { Tags = "mail" }])
             : LexiconTransfer.WriteDictionary([Word("one", "same") with { CreatedAt = old, UpdatedAt = old, UsageCount = 3 }, Word("two", "changed") with { IsEnabled = false }, Word("three", "ahead") with { IsEnabled = false }]),
@@ -177,8 +177,26 @@ public sealed class LexiconTransferTests : IDisposable
         var entries = Read(snippets);
         Assert.Equal(["same", "changed", "ahead"], entries.Select(entry => entry.Key));
         Assert.Equal((SavedAt, old, 3), (entries[0].UpdatedAt, entries[0].CreatedAt, entries[0].UsageCount));
-        Assert.InRange(entries[1].UpdatedAt, before, DateTime.UtcNow);
+        Assert.InRange(entries[1].UpdatedAt, before, DateTime.UtcNow.AddMilliseconds(1));
         Assert.Equal(ahead.AddMilliseconds(1), entries[2].UpdatedAt);
+    }
+
+    // Another device's clock can be ahead. An edit dated before the entry would lose on every other device.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SavedEditIsNewerThanAnEntryDatedAhead(bool snippets)
+    {
+        Directory.CreateDirectory(_directory);
+        var ahead = DateTime.UtcNow.Date.AddHours(DateTime.UtcNow.Hour + 2);
+        File.WriteAllText(DictionaryPath, LexiconTransfer.WriteDictionary([Word("one", "entry") with { UpdatedAt = ahead }]));
+        File.WriteAllText(SnippetPath, LexiconTransfer.WriteSnippets([Snippet("one", "entry") with { UpdatedAt = ahead }]));
+        var store = new Lexicon(DictionaryPath, SnippetPath);
+
+        Assert.Null(store.Save(store.Entries.Single(entry => entry.Kind == LexiconKind.Snippet == snippets) with { Enabled = false }));
+
+        var saved = Assert.Single(Read(snippets));
+        Assert.Equal((ahead.AddMilliseconds(1), false), (saved.UpdatedAt, saved.IsEnabled));
     }
 
     [Fact]

@@ -12,12 +12,12 @@ internal static class HistoryDeletionSync
     internal static HistoryActions CreateActions(IHistoryService history, Func<HistorySyncState> state, Action<HistorySyncState> save)
     {
         var actions = new HistoryActions(history);
-        actions.ExplicitlyDeleted += (ids, deletedAt) =>
+        actions.ExplicitlyDeleted += dates =>
         {
             var current = state();
-            if (!current.Enabled || ids.Count == 0) return;
+            if (!current.Enabled || dates.Count == 0) return;
             var deletions = new Dictionary<string, DateTime>(current.ExplicitDeletions, StringComparer.Ordinal);
-            foreach (var id in ids) deletions[HistoryFolderSync.SyncId(id).ToString()] = deletedAt;
+            foreach (var (id, deletedAt) in dates) deletions[HistoryFolderSync.SyncId(id).ToString()] = deletedAt;
             save(current with { ExplicitDeletions = deletions });
         };
         return actions;
