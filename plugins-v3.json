@@ -834,23 +834,23 @@
     {
       "id": "com.typewhisper.supertonic-tts",
       "name": "Supertonic TTS",
-      "version": "1.2.2",
-      "minHostVersion": "1.1.4",
+      "version": "1.2.3",
+      "minHostVersion": "1.3.0",
       "author": "TypeWhisper",
       "description": "Local Supertonic 3 text-to-speech provider. Downloads OpenRAIL-M model assets on demand and runs synthesis on-device with ONNX Runtime.",
       "categories": [
         "tts"
       ],
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-supertonic-tts-v1.2.2/com.typewhisper.supertonic-tts-1.2.2-win-x64.zip",
-      "sha256": "401f3c4f8c78a5ff6b893f528ee98dab7760ec3e77d8fd7423111e7ba0daa669",
-      "size": 159683297,
+      "locality": "local",
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-supertonic-tts-v1.2.3/com.typewhisper.supertonic-tts-1.2.3-win-x64.zip",
+      "sha256": "e712b6d060fd1589b90d2625478726a6d6a5d1f718e675b1e66ff36ad72a3f26",
+      "size": 184785726,
       "platforms": [
         "windows"
       ],
       "supportedArchitectures": [
         "x64"
-      ],
-      "locality": "local"
+      ]
     },
     {
       "id": "com.typewhisper.voxtral-local",
