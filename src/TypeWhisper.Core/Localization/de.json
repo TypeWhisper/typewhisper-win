@@ -3335,5 +3335,6 @@
   "Installing · {0:0}%": "Wird installiert · {0:0} %",
   "{0} · replaces the running download": "{0} · ersetzt den laufenden Download",
   "The speech model is still loading. You can start as soon as it is ready.": "Das Sprachmodell lädt noch. Sobald es fertig ist, kannst du loslegen.",
-  "Almost done…": "Gleich fertig …"
+  "Almost done…": "Gleich fertig …",
+  "This provider chooses the language itself.": "Dieser Anbieter bestimmt die Sprache selbst."
 }

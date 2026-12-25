@@ -9,11 +9,11 @@ namespace TypeWhisper.WinUI;
 public sealed partial class SetupWizard
 {
     private const string EnginePrefix = "engine:", ProviderPrefix = "provider:", MorePlugins = "plugins";
-    // What the user picked under "Use other speech recognition"; without a pick the language decides.
+    // The option picked under "Use other speech recognition"; without a pick the language decides.
     private string? _picked;
     private bool _pickedForLanguage;
     private string _language;
-    private SettingsRow? _engineRow;
+    private SettingsRow? _engineRow, _languageRow;
     private ChoicePicker? _enginePicker, _languagePicker;
     private ProgressBar? _engineProgress;
     private HandCursorButton? _cancelInstallation;
@@ -21,8 +21,8 @@ public sealed partial class SetupWizard
     private ContentControl? _providerSettings;
     private string? _renderedProvider;
     private bool _switching;
-    // The plugin whose state the page shows; a download of another one goes on meanwhile.
-    private string? _shownPlugin;
+    // The option whose state the page shows; a download of another one goes on meanwhile.
+    private string? _shownOption;
     private SetupInstallation? _watched;
 
     // Either one of the recommended engines, or a provider that is already installed.
@@ -42,22 +42,29 @@ public sealed partial class SetupWizard
     private string StartLanguage() => !Ready ? SetupEngine.StartLanguage(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName)
         : _session.SelectedLanguages is [var single] ? single : "auto";
 
-    private string? ActivePluginId => _session.DictationProviders.FirstOrDefault(item => item.Id == _session.ActiveProviderId)?.PluginId;
+    private DictationProviderOption? ActiveProvider(IReadOnlyList<DictationProviderOption> providers) =>
+        providers.FirstOrDefault(item => item.Id == _session.ActiveProviderId);
 
-    private EngineOption EngineFor(string pluginId, IReadOnlyList<DictationProviderOption> providers)
-    {
-        var provider = providers.FirstOrDefault(item => item.PluginId == pluginId);
-        var engine = SetupEngine.All.FirstOrDefault(item => item.PluginId == pluginId);
-        if (engine is null && provider is null) engine = SetupEngine.For(_language);
-        return new(engine is not null ? EnginePrefix + engine.PluginId : ProviderPrefix + provider!.Id, engine?.PluginId ?? provider!.PluginId, engine, provider);
-    }
+    private static EngineOption OptionFor(SetupEngine engine, IReadOnlyList<DictationProviderOption> providers) =>
+        new(EnginePrefix + engine.PluginId, engine.PluginId, engine, providers.FirstOrDefault(item => item.PluginId == engine.PluginId));
+
+    // A plugin can offer several providers, such as one for each connection, so the provider's own id counts.
+    private static EngineOption OptionFor(DictationProviderOption provider, IReadOnlyList<DictationProviderOption> providers) =>
+        SetupEngine.All.FirstOrDefault(item => item.PluginId == provider.PluginId) is { } engine ? OptionFor(engine, providers)
+            : new(ProviderPrefix + provider.Id, provider.PluginId, null, provider);
+
+    // Null once the picked provider is gone.
+    private EngineOption? Picked(IReadOnlyList<DictationProviderOption> providers) =>
+        SetupEngine.All.FirstOrDefault(item => EnginePrefix + item.PluginId == _picked) is { } engine ? OptionFor(engine, providers)
+            : providers.FirstOrDefault(item => ProviderPrefix + item.Id == _picked) is { } provider ? OptionFor(provider, providers) : null;
 
     private EngineOption CurrentEngine(IReadOnlyList<DictationProviderOption> providers)
     {
-        if (LocalDictationSession.TranscriptionSelectionLocked && ActivePluginId is { } required) return EngineFor(required, providers);
-        if (_picked is not null) return EngineFor(_picked, providers);
-        if (SetupInstallation.Latest is { Running: true } running) return EngineFor(running.Engine.PluginId, providers);
-        return EngineFor(Ready && ActivePluginId is { } active ? active : SetupEngine.For(_language).PluginId, providers);
+        var active = ActiveProvider(providers);
+        if (LocalDictationSession.TranscriptionSelectionLocked && active is not null) return OptionFor(active, providers);
+        if (Picked(providers) is { } picked) return picked;
+        if (SetupInstallation.Latest is { Running: true } running) return OptionFor(running.Engine, providers);
+        return Ready && active is not null ? OptionFor(active, providers) : OptionFor(SetupEngine.For(_language), providers);
     }
 
     private void RenderEngine()
@@ -66,7 +73,8 @@ public sealed partial class SetupWizard
         _languagePicker = new ChoicePicker();
         _languagePicker.Configure(Loc.T("Spoken language"), "language", Loc.T("Spoken language"));
         _languagePicker.SelectionChanged += SelectLanguage;
-        language.Add(new SettingsRow().Set(Loc.T("Which language do you speak?"), "", _languagePicker).Icon("language"));
+        _languageRow = new SettingsRow().Set(Loc.T("Which language do you speak?"), "", _languagePicker).Icon("language");
+        language.Add(_languageRow);
         _pickers.Add(_languagePicker);
         _body.Children.Add(language);
 
@@ -99,12 +107,13 @@ public sealed partial class SetupWizard
         // Policy may require a model that is not on this PC yet. Setup downloads that one.
         var required = locked ? _session.EnforcedModelId : null;
         if (required is not null && option.Engine is { } known) option = option with { Engine = Required(known, required, option.Provider) };
-        _shownPlugin = option.PluginId;
-        var latest = SetupInstallation.Latest is { } ended && ended.Engine.PluginId == option.PluginId ? ended : null;
+        _shownOption = option.Id;
+        var latest = SetupInstallation.Latest is { } ended && EnginePrefix + ended.Engine.PluginId == option.Id ? ended : null;
         var replaces = SetupInstallation.Latest is { Running: true } && latest is null;
         var running = latest is { Running: true };
-        var active = Ready && ActivePluginId == option.PluginId;
-        var loading = !running && !active && ActivePluginId == option.PluginId && _session.OverlayState.Phase == DictationPhase.LoadingModel;
+        var selected = option.Provider is { } provided && provided.Id == _session.ActiveProviderId;
+        var active = Ready && selected;
+        var loading = !running && !active && selected && _session.OverlayState.Phase == DictationPhase.LoadingModel;
         var downloaded = Downloaded(option);
         // Policy may refuse the download or the provider; the reason stands where the size would.
         var refusal = locked && !active && (required is null || option.Engine is null) ? _session.SelectionLockReason() ?? Loc.T("Managed by your organization")
@@ -127,7 +136,13 @@ public sealed partial class SetupWizard
         _engineProgress.IsIndeterminate = running && latest!.Progress is null;
         if (latest?.Progress is { } progress) _engineProgress.Value = progress;
 
-        ShowLanguages();
+        if (active && !running)
+        {
+            // From here on the page shows the language dictation really uses.
+            _language = StartLanguage();
+            _error = latest?.TakeLanguageError() ?? _error;
+        }
+        ShowLanguages(active);
         ShowEngines(providers, option, locked || _switching);
         ShowProviderSettings(option, active);
 
@@ -179,15 +194,17 @@ public sealed partial class SetupWizard
     private async Task UseProviderAsync(DictationProviderOption provider)
     {
         var model = provider.Models.FirstOrDefault(item => item.Id == provider.SelectedModelId && item.Ready) ?? provider.Models.First(item => item.Ready);
+        // Each provider remembers its own language, so the one on the page has to go along.
+        var language = _language;
         _switching = true; _error = null; Refresh();
-        try { _error = await _session.SelectProviderModelAsync(provider.Id, model.Id); }
+        try { _error = await _session.SelectProviderModelAsync(provider.Id, model.Id) ?? SetupInstallation.ApplyLanguage(_session, language); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _error = Loc.T("Model selection failed: {0}", ex.Message); }
         finally { _switching = false; if (!_closing) Refresh(); }
     }
 
-    private void ShowLanguages()
+    private void ShowLanguages(bool active)
     {
-        var several = Ready && _session.SelectedLanguages is { Count: > 1 } selected ? string.Join(", ", selected.Select(SpokenLanguageEditor.LanguageName)) : null;
+        var several = active && _session.SelectedLanguages is { Count: > 1 } selected ? string.Join(", ", selected.Select(SpokenLanguageEditor.LanguageName)) : null;
         var likely = global::Windows.System.UserProfile.GlobalizationPreferences.Languages.Select(tag => tag.Split('-')[0])
             .Append(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName).Concat(["en", "es", "fr", "de", "pt"]).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var choices = SetupEngine.AllLanguages.Select(code => (Code: code, Name: SpokenLanguageEditor.LanguageName(code)))
@@ -198,6 +215,8 @@ public sealed partial class SetupWizard
             .Prepend(new("auto", Loc.T("Automatic"), Loc.T("Recognizes the language while you speak")) { Likely = true }).ToArray();
         _languagePicker!.SetOptions(choices, several is null ? _language : "", several);
         _languagePicker.IsEnabled = !_switching;
+        // Such a provider takes no language, so the one chosen before does not count for it.
+        _languageRow!.Description = active && _session.SelectableLanguages.Count == 0 ? Loc.T("This provider chooses the language itself.") : "";
     }
 
     private void SelectLanguage(string language)
@@ -210,7 +229,7 @@ public sealed partial class SetupWizard
         if (takes && coming is not null) coming.Language = language;
         else if (takes && Ready) _error = _session.SelectLanguages(language == "auto" ? [] : [language]);
         // The model does not know the language, so setup recommends one that does.
-        if (!takes) { _picked = SetupEngine.For(language).PluginId; _pickedForLanguage = true; }
+        if (!takes) { _picked = EnginePrefix + SetupEngine.For(language).PluginId; _pickedForLanguage = true; }
         else if (_pickedForLanguage || !Ready || coming is not null) { _picked = null; _pickedForLanguage = false; }
         Refresh();
     }
@@ -218,7 +237,7 @@ public sealed partial class SetupWizard
     // Whether the active engine recognizes the language. The session also lists languages an engine only formats, so
     // for its own engines setup goes by what it knows about them.
     private bool Recognizes(string language) => language == "auto" ? _session.DetectsLanguage
-        : SetupEngine.All.FirstOrDefault(engine => engine.PluginId == ActivePluginId)?.Recognizes(language) ?? _session.SelectableLanguages.Contains(language);
+        : SetupEngine.All.FirstOrDefault(engine => engine.PluginId == ActiveProvider(_session.DictationProviders)?.PluginId)?.Recognizes(language) ?? _session.SelectableLanguages.Contains(language);
 
     private void ShowEngines(IReadOnlyList<DictationProviderOption> providers, EngineOption current, bool busy)
     {
@@ -238,8 +257,7 @@ public sealed partial class SetupWizard
         if (_closing) return;
         if (id == MorePlugins) { _exit("Integrations"); return; }
         _error = null; _pickedForLanguage = false;
-        _picked = id.StartsWith(EnginePrefix, StringComparison.Ordinal) ? id[EnginePrefix.Length..]
-            : _session.DictationProviders.FirstOrDefault(provider => ProviderPrefix + provider.Id == id)?.PluginId;
+        _picked = id;
         Refresh();
     }
 

@@ -231,7 +231,7 @@ public sealed partial class SetupWizard : UserControl
     private void RefreshBars()
     {
         var installation = SetupInstallation.Latest is { Running: true } running ? running : null;
-        if (_state.Step == SetupState.Engine && installation?.Engine.PluginId != _shownPlugin) installation = null;
+        if (_state.Step == SetupState.Engine && installation is not null && EnginePrefix + installation.Engine.PluginId != _shownOption) installation = null;
         var processing = _state.Step == SetupState.Dictation && _session.OverlayState.Phase == DictationPhase.Processing;
         _bars.Progress = installation?.Progress;
         _bars.Working = processing || installation is { Progress: null };

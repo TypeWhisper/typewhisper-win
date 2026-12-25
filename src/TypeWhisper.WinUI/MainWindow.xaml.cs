@@ -229,6 +229,7 @@ public sealed partial class MainWindow : Window
         await DrainRecoveryViewsAsync();
         // Begin all cancellation requests before awaiting any drain.
         var api = _httpApi.ShutdownAsync();
+        var setup = SetupInstallation.ShutdownAsync();
         var session = _dictation.ShutdownAsync();
         var files = _fileTranscription?.ShutdownAsync() ?? Task.CompletedTask;
         _historyWindow?.CloseForShutdown();
@@ -238,7 +239,7 @@ public sealed partial class MainWindow : Window
         var setupImport = ShutdownSettingsImportsAsync();
         var historySearch = _services.HistorySearch.StopAsync();
         await Task.WhenAll(WinUIPremiumAccount.ShutdownAsync(), WinUICloudSync.ShutdownAsync(), WinUILicensing.ShutdownAsync(), api, session, files, workflows, lexicon, reviews, _profileUiDrain ?? Task.CompletedTask, _dictationInput?.Completion ?? Task.CompletedTask,
-            _dictationInitialization ?? Task.CompletedTask, setupImport, historySearch);
+            _dictationInitialization ?? Task.CompletedTask, setupImport, setup, historySearch);
         _liveOverlay?.Close();
     });
     internal void ShowShutdownFailure()

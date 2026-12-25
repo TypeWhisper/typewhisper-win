@@ -14,12 +14,14 @@ internal sealed class SetupInstallation
 
     /// <summary>The running installation, or the one that ended last.</summary>
     internal static SetupInstallation? Latest { get; private set; }
+    private static bool _shutDown;
 
     private readonly LocalDictationSession _session;
     private readonly CancellationTokenSource _cancellation = new();
     private Task _run = Task.CompletedTask;
     // How much of the plugin is there in percent, or -1 while that is unknown.
     private volatile int _installed = -1;
+    private string? _languageError;
 
     private SetupInstallation(LocalDictationSession session, SetupEngine engine, string language)
     {
@@ -55,8 +57,19 @@ internal sealed class SetupInstallation
         running?.Cancel();
         var installation = new SetupInstallation(session, engine, language);
         Latest = installation;
+        if (_shutDown) installation.Cancel();
         installation._run = installation.RunAsync(running?._run ?? Task.CompletedTask);
         return installation;
+    }
+
+    /// <summary>Cancels what runs and waits for it, so nothing writes to the profile afterwards. An installation that
+    /// starts later ends at once.</summary>
+    internal static Task ShutdownAsync()
+    {
+        _shutDown = true;
+        Latest?.Cancel();
+        // It has waited for the installations before it.
+        return Latest?._run ?? Task.CompletedTask;
     }
 
     internal void Cancel()
@@ -187,11 +200,30 @@ internal sealed class SetupInstallation
             ?? models.FirstOrDefault(item => provider.Models.Any(info => info.Id == item.ModelId && info.IsRecommended)) ?? models.FirstOrDefault();
     }
 
-    // The language chosen before there was a model. One the model cannot take leaves its own detection in place.
+    // The language chosen before there was a model.
     private void SelectLanguage()
     {
-        IReadOnlyList<string> languages = Language == "auto" ? [] : [Language];
-        if (languages.Count == 0 ? !_session.DetectsLanguage : !_session.SelectableLanguages.Contains(Language)) return;
-        if (_session.SelectLanguages(languages) is not null) AppDiagnostics.Write("setup.language.not-saved");
+        _languageError = Language == "auto" || Engine.Recognizes(Language) ? ApplyLanguage(_session, Language)
+            : Loc.T("This model does not support that language.");
+        if (_languageError is not null) AppDiagnostics.Write("setup.language.not-saved");
+    }
+
+    /// <summary>Why the chosen language could not be set. The page that shows it takes it.</summary>
+    internal string? TakeLanguageError()
+    {
+        var error = _languageError;
+        _languageError = null;
+        return error;
+    }
+
+    /// <summary>Sets the spoken language of the engine in use. An engine that cannot detect or list languages keeps
+    /// its own way. Returns why it failed, in words for the user.</summary>
+    internal static string? ApplyLanguage(LocalDictationSession session, string language)
+    {
+        IReadOnlyList<string> languages = language == "auto" ? [] : [language];
+        if (session.SelectedLanguages.SequenceEqual(languages)) return null;
+        if (languages.Count == 0 ? !session.DetectsLanguage : session.SelectableLanguages.Count == 0) return null;
+        return languages.Count > 0 && !session.SelectableLanguages.Contains(language) ? Loc.T("This provider does not support that language.")
+            : session.SelectLanguages(languages);
     }
 }

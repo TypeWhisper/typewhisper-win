@@ -3335,5 +3335,6 @@
   "Installing · {0:0}%": "インストール中 · {0:0}%",
   "{0} · replaces the running download": "{0} · 進行中のダウンロードを置き換えます",
   "The speech model is still loading. You can start as soon as it is ready.": "音声モデルを読み込み中です。\n準備ができたら始められます。",
-  "Almost done…": "まもなく完了します…"
+  "Almost done…": "まもなく完了します…",
+  "This provider chooses the language itself.": "このプロバイダーは言語を自動的に判断します。"
 }

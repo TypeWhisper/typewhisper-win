@@ -3335,5 +3335,6 @@
   "Installing · {0:0}%": "Установка · {0:0} %",
   "{0} · replaces the running download": "{0} · заменит текущую загрузку",
   "The speech model is still loading. You can start as soon as it is ready.": "Речевая модель ещё загружается. Можно начать, как только она будет готова.",
-  "Almost done…": "Почти готово…"
+  "Almost done…": "Почти готово…",
+  "This provider chooses the language itself.": "Этот провайдер сам определяет язык."
 }

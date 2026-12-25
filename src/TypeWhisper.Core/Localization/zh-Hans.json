@@ -3335,5 +3335,6 @@
   "Installing · {0:0}%": "正在安装 · {0:0}%",
   "{0} · replaces the running download": "{0} · 将替换正在进行的下载",
   "The speech model is still loading. You can start as soon as it is ready.": "语音模型还在加载。\n准备好后就可以开始。",
-  "Almost done…": "马上就好…"
+  "Almost done…": "马上就好…",
+  "This provider chooses the language itself.": "此提供商会自行判断语言。"
 }
