@@ -19,7 +19,7 @@ foreach ($state in 'hide', 'show') {
   }
   $modules = Get-Process TypeWhisper* | ForEach-Object { $_.Modules } | Where-Object { $_.ModuleName -match '^(msvcp|vcruntime|vcomp|ggml|whisper|transcribe|onnx)' } | ForEach-Object FileName | Sort-Object -Unique
   "   loaded: $(($modules | ForEach-Object { $_ -replace '^.*\\packages\\[^\\]+\\', '' -replace '^.*PluginData\\', '' }) -join ', ')"
-  Get-Content "$data\diagnostics.jsonl" | Select-String -Pattern 'fail|error|exception|unable' | Select-Object -Last 12 | ForEach-Object { "   " + $_.Line.Substring(0, [Math]::Min(700, $_.Line.Length)) }
+  Get-Content "$data\diagnostics.jsonl" | Select-String -Pattern 'startup' -NotMatch | Select-Object -Last 14 | ForEach-Object { "   " + $_.Line.Substring(0, [Math]::Min(700, $_.Line.Length)) }
   Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Get-Process TypeWhisper* -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
 }
 $env:PATH = $path

@@ -13,13 +13,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { engine: dlls }
           - { engine: whisper-cpp, model: tiny, plugin: com.typewhisper.whisper-cpp }
           - { engine: whisper-cpp-cpu, model: tiny, plugin: com.typewhisper.whisper-cpp }
           - { engine: gigaam, model: gigaam-v3-e2e-rnnt, plugin: com.typewhisper.gigaam }
           - { engine: qwen3-local, model: qwen3-asr-0.6b-int8, plugin: com.typewhisper.qwen3-local }
           - { engine: cohere-transcribe, model: cohere-transcribe-2-nano-q8_0, plugin: com.typewhisper.cohere-transcribe }
-          - { engine: sherpa-onnx, model: parakeet-tdt-0.6b, plugin: com.typewhisper.sherpa-onnx }
           - { engine: voxtral-local, model: voxtral-mini-4b-realtime-q4, plugin: com.typewhisper.voxtral-local }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,6 +44,7 @@ jobs:
           New-Item -ItemType File C:\before\.portable | Out-Null
           prep C:\before\Data 1 ${{ matrix.plugin }}
           prep --api C:\before\Data
+          prep --set C:\before\Data ${{ matrix.plugin }} selectedModel '${{ matrix.model }}'
           $engine = '${{ matrix.engine }}'
           if ($engine -eq 'whisper-cpp-cpu') { prep --set C:\before\Data ${{ matrix.plugin }} acceleration Cpu; $engine = 'whisper-cpp' }
           ./measure-start/engine.ps1 -Engine $engine -Model '${{ matrix.model }}'
