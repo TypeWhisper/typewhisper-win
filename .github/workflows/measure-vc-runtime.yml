@@ -1,0 +1,51 @@
+name: Check the Visual C++ runtime of the plugins (temporary)
+on:
+  push:
+    branches: [seofood/measure-vc-runtime]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { engine: dlls }
+          - { engine: whisper-cpp, model: tiny, plugin: com.typewhisper.whisper-cpp }
+          - { engine: whisper-cpp-cpu, model: tiny, plugin: com.typewhisper.whisper-cpp }
+          - { engine: gigaam, model: gigaam-v3-e2e-rnnt, plugin: com.typewhisper.gigaam }
+          - { engine: qwen3-local, model: qwen3-asr-0.6b-int8, plugin: com.typewhisper.qwen3-local }
+          - { engine: cohere-transcribe, model: cohere-transcribe-2-nano-q8_0, plugin: com.typewhisper.cohere-transcribe }
+          - { engine: sherpa-onnx, model: parakeet-tdt-0.6b, plugin: com.typewhisper.sherpa-onnx }
+          - { engine: voxtral-local, model: voxtral-mini-4b-realtime-q4, plugin: com.typewhisper.voxtral-local }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet build measure-start/prepare.csproj -c Release -v q
+      - if: matrix.engine == 'dlls'
+        run: |
+          dotnet run --project measure-start/prepare.csproj -c Release --no-build -- C:\profile 1 com.typewhisper.whisper-cpp com.typewhisper.gemma-local com.typewhisper.local-llm-llamacpp com.typewhisper.gigaam com.typewhisper.nemotron-diarization com.typewhisper.qwen3-local com.typewhisper.sherpa-onnx com.typewhisper.supertonic-tts com.typewhisper.github-copilot
+          mkdir C:\native | Out-Null; curl.exe -sSfL -o C:\t.tgz https://github.com/handy-computer/transcribe.cpp/releases/download/v0.3.1/transcribe-native-0.3.1-windows-x86_64-cpu-vulkan.tar.gz; tar -xzf C:\t.tgz -C C:\native
+          ./measure-start/dlls.ps1
+      - if: matrix.engine != 'dlls'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: app-before
+          path: C:\before\current
+          run-id: 51789233197
+          github-token: ${{ github.token }}
+      - if: matrix.engine != 'dlls'
+        shell: powershell
+        run: |
+          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
+          New-Item -ItemType File C:\before\.portable | Out-Null
+          prep C:\before\Data 1 ${{ matrix.plugin }}
+          prep --api C:\before\Data
+          $engine = '${{ matrix.engine }}'
+          if ($engine -eq 'whisper-cpp-cpu') { prep --set C:\before\Data ${{ matrix.plugin }} acceleration Cpu; $engine = 'whisper-cpp' }
+          ./measure-start/engine.ps1 -Engine $engine -Model '${{ matrix.model }}'

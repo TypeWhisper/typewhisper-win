@@ -3,6 +3,13 @@ using TypeWhisper.Core.Services;
 using TypeWhisper.PluginHost;
 using TypeWhisper.Presentation;
 
+// "--dlls <file>...": loads each native file as .NET does for a full path, one process per file from the caller.
+if (args[0] == "--dll")
+{
+    if (System.Runtime.InteropServices.NativeLibrary.TryLoad(Path.GetFullPath(args[1]), out _)) { Console.WriteLine("loads"); return; }
+    try { System.Runtime.InteropServices.NativeLibrary.Load(Path.GetFullPath(args[1])); } catch (Exception ex) { Console.WriteLine(ex.GetType().Name + " " + ex.Message.Replace(Path.GetFullPath(args[1]), "...")[..Math.Min(90, ex.Message.Replace(Path.GetFullPath(args[1]), "...").Length)]); }
+    return;
+}
 // args: profile directory, history entries, plugin ids. Synthetic data only. "--local <profile>" adds the Parakeet and vocabulary models.
 if (args[0] == "--local")
 {
@@ -25,6 +32,8 @@ if (args[0] == "--select")
     dictation.SetSetting("Provider", args[2]); dictation.SetSetting("ProviderPluginId", args[3]);
     return;
 }
+// "--set <profile> <plugin> <name> <value>": one plugin setting.
+if (args[0] == "--set") { new VocabularyHostServices(Path.Combine(Path.GetFullPath(args[1]), "PluginData", args[2])).SetSetting(args[3], args[4]); return; }
 if (args[0] == "--api")
 {
     File.WriteAllText(Path.Combine(Path.GetFullPath(args[1]), "http-api.json"), "{\"Enabled\":true,\"Port\":8978,\"RequireAuthentication\":false,\"Version\":2}");
