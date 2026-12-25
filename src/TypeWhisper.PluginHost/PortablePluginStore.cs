@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using TypeWhisper.Core;
 using TypeWhisper.PluginSDK;
 
 namespace TypeWhisper.PluginHost;
@@ -238,7 +239,8 @@ public sealed class PortablePluginStore
             lock (_sync)
                 if (_installed.TryGetValue(entry.Id, out var current) && (current.PendingDirectory is not null || Version.Parse(current.Version) >= Version.Parse(entry.Version)))
                     throw new InvalidOperationException(current.PendingDirectory is not null ? "Restart TypeWhisper to finish the update." : "This version or a newer version is already installed.");
-            progress?.Report(new("Downloading " + entry.Name + "…", 0));
+            var downloading = Loc.T("Downloading {0}…", entry.Name);
+            progress?.Report(new(downloading, 0));
             using var response = entry.RequiresPremium ? await SendPremiumAsync(entry, ct)
                 : await DownloadSilence.WithinAsync(SilenceLimit, token => _http.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, token), ct);
             response.EnsureSuccessStatusCode();
@@ -257,17 +259,17 @@ public sealed class PortablePluginStore
                     // A policy that turned restrictive during the download stops it instead of letting it finish.
                     if (InstallRefusal(entry) is { } refusedDuring) throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("plugin-download", refusedDuring);
                     await output.WriteAsync(buffer.AsMemory(0, count), ct);
-                    progress?.Report(new("Downloading " + entry.Name + "…", (double)total / entry.Size));
+                    progress?.Report(new(downloading, (double)total / entry.Size));
                 }
                 if (total != entry.Size) throw new InvalidDataException("Incomplete plugin download.");
             }
-            progress?.Report(new("Verifying package…"));
+            progress?.Report(new(Loc.T("Verifying package…")));
             await using (var stream = File.OpenRead(archive))
                 if (!Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)).Equals(entry.Sha256, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Package checksum does not match the catalog.");
             var token = Guid.NewGuid().ToString("N");
             package = PackagePath(token);
-            progress?.Report(new("Extracting package…"));
+            progress?.Report(new(Loc.T("Extracting package…")));
             await Task.Run(() => Extract(archive, package, ct), ct);
             ValidatePackage(package, entry.Id, entry.Version);
             // From here the policy pass judges the extracted manifest as well, so a package that declares more than
@@ -283,7 +285,7 @@ public sealed class PortablePluginStore
             Dictionary<string, Receipt> next;
             lock (_sync) next = new(_installed, StringComparer.Ordinal);
             var update = next.TryGetValue(entry.Id, out var previous);
-            progress?.Report(new("Preparing " + entry.Name + "…"));
+            progress?.Report(new(Loc.T("Preparing {0}…", entry.Name)));
             if (_services is not null)
                 await PortablePluginPackage.RunInstallationHookAsync(package, _services(entry.Id), _host, previous?.Version, uninstall: false, ct, progress);
             ct.ThrowIfCancellationRequested();
@@ -350,7 +352,7 @@ public sealed class PortablePluginStore
             EnsureInitialized();
             Dictionary<string, Receipt> next;
             lock (_sync) next = new(_installed, StringComparer.Ordinal);
-            progress?.Report(new("Running plugin cleanup…"));
+            progress?.Report(new(Loc.T("Running plugin cleanup…")));
             // A package the policy refuses is removed without running its code: the hook would load the assembly.
             // A hook already running is cancelled by the policy pass once the policy refuses the package.
             if (next.TryGetValue(id, out var previous) && _services is not null && !RefusedForExecution(id, PackagePath(previous.Directory)))

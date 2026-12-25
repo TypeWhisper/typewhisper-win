@@ -402,6 +402,8 @@ public sealed class PortablePluginStoreTests : IDisposable
         var reports = new List<PluginInstallationProgress>();
         var progress = new ImmediateProgress(reports.Add);
         var store = Store(hooks: true); await store.InitializeAsync(); await store.InstallAsync(Entry(), progress);
+        Assert.Equal(["Downloading Fixture…", "Verifying package…", "Extracting package…", "Preparing Fixture…", "Preparing fixture resources"],
+            reports.Select(item => item.Message).Distinct());
         Assert.Contains(reports, item => item.Message == "Preparing fixture resources" && item.Fraction == 0.5);
         Assert.True(Host.GetSetting<bool>("installed")); Assert.False(Host.GetSetting<bool>("active"));
         await using (var runtime = await PortablePluginPackage.LoadAsync(store.Resolve(Id), Host, new(1, 1, 0)))
