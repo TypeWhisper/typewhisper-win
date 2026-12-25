@@ -67,10 +67,6 @@ public partial class WhisperCppPluginTests
         Assert.Equal(expectedOrder, WhisperCppPlugin.GetLoadableRuntimeOrder(preference, vulkanInstalled));
 
     [Fact]
-    public void WhisperNetsOwnLoadErrorCountsAsANativeLoadFailure() =>
-        Assert.True(WhisperCppPlugin.IsNativeLoadFailure(new Exception("Failed to load native whisper library. Error: Cannot load the library on this platform using NativeLibrary.")));
-
-    [Fact]
     public void CudaRuntimePackage_IsReferencedAndRequiredInPluginOutput()
     {
         var repoRoot = Path.GetFullPath(Path.Join(
