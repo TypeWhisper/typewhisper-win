@@ -25,7 +25,6 @@ internal sealed record WhisperCppCudaRuntimePackage(
 internal sealed class WhisperCppCudaRuntimeInstaller : IWhisperCppCudaRuntimeInstaller, IDisposable
 {
     private const string CudaRuntimeIdentifier = "win-x64";
-    private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(10);
 
     private static readonly WhisperCppCudaRuntimePackage DefaultPackage = new(
         "cuda-13.3.0-cublas-13.5.1.27",
@@ -151,39 +150,14 @@ internal sealed class WhisperCppCudaRuntimeInstaller : IWhisperCppCudaRuntimeIns
         }
     }
 
+    // The client ends a download that receives no more data; the archive may take as long as the connection needs.
     private async Task DownloadArchiveAsync(string archivePath, CancellationToken cancellationToken)
     {
-        using var timeoutCts = new CancellationTokenSource(DownloadTimeout);
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(
-            cancellationToken,
-            timeoutCts.Token);
-        var downloadToken = linkedCts.Token;
-
-        using var request = new HttpRequestMessage(HttpMethod.Get, _package.DownloadUrl);
-        try
-        {
-            using var response = await _httpClient.SendAsync(
-                request,
-                HttpCompletionOption.ResponseHeadersRead,
-                downloadToken);
-            response.EnsureSuccessStatusCode();
-
-            await using var input = await response.Content.ReadAsStreamAsync(downloadToken);
-            await using var output = new FileStream(
-                archivePath,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None,
-                81920,
-                useAsync: true);
-            await input.CopyToAsync(output, downloadToken);
-        }
-        catch (OperationCanceledException ex) when (
-            !cancellationToken.IsCancellationRequested
-            && timeoutCts.IsCancellationRequested)
-        {
-            throw new TimeoutException("The NVIDIA CUDA runtime download timed out.", ex);
-        }
+        using var response = await _httpClient.GetAsync(_package.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        await using var input = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var output = new FileStream(archivePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+        await input.CopyToAsync(output, cancellationToken);
     }
 
     private async Task ValidateArchiveHashAsync(string archivePath, CancellationToken cancellationToken)
