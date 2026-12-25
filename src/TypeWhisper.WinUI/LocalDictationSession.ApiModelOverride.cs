@@ -66,6 +66,8 @@ internal sealed partial class LocalDictationSession
         if (!model.Ready && !awaitDownload)
             throw new LocalApiRequestException(409, "The requested model is not downloaded. Set await_download to true to download it.");
 
+        // The model to restore afterwards is known once the load the start left in the background has ended.
+        if (provider.Id == "local") await Models.StartLoad.WaitAsync(ct);
         var previousProvider = _providerId;
         // A plugin that still reports a former ID is restored to the model under its current ID.
         var previousModel = provider.Id == "local" ? Models.ActiveModelId
