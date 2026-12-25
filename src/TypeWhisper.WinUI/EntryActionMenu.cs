@@ -87,6 +87,24 @@ internal static class EntryActionMenu
         presenterStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6)));
         presenterStyle.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 280d));
         var menu = new MenuFlyout { MenuFlyoutPresenterStyle = presenterStyle };
+        Fill(menu, actions);
+        return menu;
+    }
+
+    /// <summary>
+    /// One menu for all rows of a list. It asks for the actions of the row it opens on, so a long list does not carry
+    /// a menu per row.
+    /// </summary>
+    internal static MenuFlyout Shared(Func<FrameworkElement, IEnumerable<Action>> actions)
+    {
+        // A menu without any item never opens and would not ask.
+        var menu = Create([new("", () => { })]);
+        menu.Opening += (_, _) => { if (menu.Target is { } row) { menu.Items.Clear(); Fill(menu, actions(row)); } };
+        return menu;
+    }
+
+    private static void Fill(MenuFlyout menu, IEnumerable<Action> actions)
+    {
         foreach (var action in actions)
         {
             var parts = action.Label.Split(" · ", 2, StringSplitOptions.TrimEntries);
@@ -115,7 +133,6 @@ internal static class EntryActionMenu
             item.Click += (_, _) => action.Invoke();
             menu.Items.Add(item);
         }
-        return menu;
     }
 
     internal static IEnumerable<Action> FromButtons(DependencyObject root)

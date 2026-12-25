@@ -118,7 +118,7 @@ public sealed partial class SupertonicTtsPlugin : ITtsProviderPlugin, ILocalTtsM
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.2.2";
+    public string PluginVersion => "1.2.3";
     /// <summary>
     /// Gets the stable provider identifier used for model and settings selection.
     /// </summary>

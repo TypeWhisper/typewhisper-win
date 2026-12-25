@@ -11,6 +11,9 @@ import subprocess
 import sys
 import zipfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from native_runtime import missing_runtime_files  # noqa: E402
+
 # Hosts from 1.3 (plugin API 1.3.0, .NET 11) read FEED_PATH. LEGACY_FEED_PATH stays frozen for 1.1 and 1.2 hosts,
 # which run on .NET 10 and cannot load packages built from this source; no tooling writes it any more.
 FEED_PATH = "plugins-v3.json"
@@ -230,6 +233,8 @@ def main() -> None:
             raise SystemExit(f"Staged identity/version mismatch: {package}")
         if not (package / staged["assemblyName"]).is_file():
             raise SystemExit(f"Missing plugin assembly: {package}")
+        if missing := missing_runtime_files(package):
+            raise SystemExit(f"{plugin_id} fails on PCs without the Visual C++ runtime, files missing beside: {missing}")
         name = f"{plugin_id}-{version}-win-x64.zip"
         archive = archives / name
         with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as target:

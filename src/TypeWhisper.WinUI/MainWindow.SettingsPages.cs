@@ -152,7 +152,7 @@ public sealed partial class MainWindow
         if (category == "File transcription") _fileTranscription?.HandleActionKey(e);
     }
 
-    // The first section of History & Sync, as on macOS.
+    // The first section of History, as on macOS.
     private SettingsRow HistoryWorkspaceRow()
     {
         var open = new HandCursorButton { Content = Loc.T("Open History"), Style = (Style)Application.Current.Resources["PrimaryButtonStyle"] };

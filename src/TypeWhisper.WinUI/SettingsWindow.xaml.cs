@@ -13,7 +13,7 @@ namespace TypeWhisper.WinUI;
 public sealed partial class SettingsWindow : Window
 {
     private OverlayPreferences _preferences;
-    internal Func<Action<string>, SetupWizard>? CreateSetupWizard { get; set; }
+    internal Func<Action<string>, int?, SetupWizard>? CreateSetupWizard { get; set; }
     internal Func<string, string, string?>? CommitShortcut { get; set; }
     internal Action<string, StackPanel, List<ChoicePicker>>? ConfigureLiveSettings { get; set; }
     // Pages that host an app view instead of catalog settings. The same view instance
@@ -34,10 +34,15 @@ public sealed partial class SettingsWindow : Window
     internal Action<string, KeyRoutedEventArgs>? WorkspaceKey { get; set; }
     // The workspace category now shown, or null when none is.
     internal event Action<string?>? WorkspaceChanged;
+    // The categories keep the names that --page, saved links and search use; the user reads these.
     internal static string DisplayName(string category) => category switch
     {
-        "Privacy" => Loc.T("History & Sync"),
+        "Dictation" => Loc.T("Speech recognition"),
+        "Audio" => Loc.T("Microphone & sound"),
+        "Appearance" => Loc.T("Display"),
+        "Privacy" => Loc.T("History"),
         "Files & recovery" => Loc.T("Recovery"),
+        "Integrations" or DiscoverCategory => Loc.T("Plugins"),
         _ => Loc.T(category)
     };
     internal void SetIntegrationsContent(UIElement content) => IntegrationsHost.Child = content;
@@ -46,10 +51,8 @@ public sealed partial class SettingsWindow : Window
     internal Func<Task<bool>>? CanLeaveIntegrationAsync { get; set; }
     private bool _checkingNavigation;
     private bool _allowClose;
-    private readonly StackPanel _integrationNavigation = new() { Spacing = 2 };
-    private readonly List<HandCursorButton> _pluginNavigationButtons = [];
-    private (string Id, string Title)[] _integrationItems = [];
-    internal event Action<string?>? IntegrationRequested;
+    // The category to show: the plugins, the catalog, or "plugin:" and the ID of one.
+    internal event Action<string>? IntegrationRequested;
     internal event Action? IntegrationDismissed;
     private bool _updating = true;
     private bool _liveTranscriptionAvailable = true;
@@ -59,12 +62,10 @@ public sealed partial class SettingsWindow : Window
         _liveTranscriptionAvailable = available;
         SetPreferences(_preferences);
     }
-    private uint _dpi;
-    private bool _positioning;
     private bool _changingSearch;
     private bool _searchActive;
     private string _currentCategory = "Home";
-    private readonly List<HandCursorButton> _searchButtons = [];
+    private readonly List<LinkRow> _searchButtons = [];
     internal event Action<OverlayPreferences>? PreferencesChanged;
     internal event EventHandler? PreviewRequested;
     internal event EventHandler? PausePreviewRequested;
@@ -77,8 +78,8 @@ public sealed partial class SettingsWindow : Window
     private readonly Dictionary<string, string> _values;
     private readonly List<ChoicePicker> _catalogPickers = [];
     private readonly List<ChoicePicker> _appearancePickers = [];
-    private readonly List<HandCursorButton> _navigationButtons = [];
-    internal SettingsWindow(OverlayPreferences preferences, Dictionary<string, string> values)
+    /// <param name="level">How loud the microphone is while a dictation records.</param>
+    internal SettingsWindow(OverlayPreferences preferences, Dictionary<string, string> values, Func<float> level)
     {
         _values = values;
         _preferences = preferences;
@@ -87,40 +88,10 @@ public sealed partial class SettingsWindow : Window
         // Chooses the matching font for Japanese and Chinese, which share most characters.
         SettingsRoot.Language = Loc.Language;
         PageKeyboardNavigation.Attach(SettingsRoot);
-        NativeWindowAppearance.ApplyAppTitleBar(this);
+        BuildSidebar(level);
         AppToggleSwitch.Configure(LiveTextToggle);
         AppToggleSwitch.Configure(DetailsToggle);
         OverlayEditor.Changed += Publish;
-        // Same order as the macOS settings sidebar. Groups are separated without headings;
-        // an empty group holds the plugin pages.
-        (string Category, string Icon)[][] groups =
-        [
-            [(Loc.Mark("Home"), "home")],
-            [(Loc.Mark("General"), "settings"), (Loc.Mark("Appearance"), "desktop"), (Loc.Mark("Dictation"), "microphone"), (Loc.Mark("Audio"), "speaker"), (Loc.Mark("Files & recovery"), "restore"),
-             (Loc.Mark("Shortcuts"), "keyboard"), (Loc.Mark("File transcription"), "file"), (Loc.Mark("Recorder"), "recorder")],
-            [(Loc.Mark("Privacy"), "history"), (Loc.Mark("Statistics"), "stats"), (Loc.Mark("Dictionary"), "dictionary"), (Loc.Mark("Snippets"), "text"), (Loc.Mark("Workflows"), "workflow"), (Loc.Mark("Premium"), "lock")],
-            [],
-            [(Loc.Mark("Sync & backup"), "devices"), (Loc.Mark("Advanced"), "settings"), (Loc.Mark("Account & about"), "info")]
-        ];
-        foreach (var group in groups)
-        {
-            var section = new StackPanel { Spacing = 2 };
-            if (group.Length == 0) section.Children.Add(_integrationNavigation);
-            foreach (var (category, icon) in group)
-            {
-                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
-                row.Children.Add(new TypeWhisperGlyph { Kind = icon, Width = 18, Height = 18 });
-                row.Children.Add(new TextBlock { Text = DisplayName(category), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center });
-                var button = new HandCursorButton { Content = row, Tag = category, HorizontalAlignment = HorizontalAlignment.Stretch,
-                    HorizontalContentAlignment = HorizontalAlignment.Left, MinHeight = 36, Padding = new Thickness(10, 7, 10, 7),
-                    Style = (Style)Application.Current.Resources["MenuButtonStyle"] };
-                AutomationProperties.SetName(button, Loc.T("Settings category {0}", DisplayName(category)));
-                button.Click += (_, _) => ShowCategory(category);
-                section.Children.Add(button);
-                _navigationButtons.Add(button);
-            }
-            SettingsNavigation.Children.Add(section);
-        }
         SettingsCatalog.RenderLiveTextOptions(LiveTextOptions, _values, _appearancePickers);
         foreach (var picker in _appearancePickers)
         {
@@ -141,36 +112,21 @@ public sealed partial class SettingsWindow : Window
         SessionHint.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => UpdateFooter());
         EditorPreviewButton.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => UpdateFooter());
         ShowCategory("Home");
-        ExtendsContentIntoTitleBar = true;
-        SetTitleBar(SettingsDragRegion);
-        AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.SetBorderAndTitleBar(false, false);
-            presenter.IsMaximizable = false;
-        }
-        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
-        NativeWindowAppearance.RemoveSystemBorder(this);
+        BuildFrame();
         Activated += (_, args) =>
         {
-            if (args.WindowActivationState != WindowActivationState.Deactivated)
-                NativeWindowAppearance.RemoveSystemBorder(this);
-            else foreach (var recorder in Descendants(SettingsRoot).OfType<ShortcutRecorder>()) recorder.Cancel(false);
+            if (args.WindowActivationState != WindowActivationState.Deactivated || !ShortcutRecorder.AnyEditing) return;
+            foreach (var recorder in Descendants(SettingsRoot).OfType<ShortcutRecorder>()) recorder.Cancel(false);
         };
         // A refresh after startup that waited for the user runs once focus has moved off the page or a change that
         // held it back was applied.
         CatalogContent.LostFocus += (_, _) => RetryRefreshAfterStartup();
         UnappliedEdits.Settled += RetryRefreshAfterStartup;
-        AppWindow.Changed += (_, args) =>
-        {
-            if (_positioning || !args.DidPositionChange) return;
-            var currentDpi = NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
-            if (currentDpi != _dpi) PlaceOn(DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary));
-        };
         SetPreferences(preferences);
         Closed += (_, _) =>
         {
             UnappliedEdits.Settled -= RetryRefreshAfterStartup;
+            SavePlacement();
             _ = ShutdownSetupImportAsync();
             // Release the hosted view so the next settings window can show it.
             WorkspaceHost.Child = null;
@@ -188,12 +144,12 @@ public sealed partial class SettingsWindow : Window
     private void LocalizeXamlText()
     {
         Title = WinUIProfile.StoreBetaBuild ? "TypeWhisper Beta · " + Loc.T("Settings") : Loc.T("TypeWhisper Settings");
-        SettingsBrandTitle.Text = Loc.T("Settings");
-        AutomationProperties.SetName(CloseSettingsButton, Loc.T("Close settings"));
+        SettingsBrandTitle.Text = WinUIProfile.StoreBetaBuild ? "TypeWhisper Beta" : "TypeWhisper";
         AutomationProperties.SetName(SettingsSearch, Loc.T("Search settings"));
         SearchPlaceholder.Text = Loc.T("Search settings…");
+        SearchField.ShowFocus(SettingsSearch, SearchFrame);
         AutomationProperties.SetName(ClearSettingsSearch, Loc.T("Clear settings search"));
-        AppearanceTitle.Text = Loc.T("Appearance");
+        AppearanceTitle.Text = DisplayName("Appearance");
         AppearanceSubtitle.Text = Loc.T("Choose how much you want to see while you speak.");
         RecordingOverlayHeading.Text = Loc.T("RECORDING OVERLAY");
         AutomationProperties.SetName(StandardChoice, Loc.T("Settings standard overlay"));
@@ -218,8 +174,8 @@ public sealed partial class SettingsWindow : Window
         PausePreviewButton.Content = Loc.T("Pause preview");
         AutomationProperties.SetName(PausePreviewButton, Loc.T("Pause or resume preview"));
         PreviewExplanation.Text = Loc.T("Preview uses your microphone level when available, otherwise a simulated signal. Transcript text is a sample; no audio is saved.");
-        BackToAppearanceButton.Content = Loc.T("← Appearance");
-        AutomationProperties.SetName(BackToAppearanceButton, Loc.T("Back to appearance"));
+        BackToAppearanceButton.Content = "← " + DisplayName("Appearance");
+        AutomationProperties.SetName(BackToAppearanceButton, Loc.T("Back to {0}", DisplayName("Appearance")));
         FloatingLiveTextHeading.Text = Loc.T("FLOATING LIVE TEXT");
         PreviewWidth.Header = Loc.T("Width");
         AutomationProperties.SetName(PreviewWidth, Loc.T("Floating live-text width"));
@@ -227,33 +183,6 @@ public sealed partial class SettingsWindow : Window
         AutomationProperties.SetName(PreviewHeight, Loc.T("Floating live-text height"));
         EditorPreviewButton.Content = Loc.T("Preview overlay");
         AutomationProperties.SetName(EditorPreviewButton, Loc.T("Layout editor overlay preview"));
-    }
-
-    internal void ShowOn(DisplayArea area)
-    {
-        PlaceOn(area);
-        AppWindow.Show();
-        Activate();
-    }
-
-    private void PlaceOn(DisplayArea area)
-    {
-        _positioning = true;
-        try
-        {
-            var work = area.WorkArea;
-            AppWindow.Move(new PointInt32(work.X + work.Width / 2, work.Y + work.Height / 2));
-            _dpi = NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
-            var scale = (_dpi == 0 ? 96 : _dpi) / 96d;
-            // Reproducible logical-viewport test, deliberately not an OS DPI override.
-            var smallPreview = Environment.GetCommandLineArgs().Contains("--settings-small");
-            var width = Math.Min((int)Math.Round((smallPreview ? 740 : 1040) * scale), Math.Max(1, work.Width - (int)(48 * scale)));
-            var height = Math.Min((int)Math.Round((smallPreview ? 560 : 780) * scale), Math.Max(1, work.Height - (int)(48 * scale)));
-            AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2,
-                work.Y + (work.Height - height) / 2, width, height));
-            NativeWindowAppearance.RemoveSystemBorder(this);
-        }
-        finally { _positioning = false; }
     }
 
     internal void SetPreferences(OverlayPreferences preferences)
@@ -417,8 +346,6 @@ public sealed partial class SettingsWindow : Window
     internal void ShowOverlaySaveError(string error) => SessionHint.Text = error;
 
     private void Preview_Click(object sender, RoutedEventArgs e) => PreviewRequested?.Invoke(this, EventArgs.Empty);
-    private async void Close_Click(object sender, RoutedEventArgs e) => await RequestCloseAsync();
-
     private async Task RequestCloseAsync()
     {
         if (!await ConfirmLeaveIntegrationAsync()) return;
@@ -474,7 +401,7 @@ public sealed partial class SettingsWindow : Window
         }
         if (e.Key == global::Windows.System.VirtualKey.Escape)
         {
-            if ((_currentCategory == "Integrations" || _currentCategory.StartsWith("plugin:", StringComparison.Ordinal)) && !_searchActive && NavigateIntegrationBack?.Invoke() == true)
+            if (NavigationPage(_currentCategory) == "Integrations" && !_searchActive && NavigateIntegrationBack?.Invoke() == true)
             {
                 e.Handled = true;
                 return;
@@ -484,7 +411,7 @@ public sealed partial class SettingsWindow : Window
             else if (Descendants(CatalogContent).OfType<SyncBackupView>().FirstOrDefault()?.ClosePreview() == true) { }
             else if (OverlayEditor.CloseOpenPicker()) { }
             else if (SettingsSearch.Text.Length > 0) ClearSearch_Click(this, new RoutedEventArgs());
-            else Close_Click(this, new RoutedEventArgs());
+            else _ = RequestCloseAsync();
             e.Handled = true;
         }
     }
@@ -520,6 +447,8 @@ public sealed partial class SettingsWindow : Window
         // TextChanged can arrive after the programmatic clear. It must not rebuild
         // this page again and remove the control focused by OpenSearchResult.
         _searchActive = false;
+        // A link on a page takes the focus away with it. Then the entry of the new page gets it, not the first control.
+        var followFocus = NavigationPage(category) != NavigationPage(_currentCategory) && (Look.HasFocus(SettingsBody) || Look.HasFocus(_navigation));
         _currentCategory = category;
         _changingSearch = true;
         SettingsSearch.Text = "";
@@ -529,25 +458,22 @@ public sealed partial class SettingsWindow : Window
         _searchButtons.Clear();
         // Status notes belong to the page that set them.
         SessionHint.Text = "";
-        foreach (var button in _navigationButtons)
-            SetNavigationSelected(button, (string)button.Tag == (category == "Overlay editor" ? "Appearance" : category));
+        _navigation.Select(NavigationPage(category));
         SettingsScroll.Visibility = category == "Appearance" ? Visibility.Visible : Visibility.Collapsed;
         EditorScroll.Visibility = category == "Overlay editor" ? Visibility.Visible : Visibility.Collapsed;
         if (category == "Overlay editor") RefreshPreviewSize();
-        var integration = category == "Integrations" || category.StartsWith("plugin:", StringComparison.Ordinal);
+        var integration = NavigationPage(category) == "Integrations";
         if (!integration) IntegrationDismissed?.Invoke();
         IntegrationsHost.Visibility = integration ? Visibility.Visible : Visibility.Collapsed;
         var workspace = WorkspaceCategories.Contains(category);
         WorkspaceHost.Child = workspace ? WorkspacePage?.Invoke(category) : null;
         WorkspaceHost.Visibility = workspace ? Visibility.Visible : Visibility.Collapsed;
-        // The dashboard draws its own full-width header band.
-        WorkspaceHost.Margin = category == "Home" ? new Thickness(0) : new Thickness(12, 12, 12, 0);
         WorkspaceChanged?.Invoke(workspace ? category : null);
         if (WorkspaceHost.Child is RecorderView recorder) RenderRecorderDefaults(recorder.DefaultsPanel);
         var catalog = category != "Appearance" && category != "Overlay editor" && !integration && !workspace;
         CatalogScroll.Visibility = catalog ? Visibility.Visible : Visibility.Collapsed;
         EditorPreviewButton.Visibility = category == "Overlay editor" ? Visibility.Visible : Visibility.Collapsed;
-        if (integration) IntegrationRequested?.Invoke(category == "Integrations" ? null : category[7..]);
+        if (integration) IntegrationRequested?.Invoke(category);
         if (catalog)
         {
             _catalogPickers.Clear();
@@ -562,24 +488,7 @@ public sealed partial class SettingsWindow : Window
             }
             CatalogScroll.ChangeView(null, 0, null, true);
         }
-    }
-
-    // Selected rows are filled with the accent color, as in the macOS sidebar.
-    internal static void SetNavigationSelected(HandCursorButton button, bool selected)
-    {
-        button.Style = (Style)Application.Current.Resources[selected ? "SidebarSelectedButtonStyle" : "MenuButtonStyle"];
-        AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
-        if (button.Content is not Panel row) return;
-        foreach (var child in row.Children)
-        {
-            if (child is TypeWhisperGlyph glyph) glyph.Inverse = selected;
-            else if (child is TextBlock label)
-            {
-                label.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-                // The text block's own style would keep the page text color on the accent fill.
-                label.Foreground = selected ? Look.Brush("OnSelectionBrush") : (Brush)Application.Current.Resources["TextBrush"];
-            }
-        }
+        if (followFocus) _navigation.FocusPage(NavigationPage(category), FocusState.Programmatic);
     }
 
     // The footer only appears for a status message or a page action.
@@ -602,7 +511,7 @@ public sealed partial class SettingsWindow : Window
     {
         if (_currentCategory == "Files & recovery") return;
         if (allowNavigation) ShowCategory("Files & recovery");
-        else SessionHint.Text = Loc.T("Open Files & recovery from the sidebar to review saved audio. Your current settings are kept intact.");
+        else SessionHint.Text = Loc.T("Your saved audio is under Recovery on the left. This page stays open so that nothing you changed is lost.");
     }
     internal void ShowAccount() => ShowCategory("Account & about");
     // The setup wizard covers the settings; it stays in front until the user finishes or leaves it.
@@ -667,29 +576,30 @@ public sealed partial class SettingsWindow : Window
     private bool _returnToTrayAfterSetup;
     internal Task ShutdownSetupImportAsync() => SetupHost.Child is SetupWizard wizard ? wizard.ShutdownImportAsync() : Task.CompletedTask;
 
-    internal void ShowSetup(bool returnToTray = false)
+    /// <param name="step">The step to open, or null for the one the user got to.</param>
+    internal void ShowSetup(bool returnToTray = false, int? step = null)
     {
         if (CreateSetupWizard is null) return;
         PreviewDismissed?.Invoke();
         _returnToTrayAfterSetup = returnToTray;
         foreach (var picker in _catalogPickers.Concat(_appearancePickers)) if (picker.IsPopupOpen) picker.ClosePopup();
         CatalogContent.Children.Clear(); _catalogPickers.Clear();
-        SettingsBrand.Visibility = SettingsBody.Visibility = SettingsFooter.Visibility = Visibility.Collapsed;
-        SetupHost.Child = CreateSetupWizard(ExitSetup);
+        ShowFrame(settings: false);
+        SettingsFooter.Visibility = Visibility.Collapsed;
+        SetupHost.Child = CreateSetupWizard(ExitSetup, step);
         SetupHost.Visibility = Visibility.Visible;
-        CloseSettingsButton.Foreground = Look.Brush("OnStageBrush");
     }
 
     // The page is the one setup leads to, such as the plugins for a speech recognition of another kind.
     private void ExitSetup(string page)
     {
         SetupHost.Child = null; SetupHost.Visibility = Visibility.Collapsed;
-        CloseSettingsButton.ClearValue(Control.ForegroundProperty);
         if (_returnToTrayAfterSetup && page == "Home") { _returnToTrayAfterSetup = false; Close(); return; }
         _returnToTrayAfterSetup = false;
-        SettingsBrand.Visibility = SettingsBody.Visibility = Visibility.Visible;
+        ShowFrame(settings: true);
         UpdateFooter();
         ShowCategory(page);
+        _navigation.FocusPage(NavigationPage(page), FocusState.Programmatic);
     }
 
     private void SettingsSearch_KeyDown(object sender, KeyRoutedEventArgs e)
@@ -708,11 +618,12 @@ public sealed partial class SettingsWindow : Window
 
     private static readonly SettingSearchEntry[] AppearanceSearchEntries =
     [
-        new("Appearance", "StandardChoice", Loc.T("Recording overlay"), Loc.T("Choose Standard, Compact or Minimal."), "microphone", "waveform indicator"),
+        new("Appearance", "StandardChoice", Loc.T("Recording overlay"), Loc.T("Choose Standard, Compact or Minimal."), "desktop", "waveform indicator"),
         new("Appearance", "LiveTextToggle", Loc.T("Live transcription"), Loc.T("Show streaming text beside the recording block."), "text"),
         new("Appearance", "DetailsToggle", Loc.T("Technical details"), Loc.T("Show audio level and render frequency."), "signal", "dB FPS"),
         new(Loc.Mark("Overlay editor"), "", Loc.T("Customize layout"), Loc.T("Choose screen position and arrange the left and right widgets."), "layout", "appearance monitor top bottom drag"),
-        new(Loc.Mark("Integrations"), "", Loc.T("Integrations"), Loc.T("Manage installed plugins, accounts, models and updates."), "plugin", "OpenAI ChatGPT Groq ElevenLabs API key login discover marketplace"),
+        new("Integrations", "", Loc.T("Plugins"), Loc.T("Manage installed plugins, accounts, models and updates."), "plugin", "integrations OpenAI ChatGPT Groq ElevenLabs API key login"),
+        new(DiscoverCategory, "", Loc.T("Discover plugins"), Loc.T("More speech recognition, writing services and connections to other apps."), "market", "integrations marketplace install"),
         new("Advanced", "", Loc.T("HTTP API"), Loc.T("Connect local scripts and apps, configure the port, and copy the API token."), "settings", "advanced server localhost auto-discovery automation"),
         new("Advanced", DiagnosticsSettingsView.SettingKey, Loc.T("Diagnostics"), Loc.T("Export a support report or manage the local diagnostic log."), "settings", "error log crash troubleshooting support export retention json system microphone plugins"),
         new("Premium", "", Loc.T("Premium"), Loc.T("Premium access, commercial license and development activation."), "lock", "supporter calendar correction learning cloud sync"),
@@ -750,29 +661,19 @@ public sealed partial class SettingsWindow : Window
         _catalogPickers.Clear();
         _searchButtons.Clear();
         CatalogContent.Children.Clear();
-        foreach (var button in _navigationButtons) SetNavigationSelected(button, false);
+        _navigation.Select(null);
         var results = SettingsSearchIndex.Find(SettingsCatalog.SearchEntries.Concat(AppearanceSearchEntries), query);
-        CatalogContent.Children.Add(SearchText(Loc.T("Search settings"), 24));
+        CatalogContent.Children.Add(Look.Title(Loc.T("Search settings")));
         CatalogContent.Children.Add(SearchText(results.Count == 0 ? Loc.T("No matching settings. Try a shorter term, such as microphone, language or overlay.")
             : results.Count == 1 ? Loc.T("{0} matching setting · select one to open its page", results.Count)
             : Loc.T("{0} matching settings · select one to open its page", results.Count), 13, true));
+        var list = new SettingsCard();
         foreach (var result in results)
         {
-            var row = new Grid { ColumnSpacing = 14 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.Children.Add(new TypeWhisperGlyph { Kind = result.Icon, Width = 18, Height = 18 });
-            var copy = new StackPanel { Spacing = 5 };
-            copy.Children.Add(SearchText(result.Label, 14));
-            copy.Children.Add(SearchText(result.Category == "Overlay editor" ? Loc.T("Appearance · Layout") : DisplayName(result.Category), 11, true));
-            if (result.Description.Length > 0) copy.Children.Add(SearchText(result.Description, 12, true));
-            Grid.SetColumn(copy, 1); row.Children.Add(copy);
-            var arrow = SearchText("→", 16, true); arrow.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(arrow, 2); row.Children.Add(arrow);
-            var button = new HandCursorButton { Content = row, Tag = result, Padding = new Thickness(14),
-                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Style = (Style)Application.Current.Resources["MenuButtonStyle"] };
+            var button = new LinkRow(new IconTile(result.Icon), result.Label) { Tag = result };
+            // The page first, because the user learns there where to find it next time.
+            button.State(string.Join(" · ", new[] { result.Category == "Overlay editor" ? DisplayName("Appearance") + " · " + Loc.T("Layout") : DisplayName(result.Category), result.Description }
+                .Where(part => part.Length > 0 && part != result.Label)));
             AutomationProperties.SetName(button, Loc.T("Open {0} in {1}", result.Label, DisplayName(result.Category)));
             button.Click += (_, _) => OpenSearchResult(result);
             button.KeyDown += (_, key) =>
@@ -783,8 +684,9 @@ public sealed partial class SettingsWindow : Window
                 else _searchButtons[Math.Min(index, _searchButtons.Count - 1)].Focus(FocusState.Keyboard);
                 key.Handled = true;
             };
-            _searchButtons.Add(button); CatalogContent.Children.Add(button);
+            _searchButtons.Add(button); list.Add(button);
         }
+        if (results.Count > 0) CatalogContent.Children.Add(list);
         CatalogScroll.ChangeView(null, 0, null, true);
     }
 
@@ -837,9 +739,9 @@ public sealed partial class SettingsWindow : Window
             {
                 target.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.25 });
                 if (target is Control control) control.Focus(FocusState.Keyboard);
-                else Descendants(target).OfType<Control>().FirstOrDefault(control => control is Button or TextBox or ToggleSwitch && control.IsTabStop && control.IsEnabled)?.Focus(FocusState.Keyboard);
+                else Descendants(target).OfType<Control>().FirstOrDefault(control => control is Button or TextBox or ToggleSwitch && control.IsTabStop && control.IsEnabled && !SettingsHelp.IsHelp(control))?.Focus(FocusState.Keyboard);
             }
-            else _navigationButtons.FirstOrDefault(button => (string)button.Tag == (category == "Overlay editor" ? "Appearance" : category))?.Focus(FocusState.Keyboard);
+            else _navigation.FocusPage(NavigationPage(category), FocusState.Keyboard);
         });
     }
 

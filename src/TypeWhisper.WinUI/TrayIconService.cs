@@ -50,7 +50,7 @@ internal sealed class TrayIconService : IDisposable
         menu.Items.Add(_status);
         menu.Items.Add(new MenuFlyoutSeparator());
         // The recorder toggle is the primary action, as on macOS. Dictation actions appear only while they apply.
-        _recorderAction = CreateItem(Loc.T("Start recording"), "\uE7C8", toggleRecorder);
+        _recorderAction = CreateItem(Loc.T("Start recorder"), "\uE7C8", toggleRecorder);
         menu.Items.Add(_recorderAction);
         _recordingAction = CreateItem(Loc.T("Finish dictation"), "\uE720", finishDictation);
         _recordingAction.Visibility = Visibility.Collapsed;
@@ -77,7 +77,7 @@ internal sealed class TrayIconService : IDisposable
         _pauseHotkeys.IsEnabled = false;
         menu.Items.Add(_pauseHotkeys);
         menu.Items.Add(CreateItem(Loc.T("Transcribe file…"), "\uE8A5", files));
-        menu.Items.Add(CreateItem(Loc.T("Review recovery recordings…"), "\uE777", recovery));
+        menu.Items.Add(CreateItem(Loc.T("Recovery"), "\uE777", recovery));
         // Flat items like the macOS menu; a submenu cannot open beside the tray menu's own window.
         // Paste targets the app window used before the tray menu opened.
         menu.Items.Add(CreateItem(Loc.T("Recent transcriptions"), "\uE81C", recent));
@@ -174,7 +174,7 @@ internal sealed class TrayIconService : IDisposable
     internal void UpdateRecorder(bool recording, bool canToggle, bool microphone = false, bool systemAudio = false)
     {
         if (_closing) return;
-        _recorderAction.Text = recording ? Loc.T("Stop recording") : Loc.T("Start recording");
+        _recorderAction.Text = recording ? Loc.T("Stop recorder") : Loc.T("Start recorder");
         ((FontIcon)_recorderAction.Icon).Glyph = recording ? "" : "";
         _recorderAction.IsEnabled = canToggle;
         var status = recording ? RecorderIndicator.Status(microphone, systemAudio) : null;

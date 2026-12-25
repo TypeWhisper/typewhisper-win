@@ -94,3 +94,37 @@ internal sealed partial class ChoiceButton : Button
         };
     }
 }
+
+/// <summary>An entry of a list that leads to pages. Screen readers hear which one is open.</summary>
+internal sealed partial class NavigationButton : Button
+{
+    private bool _selected;
+
+    internal NavigationButton() => ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);
+
+    internal bool IsSelected
+    {
+        get => _selected;
+        set
+        {
+            if (_selected == value) return;
+            _selected = value;
+            FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, !value, value);
+        }
+    }
+
+    internal event Action? Chosen;
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+
+    private sealed partial class Peer(NavigationButton owner) : ButtonAutomationPeer(owner), ISelectionItemProvider
+    {
+        public bool IsSelected => owner.IsSelected;
+        public IRawElementProviderSimple? SelectionContainer => null;
+        public void Select() => owner.Chosen?.Invoke();
+        public void AddToSelection() => owner.Chosen?.Invoke();
+        public void RemoveFromSelection() { }
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.ListItem;
+        protected override object GetPatternCore(PatternInterface pattern) => pattern == PatternInterface.SelectionItem ? this : base.GetPatternCore(pattern);
+    }
+}

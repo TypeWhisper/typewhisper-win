@@ -64,7 +64,7 @@ internal sealed class LiveDictationSettings(LocalDictationSession session, Actio
                 setup.IsEnabled = !selecting && selected is not null;
                 setup.Content = selected?.Ready != true ? Loc.T("Set up provider") : selected.Id != session.ActiveProviderId ? Loc.T("Use provider") : Loc.T("Provider settings");
                 row.Description = selectionError ?? (locked ? session.SelectionLockReason() ?? Loc.T("Managed by your organization")
-                    : selected is null ? Loc.T("Set up a transcription provider in Integrations.")
+                    : selected is null ? Loc.T("Set up a transcription provider in Plugins.")
                     : selected.Refusal is { } refusal ? refusal
                     : !selected.Ready ? Loc.T("{0}. Open provider settings to finish setup. Active: {1}.", selected.Status, session.ActiveModelName)
                     : selected.Id != session.ActiveProviderId ? Loc.T("Ready. Select this provider to use it for dictation.")

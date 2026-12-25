@@ -43,7 +43,8 @@ internal sealed class LogoBars : UserControl
         Content = new Grid();
         AutomationProperties.SetAccessibilityView(this, AccessibilityView.Raw);
         Loaded += (_, _) => { Build(); Show(); };
-        Unloaded += (_, _) => { StopAll(); };
+        // A view that moves is loaded at the new place before it is unloaded at the old one.
+        Unloaded += (_, _) => { if (!IsLoaded) StopAll(); };
     }
 
     /// <summary>How far a download is, or null when none runs. The bars fill from left to right.</summary>

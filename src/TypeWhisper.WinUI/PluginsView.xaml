@@ -5,7 +5,7 @@
     xmlns:local="using:TypeWhisper.WinUI">
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Grid Margin="12,0,12,12" MinHeight="32" ColumnSpacing="14">
+        <Grid x:Name="PluginHeader" Margin="12,0,12,12" MinHeight="32" ColumnSpacing="14">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <Border x:Name="PluginIconTile" Width="46" Height="46" CornerRadius="11" Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" VerticalAlignment="Center" Visibility="Collapsed">
@@ -29,6 +29,9 @@
         </Grid>
         <ScrollViewer x:Name="PluginContentScroll" Grid.Row="1" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
             <Grid x:Name="SettingsPages" Margin="4,4,4,0" />
+        </ScrollViewer>
+        <ScrollViewer x:Name="InstalledScroll" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="InstalledList" Margin="12,4,12,24" />
         </ScrollViewer>
         <Border x:Name="ContextActionsFooter" Grid.Row="2" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,1,0,0" Margin="0,10,0,0">
             <Grid MinHeight="48" Padding="2,6" ColumnSpacing="10">

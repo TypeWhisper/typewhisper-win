@@ -47,6 +47,8 @@ internal sealed class SetupInstallation
     /// <summary>Raised when the stage or the plugin's progress changes, on any thread. The model's download reports
     /// through the session's own events.</summary>
     internal event Action? Changed;
+    /// <summary>Raised like <see cref="Changed"/>, for whatever installation is the latest one.</summary>
+    internal static event Action? LatestChanged;
     private bool Local => Engine.PluginId == LocalTranscriptionPlugin.PluginId;
 
     /// <summary>Starts to set up the engine. It takes the place of another one that is still being set up.</summary>
@@ -59,6 +61,7 @@ internal sealed class SetupInstallation
         Latest = installation;
         if (_shutDown) installation.Cancel();
         installation._run = installation.RunAsync(running?._run ?? Task.CompletedTask);
+        LatestChanged?.Invoke();
         return installation;
     }
 
@@ -109,10 +112,16 @@ internal sealed class SetupInstallation
         }
     }
 
+    private void Report()
+    {
+        Changed?.Invoke();
+        if (ReferenceEquals(this, Latest)) LatestChanged?.Invoke();
+    }
+
     private void Move(Stage stage)
     {
         State = stage;
-        Changed?.Invoke();
+        Report();
     }
 
     // The store reports after every block it reads; only a new percentage is worth a look at the page.
@@ -124,7 +133,7 @@ internal sealed class SetupInstallation
             var percent = value.Fraction is { } fraction ? (int)(Math.Clamp(fraction, 0, 1) * 100) : -1;
             if (owner._installed == percent) return;
             owner._installed = percent;
-            owner.Changed?.Invoke();
+            owner.Report();
         }
     }
 

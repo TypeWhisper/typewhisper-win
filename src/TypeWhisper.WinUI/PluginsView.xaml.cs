@@ -39,7 +39,7 @@ public sealed partial class PluginsView : UserControl
     }
 
     // A change refreshes the page while it is shown; a hidden page catches up when it opens again. A changed
-    // installation index refreshes a hidden page too, since its package list also fills the Settings sidebar, and so
+    // installation index refreshes a hidden page too, since its package list decides which plugin pages exist, and so
     // does a module's engine that renamed itself, which reuses the last scan.
     private void RefreshWhenShown()
     {
@@ -103,8 +103,8 @@ public sealed partial class PluginsView : UserControl
                 "plugin", "", "", manifest?.Version ?? "Unknown", manifest?.MinHostVersion ?? "0.0.0")
             {
                 Enabled = enabled, RuntimeCanToggle = state.CanToggle && (enabled || refusal is null), Author = manifest?.Author, IsLocal = manifest?.ResolvedLocality == TypeWhisper.PluginSDK.Models.PluginLocality.Local,
-                Refusal = refusal, Locality = locality,
-                Status = RuntimeUpdateStatus(manifest?.Id) ?? (state.Busy ? Loc.T("Updating…") : refusal is not null && !enabled ? Loc.T("Not allowed") : error is not null ? Loc.T("Needs attention") : setupRequired ? Loc.T("Setup required") : enabled ? Loc.T("Ready") : Loc.T("Disabled"))
+                Refusal = refusal, Locality = locality, NeedsAttention = enabled && (error is not null || setupRequired),
+                Status = RuntimeUpdateStatus(manifest?.Id) ?? (state.Busy ? Loc.T("Getting ready…") : refusal is not null && !enabled ? Loc.T("Not allowed") : error is not null ? Loc.T("Needs attention") : setupRequired ? Loc.T("Setup required") : enabled ? Loc.T("Ready") : Loc.T("Disabled"))
             });
         }
         _pageRefresh.OnRefreshed();
@@ -119,7 +119,7 @@ public sealed partial class PluginsView : UserControl
         // earlier would report it unavailable and drop the selection.
         var listed = _plugins.Any(plugin => Path.GetFileName(plugin.Id) == pluginId);
         if (listed) SelectSettingsPlugin(pluginId);
-        else _selectedSettingsPlugin = Path.GetFileName(pluginId);
+        else { _selectedSettingsPlugin = Path.GetFileName(pluginId); ListPlugins(false); }
         await RefreshRuntimeAsync();
         if (!listed) PluginContentScroll.ChangeView(null, 0, null, true);
     }
@@ -129,9 +129,10 @@ public sealed partial class PluginsView : UserControl
         InitializeComponent();
         // A policy change re-judges every package without waiting for a runtime event.
         WinUIManagedPolicy.Changed += _ => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        PluginPageTitle.Text = Loc.T("Integrations");
+        PluginPageTitle.Text = Loc.T("Plugins");
         PluginSummary.Text = Loc.T("Loading installed plugins…");
         InstalledUpdateButton.Content = Loc.T("Update all");
+        Look.CollapseWhenEmpty(ContextActionsFooter, InstalledUpdateButton, UpdateNotice);
         EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(ContextActionsFooter));
     }
 }

@@ -46,12 +46,13 @@ public sealed partial class SetupWizard : UserControl
 
     /// <param name="exit">Closes setup and opens the named page.</param>
     /// <param name="toggleDictation">Starts or stops a dictation like the shortcut.</param>
+    /// <param name="step">The step to open, or null for the one the user got to.</param>
     internal SetupWizard(Dictionary<string, string> values, Action<string> exit, Func<string, string?> commitHotkeys,
-        LocalDictationSession session, Action toggleDictation)
+        LocalDictationSession session, Action toggleDictation, int? step = null)
     {
         _session = session; _values = values; _exit = exit; _commitHotkeys = commitHotkeys; _toggleDictation = toggleDictation;
         var store = new SetupPreferencesStore(WinUIProfile.DataPath("setup.json"));
-        _state = new(store);
+        _state = new(store, step);
         _error = store.Error;
         _language = StartLanguage();
 

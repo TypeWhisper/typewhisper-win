@@ -10,7 +10,7 @@ internal static class SettingsSearchIndex
         if (terms.Length == 0) return [];
         var phrase = string.Join(' ', terms);
         return entries.Where(entry => terms.All(term =>
-                $"{entry.Label} {entry.Category} {entry.Description} {entry.Keywords}".Contains(term, StringComparison.OrdinalIgnoreCase)))
+                $"{entry.Label} {entry.Category} {SettingsWindow.DisplayName(entry.Category)} {entry.Description} {entry.Keywords}".Contains(term, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(entry => entry.Label.Equals(phrase, StringComparison.OrdinalIgnoreCase) ? 3
                 : entry.Label.StartsWith(phrase, StringComparison.OrdinalIgnoreCase) ? 2
                 : entry.Label.Contains(phrase, StringComparison.OrdinalIgnoreCase) ? 1 : 0)

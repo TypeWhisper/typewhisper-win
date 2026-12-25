@@ -65,7 +65,7 @@ public sealed class ChoicePicker : UserControl
         _button.Pressed += Toggle;
         Content = _button;
         // A page that goes away takes its open row with it.
-        Unloaded += (_, _) => { if (_fold is not null && IsPopupOpen) Fold(focus: false); };
+        Unloaded += (_, _) => { if (!IsLoaded && _fold is not null && IsPopupOpen) Fold(focus: false); };
     }
 
     internal void Configure(string heading, string icon, string automationName)

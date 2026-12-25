@@ -44,7 +44,7 @@ internal sealed class KeyCaps : UserControl
         IsTabStop = false;
         Content = _row;
         Loaded += (_, _) => Poll();
-        Unloaded += (_, _) => _timer?.Stop();
+        Unloaded += (_, _) => Poll();
     }
 
     /// <summary>Whether the keys show that they are pressed.</summary>

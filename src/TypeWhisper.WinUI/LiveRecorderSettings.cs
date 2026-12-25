@@ -9,6 +9,10 @@ namespace TypeWhisper.WinUI;
 
 internal static class LiveRecorderSettings
 {
+    private static IReadOnlyList<Choice>? _outputs;
+
+    private static Choice DefaultOutput() => new("", Loc.T("System default"), Loc.T("Windows default audio output"));
+
     internal static void Configure(string category, StackPanel parent, List<ChoicePicker> pickers,
         RecorderPreferencesStore preferences, Func<IReadOnlyList<SystemAudioOutputDevice>> getDevices)
     {
@@ -41,7 +45,9 @@ internal static class LiveRecorderSettings
             Loc.T("Recordings are saved locally. Choose Transcribe on a saved recording to process it.")));
         var refreshing = false;
         var subscribed = false;
-        IReadOnlyList<Choice> choices = [];
+        // Asking Windows for its outputs holds up the page, so the last answer stands until the new one is there.
+        var known = _outputs is not null;
+        var choices = _outputs ?? [DefaultOutput()];
         string? deviceError = null;
 
         void RefreshSelection()
@@ -52,6 +58,7 @@ internal static class LiveRecorderSettings
             system.IsOn = current.SystemAudioEnabled;
             var id = current.OutputDeviceId ?? "";
             var available = choices.Any(choice => choice.Id == id);
+            if (!available && !known) { device.SetOptions(choices, id, "…"); refreshing = false; return; }
             var options = available ? choices : choices.Concat([new Choice(id,
                 Loc.T("Saved device · unavailable"), Loc.T("Reconnect it or choose another device. No automatic fallback."))]).ToArray();
             device.SetOptions(options, id);
@@ -60,18 +67,24 @@ internal static class LiveRecorderSettings
                 : "");
             refreshing = false;
         }
-        void RefreshDevices()
+        async void RefreshDevices()
         {
-            var available = new List<Choice> { new("", Loc.T("System default"), Loc.T("Windows default audio output")) };
-            deviceError = null;
-            try
+            string? error = null;
+            var found = await Task.Run(() =>
             {
-                available.AddRange(getDevices().Where(item => !string.IsNullOrWhiteSpace(item.Id))
-                    .DistinctBy(item => item.Id).Select(item => new Choice(item.Id!, item.Name, Loc.T("System audio capture source"))));
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            { deviceError = Loc.T("Audio devices could not be listed. Your saved selection is unchanged."); }
-            choices = available;
+                var outputs = new List<Choice> { DefaultOutput() };
+                try
+                {
+                    outputs.AddRange(getDevices().Where(item => !string.IsNullOrWhiteSpace(item.Id))
+                        .DistinctBy(item => item.Id).Select(item => new Choice(item.Id!, item.Name, Loc.T("System audio capture source"))));
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                { error = Loc.T("Audio devices could not be listed. Your saved selection is unchanged."); }
+                return outputs;
+            });
+            known = true; deviceError = error;
+            choices = found;
+            if (error is null) _outputs = found;
             RefreshSelection();
         }
         void OnPreferencesChanged()
@@ -86,12 +99,12 @@ internal static class LiveRecorderSettings
         void Attach()
         {
             if (!subscribed) { preferences.Changed += OnPreferencesChanged; subscribed = true; }
+            RefreshSelection();
             RefreshDevices();
         }
         content.Loaded += (_, _) => Attach();
         content.Unloaded += (_, _) => { preferences.Changed -= OnPreferencesChanged; subscribed = false; };
-        if (content.IsLoaded) Attach();
-        RefreshDevices();
+        if (content.IsLoaded) Attach(); else RefreshSelection();
 
         void AddToggle(string title, string description, ToggleSwitch toggle)
         {

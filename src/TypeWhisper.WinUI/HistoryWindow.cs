@@ -25,7 +25,7 @@ public sealed partial class HistoryWindow : Window
     private readonly ItemsRepeater _list = new()
     {
         Layout = new StackLayout(), Margin = new Thickness(10, 0, 10, 16),
-        ItemTemplate = new HistoryElementFactory()
+        ItemTemplate = new RowFactory()
     };
     private readonly ScrollViewer _listScroll;
     // The list column, hidden while a module's group is chosen: its entries are listed in the sidebar.
@@ -528,13 +528,6 @@ public sealed partial class HistoryWindow : Window
         _list.ItemsSource = rows;
     }
 
-    private sealed class HistoryElementFactory : IElementFactory
-    {
-        public UIElement GetElement(ElementFactoryGetArgs args) => ((Func<UIElement>)args.Data)();
-        // Rows own their handlers and immutable record snapshot; discarded rows can be collected.
-        public void RecycleElement(ElementFactoryRecycleArgs args) { }
-    }
-
     private UIElement EmptyList()
     {
         if (_search.Text.Trim().Length > 0 || _range != HistoryDateRange.AllTime || _app is not null)
@@ -550,7 +543,7 @@ public sealed partial class HistoryWindow : Window
         {
             HistoryMailbox.Inbox => EmptyState("mail", Loc.T("Inbox is Empty"), Loc.T("Entries from your other devices appear here until you mark them complete.")),
             HistoryMailbox.Failed => EmptyState("check", Loc.T("No Failed Entries"), Loc.T("Entries whose processing failed appear here.")),
-            HistoryMailbox.WithAudio => EmptyState("wave-history", Loc.T("No Audio Saved"), Loc.T("Turn on Keep dictation audio in History & Sync to listen to new dictations again.")),
+            HistoryMailbox.WithAudio => EmptyState("wave-history", Loc.T("No Audio Saved"), Loc.T("Turn on Keep dictation audio in History to listen to new dictations again.")),
             _ => EmptyState("history", Loc.T("No History Yet"), Loc.T("Your dictations appear here once they are saved."))
         };
     }

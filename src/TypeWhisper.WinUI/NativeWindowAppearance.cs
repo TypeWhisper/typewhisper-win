@@ -106,6 +106,18 @@ internal static class NativeWindowAppearance
         _ = NativeMethods.DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref borderColor, sizeof(int));
     }
 
+    /// <summary>How much Windows enlarges a window; 1 at 100 %.</summary>
+    internal static double Scale(Window window) => Scale(NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)));
+
+    /// <summary>How much Windows enlarges windows on a display; 1 at 100 %.</summary>
+    internal static double Scale(DisplayArea area) =>
+        Scale(GetDpiForMonitor(Microsoft.UI.Win32Interop.GetMonitorFromDisplayId(area.DisplayId), 0, out var dpi, out _) == 0 ? dpi : 0);
+
+    private static double Scale(uint dpi) => dpi == 0 ? 1 : dpi / 96.0;
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr monitor, int kind, out uint dpiX, out uint dpiY);
+
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(
