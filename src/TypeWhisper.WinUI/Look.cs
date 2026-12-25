@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 
 namespace TypeWhisper.WinUI;
@@ -60,4 +61,22 @@ internal static class Look
             ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
     private static object Resource(string key) => Application.Current.Resources[key];
+
+    /// <summary>Whether the element with the keyboard focus is in this part of the window.</summary>
+    internal static bool HasFocus(UIElement part)
+    {
+        if (part.XamlRoot is not { } root) return false;
+        for (var focused = FocusManager.GetFocusedElement(root) as DependencyObject; focused is not null; focused = VisualTreeHelper.GetParent(focused))
+            if (ReferenceEquals(focused, part)) return true;
+        return false;
+    }
+
+    /// <summary>Shows a bar only while one of its parts is visible.</summary>
+    internal static void CollapseWhenEmpty(FrameworkElement bar, params UIElement[] parts)
+    {
+        foreach (var part in parts) part.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => Update());
+        Update();
+
+        void Update() => bar.Visibility = parts.Any(part => part.Visibility == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+    }
 }

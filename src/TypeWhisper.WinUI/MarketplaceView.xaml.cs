@@ -39,7 +39,6 @@ public sealed partial class MarketplaceView : UserControl
     public MarketplaceView()
     {
         InitializeComponent();
-        MarketTitle.Text = Loc.T("Discover plugins");
         MarketSummary.Text = Loc.T("Discover");
         AutomationProperties.SetName(MarketList, Loc.T("Available plugins"));
         EmptyTitle.Text = Loc.T("No matching plugins");
@@ -47,12 +46,12 @@ public sealed partial class MarketplaceView : UserControl
         AutomationProperties.SetName(ResetFiltersButton, Loc.T("Reset marketplace filters"));
         AutomationProperties.SetName(InstallProgress, Loc.T("Plugin installation progress"));
         MarketAccessHeading.Text = Loc.T("REQUESTED ACCESS");
-        MarketNavigationHint.Text = Loc.T("Esc Back   ↑↓ Navigate   Enter Open");
         MarketUpdateAllButton.Content = Loc.T("Update all");
         MarketCancelButton.Content = Loc.T("Cancel");
         AutomationProperties.SetName(MarketCancelButton, Loc.T("Cancel installation"));
         MarketPrimaryButton.Content = Loc.T("Install");
         AutomationProperties.SetName(MarketPrimaryButton, Loc.T("Marketplace primary action"));
+        Look.CollapseWhenEmpty(ContextActionsFooter, MarketUpdateAllButton, MarketCancelButton, MarketPrimaryButton, UpdateNotice);
         EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(ContextActionsFooter));
         CatalogFilters.SelectionChanged += id => { _categoriesFilter = id == "all" ? "" : id; Filter(_query); };
         UpdateCategories();
@@ -188,7 +187,7 @@ public sealed partial class MarketplaceView : UserControl
             ResetFiltersButton.Content = available.Length == 0 ? Loc.T("Refresh catalog") : Loc.T("Reset filters");
             EmptyTitle.Text = available.Length == 0 ? Loc.T("All available plugins are installed") : Loc.T("No matching plugins");
             EmptyDescription.Text = available.Length == 0
-                ? Loc.T("Open an installed plugin in the sidebar to change its settings. Check again later for new plugins.")
+                ? Loc.T("You find them under Installed. Check again later for new plugins.")
                 : Loc.T("Try another search or category.");
         }
     }
@@ -208,7 +207,7 @@ public sealed partial class MarketplaceView : UserControl
         IsDetail = true;
         UpdateAllAction();
         MarketListPage.Visibility = Visibility.Collapsed;
-        MarketDetailPage.Visibility = Visibility.Visible;
+        MarketDetailPage.Visibility = MarketHeader.Visibility = Visibility.Visible;
         DetailModeChanged?.Invoke(true);
         UpdateDetail();
         MarketDetailPage.ChangeView(null, 0, null, true);
@@ -253,7 +252,6 @@ public sealed partial class MarketplaceView : UserControl
             && (!pending || RestartRequested is not null);
         MarketCancelButton.Visibility = _installation is not null ? Visibility.Visible : Visibility.Collapsed;
         InstallProgress.Visibility = _installation is not null ? Visibility.Visible : Visibility.Collapsed;
-        MarketNavigationHint.Text = busy ? Loc.T("Esc Cancel") : Loc.T("Esc Back");
     }
 
     // A module's engine installs nothing: it leads to Premium, or to its settings once Premium is there.
@@ -274,7 +272,6 @@ public sealed partial class MarketplaceView : UserControl
         MarketPrimaryButton.Content = needsPremium ? Loc.T("Show Premium") : Loc.T("Open settings");
         MarketPrimaryButton.IsEnabled = engine is not null;
         MarketCancelButton.Visibility = InstallProgress.Visibility = Visibility.Collapsed;
-        MarketNavigationHint.Text = Loc.T("Esc Back");
     }
 
     // A plugin only Premium can download, on a PC without Premium: it leads to the Premium page instead of installing.
@@ -293,7 +290,6 @@ public sealed partial class MarketplaceView : UserControl
         MarketPrimaryButton.Content = Loc.T("Show Premium");
         MarketPrimaryButton.IsEnabled = !_restarting;
         MarketCancelButton.Visibility = InstallProgress.Visibility = Visibility.Collapsed;
-        MarketNavigationHint.Text = Loc.T("Esc Back");
     }
 
     private void ShowList(bool reset)
@@ -302,11 +298,9 @@ public sealed partial class MarketplaceView : UserControl
         _reviewing = false;
         IsDetail = false;
         MarketListPage.Visibility = Visibility.Visible;
-        MarketDetailPage.Visibility = Visibility.Collapsed;
-        // The detail page showed the plugin's name in the heading.
-        MarketTitle.Text = Loc.T("Discover plugins");
+        // The heading is the name of an open plugin. Above the list the page has its own.
+        MarketDetailPage.Visibility = MarketHeader.Visibility = Visibility.Collapsed;
         MarketPrimaryButton.Visibility = MarketCancelButton.Visibility = Visibility.Collapsed;
-        MarketNavigationHint.Text = Loc.T("Esc Back   ↑↓ Navigate   Enter Open");
         DetailModeChanged?.Invoke(false);
         if (reset)
         {

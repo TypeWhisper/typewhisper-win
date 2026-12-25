@@ -13,7 +13,7 @@ public sealed class HomeView : UserControl
 {
     // macOS estimates saved time against typing at 45 words per minute.
     private const double TypingWordsPerMinute = 45;
-    private readonly StackPanel _body = new() { Spacing = 20, Padding = new Thickness(24, 20, 24, 24) };
+    private readonly StackPanel _body = new() { Spacing = 20, Padding = new Thickness(12, 0, 12, 24) };
     private HistoryReader? _reader;
     private Func<string> _shortcut = () => "";
     private IReadOnlyList<TranscriptionRecord> _records = [];
@@ -32,11 +32,9 @@ public sealed class HomeView : UserControl
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition());
-        var title = Text(Loc.T("Home"), 22);
-        title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
-        root.Children.Add(new Border { Child = title, Padding = new Thickness(24, 14, 24, 16),
-            BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(0, 0, 0, 1) });
+        var title = Look.Title(Loc.T("Home"));
+        title.Margin = new Thickness(12, 0, 12, 16);
+        root.Children.Add(title);
         var scroll = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetRow(scroll, 1);
@@ -56,7 +54,12 @@ public sealed class HomeView : UserControl
         _shortcut = dictationShortcut;
     }
 
-    internal void Present() { Render(); _ = RefreshAsync(); }
+    internal void Present()
+    {
+        // Without entries the refresh draws right away that it is loading.
+        if (_records.Count > 0 || _reader is null) Render();
+        _ = RefreshAsync();
+    }
 
     internal async Task RefreshAsync()
     {
@@ -64,18 +67,22 @@ public sealed class HomeView : UserControl
         if (_loading) { _refreshAgain = true; return; }
         _loading = true;
         // While the app starts, the read waits for history retention; show loading instead of the first-run card.
+        var changed = _records.Count == 0 || _loadError is not null;
         if (_records.Count == 0) Render();
         try
         {
             do
             {
                 _refreshAgain = false;
-                _records = await _reader.ReadAsync();
+                var records = await _reader.ReadAsync();
+                changed |= !records.SequenceEqual(_records);
+                _records = records;
                 _loadError = null;
             } while (_refreshAgain);
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { _loadError = Loc.T("Recent activity could not be loaded from local history."); }
-        finally { _loading = false; Render(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { _loadError = Loc.T("Recent activity could not be loaded from local history."); changed = true; }
+        // What is on the page stays while the history has nothing new.
+        finally { _loading = false; if (changed) Render(); }
     }
 
     private void Render()

@@ -9,6 +9,7 @@ internal sealed class AccountView : UserControl
 {
     internal const string WhatsNewSettingKey = "WhatsNew";
     internal Func<string?>? OpenWhatsNew { get; set; }
+    internal Action? OpenPremium { get; set; }
     // LiveApplicationUpdateSettings fills this with the update cards.
     internal StackPanel UpdatePanel { get; } = new() { Spacing = 20 };
     internal AccountView(Dictionary<string, string> values, List<ChoicePicker> pickers)
@@ -39,7 +40,10 @@ internal sealed class AccountView : UserControl
         body.Children.Add(identity);
 
         var licenses = new SettingsCard();
-        licenses.Children.Add(new SettingsRow().Set(Loc.T("Premium and licenses"), Loc.T("Activate and manage your license under Premium in the sidebar.")));
+        var premium = new LinkRow(new IconTile("crown"), Loc.T("Premium and licenses"));
+        premium.State(Loc.T("Activate and manage your license"));
+        premium.Click += (_, _) => OpenPremium?.Invoke();
+        licenses.Add(premium);
         body.Children.Add(licenses);
         body.Children.Add(UpdatePanel);
     }

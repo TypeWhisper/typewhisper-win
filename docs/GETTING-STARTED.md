@@ -54,8 +54,10 @@ update component (Velopack) still writes a small log of its own to
 
 ## Complete your first dictation
 
-1. Follow the setup wizard to install a transcription plugin and select a model.
-   Local models require a download; cloud providers require their own configuration.
+1. Follow setup. Choose the language you speak, then download the recommended
+   speech recognition; one button installs, downloads and turns it on. Other local
+   models and cloud services are under **Use other speech recognition**. A cloud
+   service needs its own configuration.
 2. Select a microphone and check the recording shortcut. New profiles default to
    **Ctrl+Shift**; existing profiles keep their saved shortcut. Any key except
    Esc, Tab and Enter also works without Ctrl, Alt or Shift. A key that types or
@@ -70,10 +72,19 @@ If a result window opens, its heading explains why. See
 
 ## Find the main workspaces
 
-Click the tray icon to open Settings. As in the macOS app, its sidebar holds
-every workspace: **Home** shows your activity and recent transcriptions, followed
-by the settings pages, Dictionary, Snippets, Workflows, installed plugins and
-your account. Right-click the tray icon for quick actions: start or stop a
+Click the tray icon to open the TypeWhisper window. The card at the top left says
+whether you can dictate and with which shortcut. If something is missing, its
+button takes you through that one step. The sidebar below it groups every page:
+
+- **Home** shows your activity and recent transcriptions.
+- **Dictation**: speech recognition, shortcuts, microphone and sound, and the
+  display while you dictate.
+- **Text**: Dictionary, Snippets and Workflows.
+- **Recordings**: History, File transcription, Recorder, Recovery and Statistics.
+- **App**: general settings, Plugins, Sync & backup, Advanced, Premium and your
+  account. The settings of an installed plugin are on the Plugins page.
+
+The window opens again at the size and place where you left it. Right-click the tray icon for quick actions: start or stop a
 Recorder session, open Settings or History, pause dictation shortcuts,
 transcribe a file, and insert, copy or read back recent transcriptions.
 
@@ -95,7 +106,7 @@ Messages that need your attention, such as a shortcut that could not be
 registered, appear in a card at the position of the recording overlay. The card
 does not take focus from the app you are using and closes on its own.
 
-Use Integrations to manage installed plugins and their settings. Installing a
+Use Plugins to manage installed plugins and their settings. Installing a
 plugin, configuring it, downloading a model and selecting that model are separate
 steps. Save edited plugin settings before running its actions.
 

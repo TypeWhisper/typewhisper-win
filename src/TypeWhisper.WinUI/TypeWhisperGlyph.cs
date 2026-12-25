@@ -15,7 +15,7 @@ namespace TypeWhisper.WinUI;
 public sealed class TypeWhisperGlyph : UserControl
 {
     public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
-        nameof(Kind), typeof(string), typeof(TypeWhisperGlyph), new PropertyMetadata("signal", (sender, _) => ((TypeWhisperGlyph)sender).Render()));
+        nameof(Kind), typeof(string), typeof(TypeWhisperGlyph), new PropertyMetadata("", (sender, _) => ((TypeWhisperGlyph)sender).Render()));
     // Drawn in the text color of an accent-filled surface, such as the selected sidebar row.
     public static readonly DependencyProperty InverseProperty = DependencyProperty.Register(
         nameof(Inverse), typeof(bool), typeof(TypeWhisperGlyph), new PropertyMetadata(false, (sender, _) => ((TypeWhisperGlyph)sender).Tint()));
@@ -39,9 +39,9 @@ public sealed class TypeWhisperGlyph : UserControl
         RegisterPropertyChangedCallback(WidthProperty, (_, _) => Fit());
         RegisterPropertyChangedCallback(HeightProperty, (_, _) => Fit());
         RegisterPropertyChangedCallback(ForegroundProperty, (_, _) => Tint());
-        Render();
     }
 
+    /// <summary>The name of the icon. Nothing is drawn until it is set, so an icon is only built once.</summary>
     public string Kind
     {
         get => (string)GetValue(KindProperty);
@@ -112,6 +112,8 @@ public sealed class TypeWhisperGlyph : UserControl
         _ => null
     };
 
+    private Path? _mark;
+
     private void Render()
     {
         if (FontGlyph(Kind) is { } glyph)
@@ -133,12 +135,14 @@ public sealed class TypeWhisperGlyph : UserControl
         else
         {
             var (data, stroke) = Marks.GetValueOrDefault(Kind, Marks["signal"]);
-            Content = new Path
+            _mark = new Path
             {
                 Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), data), Tag = stroke, Stretch = Stretch.None,
                 StrokeThickness = stroke, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
-                HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, RenderTransform = new ScaleTransform()
+                RenderTransform = new ScaleTransform()
             };
+            // A canvas lets the shape keep its own size until it is scaled; other panels cut off what does not fit.
+            Content = new Canvas { Children = { _mark } };
         }
         Fit(); Tint();
     }
@@ -148,7 +152,11 @@ public sealed class TypeWhisperGlyph : UserControl
         var size = double.IsNaN(Width) ? Height : double.IsNaN(Height) ? Width : Math.Min(Width, Height);
         if (double.IsNaN(size) || size <= 0) size = 20;
         if (Content is TextBlock text) text.FontSize = size;
-        else if (Content is Path { RenderTransform: ScaleTransform scale }) scale.ScaleX = scale.ScaleY = size / 20;
+        else if (Content is Canvas canvas && _mark?.RenderTransform is ScaleTransform scale)
+        {
+            canvas.Width = canvas.Height = size;
+            scale.ScaleX = scale.ScaleY = size / 20;
+        }
     }
 
     private void Tint()
@@ -157,7 +165,7 @@ public sealed class TypeWhisperGlyph : UserControl
             : ReadLocalValue(ForegroundProperty) != DependencyProperty.UnsetValue ? Foreground
             : Look.Brush(Kind is "chevron-down" or "chevron-up" or "chevron-right" or "search" ? "MutedBrush" : "AccentBrush");
         if (Content is TextBlock text) text.Foreground = brush;
-        else if (Content is Path path)
+        else if (_mark is { } path)
         {
             if (path.Tag is > 0d) path.Stroke = brush;
             else path.Fill = brush;

@@ -5,38 +5,36 @@
     Title="TypeWhisper Settings">
     <!-- App.xaml has its own colors for contrast themes, so Windows need not put boxes behind the text. -->
     <Grid x:Name="SettingsRoot" HighContrastAdjustment="None" Background="{ThemeResource InkBrush}" PreviewKeyDown="Root_PreviewKeyDown" KeyUp="Root_KeyUp" KeyDown="Root_KeyDown">
-        <Grid.RowDefinitions><RowDefinition Height="38" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Grid x:Name="SettingsDragRegion" Canvas.ZIndex="1" Padding="18,0,8,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <StackPanel x:Name="SettingsBrand" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <local:TypeWhisperGlyph Kind="settings" Width="16" Height="16" />
-                <TextBlock x:Name="SettingsBrandTitle" Text="Settings" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TextBrush}" VerticalAlignment="Center" />
+        <Grid.RowDefinitions><RowDefinition Height="48" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="272" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Border x:Name="SidebarSurface" Grid.RowSpan="3" Background="{ThemeResource SidebarBrush}" BorderBrush="{ThemeResource HairlineBrush}" />
+        <!-- The window is moved here. Windows draws its own buttons at the right end. -->
+        <Grid x:Name="SettingsDragRegion" Grid.ColumnSpan="2" Canvas.ZIndex="1" Padding="22,0,0,0" Background="Transparent">
+            <StackPanel x:Name="SettingsBrand" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <local:TypeWhisperGlyph Kind="signal" Width="18" Height="18" />
+                <TextBlock x:Name="SettingsBrandTitle" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
             </StackPanel>
-            <local:HandCursorButton x:Name="CloseSettingsButton" Grid.Column="1" Content="×" Click="Close_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Close settings" />
         </Grid>
-        <Grid x:Name="SettingsBody" Grid.Row="1">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="216" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-        <Border Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,0,1,0">
-        <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <Border Margin="10,12,10,6" Background="{ThemeResource InkBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="7">
-            <Grid MinHeight="38" Padding="10,0,3,0">
-                <Grid.ColumnDefinitions><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                <local:TypeWhisperGlyph Kind="search" Width="14" Height="14" />
-                <TextBox x:Name="SettingsSearch" Grid.Column="1" FontSize="12" Style="{StaticResource SearchTextBoxStyle}" TextChanged="SettingsSearch_TextChanged" KeyDown="SettingsSearch_KeyDown" AutomationProperties.Name="Search settings" />
-                <TextBlock x:Name="SearchPlaceholder" Grid.Column="1" Text="Search settings…" Margin="10,0,0,0" FontSize="12" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" IsHitTestVisible="False" />
-                <local:HandCursorButton x:Name="ClearSettingsSearch" Grid.Column="2" Content="×" Visibility="Collapsed" Padding="6,0" MinWidth="26" Click="ClearSearch_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Clear settings search" />
-            </Grid>
-        </Border>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="10,12,20,16">
-            <StackPanel x:Name="SettingsNavigation" Spacing="16" />
-        </ScrollViewer>
+        <Grid x:Name="Sidebar" Grid.Row="1" Grid.RowSpan="2" RowSpacing="8">
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Border x:Name="ReadinessHost" Margin="12,0" />
+            <!-- First in the tab order: Windows moves a lost focus here, and not to the button of the card, which Enter would press. -->
+            <Border x:Name="SearchFrame" Grid.Row="1" TabIndex="0" Margin="12,4,12,0" Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}">
+                <Grid MinHeight="34" Padding="10,0,3,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <local:TypeWhisperGlyph Kind="search" Width="13" Height="13" />
+                    <TextBox x:Name="SettingsSearch" TabIndex="0" Grid.Column="1" FontSize="13" Style="{StaticResource SearchTextBoxStyle}" TextChanged="SettingsSearch_TextChanged" KeyDown="SettingsSearch_KeyDown" AutomationProperties.Name="Search settings" />
+                    <TextBlock x:Name="SearchPlaceholder" Grid.Column="1" Text="Search settings…" Margin="10,0,0,0" FontSize="13" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    <local:HandCursorButton x:Name="ClearSettingsSearch" Grid.Column="2" Content="×" Visibility="Collapsed" Padding="6,0" MinWidth="26" Click="ClearSearch_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Clear settings search" />
+                </Grid>
+            </Border>
+            <ScrollViewer x:Name="SidebarScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,2,12,16" />
         </Grid>
-        </Border>
-        <ScrollViewer x:Name="SettingsScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="20" Margin="24,16,24,20">
+        <Grid x:Name="SettingsBody" Grid.Row="1" Grid.Column="1">
+        <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid><StackPanel Spacing="20" MaxWidth="880" Margin="32,4,32,28">
                 <StackPanel Spacing="7">
-                    <TextBlock x:Name="AppearanceTitle" Text="Appearance" FontSize="24" FontWeight="SemiBold" />
+                    <TextBlock x:Name="AppearanceTitle" FontFamily="{StaticResource DisplayFont}" FontSize="{StaticResource TitleSize}" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1" />
                     <TextBlock x:Name="AppearanceSubtitle" Text="Choose how much you want to see while you speak." FontSize="13" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
                 </StackPanel>
                 <StackPanel Spacing="10">
@@ -100,11 +98,11 @@
                     <local:HandCursorButton x:Name="PausePreviewButton" Content="Pause preview" Click="PausePreview_Click" Style="{StaticResource SecondaryButtonStyle}" Visibility="Collapsed" AutomationProperties.Name="Pause or resume preview" />
                 </StackPanel>
                 <TextBlock x:Name="PreviewExplanation" Text="Preview uses your microphone level when available, otherwise a simulated signal. Transcript text is a sample; no audio is saved." FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
-            </StackPanel>
+            </StackPanel></Grid>
         </ScrollViewer>
-        <ScrollViewer x:Name="EditorScroll" Grid.Column="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="24,16,24,20" Spacing="12">
-                <local:HandCursorButton x:Name="BackToAppearanceButton" Content="← Appearance" Click="BackToAppearance_Click" Style="{StaticResource IconButtonStyle}" HorizontalAlignment="Left" AutomationProperties.Name="Back to appearance" />
+        <ScrollViewer x:Name="EditorScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid><StackPanel MaxWidth="880" Margin="32,4,32,28" Spacing="12">
+                <local:HandCursorButton x:Name="BackToAppearanceButton" Click="BackToAppearance_Click" Style="{StaticResource IconButtonStyle}" HorizontalAlignment="Left" AutomationProperties.Name="Back to appearance" />
                 <local:OverlayEditor x:Name="OverlayEditor" />
                 <StackPanel x:Name="PreviewSizeSection" Spacing="12" Visibility="Collapsed">
                     <Border Height="1" Background="{ThemeResource HairlineBrush}" />
@@ -126,21 +124,22 @@
                         <NumberBox x:Name="PreviewHeight" Grid.Column="1" Header="Height" Value="220" Minimum="140" Maximum="8192" SmallChange="10" LargeChange="50" SpinButtonPlacementMode="Inline" ValueChanged="PreviewSize_Changed" AutomationProperties.Name="Floating live-text height" />
                     </Grid>
                 </StackPanel>
-            </StackPanel>
+            </StackPanel></Grid>
         </ScrollViewer>
-        <ScrollViewer x:Name="CatalogScroll" Grid.Column="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel x:Name="CatalogContent" Spacing="20" Margin="24,16,24,20" />
+        <ScrollViewer x:Name="CatalogScroll" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <!-- A scroll viewer places content with a maximum width beside the middle after a resize, a grid does not. -->
+            <Grid><StackPanel x:Name="CatalogContent" Spacing="20" MaxWidth="880" Margin="32,4,32,28" /></Grid>
         </ScrollViewer>
-        <Border x:Name="IntegrationsHost" Grid.Column="1" Margin="16,16,16,0" Visibility="Collapsed" />
-        <Border x:Name="WorkspaceHost" Grid.Column="1" Margin="12,12,12,0" Visibility="Collapsed" />
+        <Border x:Name="IntegrationsHost" MaxWidth="1100" Margin="20,4,20,0" Visibility="Collapsed" />
+        <Border x:Name="WorkspaceHost" MaxWidth="1200" Margin="20,4,20,0" Visibility="Collapsed" />
         </Grid>
-        <Border x:Name="SettingsFooter" Grid.Row="2" Visibility="Collapsed" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,1,0,0" Margin="18,0">
+        <Border x:Name="SettingsFooter" Grid.Row="2" Grid.Column="1" Visibility="Collapsed" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,1,0,0" Margin="18,0">
             <Grid MinHeight="58" ColumnSpacing="10">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <TextBlock x:Name="SessionHint" Text="" FontSize="11" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <local:HandCursorButton x:Name="EditorPreviewButton" Grid.Column="1" Content="Preview overlay" Click="Preview_Click" Style="{StaticResource PrimaryButtonStyle}" Visibility="Collapsed" AutomationProperties.Name="Layout editor overlay preview" />
             </Grid>
         </Border>
-        <Border x:Name="SetupHost" Grid.RowSpan="3" Visibility="Collapsed" />
+        <Border x:Name="SetupHost" Grid.RowSpan="3" Grid.ColumnSpan="2" Visibility="Collapsed" />
     </Grid>
 </Window>

@@ -7,6 +7,8 @@ public sealed record Plugin(string Id, string Title, string Description, string 
     public bool Enabled { get; init; } = true;
     public bool RuntimeCanToggle { get; init; }
     public string Status { get; init; } = "";
+    /// <summary>Whether it is on but does not work, because something failed or is still to be set up.</summary>
+    public bool NeedsAttention { get; init; }
     public string? Author { get; init; }
     public bool IsLocal { get; init; }
     /// <summary>Why machine policy refuses this package as a whole, or null.</summary>

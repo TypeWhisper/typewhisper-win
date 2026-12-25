@@ -4,7 +4,7 @@
     xmlns:local="using:TypeWhisper.WinUI">
     <Grid>
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-        <Grid Grid.Row="1" Margin="12,0,12,12" MinHeight="32" ColumnSpacing="12">
+        <Grid x:Name="MarketHeader" Grid.Row="1" Margin="12,0,12,12" MinHeight="32" ColumnSpacing="12" Visibility="Collapsed">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <TextBlock x:Name="MarketTitle" Text="Discover plugins" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <TextBlock x:Name="MarketSummary" Grid.Column="1" Text="Discover" FontSize="11" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" />
@@ -59,7 +59,6 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <TextBlock x:Name="UpdateNotice" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,6,0,0" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource MutedBrush}" Visibility="Collapsed" />
-                <TextBlock x:Name="MarketNavigationHint" Grid.Column="1" Text="Esc Back   ↑↓ Navigate   Enter Open" FontSize="10" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <local:HandCursorButton x:Name="MarketUpdateAllButton" Content="Update all" Click="MarketUpdateAll_Click" Visibility="Collapsed" Style="{StaticResource SecondaryButtonStyle}" />
                     <local:HandCursorButton x:Name="MarketCancelButton" Content="Cancel" Click="Cancel_Click" Visibility="Collapsed" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.Name="Cancel installation" />

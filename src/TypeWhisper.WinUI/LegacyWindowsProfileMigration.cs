@@ -151,7 +151,7 @@ internal static class LegacyWindowsProfileMigration
             if (available == false)
             {
                 unavailable.Add(id);
-                notes.Add(Loc.T("{0}: no compatible plugin is available. Its saved configuration was preserved; install a replacement in Integrations.", id));
+                notes.Add(Loc.T("{0}: no compatible plugin is available. Its saved configuration was preserved; install a replacement in Plugins.", id));
                 continue;
             }
             (available == true ? installed : deferred).Add(id);
@@ -175,10 +175,10 @@ internal static class LegacyWindowsProfileMigration
         deferred.RemoveAll(refusedByPolicy.Contains);
         if (deferred.Count > 0)
             notes.Add(offline
-                ? Loc.T("The plugin catalog could not be reached, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Integrations.", string.Join(", ", deferred))
-                : Loc.T("These plugins could not be downloaded or verified: {0}. Their settings and models were preserved; install them in Integrations.", string.Join(", ", deferred)));
+                ? Loc.T("The plugin catalog could not be reached, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.", string.Join(", ", deferred))
+                : Loc.T("These plugins could not be downloaded or verified: {0}. Their settings and models were preserved; install them in Plugins.", string.Join(", ", deferred)));
         if (keys.Count > 0)
-            notes.Add(Loc.T("Saved API keys for {0} could not be decrypted for this Windows user. Enter them again in Integrations.", string.Join(", ", keys)));
+            notes.Add(Loc.T("Saved API keys for {0} could not be decrypted for this Windows user. Enter them again in Plugins.", string.Join(", ", keys)));
         if (unreadable.Count > 0)
             notes.Add(Loc.T("Saved settings for {0} could not be read and were reset.", string.Join(", ", unreadable)));
         if (settings is not null && selected is null && settings.SelectedModelId is not null)
