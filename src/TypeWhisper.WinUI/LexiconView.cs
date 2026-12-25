@@ -571,7 +571,7 @@ public sealed partial class LexiconView : UserControl
                 Render();
                 var (added, skipped) = _store.LastImport;
                 _notice.Text = !replace
-                    ? skipped > 0 ? Loc.T("Added {0} entries, skipped {1} that already exist. Saved for the next dictation.", added, skipped)
+                    ? skipped > 0 ? Loc.T("Added {0} entries, skipped {1} already there. Saved for the next dictation.", added, skipped)
                         : Loc.T("Added {0} entries. Saved for the next dictation.", added)
                     : snippets ? Loc.T("Imported {0} snippets. Saved for the next dictation.", count)
                     : Loc.T("Imported {0} personal words and corrections. Saved for the next dictation.", count);

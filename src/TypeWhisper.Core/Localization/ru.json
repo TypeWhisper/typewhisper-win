@@ -127,7 +127,7 @@
   "Add {0} entries": "Добавить элементов: {0}",
   "Add {0} shortcut": "Добавить сочетание клавиш для {0}",
   "Added {0} entries from {1}. Saved for the next dictation.": "Из {1} добавлено элементов: {0}. Сохранено для следующей диктовки.",
-  "Added {0} entries, skipped {1} that already exist. Saved for the next dictation.": "Добавлено элементов: {0}, пропущено уже существующих: {1}. Сохранено для следующей диктовки.",
+  "Added {0} entries, skipped {1} already there. Saved for the next dictation.": "Добавлено элементов: {0}, пропущено уже существующих: {1}. Сохранено для следующей диктовки.",
   "Added {0} entries. Saved for the next dictation.": "Добавлено элементов: {0}. Сохранено для следующей диктовки.",
   "Advanced": "Дополнительно",
   "After 1 hour": "Через 1 час",

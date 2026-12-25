@@ -127,7 +127,7 @@
   "Add {0} entries": "添加 {0} 个条目",
   "Add {0} shortcut": "添加{0}的快捷键",
   "Added {0} entries from {1}. Saved for the next dictation.": "已从 {1} 添加 {0} 个条目。已保存，下次听写时生效。",
-  "Added {0} entries, skipped {1} that already exist. Saved for the next dictation.": "已添加 {0} 个条目，跳过 {1} 个已有条目。已保存，下次听写时生效。",
+  "Added {0} entries, skipped {1} already there. Saved for the next dictation.": "已添加 {0} 个条目，跳过 {1} 个已有条目。已保存，下次听写时生效。",
   "Added {0} entries. Saved for the next dictation.": "已添加 {0} 个条目。已保存，下次听写时生效。",
   "Advanced": "高级",
   "After 1 hour": "1小时后",

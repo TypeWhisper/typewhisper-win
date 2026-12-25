@@ -127,7 +127,7 @@
   "Add {0} entries": "{0} Einträge hinzufügen",
   "Add {0} shortcut": "Tastenkürzel für {0} hinzufügen",
   "Added {0} entries from {1}. Saved for the next dictation.": "{0} Einträge aus {1} hinzugefügt. Für das nächste Diktat gespeichert.",
-  "Added {0} entries, skipped {1} that already exist. Saved for the next dictation.": "{0} Einträge hinzugefügt, {1} bereits vorhandene übersprungen. Für das nächste Diktat gespeichert.",
+  "Added {0} entries, skipped {1} already there. Saved for the next dictation.": "{0} Einträge hinzugefügt, {1} bereits vorhandene übersprungen. Für das nächste Diktat gespeichert.",
   "Added {0} entries. Saved for the next dictation.": "{0} Einträge hinzugefügt. Für das nächste Diktat gespeichert.",
   "Advanced": "Erweitert",
   "After 1 hour": "Nach 1 Stunde",

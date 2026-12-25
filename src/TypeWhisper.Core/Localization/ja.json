@@ -127,7 +127,7 @@
   "Add {0} entries": "{0}件の項目を追加",
   "Add {0} shortcut": "{0}のショートカットを追加",
   "Added {0} entries from {1}. Saved for the next dictation.": "{1} から{0}件の項目を追加しました。次回のディクテーションから適用されます。",
-  "Added {0} entries, skipped {1} that already exist. Saved for the next dictation.": "{0}件の項目を追加し、既存の{1}件をスキップしました。次回のディクテーションから適用されます。",
+  "Added {0} entries, skipped {1} already there. Saved for the next dictation.": "{0}件の項目を追加し、既存の{1}件をスキップしました。次回のディクテーションから適用されます。",
   "Added {0} entries. Saved for the next dictation.": "{0}件の項目を追加しました。次回のディクテーションから適用されます。",
   "Advanced": "詳細",
   "After 1 hour": "1時間後",
