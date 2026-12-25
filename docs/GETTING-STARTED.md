@@ -76,7 +76,7 @@ Click the tray icon to open the TypeWhisper window. The card at the top left say
 whether you can dictate and with which shortcut. If something is missing, its
 button takes you through that one step. The sidebar below it groups every page:
 
-- **Home** shows your activity and recent transcriptions.
+- **Home** shows your activity and recent transcriptions. Dictate while it is open and the text appears there instead of in another app.
 - **Dictation**: speech recognition, shortcuts, microphone and sound, and the
   display while you dictate.
 - **Text**: Dictionary, Snippets and Workflows.
