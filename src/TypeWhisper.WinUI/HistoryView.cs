@@ -81,6 +81,7 @@ public sealed partial class HistoryView : UserControl
 
         _listScroll = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
         _listScroll.GettingFocus += EnterList;
+        _listScroll.PreviewKeyDown += List_PreviewKeyDown;
         var listColumn = new Grid();
         listColumn.RowDefinitions.Add(new() { Height = GridLength.Auto }); listColumn.RowDefinitions.Add(new());
         Grid.SetRow(_listScroll, 1); Grid.SetRow(_listEmpty, 1);
@@ -534,8 +535,7 @@ public sealed partial class HistoryView : UserControl
         var inList = Look.HasFocus(_listScroll);
         if (_group is { } group)
         {
-            if (inList && e.Key is VirtualKey.Down or VirtualKey.Up) { MoveGroupSelection(group, e.Key == VirtualKey.Down ? 1 : -1); e.Handled = true; }
-            else if (e.Key == VirtualKey.Delete && _groupEntryListed && _groupEntries.FirstOrDefault(entry => entry.Id == _groupEntry) is { } chosen)
+            if (e.Key == VirtualKey.Delete && _groupEntryListed && _groupEntries.FirstOrDefault(entry => entry.Id == _groupEntry) is { } chosen)
             { _ = DeleteGroupEntryAsync(group, chosen); e.Handled = true; }
             return;
         }
@@ -544,12 +544,24 @@ public sealed partial class HistoryView : UserControl
         else if (ctrl && e.Key == VirtualKey.A && inList)
         { _selection.Clear(); _selection.AddRange(_visible.Select(record => record.Id)); SelectionChanged(); e.Handled = true; }
         else if (e.Key == VirtualKey.Delete && _selection.Count > 0) { _ = DeleteSelectionAsync(); e.Handled = true; }
-        else if (!inList) return;
-        else if (e.Key is VirtualKey.Down or VirtualKey.Up) { MoveSelection(e.Key == VirtualKey.Down ? 1 : -1, focus: true, extend: IsDown(VirtualKey.Shift)); e.Handled = true; }
-        else if (e.Key == VirtualKey.Home) { MoveSelection(-_lines.Count, focus: true); e.Handled = true; }
-        else if (e.Key == VirtualKey.End) { MoveSelection(_lines.Count, focus: true); e.Handled = true; }
+    }
+
+    // The rows and their scroll viewer use these keys themselves: they move the focus or the page and leave the
+    // selection where it was. So the list has to come first.
+    private void List_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (_dialogOpen || e.Handled) return;
+        var offset = e.Key switch { VirtualKey.Down => 1, VirtualKey.Up => -1, VirtualKey.Home => -_lines.Count, VirtualKey.End => _lines.Count, _ => 0 };
+        if (_group is { } group)
+        {
+            if (e.Key is not (VirtualKey.Down or VirtualKey.Up)) return;
+            MoveGroupSelection(group, offset);
+        }
+        else if (offset != 0) MoveSelection(offset, focus: true, extend: IsDown(VirtualKey.Shift));
         // As in every tree, the arrows to the side fold the day of an entry.
-        else if (e.Key is VirtualKey.Left or VirtualKey.Right && FocusedDay(focused) is { } day) { Fold(day, e.Key == VirtualKey.Left); e.Handled = true; }
+        else if (e.Key is VirtualKey.Left or VirtualKey.Right && FocusedDay(FocusManager.GetFocusedElement(XamlRoot)) is { } day) Fold(day, e.Key == VirtualKey.Left);
+        else return;
+        e.Handled = true;
     }
 
     private DateOnly? FocusedDay(object? focused)

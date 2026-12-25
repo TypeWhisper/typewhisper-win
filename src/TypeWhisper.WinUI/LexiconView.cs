@@ -84,7 +84,7 @@ public sealed partial class LexiconView : UserControl
         Grid.SetColumn(_actions, 1); footer.Children.Add(_actions);
         var border = new Border { Child = footer, BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(0, 1, 0, 0) };
         Grid.SetRow(border, 3); root.Children.Add(border); Content = root;
-        EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(_actions));
+        EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(_actions).Concat(!_showPacks && _draft is null && _listed == _kind ? MoreActions() : []));
     }
 
     internal void Present(bool snippets, string? section = null)
@@ -494,6 +494,13 @@ public sealed partial class LexiconView : UserControl
         _editor!.Children.Add(new SettingsRow { Padding = new Thickness(0) }.Set(title, hint, toggle));
     }
 
+    private IEnumerable<EntryActionMenu.Action> MoreActions() =>
+    [
+        new(Loc.T("Import") + ": TypeWhisper JSON…", () => _ = ImportAsync()),
+        new(Loc.T("Import") + ": " + Loc.T("From another app…"), () => _ = ImportFromAppAsync()),
+        new(Loc.T("Export"), () => _ = ExportAsync())
+    ];
+
     private void RenderActions()
     {
         _actions.Children.Clear();
@@ -507,16 +514,21 @@ public sealed partial class LexiconView : UserControl
                     if (_trainingTask is null || _trainingTask.IsCompleted) _trainingTask = TrainWordAsync();
                 }));
             }
-            var import = Button(Loc.T("Import"), () => { });
-            var importMenu = new MenuFlyout();
-            var jsonImport = new MenuFlyoutItem { Text = "TypeWhisper JSON…" };
-            jsonImport.Click += (_, _) => _ = ImportAsync();
-            var appImport = new MenuFlyoutItem { Text = Loc.T("From another app…") };
-            appImport.Click += (_, _) => _ = ImportFromAppAsync();
-            importMenu.Items.Add(jsonImport); importMenu.Items.Add(appImport);
-            import.Flyout = importMenu;
-            _actions.Children.Add(import);
-            _actions.Children.Add(Button(Loc.T("Export"), () => _ = ExportAsync()));
+            // What moves whole lists is rare, and in a small window the button that adds an entry needs the room.
+            var more = Button("", () => { });
+            more.Content = new TypeWhisperGlyph { Kind = "more", Width = 16, Height = 16 };
+            more.Padding = new Thickness(11, 0, 11, 0);
+            AutomationProperties.SetName(more, Loc.T("More actions"));
+            ToolTipService.SetToolTip(more, Loc.T("More actions"));
+            var menu = new MenuFlyout();
+            foreach (var action in MoreActions())
+            {
+                var item = new MenuFlyoutItem { Text = action.Label };
+                item.Click += (_, _) => { if (!_closing) action.Invoke(); };
+                menu.Items.Add(item);
+            }
+            more.Flyout = menu;
+            _actions.Children.Add(more);
             _actions.Children.Add(Button(_kind switch { LexiconKind.Word => Loc.T("+ Add word"), LexiconKind.Correction => Loc.T("+ Add correction"), _ => Loc.T("+ Add snippet") }, () => OpenEditor(new(Guid.NewGuid(), _kind, "")), primary: true)); return;
         }
     }
@@ -576,6 +588,8 @@ public sealed partial class LexiconView : UserControl
                 ? Loc.T("Validated {0} snippets from {1}. Add rejects conflicts. Replace removes existing snippets. Term packs stay unchanged.", count, Path.GetFileName(file.Path))
                 : Loc.T("Validated {0} personal words and corrections from {1}. Add rejects conflicts. Replace removes existing personal words and corrections. Term packs stay unchanged.", count, Path.GetFileName(file.Path));
             _actions.Children.Clear();
+            // The page gets its own buttons back with the next look at the list.
+            _listed = null;
             _actions.Children.Add(Button(Loc.T("Cancel import"), () => { Render(); _notice.Text = Loc.T("Import canceled."); }));
             void Apply(bool replace)
             {

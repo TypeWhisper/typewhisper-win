@@ -61,7 +61,7 @@ public sealed partial class HistoryView
             else _detailMode = "final";
             body.Children.Add(Words(record, processed));
             if (!string.IsNullOrWhiteSpace(record.AudioFileName)) body.Children.Add(AudioCard(record));
-            body.Children.Add(Actions(record, unsaved));
+            body.Children.Add(Actions(record));
             if (!unsaved) body.Children.Add(Details(record));
         }
         // A scroll viewer places content with a maximum width in the middle, a grid leaves it at the start.
@@ -161,17 +161,15 @@ public sealed partial class HistoryView
         text.TextHighlighters.Add(marks);
     }
 
-    private StackPanel Actions(TranscriptionRecord record, bool unsaved)
+    private ShortcutWrapPanel Actions(TranscriptionRecord record)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var row = new ShortcutWrapPanel { Spacing = 10 };
         row.Children.Add(Large("copy", Loc.T("Copy"), "PrimaryButtonStyle", "OnSelectionBrush", CopySelection));
         var other = Large("workflow", Loc.T("Another workflow"), "SecondaryButtonStyle", "TextBrush");
         other.Flyout = Menu(menu => FillWorkflows(menu, record));
         row.Children.Add(other);
         row.Children.Add(Large("dictionary", Loc.T("Teach a word"), "SecondaryButtonStyle", "TextBrush", () => _ = TeachWordAsync()));
-        // In a narrow window the row scrolls instead of being cut off.
-        return new StackPanel { Children = { new ScrollViewer { Content = row, HorizontalScrollBarVisibility = ScrollBarVisibility.Hidden, HorizontalScrollMode = ScrollMode.Enabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled, IsTabStop = false } } };
+        return row;
 
         static HandCursorButton Large(string icon, string name, string style, string brush, Action? click = null)
         {
@@ -241,7 +239,7 @@ public sealed partial class HistoryView
         var records = SelectedRecords();
         var panel = EmptyState("history", Loc.T("{0:N0} Entries Selected", _selection.Count), Loc.T("Copy, export, complete or delete them together."));
         panel.MaxWidth = 560;
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
+        var actions = new ShortcutWrapPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0) };
         actions.Children.Add(Look.Button(Loc.T("Copy"), "PrimaryButtonStyle", CopySelection));
         if (records.Any(record => record.InboxState == HistoryWorkspace.InboxOpen))
             actions.Children.Add(Look.Button(Loc.T("Mark Complete"), "SecondaryButtonStyle", () => _ = SetInboxAsync(true)));
