@@ -30,7 +30,7 @@ internal static class LegacyWindowsProfileMigration
             settings = SettingsService.ParseForMigration(Encoding.UTF8.GetString(Read(settingsPath, source)));
             LegacyApplicationSettings.Write(stage, settings);
             // Match widget names rather than numeric values: Timer and Waveform changed enum positions.
-            OverlayPreferencesStore.Save(Path.Combine(stage, "overlay.json"), new(
+            var overlay = new OverlayPreferences(
                 settings.IndicatorStyle switch
                 {
                     IndicatorStyle.CompactBadge => OverlayMode.Compact,
@@ -41,7 +41,10 @@ internal static class LegacyWindowsProfileMigration
                 Enum.Parse<OverlayWidget>(settings.OverlayLeftWidget.ToString()),
                 Enum.Parse<OverlayWidget>(settings.OverlayRightWidget.ToString()),
                 AppSettings.NormalizeLiveTranscriptionFontSize(settings.LiveTranscriptionFontSize),
-                AppSettings.NormalizePreviewBubbleAutoHideMilliseconds(settings.PreviewBubbleAutoHideMilliseconds)));
+                AppSettings.NormalizePreviewBubbleAutoHideMilliseconds(settings.PreviewBubbleAutoHideMilliseconds));
+            // Someone who never changed the old indicator gets the dictation view, like a new user.
+            OverlayPreferencesStore.Save(Path.Combine(stage, "overlay.json"),
+                overlay == OverlayPreferences.Default with { Mode = OverlayMode.Standard } ? OverlayPreferences.Default : overlay);
         }
         // The license format and user-scoped DPAPI entropy are unchanged. Activation IDs are preserved.
         foreach (var name in new[] { "licenses.dat", "license.json" })

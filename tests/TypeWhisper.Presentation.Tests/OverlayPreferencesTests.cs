@@ -24,6 +24,32 @@ public sealed class OverlayPreferencesTests : IDisposable
         Assert.False(loaded.LiveText);
     }
 
+    [Fact]
+    public void WithoutSavedChoicesTheDictationViewShows() => Assert.Equal(OverlayMode.Stage, OverlayPreferencesStore.Read(FilePath).Mode);
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void ASavedStyleStays(int mode)
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(FilePath, $"{{\"Mode\":{mode},\"LiveText\":true,\"TechnicalDetails\":false}}");
+        Assert.Equal((OverlayMode)mode, OverlayPreferencesStore.Read(FilePath).Mode);
+    }
+
+    [Fact]
+    public void AnEarlierVersionReadsTheDictationViewAsStandard()
+    {
+        var expected = OverlayPreferences.Default with { LiveTranscriptionFontSize = 16, Screen = OverlayScreen.PrimaryScreen };
+        OverlayPreferencesStore.Save(FilePath, expected);
+        Assert.Equal(expected, OverlayPreferencesStore.Read(FilePath));
+        // How versions before the dictation view read the file.
+        var earlier = JsonSerializer.Deserialize<OverlayPreferences>(File.ReadAllText(FilePath))!;
+        Assert.Equal(expected with { Mode = OverlayMode.Standard }, earlier);
+        Assert.InRange((int)earlier.Mode, 0, 2);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

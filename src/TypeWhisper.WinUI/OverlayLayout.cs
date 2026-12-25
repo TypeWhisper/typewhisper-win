@@ -1,7 +1,8 @@
 namespace TypeWhisper.WinUI;
 
 internal enum OverlayScreen { ActiveScreen, PrimaryScreen }
-internal enum OverlayMode { Standard, Compact, Minimal }
+// Stage is the blue dictation view beside the tray icon. Earlier versions do not know it, see OverlayPreferencesStore.
+internal enum OverlayMode { Standard, Compact, Minimal, Stage }
 internal enum OverlayAnchor { TopLeft, TopCenter, TopRight, BottomLeft, BottomCenter, BottomRight }
 internal enum OverlayWidget { None, Indicator, Waveform, Timer, Clock, Profile, HotkeyMode, AppName, AppIcon }
 
@@ -14,6 +15,8 @@ internal sealed record OverlayPreferences(OverlayMode Mode, bool LiveText, bool 
     OverlayScreen Screen = OverlayScreen.ActiveScreen,
     bool FloatingLiveText = false)
 {
+    /// <summary>What applies until the user changes something.</summary>
+    internal static OverlayPreferences Default { get; } = new(OverlayMode.Stage, true, false);
     internal bool IsValid => Enum.IsDefined(Screen) && Enum.IsDefined(Mode) && Enum.IsDefined(Anchor) && Enum.IsDefined(Left) && Enum.IsDefined(Right)
         && double.IsFinite(LiveTranscriptionFontSize) && LiveTranscriptionFontSize is >= 10 and <= 18
         && PreviewBubbleAutoHideMilliseconds is >= 0 and <= 5000;
