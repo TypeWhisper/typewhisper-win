@@ -71,11 +71,14 @@ public sealed class StreamingCompletionTests
         var port = ((IPEndPoint)tcp.LocalEndpoint).Port; tcp.Stop();
         using var listener = new HttpListener(); listener.Prefixes.Add($"http://127.0.0.1:{port}/"); listener.Start();
         var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // A send reports a failure too, so the transcript waits until the audio is sent.
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var server = Task.Run(async () =>
         {
             var context = await listener.GetContextAsync().WaitAsync(ct);
             using var socket = (await context.AcceptWebSocketAsync(null)).WebSocket;
             await Receive(socket, ct);
+            await sent.Task.WaitAsync(ct);
             await Send(socket, """{"type":"transcript","text":"Hello","is_final":true}""", ct);
             await finished.Task.WaitAsync(ct);
         }, ct);
@@ -83,7 +86,9 @@ public sealed class StreamingCompletionTests
             "Authorization", new Uri($"ws://127.0.0.1:{port}/"), "en", ct);
         session.TranscriptReceived += _ => throw new ApplicationException("Callback failed");
         await session.SendAudioAsync(new byte[] { 0, 0 }, ct);
+        sent.TrySetResult();
         await Assert.ThrowsAsync<ApplicationException>(() => session.FinalizeAsync(ct));
+        await Assert.ThrowsAsync<ApplicationException>(() => session.SendAudioAsync(new byte[] { 0, 0 }, ct));
         finished.TrySetResult(); await server.WaitAsync(ct);
     }
 
