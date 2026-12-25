@@ -22,9 +22,15 @@ function Wait-Loaded { for ($i = 0; $i -lt 200 -and -not (Loaded); $i++) { Start
 function Wait-Until($condition) { for ($i = 0; $i -lt 200; $i++) { if (& $condition) { return $true }; Start-Sleep -Milliseconds 100 }; return $false }
 $fox = 'quick brown fox'
 
-Start-App
-$text = Transcribe; $still = -not (Loaded)
-Check 'cloud text while the local model loads' ($text -match 'cloud text' -and $still) "'$text' after $took ms, model still loading: $still"
+# The first start on a fresh machine reads everything from disk; it only warms up.
+Start-App; Wait-Loaded; Stop-App
+foreach ($round in 1..3) {
+  Start-App
+  $begin = -not (Loaded); $text = Transcribe; $still = -not (Loaded); $during = $took
+  Wait-Loaded; Transcribe | Out-Null
+  Check "cloud text while the local model loads, start $round" ($text -match 'cloud text' -and $begin -and $still) "'$text' after $during ms, model loading before and after it: $begin, $still; the same once it is loaded: $took ms"
+  if ($round -lt 3) { Stop-App }
+}
 $text = Transcribe '?engine=sherpa-onnx&model=parakeet-tdt-0.6b'
 $m = Models
 Check 'one request with the local model waits for it' ($text -match $fox) "'$text' after $took ms"
@@ -58,10 +64,13 @@ Start-App
 $still = -not (Loaded)
 New-Item "$policy\AllowedPlugins" -Force | Out-Null
 Set-ItemProperty "$policy\AllowedPlugins" 1 'com.typewhisper.openai-compatible'
-$gone = Wait-Until { (Local).status -ne 'ready' }
+Set-ItemProperty $policy AllowedPluginsConfigured 1 -Type DWord
+$sw = [Diagnostics.Stopwatch]::StartNew()
+$gone = Wait-Until { @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)").Count -eq 0 }
+$goneAfter = $sw.ElapsedMilliseconds; Start-Sleep 6
 $workers = @(Get-CimInstance Win32_Process -Filter "ParentProcessId=$($p.Id)").Count
 $text = Transcribe
-Check 'policy forbids the local engine while it loads' ($still -and $gone -and $workers -eq 0 -and $text -match 'cloud text') "'$text', workers left: $workers, local: $((Local).status)"
+Check 'policy forbids the local engine while it loads' ($still -and $gone -and $workers -eq 0 -and $text -match 'cloud text') "'$text', worker gone after $goneAfter ms, workers 6 s later: $workers, local: $((Local).status), was loading: $still"
 Stop-App; Remove-Item $policy -Recurse
 
 Start-App
