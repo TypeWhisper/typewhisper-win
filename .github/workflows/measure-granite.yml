@@ -1,49 +1,91 @@
-name: Check Granite Speech without the Visual C++ runtime (temporary)
+name: Check the Visual C++ runtime of the plugins (temporary)
 on:
   push:
     branches: [seofood/measure-granite]
 permissions:
   contents: read
+  actions: read
 jobs:
-  granite:
+  whisper_final:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up the plugin's Python and run it with and without the runtime
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet restore plugins/TypeWhisper.Plugin.WhisperCpp/TypeWhisper.Plugin.WhisperCpp.csproj
+      - run: dotnet build plugins/TypeWhisper.Plugin.WhisperCpp/portable.proj -c Release -v q
+      - run: Compress-Archive -Path "plugins/TypeWhisper.Plugin.WhisperCpp/bin/Release/portable-host/Plugins/com.typewhisper.whisper-cpp/*" -DestinationPath C:\new.zip
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: app-fix
+          path: C:\fix\current
+          run-id: 51793452321
+          github-token: ${{ github.token }}
+      - run: dotnet build measure-start/prepare.csproj -c Release -v q
+      - run: dotnet build measure-hook/hook.csproj -c Release -v q
+      - shell: powershell
         run: |
-          Invoke-WebRequest https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip -OutFile C:\py.zip
-          Expand-Archive C:\py.zip C:\py
-          $pth = (Get-ChildItem C:\py\python*._pth).FullName; (Get-Content $pth) -replace '^#\s*import site', 'import site' | Set-Content $pth
-          Invoke-WebRequest https://raw.githubusercontent.com/pypa/get-pip/af54dfe793b24685f8dc4ebba0630d9f2d77653c/public/get-pip.py -OutFile C:\py\get-pip.py
-          C:\py\python.exe C:\py\get-pip.py -q
-          C:\py\python.exe -m pip install -q --no-cache-dir --require-hashes --no-deps --only-binary :all: -r plugins/TypeWhisper.Plugin.GraniteSpeech/Scripts/requirements-cpu.lock.txt --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple/
-          "== runtime files the wheels bring"
-          Get-ChildItem C:\py -Recurse -Include msvcp*.dll, vcruntime*.dll, vcomp*.dll, concrt*.dll | ForEach-Object { "  $($_.FullName) $($_.VersionInfo.FileVersion)" }
-          @'
-          import pathlib, sys
-          sys.path.insert(0, 'eng')
-          from native_runtime import imported_libraries, RUNTIME
-          need = {}
-          for f in pathlib.Path('C:/py/Lib/site-packages').rglob('*'):
-              if f.suffix.lower() in ('.dll', '.pyd'):
-                  for name in imported_libraries(f.read_bytes()) or []:
-                      if RUNTIME.fullmatch(name): need.setdefault(name.lower(), []).append(str(f.relative_to('C:/py/Lib/site-packages')))
-          for name, files in sorted(need.items()): print('  needs', name, len(files), files[:6])
-          '@ | Set-Content C:\need.py
-          Copy-Item C:\need.py eng\need.py; python eng\need.py
-          $env:PATH = 'C:\Windows\System32;C:\Windows'
-          function Check($label) {
-            foreach ($m in 'torch', 'torchaudio', 'transformers', 'soundfile', 'huggingface_hub', 'tokenizers', 'numpy') {
-              $o = & C:\py\python.exe -c "import $m; print('ok')" 2>&1 | Out-String
-              "== $label | $m | exit $LASTEXITCODE | " + (($o.Trim() -split "`n") | Select-Object -Last 2 | ForEach-Object { $_.Trim().Substring(0, [Math]::Min(300, $_.Trim().Length)) }) -join ' / '
-            }
-            $o = & C:\py\python.exe -c "import torch; a = torch.randn(512, 512); print('sum', bool((a @ a).sum() != 0), torch.nn.functional.scaled_dot_product_attention(a[None], a[None], a[None]).shape)" 2>&1 | Out-String
-            "== $label | compute | exit $LASTEXITCODE | $(($o.Trim() -split "`n")[-1])"
-          }
-          Check 'with the runtime'
-          ./measure-start/runtime.ps1 hide
-          Check 'without the runtime'
-          Copy-Item C:\Windows\System32\msvcp140.dll.hidden C:\py\msvcp140.dll
-          Check 'without it, msvcp140.dll beside python.exe'
-          exit 0
+          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
+          function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
+          function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
+          setup C:\fix com.typewhisper.whisper-cpp tiny
+          use C:\fix com.typewhisper.whisper-cpp C:\new.zip
+          ./measure-start/engine.ps1 -App C:\fix -Label 'final, with Vulkan, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
+          ./measure-start/runtime.ps1 show; ./measure-start/vulkan.ps1 hide
+          ./measure-start/engine.ps1 -App C:\fix -Label 'final, no Vulkan' -Engine whisper-cpp -Model tiny -States show
+          ./measure-start/engine.ps1 -App C:\fix -Label 'final, no Vulkan, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
+  granite_new:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet restore plugins/TypeWhisper.Plugin.GraniteSpeech/TypeWhisper.Plugin.GraniteSpeech.csproj
+      - run: dotnet build plugins/TypeWhisper.Plugin.GraniteSpeech/portable.proj -c Release -v q
+      - run: Compress-Archive -Path "plugins/TypeWhisper.Plugin.GraniteSpeech/bin/Release/portable-host/Plugins/com.typewhisper.granite-speech/*" -DestinationPath C:\new.zip
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: app-fix
+          path: C:\fix\current
+          run-id: 51793452321
+          github-token: ${{ github.token }}
+      - run: dotnet build measure-start/prepare.csproj -c Release -v q
+      - run: dotnet build measure-hook/hook.csproj -c Release -v q
+      - shell: powershell
+        run: |
+          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
+          function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
+          function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
+          setup C:\fix com.typewhisper.granite-speech granite-4.0-1b-speech
+          use C:\fix com.typewhisper.granite-speech C:\new.zip
+          ./measure-start/engine.ps1 -App C:\fix -Label 'new package' -Engine granite-speech -Model granite-4.0-1b-speech -States hide
+          Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Include msvcp140*.dll, vcruntime140*.dll -ErrorAction SilentlyContinue | ForEach-Object { "== file $($_.FullName) $($_.VersionInfo.FileVersion)" }
+          Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Filter setup.log | ForEach-Object { Get-Content $_.FullName -Tail 15 | ForEach-Object { "== log $_" } }
+  granite_published:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: app-fix
+          path: C:\fix\current
+          run-id: 51793452321
+          github-token: ${{ github.token }}
+      - run: dotnet build measure-start/prepare.csproj -c Release -v q
+      - run: dotnet build measure-hook/hook.csproj -c Release -v q
+      - shell: powershell
+        run: |
+          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
+          function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
+          function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
+          setup C:\fix com.typewhisper.granite-speech granite-4.0-1b-speech
+          ./measure-start/engine.ps1 -App C:\fix -Label 'published package' -Engine granite-speech -Model granite-4.0-1b-speech -States hide
+          Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Filter setup.log | ForEach-Object { Get-Content $_.FullName -Tail 15 | ForEach-Object { "== log $_" } }
