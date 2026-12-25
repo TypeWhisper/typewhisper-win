@@ -187,7 +187,7 @@ internal sealed class SetupInstallation
             var entry = (await _session.Packages.Catalog.FetchAsync(ct)).SingleOrDefault(item => item.Id == Engine.PluginId
                 && item.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture));
             if (entry is null) return Loc.T("This plugin is not available for this PC.");
-            if (await _session.Packages.Store.InstallAsync(entry, new PluginProgress(this), ct))
+            if (await _session.Packages.Store.InstallInBackgroundAsync(entry, new PluginProgress(this), ct))
                 return Loc.T("Restart TypeWhisper to finish installing the plugin.");
         }
         ct.ThrowIfCancellationRequested();
