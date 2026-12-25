@@ -35,3 +35,7 @@ internal static class MissingVisualCppRuntime
         || error.HResult == (unchecked((int)0x80070000) | ModuleNotFound)
         || error.Message.Contains(SystemMessage.Value, StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>A plugin's native file did not load and the PC has no Visual C++ runtime; see <see cref="MissingVisualCppRuntime"/>.</summary>
+public sealed class MissingVisualCppRuntimeException(Exception? innerException = null)
+    : PluginFileNotLoadedException(MissingVisualCppRuntime.Message, innerException);

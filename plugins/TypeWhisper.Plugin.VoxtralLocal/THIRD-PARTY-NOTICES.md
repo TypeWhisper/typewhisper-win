@@ -1,7 +1,9 @@
 # Third-party notices
 
-This package contains only TypeWhisper code. The native runtime and the model are downloaded on first use and each
-is verified against a pinned SHA-256 before it is installed.
+This package contains TypeWhisper code and the Microsoft Visual C++ runtime files that the native runtime needs on PCs
+without the redistributable (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`: Microsoft Corporation,
+redistributable under the Microsoft Visual Studio license terms). The native runtime and the model are downloaded on
+first use and each is verified against a pinned SHA-256 before it is installed.
 
 ## Downloaded on first use
 
