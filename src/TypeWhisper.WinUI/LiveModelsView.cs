@@ -227,7 +227,10 @@ internal sealed class LiveModelsView : UserControl
             try
             {
                 if (_session.Models.Models.Single(m => m.Model.Id == model.Id).Downloaded)
+                {
+                    await SetupInstallation.GiveWayAsync();
                     _message = await _session.SelectModelAsync(model.Id);
+                }
                 else await _session.Models.DownloadAsync(model.Id);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { _message = ex.Message; }

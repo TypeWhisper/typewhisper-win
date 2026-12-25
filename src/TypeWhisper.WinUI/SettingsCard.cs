@@ -10,15 +10,18 @@ namespace TypeWhisper.WinUI;
 // Settings rows divided by hairlines. The line follows the visible rows, so a hidden dependent row leaves none behind.
 internal class SettingsRows : StackPanel
 {
-    internal SettingsRows() => LayoutUpdated += (_, _) =>
+    // Showing or hiding a row measures the panel again.
+    protected override global::Windows.Foundation.Size MeasureOverride(global::Windows.Foundation.Size availableSize)
     {
         var first = true;
-        foreach (var child in Children.Where(child => child.Visibility == Visibility.Visible))
+        foreach (var child in Children)
         {
+            if (child.Visibility != Visibility.Visible) continue;
             if (child is SettingsRow row) row.Divider = !first;
             first = false;
         }
-    };
+        return base.MeasureOverride(availableSize);
+    }
 
     // Anything that is not a row gets a row's place between the hairlines.
     internal void Add(UIElement element) => Children.Add(element is SettingsRow ? element : SettingsRow.Host(element));
@@ -30,10 +33,11 @@ internal sealed class SettingsCard : SettingsRows
     internal SettingsCard(string? heading = null, string? description = null)
     {
         Padding = new Thickness(18, 2, 18, 2);
-        CornerRadius = new CornerRadius(12);
-        BorderThickness = new Thickness(1);
-        Background = (Brush)Application.Current.Resources["SurfaceBrush"];
-        BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"];
+        CornerRadius = Look.CardRadius;
+        Background = Look.Brush("SurfaceBrush");
+        // The card stands out by its color. A contrast theme has no second background, so it gets an outline.
+        BorderBrush = Look.Brush("HairlineBrush");
+        BorderThickness = new Thickness(Look.HighContrast ? 1 : 0);
         if (heading is null) return;
         var copy = new StackPanel { Spacing = 3, Padding = new Thickness(0, 12, 0, 12) };
         var title = new TextBlock { Text = heading, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -66,8 +70,8 @@ internal sealed class SettingsCard : SettingsRows
     internal static StackPanel PageTitle(string text, string help = "")
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        var title = new TextBlock { Text = text, FontSize = 24, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
+        var title = Look.Title(text);
+        title.VerticalAlignment = VerticalAlignment.Center;
         row.Children.Add(title);
         if (help.Length > 0) row.Children.Add(SettingsHelp.Button(text, help));
         return row;
@@ -77,11 +81,10 @@ internal sealed class SettingsCard : SettingsRows
 // Title and description on the left, the control on the right. The tag is the settings search key.
 internal sealed class SettingsRow : StackPanel
 {
-    // Longer explanations move behind the info button.
-    private const int InlineHintLength = 120;
+    // Explanations live behind the info button. Only a few words fit under a title without making the page a wall of text.
+    private const int InlineHintLength = 60;
     private const double StackedBelowWidth = 460;
-    private const double PickerWidth = 260;
-    private readonly Grid _header = new() { ColumnSpacing = 16 };
+    private readonly RowHeader _header = new() { ColumnSpacing = 16 };
     // An optional icon before the text, as on the integration rows.
     private readonly Grid _lead = new();
     private readonly StackPanel _copy = new() { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
@@ -91,6 +94,9 @@ internal sealed class SettingsRow : StackPanel
     private readonly TextBlock _description = Text(12, "MutedBrush");
     private readonly TextBlock _status = Text(12, "MutedBrush");
     private HandCursorButton? _help;
+    // What unfolds under the title, such as the choices of a picker, and how a click on the row opens it.
+    private FrameworkElement? _fold;
+    private Action? _toggle;
     private double _controlWidth = double.NaN;
 
     internal SettingsRow(string? key = null)
@@ -115,6 +121,14 @@ internal sealed class SettingsRow : StackPanel
         _description.Visibility = _status.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
         SizeChanged += (_, e) => Arrange(e.NewSize.Width);
+        // The whole row opens its choices, not only the value on the right.
+        _header.Tapped += (_, e) =>
+        {
+            if (_toggle is null) return;
+            for (var source = e.OriginalSource as DependencyObject; source is not null && !ReferenceEquals(source, _header); source = VisualTreeHelper.GetParent(source))
+                if (source is ButtonBase) return;
+            _toggle();
+        };
     }
 
     internal FrameworkElement? Control { get; private set; }
@@ -172,8 +186,9 @@ internal sealed class SettingsRow : StackPanel
         }
         if (Control is not null) _header.Children.Remove(Control);
         Control = control;
+        Opens((control as ChoicePicker)?.UnfoldInRow(), control is ChoicePicker opener ? opener.Toggle : null);
         if (control is null) return this;
-        if (control is ChoicePicker picker) { picker.UseRowHeight(); picker.Width = PickerWidth; }
+        if (control is ChoicePicker picker) { picker.UseRowHeight(); picker.Width = double.NaN; }
         _controlWidth = control.Width;
         control.VerticalAlignment = VerticalAlignment.Center;
         _header.Children.Add(control);
@@ -181,19 +196,48 @@ internal sealed class SettingsRow : StackPanel
         return this;
     }
 
-    internal SettingsRow Icon(string kind)
+    private void Opens(FrameworkElement? fold, Action? toggle)
     {
-        _lead.ColumnSpacing = 12;
-        _lead.Children.Add(new TypeWhisperGlyph { Kind = kind, Width = 22, Height = 22, VerticalAlignment = VerticalAlignment.Center });
+        if (!ReferenceEquals(fold, _fold) && _fold is not null) Children.Remove(_fold);
+        _fold = fold; _toggle = toggle;
+        if (fold is not null && !Children.Contains(fold)) Children.Insert(1, fold);
+        _header.Clickable = fold is not null;
+    }
+
+    /// <summary>A row that unfolds <paramref name="content"/> under its title.</summary>
+    internal SettingsRow Fold(string title, string description, FrameworkElement content, Action<bool>? opened = null)
+    {
+        var chevron = new TypeWhisperGlyph { Kind = "chevron-down", Width = 12, Height = 12 };
+        var button = new DisclosureButton { Content = chevron, Style = Look.Style("QuietButtonStyle"), MinHeight = 36, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, -8, 0) };
+        AutomationProperties.SetName(button, title);
+        content.Visibility = Visibility.Collapsed;
+        void Toggle()
+        {
+            button.IsOpen = !button.IsOpen;
+            Unfold.Turn(chevron, button.IsOpen);
+            opened?.Invoke(button.IsOpen);
+            Unfold.Run(button.IsOpen ? content : null, button.IsOpen ? null : content);
+        }
+        button.Click += (_, _) => Toggle();
+        button.Pressed += Toggle;
+        // In a grid, because the row sets the margin of its control.
+        Set(title, description, "", new Grid { Children = { button } });
+        Opens(content, Toggle);
         return this;
     }
 
+    internal SettingsRow Icon(string kind) => Lead(new IconTile(kind));
+
     // A Segoe Fluent Icons code point before the text, in the place of Icon.
-    internal SettingsRow FontIcon(string glyph)
+    internal SettingsRow FontIcon(string glyph) => Lead(new IconTile(
+        new Microsoft.UI.Xaml.Controls.FontIcon { Glyph = glyph, FontSize = 18, Foreground = Look.Brush("OnTileBrush") }));
+
+    // A picture before the text, such as a tile or the logo of a plugin.
+    internal SettingsRow Lead(FrameworkElement element)
     {
-        _lead.ColumnSpacing = 12;
-        _lead.Children.Add(new Microsoft.UI.Xaml.Controls.FontIcon { Glyph = glyph, FontSize = 20, Width = 22, Height = 22, VerticalAlignment = VerticalAlignment.Center,
-            Foreground = (Brush)Application.Current.Resources["AccentBrush"] });
+        _lead.ColumnSpacing = 14;
+        foreach (var previous in _lead.Children.Where(child => !ReferenceEquals(child, _copy)).ToArray()) _lead.Children.Remove(previous);
+        _lead.Children.Add(element);
         return this;
     }
 
@@ -209,7 +253,8 @@ internal sealed class SettingsRow : StackPanel
     {
         foreach (var picker in Pickers(this).ToArray()) pickers.Remove(picker);
         if (Control is not null) _header.Children.Remove(Control);
-        Control = null;
+        Control = null; _fold = null; _toggle = null;
+        _header.Clickable = false;
         Children.Clear();
         Status = "";
         IsHitTestVisible = true;
@@ -262,7 +307,9 @@ internal sealed class SettingsRow : StackPanel
     private void Arrange(double width)
     {
         if (Control is not { } control) return;
-        var stacked = width > 0 && width < StackedBelowWidth && control is not (ToggleSwitch or ButtonBase);
+        // The value of a picker shares the line with the title and is cut off rather than pushing it away.
+        if (control is ChoicePicker) control.MaxWidth = width > 0 ? Math.Max(120, width * 0.55) : 320;
+        var stacked = width > 0 && width < StackedBelowWidth && control is not (ToggleSwitch or ButtonBase or ChoicePicker);
         Grid.SetRow(control, stacked ? 1 : 0);
         Grid.SetColumn(control, stacked ? 0 : 1);
         Grid.SetColumnSpan(control, stacked ? 2 : 1);
@@ -274,8 +321,18 @@ internal sealed class SettingsRow : StackPanel
             : double.IsNaN(_controlWidth) ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
     }
 
-    private static TextBlock Text(double size, string brush) => new()
+    private static TextBlock Text(double size, string brush) => Look.Text("", size, brush);
+
+    // Shows the hand over a row that opens. The background makes the space between title and value clickable, too.
+    private sealed partial class RowHeader : Grid
     {
-        FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources[brush]
-    };
+        internal bool Clickable
+        {
+            set
+            {
+                ProtectedCursor = value ? Microsoft.UI.Input.InputSystemCursor.Create(Microsoft.UI.Input.InputSystemCursorShape.Hand) : null;
+                Background = value ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : null;
+            }
+        }
+    }
 }

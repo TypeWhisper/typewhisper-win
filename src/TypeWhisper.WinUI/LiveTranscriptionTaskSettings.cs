@@ -13,7 +13,7 @@ internal static class LiveTranscriptionTaskSettings
         if (category != "Dictation") return;
         var row = SettingsRow.Require(content, "TranscriptionTask").Reset(pickers);
         var picker = new ChoicePicker();
-        picker.Configure(Loc.T("Transcription task"), "language", "Preference TranscriptionTask");
+        picker.Configure(Loc.T("Transcription task"), "language", Loc.T("Transcription task"));
         row.Set(Loc.T("Transcription task"),
             Loc.T("Transcribe writes speech in its original language. Native translation produces English text using a compatible model. The choice is saved for this profile."), picker);
         pickers.Add(picker);
