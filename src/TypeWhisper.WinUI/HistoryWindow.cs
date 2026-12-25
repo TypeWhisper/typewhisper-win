@@ -454,14 +454,14 @@ public sealed partial class HistoryWindow : Window
         row.Children.Add(glyph);
         var name = Text(label, 14, bold: selected);
         name.VerticalAlignment = VerticalAlignment.Center; name.TextTrimming = TextTrimming.CharacterEllipsis; name.TextWrapping = TextWrapping.NoWrap;
-        if (selected) name.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+        if (selected) name.Foreground = Look.Brush("OnSelectionBrush");
         Grid.SetColumn(name, 1); row.Children.Add(name);
         // Counts are shown only when there is something to count, as on macOS.
         if (count > 0)
         {
             var number = Text(count.ToString("N0"), 12, muted: !selected);
             number.VerticalAlignment = VerticalAlignment.Center;
-            if (selected) number.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+            if (selected) number.Foreground = Look.Brush("OnSelectionBrush");
             Grid.SetColumn(number, 2); row.Children.Add(number);
         }
         var button = new HandCursorButton { Content = row, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -579,7 +579,7 @@ public sealed partial class HistoryWindow : Window
     private HandCursorButton ListRow(TranscriptionRecord record, DateTimeOffset now)
     {
         var selected = _selection.Contains(record.Id);
-        var foreground = selected ? new SolidColorBrush(Microsoft.UI.Colors.White) : Brush("TextBrush");
+        var foreground = selected ? Look.Brush("OnSelectionBrush") : Brush("TextBrush");
         var secondary = selected ? new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(0xD9, 0xFF, 0xFF, 0xFF)) : Brush("MutedBrush");
         var content = new Grid { ColumnSpacing = 8, RowSpacing = 3 };
         content.ColumnDefinitions.Add(new ColumnDefinition());

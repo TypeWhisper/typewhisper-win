@@ -1,0 +1,210 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+
+namespace TypeWhisper.WinUI;
+
+public sealed record Choice(string Id, string Label, string Description, bool Enabled = true)
+{
+    public string? PluginId { get; init; }
+    /// <summary>An icon for a choice without a plugin, in a list where others show the logo of theirs.</summary>
+    public string? Icon { get; init; }
+    /// <summary>Belongs to the first entries that a long list shows.</summary>
+    public bool Likely { get; init; }
+}
+
+/// <summary>
+/// One choice out of several. In a settings row the choices unfold under the row, and only one row is open at a time;
+/// anywhere else they open in a flyout.
+/// </summary>
+public sealed class ChoicePicker : UserControl
+{
+    private static WeakReference<ChoicePicker>? _unfolded;
+    private readonly DisclosureButton _button = new();
+    private readonly TextBlock _label = Look.Text("", 13);
+    private readonly TypeWhisperGlyph _icon = new() { Width = 18, Height = 18 };
+    private readonly TypeWhisperGlyph _chevron = new() { Kind = "chevron-down", Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Grid _content = new() { ColumnSpacing = 10 };
+    private PluginBrandIcon? _brandIcon;
+    private IReadOnlyList<Choice> _options = [];
+    private IReadOnlyList<string> _selectedIds = [];
+    private bool _several;
+    private bool _keyboard;
+    private string _heading = "";
+    private string _automationName = Loc.T("Choice");
+    private ChoiceList? _list;
+    private Flyout? _flyout;
+    // The place under the row where the choices unfold; null for a picker with a flyout.
+    private Border? _fold;
+    private bool _inRow;
+
+    internal string SelectedId { get; private set; } = "";
+    internal bool IsPopupOpen { get; private set; }
+    /// <summary>Shows no value beside the title, for a row that says elsewhere what is chosen.</summary>
+    internal bool HideValue { set => _label.Visibility = value ? Visibility.Collapsed : Visibility.Visible; }
+    internal event Action<string>? SelectionChanged;
+    // Several choices can be selected: a click reports the choice and leaves the list open. The owner decides what is
+    // selected then and passes it to SetOptions.
+    internal event Action<string>? Toggled;
+
+    public ChoicePicker()
+    {
+        _content.ColumnDefinitions.Add(new() { Width = new GridLength(20) });
+        _content.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        _content.ColumnDefinitions.Add(new() { Width = new GridLength(12) });
+        _content.Children.Add(_icon);
+        _label.VerticalAlignment = VerticalAlignment.Center; _label.TextWrapping = TextWrapping.NoWrap; _label.TextTrimming = TextTrimming.CharacterEllipsis;
+        Grid.SetColumn(_label, 1); _content.Children.Add(_label);
+        Grid.SetColumn(_chevron, 2); _content.Children.Add(_chevron);
+        _button.Content = _content;
+        _button.Style = Look.Style("SecondaryButtonStyle");
+        _button.MinHeight = 42;
+        _button.HorizontalAlignment = HorizontalAlignment.Stretch; _button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        _button.Click += (_, _) => Toggle();
+        _button.Pressed += Toggle;
+        Content = _button;
+        // A page that goes away takes its open row with it.
+        Unloaded += (_, _) => { if (_fold is not null && IsPopupOpen) Fold(focus: false); };
+    }
+
+    internal void Configure(string heading, string icon, string automationName)
+    {
+        _heading = heading;
+        _icon.Kind = icon;
+        _automationName = automationName;
+        AutomationProperties.SetName(_button, automationName);
+    }
+
+    // Beside a settings row's title the picker is as high as a button.
+    internal void UseRowHeight() => _button.MinHeight = 36;
+
+    internal void SetOptions(IReadOnlyList<Choice> options, string selectedId, string? placeholder = null)
+    {
+        _several = false;
+        Show(options, [selectedId], options.FirstOrDefault(option => option.Id == selectedId)?.Label ?? placeholder ?? Loc.T("Choose a model"));
+    }
+
+    internal void SetOptions(IReadOnlyList<Choice> options, IReadOnlyList<string> selectedIds, string label)
+    {
+        _several = true;
+        Show(options, selectedIds, label);
+    }
+
+    private void Show(IReadOnlyList<Choice> options, IReadOnlyList<string> selectedIds, string label)
+    {
+        _options = options; _selectedIds = selectedIds;
+        SelectedId = selectedIds.FirstOrDefault() ?? "";
+        ShowSelection(label);
+        if (IsPopupOpen) _list!.Update(_options, _selectedIds, _several);
+    }
+
+    private void ShowSelection(string label)
+    {
+        _label.Text = label;
+        // The value is part of what the control is, so a screen reader reads both.
+        AutomationProperties.SetItemStatus(_button, label);
+        ToolTipService.SetToolTip(_button, _inRow && label.Length > 28 ? label : null);
+        if (_inRow) return;
+        var pluginId = _options.FirstOrDefault(option => option.Id == SelectedId)?.PluginId;
+        var branded = !string.IsNullOrEmpty(pluginId);
+        if (branded)
+        {
+            if (_brandIcon is null) _content.Children.Add(_brandIcon = new PluginBrandIcon(pluginId!) { Width = 18, Height = 18 });
+            else _brandIcon.PluginId = pluginId!;
+        }
+        if (_brandIcon is not null) _brandIcon.Visibility = branded ? Visibility.Visible : Visibility.Collapsed;
+        _icon.Visibility = branded ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>
+    /// Shows the value as plain text beside the title of a settings row. The returned element goes under the title and
+    /// holds the choices while the row is open.
+    /// </summary>
+    internal FrameworkElement UnfoldInRow()
+    {
+        if (_fold is not null) return _fold;
+        _inRow = true;
+        _icon.Visibility = Visibility.Collapsed;
+        if (_brandIcon is not null) _brandIcon.Visibility = Visibility.Collapsed;
+        _content.ColumnDefinitions[0].Width = new GridLength(0);
+        _content.ColumnSpacing = 8;
+        _label.FontSize = Look.BodySize; _label.Foreground = Look.Brush("MutedBrush"); _label.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+        _label.TextAlignment = TextAlignment.Right;
+        _button.Style = Look.Style("QuietButtonStyle");
+        _button.Padding = new Thickness(8, 5, 0, 5);
+        _button.HorizontalAlignment = HorizontalAlignment.Right;
+        return _fold = new Border { Visibility = Visibility.Collapsed, Background = Look.Brush("InkBrush"), CornerRadius = new CornerRadius(10), Padding = new Thickness(4) };
+    }
+
+    /// <summary>Opens or closes the choices, like a click on the picker.</summary>
+    internal void Toggle()
+    {
+        if (!IsEnabled) return;
+        if (IsPopupOpen) { ClosePopup(); return; }
+        _keyboard = _button.FocusState == FocusState.Keyboard;
+        _list ??= CreateList();
+        _list.Open(_options, _selectedIds, _several);
+        IsPopupOpen = _button.IsOpen = true;
+        if (_fold is null) { _flyout!.ShowAt(_button); return; }
+        ChoicePicker? open = null;
+        if (_unfolded?.TryGetTarget(out open) == true && ReferenceEquals(open, this)) open = null;
+        _unfolded = new(this);
+        if (open is { IsPopupOpen: true }) open.MarkClosed(); else open = null;
+        _fold.Child = _list;
+        Unfold.Turn(_chevron, true);
+        Unfold.Run(_fold, open?._fold);
+        DispatcherQueue.TryEnqueue(() => { if (IsPopupOpen) _list.FocusFirst(_keyboard ? FocusState.Keyboard : FocusState.Programmatic); });
+    }
+
+    private ChoiceList CreateList()
+    {
+        var list = new ChoiceList(_automationName, _inRow);
+        list.Chosen += Choose;
+        list.Dismissed += ClosePopup;
+        if (_inRow) return list;
+        var panel = new StackPanel { Width = 262, Spacing = 6 };
+        var heading = Look.Caption(_heading); heading.Margin = new Thickness(12, 6, 12, 4);
+        panel.Children.Add(heading); panel.Children.Add(list);
+        _flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft, FlyoutPresenterStyle = Look.Style("ChoiceFlyoutStyle") };
+        _flyout.Opened += (_, _) => list.FocusFirst(_keyboard ? FocusState.Keyboard : FocusState.Programmatic);
+        _flyout.Closed += (_, _) => { IsPopupOpen = _button.IsOpen = false; FocusButton(); };
+        return list;
+    }
+
+    private void Choose(Choice option)
+    {
+        if (!option.Enabled) return;
+        if (_several) { Toggled?.Invoke(option.Id); return; }
+        var changed = SelectedId != option.Id;
+        SelectedId = option.Id;
+        _selectedIds = [option.Id];
+        ShowSelection(option.Label);
+        if (_fold is null) _flyout!.Hide(); else Fold(focus: true);
+        if (changed) SelectionChanged?.Invoke(option.Id);
+    }
+
+    private void MarkClosed()
+    {
+        IsPopupOpen = _button.IsOpen = false;
+        Unfold.Turn(_chevron, false);
+    }
+
+    private void Fold(bool focus)
+    {
+        MarkClosed();
+        Unfold.Run(null, _fold);
+        if (focus) FocusButton();
+    }
+
+    private void FocusButton() => _button.Focus(_keyboard ? FocusState.Keyboard : FocusState.Programmatic);
+
+    internal void ClosePopup()
+    {
+        if (!IsPopupOpen) return;
+        if (_fold is null) { _keyboard = true; _flyout!.Hide(); }
+        else Fold(focus: true);
+    }
+
+    internal void FocusEntry() => _button.Focus(FocusState.Programmatic);
+}

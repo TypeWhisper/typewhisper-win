@@ -1,0 +1,148 @@
+using TypeWhisper.PluginHost;
+using TypeWhisper.PluginSDK;
+using TypeWhisper.Presentation;
+
+namespace TypeWhisper.WinUI;
+
+/// <summary>
+/// Gets a speech recognition ready in one go: installs its plugin, downloads the model and starts using it. It does
+/// not belong to a page, so the user can go on, or leave setup, while the download runs.
+/// </summary>
+internal sealed class SetupInstallation
+{
+    internal enum Stage { Installing, Downloading, Loading, Ready, Failed, Canceled }
+
+    /// <summary>The running installation, or the one that ended last.</summary>
+    internal static SetupInstallation? Latest { get; private set; }
+
+    private readonly LocalDictationSession _session;
+    private readonly CancellationTokenSource _cancellation = new();
+    private readonly string _language;
+
+    private SetupInstallation(LocalDictationSession session, SetupEngine engine, string language)
+    {
+        _session = session; Engine = engine; _language = language;
+    }
+
+    internal SetupEngine Engine { get; }
+    internal Stage State { get; private set; } = Stage.Installing;
+    /// <summary>Why it failed, in words for the user.</summary>
+    internal string? Error { get; private set; }
+    internal bool Running => State is Stage.Installing or Stage.Downloading or Stage.Loading;
+    /// <summary>How much of the model is downloaded, from 0 to 1, or null while something else happens.</summary>
+    internal double? Progress => State != Stage.Downloading ? null
+        : Local ? _session.Models.Progress : _session.RegistryModelDownload.State.Progress ?? 0;
+    /// <summary>Raised when the stage changes. The download itself reports through the session's own events.</summary>
+    internal event Action? Changed;
+    private bool Local => Engine.PluginId == LocalTranscriptionPlugin.PluginId;
+
+    internal static SetupInstallation Start(LocalDictationSession session, SetupEngine engine, string language)
+    {
+        if (Latest is { Running: true } running) return running;
+        var installation = new SetupInstallation(session, engine, language);
+        Latest = installation;
+        _ = installation.RunAsync();
+        return installation;
+    }
+
+    internal void Cancel()
+    {
+        if (!Running) return;
+        _cancellation.Cancel();
+        if (!Local && State == Stage.Downloading) _ = _session.CancelRegistryModelDownloadAsync();
+    }
+
+    private async Task RunAsync()
+    {
+        try
+        {
+            var error = Local ? await SetUpLocalAsync(_cancellation.Token) : await SetUpPluginAsync(_cancellation.Token);
+            // A cancellation is not a failure, whatever text the operation returned for it.
+            if (error is not null && _cancellation.IsCancellationRequested) { Move(Stage.Canceled); return; }
+            Error = error;
+            if (error is null) SelectLanguage();
+            Move(error is null ? Stage.Ready : Stage.Failed);
+        }
+        catch (OperationCanceledException) { Move(Stage.Canceled); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppDiagnostics.WriteFailure("setup.engine.failed", ex);
+            Error = ex is PremiumPluginDownloadException ? Loc.T("This plugin needs TypeWhisper Premium.") : ex.Message;
+            Move(_cancellation.IsCancellationRequested ? Stage.Canceled : Stage.Failed);
+        }
+    }
+
+    private void Move(Stage stage)
+    {
+        State = stage;
+        Changed?.Invoke();
+    }
+
+    private async Task<string?> SetUpLocalAsync(CancellationToken ct)
+    {
+        var models = _session.Models;
+        if (!models.Enabled || !_session.Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId))
+        {
+            // Without the dictionary's model dictation still works, so its error does not stop setup.
+            var error = await _session.InstallSetupPluginAsync(new Progress<PluginInstallationProgress>(), ct);
+            ct.ThrowIfCancellationRequested();
+            if (error is not null && !models.Enabled) return error;
+        }
+        var model = models.Models.FirstOrDefault(item => item.Model.Id == Engine.ModelId)
+            ?? models.Models.FirstOrDefault(item => item.Model.IsRecommended) ?? models.Models.FirstOrDefault();
+        if (model is null) return models.Error ?? Loc.T("This plugin offers no model.");
+        if (!model.Downloaded)
+        {
+            Move(Stage.Downloading);
+            try { await models.DownloadAsync(model.Model.Id, ct, propagateErrors: true); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return models.Error ?? ex.Message; }
+        }
+        Move(Stage.Loading);
+        return await _session.SelectModelAsync(model.Model.Id);
+    }
+
+    private async Task<string?> SetUpPluginAsync(CancellationToken ct)
+    {
+        if (!_session.Packages.Store.IsInstalled(Engine.PluginId))
+        {
+            var entry = (await _session.Packages.Catalog.FetchAsync(ct)).SingleOrDefault(item => item.Id == Engine.PluginId
+                && item.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture));
+            if (entry is null) return Loc.T("This plugin is not available for this PC.");
+            if (await _session.Packages.Store.InstallAsync(entry, new Progress<PluginInstallationProgress>(), ct))
+                return Loc.T("Restart TypeWhisper to finish installing the plugin.");
+        }
+        ct.ThrowIfCancellationRequested();
+        if (_session.GetPluginBinding(Engine.PluginId) is { } binding && !binding.IsEnabled()
+            && await binding.ChangeEnabledAsync(true) is { } refused) return refused;
+        var model = await FindModelAsync(ct);
+        if (model is null) return Loc.T("This plugin offers no model.");
+        if (!model.Downloaded)
+        {
+            Move(Stage.Downloading);
+            if (await _session.DownloadRegistryModelAsync(model) is { } failed) return failed;
+            ct.ThrowIfCancellationRequested();
+            // The download changed what the plugin reports about its models.
+            model = await FindModelAsync(ct) ?? model;
+        }
+        Move(Stage.Loading);
+        return await _session.UseRegistryModelAsync(model);
+    }
+
+    private async Task<PortableDownloadableModel?> FindModelAsync(CancellationToken ct)
+    {
+        var provider = _session.PluginRuntime.TranscriptionProviders.FirstOrDefault(item => item.PluginId == Engine.PluginId);
+        if (provider is null) return null;
+        var models = await _session.PluginRuntime.GetModelStatesAsync(provider.SelectionId, ct);
+        return models.FirstOrDefault(item => item.ModelId == Engine.ModelId)
+            ?? models.FirstOrDefault(item => provider.Models.Any(info => info.Id == item.ModelId && info.IsRecommended)) ?? models.FirstOrDefault();
+    }
+
+    // The language chosen before there was a model. One the model cannot take leaves its own detection in place.
+    private void SelectLanguage()
+    {
+        IReadOnlyList<string> languages = _language == "auto" ? [] : [_language];
+        if (languages.Count == 0 ? !_session.DetectsLanguage : !_session.SelectableLanguages.Contains(_language)) return;
+        if (_session.SelectLanguages(languages) is not null) AppDiagnostics.Write("setup.language.not-saved");
+    }
+}

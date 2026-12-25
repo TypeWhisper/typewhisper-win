@@ -13,7 +13,7 @@ namespace TypeWhisper.WinUI;
 public sealed partial class SettingsWindow : Window
 {
     private OverlayPreferences _preferences;
-    internal Func<Action<bool>, SetupWizard>? CreateSetupWizard { get; set; }
+    internal Func<Action<string>, SetupWizard>? CreateSetupWizard { get; set; }
     internal Func<string, string, string?>? CommitShortcut { get; set; }
     internal Action<string, StackPanel, List<ChoicePicker>>? ConfigureLiveSettings { get; set; }
     // Pages that host an app view instead of catalog settings. The same view instance
@@ -283,7 +283,7 @@ public sealed partial class SettingsWindow : Window
                 if (child is TypeWhisperGlyph glyph) glyph.Inverse = selected;
                 // The description is the muted text; on the accent fill both are white.
                 else if (child is TextBlock text)
-                    text.Foreground = selected ? new SolidColorBrush(Microsoft.UI.Colors.White)
+                    text.Foreground = selected ? Look.Brush("OnSelectionBrush")
                         : (Brush)Application.Current.Resources[text.FontWeight.Weight >= 600 ? "TextBrush" : "MutedBrush"];
             }
         }
@@ -447,7 +447,7 @@ public sealed partial class SettingsWindow : Window
         {
             if (e.Key == global::Windows.System.VirtualKey.Escape)
             {
-                if (!wizard.CloseOpenPicker()) ExitSetup(false);
+                if (!wizard.CloseOpenPicker()) ExitSetup("Home");
                 e.Handled = true;
             }
             return;
@@ -575,7 +575,7 @@ public sealed partial class SettingsWindow : Window
             {
                 label.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
                 // The text block's own style would keep the page text color on the accent fill.
-                label.Foreground = selected ? new SolidColorBrush(Microsoft.UI.Colors.White) : (Brush)Application.Current.Resources["TextBrush"];
+                label.Foreground = selected ? Look.Brush("OnSelectionBrush") : (Brush)Application.Current.Resources["TextBrush"];
             }
         }
     }
@@ -675,15 +675,19 @@ public sealed partial class SettingsWindow : Window
         SettingsBrand.Visibility = SettingsBody.Visibility = SettingsFooter.Visibility = Visibility.Collapsed;
         SetupHost.Child = CreateSetupWizard(ExitSetup);
         SetupHost.Visibility = Visibility.Visible;
+        CloseSettingsButton.Foreground = Look.Brush("OnStageBrush");
     }
 
-    private void ExitSetup(bool completed)
+    // The page is the one setup leads to, such as the plugins for a speech recognition of another kind.
+    private void ExitSetup(string page)
     {
         SetupHost.Child = null; SetupHost.Visibility = Visibility.Collapsed;
-        if (_returnToTrayAfterSetup) { _returnToTrayAfterSetup = false; Close(); return; }
+        CloseSettingsButton.ClearValue(Control.ForegroundProperty);
+        if (_returnToTrayAfterSetup && page == "Home") { _returnToTrayAfterSetup = false; Close(); return; }
+        _returnToTrayAfterSetup = false;
         SettingsBrand.Visibility = SettingsBody.Visibility = Visibility.Visible;
         UpdateFooter();
-        ShowCategory(completed ? "Dictation" : "General");
+        ShowCategory(page);
     }
 
     private void SettingsSearch_KeyDown(object sender, KeyRoutedEventArgs e)

@@ -8,6 +8,8 @@ public sealed partial class MainWindow
 
     private void DispatchRecordingShortcut(HybridHotkeyAction action)
     {
+        // Setup asks the user to press the shortcut once, which should not start anything yet.
+        if (SetupWizard.PracticingShortcut) return;
         // Runs inside the keyboard hook callback: the coordinator takes the action right away, and
         // everything that refreshes the UI waits for the next dispatcher turn. Windows drops a hook
         // whose callback takes too long, without telling the app.

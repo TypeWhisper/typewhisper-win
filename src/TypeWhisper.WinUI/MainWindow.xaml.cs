@@ -555,7 +555,7 @@ public sealed partial class MainWindow : Window
             _settingsWindow.CommitShortcut = ChangeGlobalShortcut;
             _settingsWindow.CreateSetupWizard = exit => new SetupWizard(_settingsValues, exit,
                 value => _closing || _profileRestoreClosing ? Loc.T("The app is shutting down.") : ChangeDictationHotkeys(value),
-                _dictation);
+                _dictation, () => _ = _dictationInput?.SubmitAsync(TypeWhisper.Presentation.DictationInputAction.Toggle));
             var dictationSettings = new LiveDictationSettings(_dictation, OpenProviderSettings);
             DictationRecoveryView? recoveryView = null;
             _settingsWindow.ConfigureLiveSettings = (category, content, pickers) =>

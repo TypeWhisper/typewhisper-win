@@ -1,83 +1,130 @@
+using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Hosting;
 using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-/// <summary>Guides explicit changes to the same persisted settings used by dictation.</summary>
+/// <summary>
+/// Setup in four steps on the blue stage: welcome, speech recognition, shortcut and a first dictation. Each step has
+/// one main button that does what is missing. Everything it changes are the settings that dictation uses anyway.
+/// </summary>
 public sealed partial class SetupWizard : UserControl
 {
+    // Below this width the stage goes above the sheet instead of beside it.
+    private const double NarrowBelowWidth = 860;
     private readonly LocalDictationSession _session;
     private readonly Dictionary<string, string> _values;
-    private readonly Action<bool> _exit;
+    private readonly Action<string> _exit;
     private readonly Func<string, string?> _commitHotkeys;
+    private readonly Action _toggleDictation;
     private readonly SetupState _state;
-    private readonly StackPanel _body = new() { Spacing = 14 };
-    private readonly Grid _steps = new() { Margin = new Thickness(0, 24, 0, 0) };
-    private readonly ScrollViewer _scroll;
-    private ShortcutRecorder? _shortcutRecorder;
-    private readonly TextBlock _message = Copy("");
-    private readonly HandCursorButton _next;
-    private readonly HandCursorButton _back;
     private readonly List<ChoicePicker> _pickers = [];
-    private readonly SetupReadiness _feedback = new();
-    private ChoicePicker? _providerPicker, _modelPicker;
-    private SpokenLanguageEditor? _languages;
-    private ContentControl? _providerSettings;
-    private TextBlock? _modelLabel, _providerLabel, _languageLabel, _languageNotice, _engineStatus;
-    private string? _renderedProvider;
-    private string? _selectedProvider;
-    private string? _observedProvider;
-    private bool _refreshingModels;
+    private readonly Grid _shell = new();
+    private readonly Grid _stage = new();
+    private readonly StackPanel _stageCopy = new() { Spacing = 10 };
+    private LogoBars _bars = Bars(false);
+    private readonly ContentControl _barsPlace = new() { IsTabStop = false };
+    private readonly TextBlock _title = Look.Title("", 28, "OnStageBrush");
+    private readonly TextBlock _subtitle = Look.Text("", 15, "OnStageBrush");
+    private readonly TextBlock _progress = Look.Text("", 13, "OnStageBrush");
+    private readonly StackPanel _segments = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    private readonly Border _sheet = new();
+    private readonly StackPanel _body = new() { Spacing = 18, MaxWidth = 620 };
+    private readonly ScrollViewer _scroll;
+    private readonly TextBlock _message = Look.Text("", 13, "DangerBrush");
+    private readonly HandCursorButton _next, _back, _later;
+    private string? _error;
+    private string? _reported;
     private bool _closing;
-    private bool _selecting;
+    private bool _narrow;
+    private bool _refreshPending;
+    private Action? _main, _quiet;
 
-    internal SetupWizard(Dictionary<string, string> values, Action<bool> exit,
-        Func<string, string?> commitHotkeys, LocalDictationSession session)
+    /// <param name="exit">Closes setup and opens the named page.</param>
+    /// <param name="toggleDictation">Starts or stops a dictation like the shortcut.</param>
+    internal SetupWizard(Dictionary<string, string> values, Action<string> exit, Func<string, string?> commitHotkeys,
+        LocalDictationSession session, Action toggleDictation)
     {
-        _session = session; _values = values; _exit = exit; _commitHotkeys = commitHotkeys;
+        _session = session; _values = values; _exit = exit; _commitHotkeys = commitHotkeys; _toggleDictation = toggleDictation;
         var store = new SetupPreferencesStore(WinUIProfile.DataPath("setup.json"));
         _state = new(store);
-        var shell = new Grid { Padding = new Thickness(32, 18, 32, 24), RowSpacing = 28, Background = WizardBackground() };
-        shell.RowDefinitions.Add(new() { Height = GridLength.Auto }); shell.RowDefinitions.Add(new()); shell.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        var heading = new StackPanel { MaxWidth = 800, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var title = Copy(Loc.T("TypeWhisper Setup"), 20); title.HorizontalAlignment = HorizontalAlignment.Center; title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        heading.Children.Add(title); heading.Children.Add(_steps); shell.Children.Add(heading);
-        _body.MaxWidth = 720; _body.HorizontalAlignment = HorizontalAlignment.Center;
-        _scroll = new ScrollViewer { Padding = new Thickness(12, 0, 12, 12), Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalContentAlignment = HorizontalAlignment.Center };
-        _scroll.SizeChanged += (_, _) => _body.Width = Math.Max(0, Math.Min(720, _scroll.ActualWidth - 24));
-        Grid.SetRow(_scroll, 1); shell.Children.Add(_scroll);
-        var footer = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 18, 0, 0), BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Resource("HairlineBrush") };
-        footer.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        footer.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        _message.Margin = new Thickness(0, 0, 0, 12);
+        _error = store.Error;
+        _language = StartLanguage();
+
+        _shell.Background = Look.Brush("StageBrush");
+        _shell.ColumnDefinitions.Add(new()); _shell.ColumnDefinitions.Add(new());
+        _shell.RowDefinitions.Add(new()); _shell.RowDefinitions.Add(new());
+        for (var i = 0; i < SetupState.Count; i++)
+            _segments.Children.Add(new Border { Width = 28, Height = 4, CornerRadius = new CornerRadius(2), Background = Look.Brush("OnStageBrush") });
+
+        _barsPlace.Content = _bars;
+        _title.TextWrapping = TextWrapping.WrapWholeWords;
+        _subtitle.Opacity = 0.92;
+        AutomationProperties.SetLiveSetting(_progress, AutomationLiveSetting.Polite);
+        _stageCopy.Children.Add(_title); _stageCopy.Children.Add(_subtitle); _stageCopy.Children.Add(_progress);
+        _stage.Children.Add(_barsPlace); _stage.Children.Add(_stageCopy); _stage.Children.Add(_segments);
+        _shell.Children.Add(_stage);
+
+        _sheet.Background = Look.Brush("InkBrush");
+        var sheet = new Grid();
+        sheet.RowDefinitions.Add(new()); sheet.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        _scroll = new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        sheet.Children.Add(_scroll);
+        var footer = new Grid { ColumnSpacing = 8, RowSpacing = 12, Padding = new Thickness(28, 12, 28, 24) };
+        footer.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); footer.ColumnDefinitions.Add(new());
+        footer.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); footer.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        footer.RowDefinitions.Add(new() { Height = GridLength.Auto }); footer.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        AutomationProperties.SetLiveSetting(_message, AutomationLiveSetting.Polite);
         Grid.SetColumnSpan(_message, 4); footer.Children.Add(_message);
-        footer.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        footer.ColumnDefinitions.Add(new());
-        footer.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        footer.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        _back = Button(Loc.T("Back"), () => Move(Math.Max(0, _state.Step - 1))); Grid.SetRow(_back, 1); footer.Children.Add(_back);
-        var skip = Button(Loc.T("Skip setup"), () => { if (!_closing) _exit(false); });
-        Grid.SetRow(skip, 1); Grid.SetColumn(skip, 2); footer.Children.Add(skip);
-        _next = Button(Loc.T("Continue"), Next);
-        _next.Style = (Style)Application.Current.Resources["PrimaryButtonStyle"];
-        Grid.SetRow(_next, 1); Grid.SetColumn(_next, 3); footer.Children.Add(_next);
-        Grid.SetRow(footer, 2); shell.Children.Add(footer); Content = shell;
-        AutomationProperties.SetLiveSetting(_message, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        PageKeyboardNavigation.Attach(shell);
+        _back = Look.Button(Loc.T("Back"), "QuietButtonStyle", () => Move(_state.Step - 1));
+        _later = Look.Button(Loc.T("Later"), "QuietButtonStyle", () => { if (!_closing) _quiet?.Invoke(); });
+        _next = Look.Button(Loc.T("Continue"), "MainButtonStyle", () => { if (!_closing) _main?.Invoke(); });
+        foreach (var (button, column, id) in new[] { (_back, 0, "SetupBack"), (_later, 2, "SetupLater"), (_next, 3, "SetupNext") })
+        {
+            AutomationProperties.SetAutomationId(button, id);
+            button.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetRow(button, 1); Grid.SetColumn(button, column); footer.Children.Add(button);
+        }
+        Grid.SetRow(footer, 1); sheet.Children.Add(footer);
+        _sheet.Child = sheet; _shell.Children.Add(_sheet);
+        BuildWelcome();
+        Content = _shell;
+
+        PageKeyboardNavigation.Attach(_scroll);
         PreviewKeyDown += (_, e) =>
         {
             if (_shortcutRecorder is { IsEditing: true } recorder && (recorder.IsCapturing || e.Key == global::Windows.System.VirtualKey.Escape))
                 recorder.CaptureKeyDown(e);
         };
         KeyUp += (_, e) => { if (_shortcutRecorder?.IsCapturing == true) _shortcutRecorder.CaptureKeyUp(e); };
-        Loaded += (_, _) => { _closing = false; _session.Changed += Changed; _session.Models.Changed += Changed; _session.SetupTestTarget = CaptureTestTarget; RefreshStatus(); _testBox?.Focus(FocusState.Programmatic); };
-        Unloaded += (_, _) => { _closing = true; _ = ShutdownImportAsync(); _pluginInstallation?.Cancel(); _session.Changed -= Changed; _session.Models.Changed -= Changed; _session.SetupTestTarget = null; };
-        _feedback.ReportPersistence(store.Error);
+        SizeChanged += (_, e) => Arrange(e.NewSize);
+        Loaded += (_, _) =>
+        {
+            _closing = false;
+            _session.Changed += Changed; _session.Models.Changed += Changed; _session.RegistryModelDownload.Changed += Changed;
+            Watch(SetupInstallation.Latest);
+            _session.SetupTestTarget = CaptureTestTarget;
+            Refresh(); FocusMain();
+        };
+        Unloaded += (_, _) =>
+        {
+            _closing = true; _ = ShutdownImportAsync(); StopListening(); _microphoneCheck?.Stop();
+            Watch(null);
+            _session.Changed -= Changed; _session.Models.Changed -= Changed; _session.RegistryModelDownload.Changed -= Changed;
+            _session.SetupTestTarget = null;
+        };
         Render();
     }
+
+    private static LogoBars Bars(bool narrow) => new(narrow ? 64 : 132, Look.Color("OnStageBrush"));
+    private bool Ready => _session.IsReady && _session.TranscriptionPolicyRefusal() is null;
+    private bool HasShortcut => !string.IsNullOrWhiteSpace(_session.Shortcut) && _session.Shortcut != "No shortcut assigned";
+
     internal bool CloseOpenPicker()
     {
         if (_appImportTask is { IsCompleted: false }) { _appImportFlow?.Cancel(); return true; }
@@ -85,187 +132,188 @@ public sealed partial class SetupWizard : UserControl
         if (picker is null) return false;
         picker.ClosePopup(); return true;
     }
-    private void Changed() => DispatcherQueue.TryEnqueue(() => { if (!_closing && IsLoaded) { RefreshModelPickers(); RefreshStatus(); } });
-    private string? Readiness(bool currentStep = false)
-    {
-        bool microphoneAvailable;
-        try { microphoneAvailable = _session.GetMicrophones().Count > 0; }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return Loc.T("Microphones could not be checked. Reopen the microphone step or skip setup."); }
-        if ((currentStep ? _state.Step : 4) > 0 && MicrophoneAccessStatus() == "Access blocked")
-            return Loc.T("Allow microphone access in Windows settings to continue, or skip setup.");
-        return SetupReadiness.ValidateStep(currentStep ? _state.Step : 4, _selecting || !_session.CanChangeProvider,
-            !string.IsNullOrWhiteSpace(_session.Shortcut) && _session.Shortcut != "No shortcut assigned",
-            // A provider the policy refuses is not ready, whatever its model state.
-            _session.IsReady && _session.TranscriptionPolicyRefusal() is null, microphoneAvailable);
-    }
 
-    private void RefreshStatus()
-    {
-        _next.Content = _state.Step == 4 ? Loc.T("Finish setup") : Loc.T("Continue");
-        _back.Visibility = _state.Step == 0 ? Visibility.Collapsed : Visibility.Visible;
-        _back.IsEnabled = !_closing && !_selecting && _state.Step > 0;
-        _next.IsEnabled = !_closing && !_selecting && Readiness(currentStep: true) is null;
-        _message.Text = _feedback.Message(Readiness(currentStep: true) ?? (_state.Step == 4 && _testSucceeded ? Loc.T("Your first dictation worked.") : ""));
-        _message.Visibility = string.IsNullOrWhiteSpace(_message.Text) ? Visibility.Collapsed : Visibility.Visible;
-    }
-    private void Next()
-    {
-        if (_closing || _selecting) return;
-        if (Readiness(currentStep: true) is not null) { RefreshStatus(); return; }
-        if (_state.Step == 4)
-        {
-            if (Readiness() is { } error) { _message.Text = error; return; }
-            var saveError = _state.Complete(); _feedback.ReportPersistence(saveError);
-            if (saveError is not null) { RefreshStatus(); return; }
-            _exit(true); return;
-        }
-        Move(_state.Step + 1);
-    }
+    // Leaves setup as it is. A download goes on, and setup returns with the next start until it is finished.
+    private void Later() { if (!_closing) _exit("Home"); }
+
     private void Move(int step)
     {
-        if (_closing || _selecting) return;
-        var error = _state.MoveTo(step); _feedback.ReportPersistence(error);
-        if (error is not null) { RefreshStatus(); return; }
+        if (_closing) return;
+        var forward = step > _state.Step;
+        _error = _state.MoveTo(step);
+        if (_error is not null) { Refresh(); return; }
         Render();
+        Enter(forward);
+        FocusMain();
     }
-    private void Render()
+
+    private void Finish()
     {
-        _body.Children.Clear(); _pickers.Clear(); _shortcutRecorder = null; _testBox = null;
-        _appImportStatus = null;
-        _providerPicker = _modelPicker = null; _languages = null;
-        _providerSettings = null; _modelLabel = _engineStatus = null; _renderedProvider = null;
-        _pluginInstallPanel = null;
-        RenderSteps();
-        string[] titles = [Loc.T("Welcome to TypeWhisper"), Loc.T("Permissions"), Loc.T("Choose your hotkey"), Loc.T("AI & Engine"), Loc.T("Try it out")];
-        string[] subtitles = [Loc.T("Set up voice typing in a few simple steps."), Loc.T("Give TypeWhisper access to work on your PC."),
-            Loc.T("Start and stop dictation without leaving your app."), Loc.T("Local defaults first. Cloud providers can wait."), Loc.T("Press your hotkey and say something.")];
-        var title = Copy(titles[_state.Step], 27); title.FontWeight = Microsoft.UI.Text.FontWeights.Bold; title.TextAlignment = TextAlignment.Center;
-        _body.Children.Add(title);
-        var subtitle = Copy(subtitles[_state.Step], 17); subtitle.Foreground = Resource("MutedBrush"); subtitle.TextAlignment = TextAlignment.Center; subtitle.Margin = new Thickness(0, 0, 0, 12);
-        _body.Children.Add(subtitle);
-        switch (_state.Step)
+        _error = SetupReadiness.Validate(false, HasShortcut, Ready, MicrophoneConnected) ?? _state.Complete();
+        if (_error is not null) { Refresh(); return; }
+        _exit("Home");
+    }
+
+    // The session and a download report often and from other threads; the page follows once per frame at most.
+    private void Changed()
+    {
+        if (_refreshPending) return;
+        _refreshPending = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            case 0: RenderWelcome(); break;
-            case 1: RenderPermissions(); break;
-            case 2: RenderHotkeys(); break;
-            case 3: RenderEngines(); break;
-            case 4: RenderTest(); break;
-        }
-        RefreshStatus();
-        _scroll.ChangeView(null, 0, null, true);
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (_closing || !IsLoaded) return;
-            if (_testBox is not null) _testBox.Focus(FocusState.Programmatic);
-            else (_next.IsEnabled ? _next : _back).Focus(FocusState.Programmatic);
+            _refreshPending = false;
+            if (!_closing && IsLoaded) Refresh();
         });
     }
-    private void CreateModelPickers()
+
+    private void Render()
     {
-        _selectedProvider = _observedProvider = _session.ActiveProviderId;
-        ChoicePicker Create(string label)
+        foreach (var picker in _pickers) if (picker.IsPopupOpen) picker.ClosePopup();
+        StopListening();
+        _body.Children.Clear(); _pickers.Clear();
+        _shortcutRecorder = null; _testBox = null; _keys = null; _engineRow = null; _enginePicker = null; _languagePicker = null;
+        _providerSettings = null; _renderedProvider = null;
+        var welcome = _state.Step == SetupState.Welcome;
+        _welcome.Visibility = welcome ? Visibility.Visible : Visibility.Collapsed;
+        _sheet.Visibility = _stageCopy.Visibility = _barsPlace.Visibility = welcome ? Visibility.Collapsed : Visibility.Visible;
+        for (var i = 0; i < _segments.Children.Count; i++) _segments.Children[i].Opacity = i <= _state.Step ? 1 : 0.35;
+        AutomationProperties.SetName(_segments, Loc.T("Step {0} of {1}", _state.Step + 1, SetupState.Count));
+        switch (_state.Step)
         {
-            var picker = new ChoicePicker(); picker.Configure(label, "chip", label);
-            _body.Children.Add(Copy(label, 12));
-            _body.Children.Add(picker); _pickers.Add(picker); return picker;
+            case SetupState.Engine: RenderEngine(); break;
+            case SetupState.Shortcut: RenderShortcut(); break;
+            case SetupState.Dictation: RenderDictation(); break;
         }
-        _providerPicker = Create(Loc.T("Provider"));
-        _providerLabel = (TextBlock)_body.Children[^2];
-        _providerSettings = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        _body.Children.Add(_providerSettings);
-        _modelPicker = Create(Loc.T("Ready model"));
-        _modelLabel = (TextBlock)_body.Children[^2];
-        _languages = new SpokenLanguageEditor(_session, "chip", Loc.T("Spoken language"), () => !_selecting && _selectedProvider == _session.ActiveProviderId,
-            error => { if (_closing) return; _feedback.ReportPersistence(error); RefreshModelPickers(); RefreshStatus(); });
-        _languageLabel = Copy(Loc.T("Spoken language"), 12);
-        _languageNotice = Copy("", 12); _languageNotice.Foreground = Resource("MutedBrush");
-        _body.Children.Add(_languageLabel); _body.Children.Add(_languages.Picker); _pickers.Add(_languages.Picker);
-        _body.Children.Add(_languages.Order); _body.Children.Add(_languageNotice);
-        _providerPicker.SelectionChanged += id => { if (_refreshingModels || _closing) return; _selectedProvider = id; RefreshModelPickers(); };
-        _modelPicker.SelectionChanged += async id =>
-        {
-            if (_refreshingModels || _closing || _selecting || _selectedProvider is null) return;
-            _selecting = true; RefreshModelPickers(); RefreshStatus();
-            try { _feedback.ReportPersistence(await _session.SelectProviderModelAsync(_selectedProvider, id)); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { _feedback.ReportPersistence(Loc.T("Model selection failed: {0}", ex.Message)); }
-            finally { _selecting = false; if (!_closing) { RefreshModelPickers(); RefreshStatus(); } }
-        };
-        RefreshModelPickers();
+        _scroll.ChangeView(null, 0, null, true);
+        Arrange(new(ActualWidth, ActualHeight));
+        Refresh();
     }
-    private void RefreshModelPickers()
+
+    private void Refresh()
     {
-        if (_closing || _providerPicker is null || _modelPicker is null || _languages is null) return;
-        _refreshingModels = true;
-        try
+        Quiet(Loc.T("Later"), Later);
+        switch (_state.Step)
         {
-            if (_observedProvider != _session.ActiveProviderId) _selectedProvider = _observedProvider = _session.ActiveProviderId;
-            var providers = _session.DictationProviders;
-            if (_pluginInstallPanel is not null) _pluginInstallPanel.Visibility =
-                _pluginInstallation is null && _session.Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)
-                    ? Visibility.Collapsed : Visibility.Visible;
-            var selected = providers.FirstOrDefault(item => item.Id == _selectedProvider);
-            // A refused provider stays listed with the reason; only the current selection remains clickable.
-            _providerPicker.SetOptions(providers.Select(item => new Choice(item.Id, item.Name,
-                item.Refusal ?? (item.Cloud ? Loc.T("{0} - cloud", item.Status) : Loc.T("{0} - on device", item.Status)),
-                item.Refusal is null || item.Id == _selectedProvider)).ToArray(), _selectedProvider ?? "", Loc.T("Provider unavailable"));
-            // Under an enforced pair the required model is shown selected, ready or not, so setup names what policy requires.
-            var requiredModel = LocalDictationSession.TranscriptionSelectionLocked && _selectedProvider == _session.ActiveProviderId ? _session.EnforcedModelId : null;
-            _modelPicker.SetOptions(selected?.Models.Where(item => item.Ready || item.Id == requiredModel)
-                .Select(item => new Choice(item.Id, item.Name, item.Ready ? Loc.T("Ready") : LocalDictationSession.ModelDownloadRefusal() ?? Loc.T("Download in provider settings"), item.Ready)).ToArray() ?? [],
-                requiredModel ?? (_selectedProvider == _session.ActiveProviderId ? selected?.SelectedModelId ?? "" : ""), Loc.T("Choose a ready model; otherwise configure the plugin"));
-            _languages.Refresh();
-            var canChange = !_selecting && _session.CanChangeProvider;
-            var locked = LocalDictationSession.TranscriptionSelectionLocked;
-            _providerPicker.IsEnabled = canChange && !locked;
-            _modelPicker.IsEnabled = canChange && !locked && selected?.Ready == true;
-            var local = selected?.Id == "local";
-            var available = providers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _providerPicker.Visibility = _languages.Picker.Visibility = available;
-            if (available == Visibility.Collapsed) _languages.Order.Visibility = available;
-            if (_languageNotice is not null)
-            {
-                _languageNotice.Text = _languages.Notice.Length > 0 ? _languages.Notice : _languages.Description;
-                _languageNotice.Visibility = _languageNotice.Text.Length > 0 ? available : Visibility.Collapsed;
-            }
-            if (_providerLabel is not null) _providerLabel.Visibility = available;
-            if (_languageLabel is not null) _languageLabel.Visibility = available;
-            _modelPicker.Visibility = local ? Visibility.Collapsed : available;
-            if (_modelLabel is not null) _modelLabel.Visibility = _modelPicker.Visibility;
-            if (_engineStatus is not null) _engineStatus.Text = _session.TranscriptionPolicyRefusal() is { } refusedProvider ? refusedProvider
-                : _session.IsReady
-                ? Loc.T("{0} is ready for dictation.", _session.ActiveModelName)
-                : locked ? _session.SelectionLockReason() ?? Loc.T("Managed by your organization")
-                : providers.Count == 0 ? Loc.T("Choose a transcription plugin to get started.")
-                : Loc.T("Choose a model below. Download it, then select Use model to continue.");
-            if (_providerSettings is not null && _renderedProvider != selected?.Id)
-            {
-                _renderedProvider = selected?.Id;
-                _providerSettings.Content = selected is null ? null : local
-                    ? (UIElement)new LiveModelsView(_session, setup: true)
-                    : new LivePortablePluginSettings(_session, selected.PluginId);
-            }
+            case SetupState.Welcome: RefreshWelcome(); break;
+            case SetupState.Engine: RefreshEngine(); break;
+            case SetupState.Shortcut: RefreshShortcut(); break;
+            case SetupState.Dictation: RefreshDictation(); break;
         }
-        finally { _refreshingModels = false; }
+        RefreshBars();
+        _message.Text = _error ?? "";
+        _message.Visibility = _error is null ? Visibility.Collapsed : Visibility.Visible;
+        if (_error is not null && _error != _reported) Look.Announce(_message);
+        _reported = _error;
     }
-    private void AddPicker(string label, IReadOnlyList<Choice> choices, string selected, Func<string, string?> save)
+
+    // Says in the main button what is missing, and does it.
+    private void Main(string text, Action? action, string? hint = null)
     {
-        _body.Children.Add(Copy(label, 12));
-        var picker = new ChoicePicker(); picker.Configure(label, "workflow", label); picker.SetOptions(choices, selected, Loc.T("Saved selection unavailable"));
-        picker.SelectionChanged += id =>
+        if (_next.Content as string != text) _next.Content = text;
+        _main = action;
+        _next.IsEnabled = action is not null;
+        AutomationProperties.SetHelpText(_next, hint ?? "");
+    }
+
+    private void Quiet(string text, Action action)
+    {
+        if (_later.Content as string != text) _later.Content = text;
+        _quiet = action;
+    }
+
+    // While a model downloads, the bars fill on every step, so the wait stays visible without holding the user up.
+    private void RefreshBars()
+    {
+        var installation = SetupInstallation.Latest is { Running: true } running ? running : null;
+        var processing = _state.Step == SetupState.Dictation && _session.OverlayState.Phase == DictationPhase.Processing;
+        _bars.Progress = installation?.Progress;
+        _bars.Working = processing || installation is { Progress: null };
+        _progress.Text = installation is null || _state.Step == SetupState.Engine ? "" : InstallationText(installation);
+        _progress.Visibility = _progress.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void FocusMain() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_closing || !IsLoaded) return;
+        if (_state.Step == SetupState.Welcome) _start.Focus(FocusState.Programmatic);
+        else if (_testBox is not null) _testBox.Focus(FocusState.Programmatic);
+        else (_next.IsEnabled ? _next : _back).Focus(FocusState.Programmatic);
+    });
+
+    private void Arrange(global::Windows.Foundation.Size size)
+    {
+        if (size.Width <= 0) return;
+        ArrangeWelcome(size);
+        if (_narrow != size.Width < NarrowBelowWidth)
         {
-            if (_closing) return;
-            var error = save(id);
-            if (error is not null) picker.SetOptions(choices, selected);
-            else selected = id;
-            _feedback.ReportPersistence(error); RefreshStatus();
-        };
-        _pickers.Add(picker); _body.Children.Add(picker);
+            _narrow = !_narrow;
+            _barsPlace.Content = _bars = Bars(_narrow);
+            RefreshBars();
+        }
+        var welcome = _state.Step == SetupState.Welcome;
+        Grid.SetColumnSpan(_stage, _narrow || welcome ? 2 : 1); Grid.SetRowSpan(_stage, _narrow && !welcome ? 1 : 2);
+        Grid.SetColumn(_sheet, _narrow ? 0 : 1); Grid.SetColumnSpan(_sheet, _narrow ? 2 : 1);
+        Grid.SetRow(_sheet, _narrow ? 1 : 0); Grid.SetRowSpan(_sheet, _narrow ? 1 : 2);
+        _shell.ColumnDefinitions[0].Width = _narrow ? new(1, GridUnitType.Star) : new(Math.Clamp(size.Width * 0.36, 320, 460));
+        _shell.RowDefinitions[0].Height = _narrow ? GridLength.Auto : new(1, GridUnitType.Star);
+        _shell.RowDefinitions[1].Height = _narrow ? new(1, GridUnitType.Star) : new(0);
+        _sheet.Margin = _narrow ? new Thickness(0) : new Thickness(0, 44, 12, 12);
+        _sheet.CornerRadius = _narrow ? Look.SheetRadius : new CornerRadius(28);
+        _body.Margin = _narrow ? new Thickness(24, 22, 24, 12) : new Thickness(36, 36, 36, 12);
+
+        _segments.HorizontalAlignment = HorizontalAlignment.Center;
+        _segments.VerticalAlignment = VerticalAlignment.Top;
+        _segments.Margin = new Thickness(0, 18, 0, 0);
+        if (_narrow)
+        {
+            _barsPlace.HorizontalAlignment = HorizontalAlignment.Left; _barsPlace.VerticalAlignment = VerticalAlignment.Center;
+            _barsPlace.Margin = new Thickness(30, 44, 0, 20);
+            _stageCopy.Margin = new Thickness(30 + _bars.Width + 26, 44, 28, 20);
+            _stageCopy.VerticalAlignment = VerticalAlignment.Center;
+            _title.FontSize = 22; _subtitle.FontSize = 14;
+            Align(TextAlignment.Left);
+        }
+        else
+        {
+            // Fixed places, so nothing jumps when a step has a longer text.
+            var middle = Math.Max(size.Height * 0.4, 170);
+            _barsPlace.HorizontalAlignment = HorizontalAlignment.Center; _barsPlace.VerticalAlignment = VerticalAlignment.Top;
+            _barsPlace.Margin = new Thickness(0, middle - _bars.Height / 2, 0, 0);
+            _stageCopy.Margin = new Thickness(32, middle + _bars.Height / 2 + 40, 32, 0);
+            _stageCopy.VerticalAlignment = VerticalAlignment.Top;
+            _title.FontSize = 28; _subtitle.FontSize = 15;
+            Align(TextAlignment.Center);
+        }
+
+        void Align(TextAlignment alignment)
+        {
+            foreach (var text in new[] { _title, _subtitle, _progress }) text.TextAlignment = alignment;
+        }
     }
-    private HandCursorButton Button(string title, Action action)
+
+    // The next step comes in from the side it lies on. Only the compositor moves.
+    private void Enter(bool forward)
     {
-        var button = new HandCursorButton { Content = title, Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };
-        button.Click += (_, _) => { if (!_closing) action(); }; return button;
+        if (!Look.Motion || _state.Step == SetupState.Welcome) return;
+        foreach (var element in new FrameworkElement[] { _body, _stageCopy })
+        {
+            ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+            var visual = ElementCompositionPreview.GetElementVisual(element);
+            var compositor = visual.Compositor;
+            var ease = compositor.CreateCubicBezierEasingFunction(new(0.1f, 0.9f), new(0.2f, 1));
+            var move = compositor.CreateScalarKeyFrameAnimation();
+            move.Duration = TimeSpan.FromMilliseconds(Unfold.Milliseconds);
+            move.InsertKeyFrame(0, forward ? 36 : -36); move.InsertKeyFrame(1, 0, ease);
+            var fade = compositor.CreateScalarKeyFrameAnimation();
+            fade.Duration = TimeSpan.FromMilliseconds(180);
+            fade.InsertKeyFrame(0, 0); fade.InsertKeyFrame(1, 1);
+            visual.StartAnimation("Translation.X", move);
+            visual.StartAnimation("Opacity", fade);
+        }
     }
-    private static TextBlock Copy(string text, double size = 13) => new()
-    { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["TextBrush"] };
+
+    private void Stage(string title, string subtitle)
+    {
+        _title.Text = title; _subtitle.Text = subtitle;
+    }
 }

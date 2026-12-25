@@ -115,7 +115,7 @@ public sealed partial class HistoryWindow
         // Chosen while nothing it lists is open, such as a new entry the module does not list yet.
         var selected = ReferenceEquals(_group, group) && !_groupEntryListed;
         var icon = new FontIcon { Glyph = group.Glyph, FontSize = 16, Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center };
-        if (selected) icon.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+        if (selected) icon.Foreground = Look.Brush("OnSelectionBrush");
         var header = new Grid();
         header.ColumnDefinitions.Add(new ColumnDefinition());
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -145,7 +145,7 @@ public sealed partial class HistoryWindow
         var title = Text(titleText, 13, bold: selected);
         title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
         title.VerticalAlignment = VerticalAlignment.Center;
-        if (selected) title.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+        if (selected) title.Foreground = Look.Brush("OnSelectionBrush");
         var button = new HandCursorButton
         {
             Content = title, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
@@ -210,7 +210,7 @@ public sealed partial class HistoryWindow
     private static HandCursorButton SidebarIconButton(string glyph, string name, bool onSelected)
     {
         var icon = new FontIcon { Glyph = glyph, FontSize = 14 };
-        if (onSelected) icon.Foreground = new SolidColorBrush(Microsoft.UI.Colors.White);
+        if (onSelected) icon.Foreground = Look.Brush("OnSelectionBrush");
         var button = new HandCursorButton
         {
             Content = icon, Width = 28, Height = 28, Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Center,

@@ -47,7 +47,7 @@ internal static class LiveTextProcessingSettings
         {
             var row = SettingsRow.Require(content, key).Reset(pickers);
             var picker = new ChoicePicker();
-            picker.Configure(title, "language", "Preference " + key);
+            picker.Configure(title, "language", title);
             row.Set(title, description, picker); pickers.Add(picker);
             refreshers.Add(() =>
             {
