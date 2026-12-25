@@ -198,10 +198,10 @@ public sealed partial class HistoryWindow
         return row;
     }
 
-    private bool HasFocus(UIElement element)
+    private static bool HasFocus(UIElement element)
     {
         // Before the window is shown there is no focus to ask about.
-        if (Content?.XamlRoot is not { } root) return false;
+        if (element.XamlRoot is not { } root) return false;
         for (var focused = FocusManager.GetFocusedElement(root) as DependencyObject; focused is not null; focused = VisualTreeHelper.GetParent(focused))
             if (ReferenceEquals(focused, element)) return true;
         return false;
