@@ -339,8 +339,11 @@ public static partial class HistoryFolderSync
             var index = byId.TryGetValue(id, out var found) ? found : -1;
             var current = index >= 0 ? records[index] : null;
             var isNewHere = false;
+            // An entry from a backup keeps its old date, but was restored after every deletion handled here before.
             var isAlive = entry.Delete is not { } deletion || entry.IsEditedAfterDeletion
-                || current is not null && !AwaitsText(current) && Trusted(TextDate(current)) > deletion.UpdatedAt;
+                || current is not null && !AwaitsText(current) && (Trusted(TextDate(current)) > deletion.UpdatedAt
+                    || current.RestoredAt is { } restoredAt && (Trusted(CloudFolderSyncTime.Round(Utc(restoredAt))) >= deletion.UpdatedAt
+                        || !IsForeign(deletion) || !IsNew(deletion)));
             // A deletion made or handled here before removes nothing a second time: an entry that came back stays until
             // someone deletes it again.
             if (current is not null && !isAlive && (IsForeign(entry.Delete!) && IsNew(entry.Delete!) || AwaitsText(current)))
@@ -413,8 +416,10 @@ public static partial class HistoryFolderSync
                 at = Trusted(at);
                 // What was changed here is in the folder by now, so with equal dates the folder's winner counts on every device.
                 if (operation.UpdatedAt == at) return IsForeign(operation) && IsNew(operation);
-                // A change that lost against the deletion was only marked as read, and counts once the entry is back.
-                return operation.UpdatedAt > at && (IsNew(operation) || IsForeign(operation) && entry.Delete is { } deleted && at <= deleted.UpdatedAt);
+                // A change that lost against the deletion was only marked as read, and counts once the entry is back. A backup
+                // can be older than any change handled here before.
+                return operation.UpdatedAt > at && (IsNew(operation) || current!.RestoredAt is not null
+                    || IsForeign(operation) && entry.Delete is { } deleted && at <= deleted.UpdatedAt);
             }
 
             // What was just received is already current everywhere; do not publish it back.

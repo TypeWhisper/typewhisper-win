@@ -121,6 +121,9 @@ public sealed record BackupPlugin
 
 public sealed record BackupHistoryEntry
 {
+    /// <summary>The identity of the entry, if the backup states one. Read, but not written yet.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Id { get; init; }
     public string? SourceKind { get; init; }
     public required DateTime Timestamp { get; init; }
     public required string RawText { get; init; }
