@@ -402,6 +402,8 @@ public sealed class PortablePluginStoreTests : IDisposable
         var reports = new List<PluginInstallationProgress>();
         var progress = new ImmediateProgress(reports.Add);
         var store = Store(hooks: true); await store.InitializeAsync(); await store.InstallAsync(Entry(), progress);
+        Assert.Equal(["Downloading Fixture…", "Verifying package…", "Extracting package…", "Preparing Fixture…", "Preparing fixture resources"],
+            reports.Select(item => item.Message).Distinct());
         Assert.Contains(reports, item => item.Message == "Preparing fixture resources" && item.Fraction == 0.5);
         Assert.True(Host.GetSetting<bool>("installed")); Assert.False(Host.GetSetting<bool>("active"));
         await using (var runtime = await PortablePluginPackage.LoadAsync(store.Resolve(Id), Host, new(1, 1, 0)))
@@ -525,6 +527,135 @@ public sealed class PortablePluginStoreTests : IDisposable
         access = false;
         Assert.False(updates.HasUpdate(Id));
         Assert.Empty(updates.Available);
+    }
+
+    // A server that goes silent used to end like a cancellation by the user, so the app showed no reason.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AServerThatGoesSilentEndsTheDownloadWithAReason(bool premium, bool answers)
+    {
+        var entry = premium ? PremiumEntry() : Entry();
+        using var http = new HttpClient(new SilentHandler(answers ? _download[..(_download.Length / 2)] : null));
+        var store = new PortablePluginStore(Path.Combine(_root, "store"), new(1, 1, 0), http) { SilenceLimit = TimeSpan.FromMilliseconds(200) };
+        store.PremiumDownloads = new(() => true, LicenseRequest, http);
+        await store.InitializeAsync();
+        await Assert.ThrowsAsync<DownloadStalledException>(() => store.InstallAsync(entry));
+        Assert.False(store.IsInstalled(Id));
+        Assert.Empty(Directory.GetFiles(store.Root, "*.zip"));
+        // The next try starts anew.
+        var again = Store(); await again.InitializeAsync();
+        Assert.False(await again.InstallAsync(Entry()));
+    }
+
+    [Fact]
+    public async Task ASlowDownloadThatKeepsSendingOutlastsTheLimit()
+    {
+        var entry = Entry();
+        using var http = new HttpClient(new SilentHandler(_download, TimeSpan.FromMilliseconds(300)));
+        var limit = TimeSpan.FromSeconds(2);
+        var store = new PortablePluginStore(Path.Combine(_root, "store"), new(1, 1, 0), http) { SilenceLimit = limit };
+        await store.InitializeAsync();
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        await store.InstallAsync(entry);
+        Assert.True(started.Elapsed > limit);
+        Assert.True(store.IsInstalled(Id));
+    }
+
+    [Fact]
+    public async Task CancelingDuringTheSilenceIsStillACancellation()
+    {
+        var entry = Entry();
+        using var http = new HttpClient(new SilentHandler(_download[..10]));
+        var store = new PortablePluginStore(Path.Combine(_root, "store"), new(1, 1, 0), http);
+        await store.InitializeAsync();
+        using var cancel = new CancellationTokenSource();
+        var progress = new ImmediateProgress(value => { if (value.Fraction > 0) cancel.CancelAfter(50); });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.InstallAsync(entry, progress, cancel.Token));
+        Assert.False(store.IsInstalled(Id));
+    }
+
+    // The app can be closed or crash during a download, which then leaves its file behind.
+    [Fact]
+    public async Task TheStartRemovesOnlyDownloadsThatWereInterrupted()
+    {
+        var entry = Entry();
+        using var http = new HttpClient(new SilentHandler(_download[..10]));
+        var closed = new PortablePluginStore(Path.Combine(_root, "closed"), new(1, 1, 0), http);
+        await closed.InitializeAsync();
+        using var cancel = new CancellationTokenSource();
+        string? name = null;
+        var progress = new ImmediateProgress(value =>
+        {
+            if (value.Fraction is not > 0) return;
+            name = Path.GetFileName(Assert.Single(Directory.GetFiles(closed.Root, "*.zip")));
+            cancel.Cancel();
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => closed.InstallAsync(entry, progress, cancel.Token));
+
+        var store = Store();
+        string Put(string file) { var path = Path.Combine(store.Root, file); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, "part"); return path; }
+        var hex = Guid.NewGuid().ToString("N");
+        string[] interrupted = [Put(name!), Put(hex + ".zip")];
+        string[] others = [Put("my-backup.zip"), Put(Guid.NewGuid() + ".zip"), Put(hex + ".zip.bak"), Put(hex + "0.zip"), Put("z" + hex[1..] + ".zip"), Put(Path.Combine("mine", hex + ".zip"))];
+        await store.InitializeAsync();
+        Assert.All(interrupted, path => Assert.False(File.Exists(path)));
+        Assert.All(others, path => Assert.True(File.Exists(path)));
+        Assert.False(await store.InstallAsync(Entry()));
+        Assert.True(store.IsInstalled(Id));
+    }
+
+    [Fact]
+    public async Task AnInterruptedDownloadThatIsInUseDoesNotStopTheStart()
+    {
+        var store = Store(); Directory.CreateDirectory(store.Root);
+        var path = Path.Combine(store.Root, Guid.NewGuid().ToString("N") + ".zip");
+        using (File.Create(path)) await store.InitializeAsync();
+        Assert.True(store.Initialized);
+        // Only Windows keeps a file that is in use.
+        Assert.Equal(OperatingSystem.IsWindows(), File.Exists(path));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACatalogServerThatGoesSilentEndsTheWait(bool answers)
+    {
+        using var http = new HttpClient(new SilentHandler(answers ? "{"u8.ToArray() : null));
+        var catalog = new PortablePluginCatalog(http) { SilenceLimit = TimeSpan.FromMilliseconds(200) };
+        await Assert.ThrowsAsync<DownloadStalledException>(() => catalog.FetchAsync());
+    }
+
+    /// <summary>Sends the bytes and then nothing more, or never answers. With a pause it sends a tenth at a time and then ends.</summary>
+    private sealed class SilentHandler(byte[]? bytes, TimeSpan? pause = null) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (bytes is null) await Task.Delay(Timeout.Infinite, ct);
+            return new(HttpStatusCode.OK) { RequestMessage = request, Content = new StreamContent(new SilentStream(bytes!, pause)) };
+        }
+
+        private sealed class SilentStream(byte[] bytes, TimeSpan? pause) : MemoryStream(bytes)
+        {
+            public override bool CanSeek => false;
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+            {
+                if (pause is { } wait)
+                {
+                    await Task.Delay(wait, ct);
+                    return await base.ReadAsync(buffer[..Math.Min(buffer.Length, (int)Length / 10 + 1)], ct);
+                }
+                if (Position == Length) await Task.Delay(Timeout.Infinite, ct);
+                return await base.ReadAsync(buffer, ct);
+            }
+            public override async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken ct)
+            {
+                await destination.WriteAsync(ToArray(), ct);
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+        }
     }
 
     private sealed class PremiumHandler(List<HttpRequestMessage> requests, Func<byte[]> bytes, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
