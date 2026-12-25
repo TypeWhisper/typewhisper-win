@@ -14,6 +14,7 @@ jobs:
       matrix:
         include:
           - { project: WhisperCpp, plugin: com.typewhisper.whisper-cpp, engine: whisper-cpp, model: tiny }
+          - { project: VoxtralLocal, plugin: com.typewhisper.voxtral-local, engine: voxtral-local, model: voxtral-mini-4b-realtime-q4 }
           - { project: GemmaLocal, plugin: com.typewhisper.gemma-local }
           - { project: GitHubCopilot, plugin: com.typewhisper.github-copilot }
     steps:

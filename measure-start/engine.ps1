@@ -19,6 +19,8 @@ foreach ($state in $States) {
     try { $r = (Invoke-RestMethod "$base/v1/transcribe?engine=$Engine&model=$Model&await_download=1" -Method Post -InFile C:\speech.wav -ContentType 'audio/wav' -TimeoutSec 900).text } catch { $r = "refused: $($_.Exception.Message) $($_.ErrorDetails.Message)" }
     "== $Engine, runtime $state, request $try, $([int]$sw.Elapsed.TotalSeconds) s: $r"
   }
+  try { $r = (Invoke-RestMethod "$base/v1/models/load" -Method Post -ContentType 'application/json' -Body (@{ engine = $Engine; model = $Model } | ConvertTo-Json) -TimeoutSec 300 | ConvertTo-Json -Compress) } catch { $r = "refused: $($_.ErrorDetails.Message)" }
+  "== $Engine, runtime ${state}: load after the download says $r"
   $modules = Get-Process TypeWhisper* | ForEach-Object { $_.Modules } | Where-Object { $_.ModuleName -match '^(msvcp|vcruntime|vcomp|ggml|whisper|transcribe|onnx)' } | ForEach-Object FileName | Sort-Object -Unique
   "   loaded: $(($modules | ForEach-Object { $_ -replace '^.*\\packages\\[^\\]+\\', '' -replace '^.*PluginData\\', '' }) -join ', ')"
   Get-Content "$data\diagnostics.jsonl" | Select-String -Pattern 'startup' -NotMatch | Select-Object -Last 14 | ForEach-Object { "   " + $_.Line.Substring(0, [Math]::Min(700, $_.Line.Length)) }
