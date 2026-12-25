@@ -235,6 +235,11 @@ jobs:
           }
           }
 
+      # Runners have the Visual C++ runtime installed, so a package without it only fails on users' PCs.
+      - name: Check that the package brings the Visual C++ runtime it needs
+        shell: pwsh
+        run: python eng/native_runtime.py (Join-Path (Split-Path "${{ matrix.plugin.path }}" -Parent) 'bin/Release/portable-host/Plugins')
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

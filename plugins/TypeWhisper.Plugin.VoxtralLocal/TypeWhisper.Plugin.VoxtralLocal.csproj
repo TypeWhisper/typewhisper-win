@@ -18,19 +18,24 @@
     <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />
     <Content Include="manifest.json;THIRD-PARTY-NOTICES.md;Localization/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- The package holds only managed code; transcribe.cpp and the model are downloaded on first use. -->
+  <!-- transcribe.cpp and the model are downloaded on first use. transcribe.cpp does not ship the Visual C++ runtime it
+       links against, so the package brings those files (TranscribeCppRuntime loads them first). -->
   <Target Name="StagePortablePackage" AfterTargets="Build">
     <PropertyGroup>
       <PackageDirectory>$(MSBuildProjectDirectory)/bin/$(Configuration)/portable-host/Plugins/com.typewhisper.voxtral-local/</PackageDirectory>
     </PropertyGroup>
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/../../eng/Copy-MsvcRuntime.ps1&quot; -OutputDirectory &quot;$(TargetDir).&quot; -RuntimeIdentifiers win-x64 -Subdirectory native -Dlls msvcp140.dll,vcruntime140.dll,vcruntime140_1.dll -Required" Condition="'$(Configuration)' == 'Release' and '$(OS)' == 'Windows_NT'" />
     <ItemGroup>
       <PackageFile Include="$(TargetPath);$(TargetDir)$(TargetName).deps.json;$(ProjectDir)manifest.json;$(ProjectDir)THIRD-PARTY-NOTICES.md" />
       <PackageLocalization Include="$(ProjectDir)Localization/*.json" />
       <PackageDependency Include="$(TargetDir)*.dll" Exclude="$(TargetPath);$(TargetDir)TypeWhisper.PluginSDK.dll" />
+      <PackageRuntime Include="$(TargetDir)runtimes/win-x64/native/*.dll" />
     </ItemGroup>
     <RemoveDir Directories="$(PackageDirectory)" />
     <MakeDir Directories="$(PackageDirectory)" />
     <Copy SourceFiles="@(PackageFile);@(PackageDependency)" DestinationFolder="$(PackageDirectory)" />
     <Copy SourceFiles="@(PackageLocalization)" DestinationFolder="$(PackageDirectory)Localization" Condition="'@(PackageLocalization)' != ''" />
+    <Copy SourceFiles="@(PackageRuntime)" DestinationFolder="$(PackageDirectory)runtimes/win-x64/native" Condition="'@(PackageRuntime)' != ''" />
+    <Error Condition="'$(Configuration)' == 'Release' and '$(OS)' == 'Windows_NT' and !Exists('$(PackageDirectory)runtimes/win-x64/native/msvcp140.dll')" Text="The Visual C++ runtime files are missing." />
   </Target>
 </Project>

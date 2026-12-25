@@ -260,6 +260,7 @@ internal static class TranscribeCppRuntime
             if (!File.Exists(path)) throw new DllNotFoundException("Missing " + path);
             _directory = directory;
             RegisterResolver(typeof(TranscribeCppNative).Assembly);
+            LoadMsvcRuntime();
             // transcribe.dll imports ggml.dll and ggml-base.dll from its own directory.
             _library = NativeLibrary.Load(path, typeof(TranscribeCppNative).Assembly,
                 DllImportSearchPath.UseDllDirectoryForDependencies | DllImportSearchPath.SafeDirectories);
@@ -295,6 +296,17 @@ internal static class TranscribeCppRuntime
             }
             catch (Exception ex) { _startError = ex; throw; }
         }
+    }
+
+    // The downloaded libraries link against the Visual C++ runtime but do not ship it, so they fail to load on a PC
+    // without the redistributable. The plugin package brings the files. Once they are loaded, Windows resolves the
+    // imports of transcribe.dll and its backends to them.
+    private static void LoadMsvcRuntime()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var directory = Path.Join(Path.GetDirectoryName(typeof(TranscribeCppNative).Assembly.Location), "runtimes", "win-x64", "native");
+        foreach (var name in (string[])["vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll"])
+            NativeLibrary.TryLoad(Path.Join(directory, name), out _);
     }
 
     internal static IReadOnlyList<TranscribeCppDevice> Devices()
