@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         var icon = TrayIconBounds();
         var area = icon is { } bounds ? DisplayArea.GetFromPoint(new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), DisplayAreaFallback.Nearest)
             : ResolveInvocationDisplayArea();
-        OpenFlyout(_foregroundHistory?.LastTarget, area);
+        OpenFlyout(_foregroundHistory.LastTarget, area);
     }
 
     private void ToggleFlyout(PasteTarget? target)
@@ -46,7 +46,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>A start by hand opens the small window. News about this version still opens beside it.</summary>
-    internal void OpenFlyoutAtStart() => OpenFlyout(_foregroundHistory?.LastTarget, ResolveInvocationDisplayArea(), keepNews: true);
+    internal void OpenFlyoutAtStart() => OpenFlyout(_foregroundHistory.LastTarget, ResolveInvocationDisplayArea(), keepNews: true);
 
     private void OpenFlyout(PasteTarget? target, DisplayArea area, string? message = null, bool keepNews = false)
     {
@@ -289,5 +289,5 @@ public sealed partial class MainWindow
         ? _dictation.WorkflowModelShortcutStartRefusal(next.Snapshot.TranscriptionModel) : _dictation.ShortcutStartRefusal;
 
     /// <summary>Leaves a large window for the small one.</summary>
-    private void ShowSmall(DisplayArea area) => DispatcherQueue.TryEnqueue(() => OpenFlyout(_foregroundHistory?.LastTarget, area));
+    private void ShowSmall(DisplayArea area) => DispatcherQueue.TryEnqueue(() => OpenFlyout(_foregroundHistory.LastTarget, area));
 }

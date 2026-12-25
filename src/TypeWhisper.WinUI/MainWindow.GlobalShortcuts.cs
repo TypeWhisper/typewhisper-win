@@ -82,7 +82,7 @@ public sealed partial class MainWindow
         _recorderShortcut?.Dispose();
         _copyLastShortcut?.Dispose();
         _pasteLastShortcut?.Dispose();
-        _foregroundHistory?.Dispose();
+        _foregroundHistory.Dispose();
         _readLastShortcut?.Dispose();
         DisposeModuleShortcuts();
     }
