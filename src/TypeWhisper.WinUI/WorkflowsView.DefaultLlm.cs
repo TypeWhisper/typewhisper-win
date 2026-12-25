@@ -10,6 +10,12 @@ public sealed partial class WorkflowsView
     private ContentDialog? _defaultsDialog;
     private TaskCompletionSource? _defaultsCompletion;
     internal event Action? DefaultsSaved;
+    /// <summary>Tells the workflows that another model was chosen on the page with the models.</summary>
+    internal void DefaultModelChanged()
+    {
+        DefaultsSaved?.Invoke();
+        if (_page == Page.Configuration) UpdateConfigurationState();
+    }
     private WorkflowLlmSelection? ReadDefaults()
     {
         try { return _session?.WorkflowDefaults.Read(); }

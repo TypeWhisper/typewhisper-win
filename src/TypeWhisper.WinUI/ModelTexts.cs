@@ -1,0 +1,120 @@
+using TypeWhisper.Core.Models;
+
+namespace TypeWhisper.WinUI;
+
+/// <summary>How a model stands, and with that what its row offers.</summary>
+internal enum ModelState { InUse, Ready, Loading, Downloading, Removing, Available, NeedsKey, NeedsSetup, Refused }
+
+/// <summary>What a row says about a model besides its name.</summary>
+/// <param name="Speech">Whether it hears, or writes.</param>
+/// <param name="Size">What the plugin says about the size of the download.</param>
+/// <param name="Model">The model that is chosen, in a row that stands for a whole service.</param>
+internal sealed record ModelFacts(bool Speech, ContentLocality Locality, int Languages = 0, string? Size = null, bool Recommended = false, string? Model = null);
+
+/// <summary>A row on the page with the models: one model on this PC, or a service with all of its models.</summary>
+/// <param name="ModelId">The model, or null for a service.</param>
+internal sealed record ModelEntry(string Key, string ProviderId, string PluginId, string? ModelId, string Name, string Provider, ModelFacts Facts, ModelState State)
+{
+    /// <summary>How much is downloaded, from 0 to 1, or null while that is unknown.</summary>
+    internal double? Progress { get; init; }
+    /// <summary>Why it cannot be used.</summary>
+    internal string? Note { get; init; }
+    internal bool CanRemove { get; init; }
+
+    internal string Detail => ModelTexts.Detail(Facts);
+
+    /// <summary>Whether all words of a search are in the name, the plugin or the line below.</summary>
+    internal bool Matches(string query)
+    {
+        var text = Name + " " + Provider + " " + Detail;
+        return query.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word => text.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+    }
+}
+
+/// <summary>What the page with the models says, apart from what the plugins say themselves.</summary>
+internal static partial class ModelTexts
+{
+    /// <summary>The name of a model without how its numbers are stored, such as “(Q4_K_M)”.</summary>
+    internal static string Name(string name) => Stored().Replace(name, "");
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s*[(\[]I?Q\d+(_\w+)*[)\]]\s*$")]
+    private static partial System.Text.RegularExpressions.Regex Stored();
+
+    /// <summary>The languages, the size and the place of a model, for example "25 languages, 900 MB, on this PC".</summary>
+    internal static string Detail(ModelFacts facts)
+    {
+        string?[] parts =
+        [
+            facts.Model,
+            facts.Languages switch { 0 => null, 1 => Loc.T("one language"), var count => Loc.T("{0} languages", count) },
+            // The size is an estimate everywhere, which needs no sign.
+            facts.Size?.TrimStart('~', '≈', ' '),
+            facts.Locality switch
+            {
+                ContentLocality.Local => Loc.T("on this PC"),
+                ContentLocality.Cloud => facts.Speech ? Loc.T("in the cloud, your recording leaves this PC") : Loc.T("in the cloud, your text leaves this PC"),
+                _ => Loc.T("where you set it up")
+            },
+            facts.Recommended ? Loc.T("recommended") : null
+        ];
+        return WorkflowSentence.Capitalized(string.Join(", ", parts.Where(part => !string.IsNullOrWhiteSpace(part))));
+    }
+
+    /// <summary>The button of a row, or null when it has none.</summary>
+    internal static string? Action(ModelState state) => state switch
+    {
+        ModelState.Ready => Loc.T("Use"),
+        ModelState.Available => Loc.T("Download"),
+        ModelState.Downloading or ModelState.Removing => Loc.T("Cancel"),
+        ModelState.NeedsKey => Loc.T("Enter key"),
+        ModelState.NeedsSetup => Loc.T("Set up"),
+        _ => null
+    };
+
+    /// <summary>What a row says instead of a button.</summary>
+    internal static string? State(ModelState state) => state switch
+    {
+        ModelState.InUse => Loc.T("In use"),
+        ModelState.Loading => Loc.T("Getting ready…"),
+        _ => null
+    };
+
+    /// <summary>Which model hears the user, where, and in which language.</summary>
+    /// <param name="model">The model in use, or null for none.</param>
+    /// <param name="languages">The chosen languages by their names. Without any the model finds out by itself.</param>
+    internal static IReadOnlyList<SentenceWords> Speech(string? model, ContentLocality locality, IReadOnlyList<string> languages)
+    {
+        if (model is null) return [new(Loc.T("TypeWhisper cannot understand you yet. Choose a model below."), SentencePart.Plain)];
+        var name = (model, SentencePart.SpeechModel);
+        if (languages.Count == 0)
+            return WorkflowSentence.Fill(locality switch
+            {
+                ContentLocality.Local => Loc.T("TypeWhisper understands you with {0} on [this PC] and {1}."),
+                ContentLocality.Cloud => Loc.T("TypeWhisper understands you with {0} in [the cloud] and {1}."),
+                _ => Loc.T("TypeWhisper understands you with {0} and {1}.")
+            }, SentencePart.SpeechPlace, name, (Loc.T("detects the language"), SentencePart.Language));
+        var language = (languages.Count switch
+        {
+            1 => languages[0],
+            2 => Loc.T("{0} and {1}", languages[0], languages[1]),
+            _ => Loc.T("{0} and {1} more", languages[0], languages.Count - 1)
+        }, SentencePart.Language);
+        return WorkflowSentence.Fill(locality switch
+        {
+            ContentLocality.Local => Loc.T("TypeWhisper understands you with {0} on [this PC] in {1}."),
+            ContentLocality.Cloud => Loc.T("TypeWhisper understands you in {1} with {0} in [the cloud]."),
+            _ => Loc.T("TypeWhisper understands you in {1} with {0}.")
+        }, SentencePart.SpeechPlace, name, language);
+    }
+
+    /// <summary>Which model writes for the workflows that do not name one.</summary>
+    /// <param name="choice">Whether there is a model to choose while none is chosen.</param>
+    internal static IReadOnlyList<SentenceWords> Writer(string? model, ContentLocality locality, bool choice) => model is null
+        ? WorkflowSentence.Fill(Loc.T("[No model] writes for your workflows yet."), choice ? SentencePart.TextModel : SentencePart.Plain)
+        : WorkflowSentence.Fill(locality switch
+        {
+            ContentLocality.Local => Loc.T("{0} writes for your workflows on [this PC]."),
+            ContentLocality.Cloud => Loc.T("{0} writes for your workflows in [the cloud]."),
+            _ => Loc.T("{0} writes for your workflows.")
+        }, SentencePart.TextPlace, (model, SentencePart.TextModel));
+}

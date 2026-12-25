@@ -124,7 +124,7 @@ internal static partial class SettingsCatalog
     internal static IEnumerable<SettingSearchEntry> SearchEntries => Fields.Select(setting => new SettingSearchEntry(
         setting.Category == "Live text" ? "Appearance" : setting.Category, setting.Key, setting.Label, setting.Hint,
         ChoiceIcon(setting), string.Join(' ', setting.Choices ?? []))).Append(new(
-            "Dictation", "DictationModel", Loc.T("Dictation model"), Loc.T("Choose the active dictation model. Downloads and credentials are managed in plugin settings."), "chip", "engine default downloaded"));
+            "Models", "DictationModel", Loc.T("Dictation model"), Loc.T("Choose or download the model that understands you."), "chip", "engine default downloaded"));
 
     private static TextBlock Label(string text, double size = 13, bool muted = false) => new()
     {

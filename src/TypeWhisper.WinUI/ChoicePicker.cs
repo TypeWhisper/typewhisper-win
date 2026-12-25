@@ -38,6 +38,8 @@ public sealed class ChoicePicker : UserControl
     // The place under the row where the choices unfold; null for a picker with a flyout.
     private Border? _fold;
     private bool _inRow, _tile;
+    // Opened at another element, which gets the focus back from the flyout.
+    private bool _elsewhere;
 
     internal string SelectedId { get; private set; } = "";
     internal bool IsPopupOpen { get; private set; }
@@ -162,7 +164,7 @@ public sealed class ChoicePicker : UserControl
     {
         if (!IsEnabled) return;
         if (IsPopupOpen) { ClosePopup(); return; }
-        _keyboard = _button.FocusState == FocusState.Keyboard;
+        _keyboard = _button.FocusState == FocusState.Keyboard; _elsewhere = false;
         _list ??= CreateList();
         _list.Open(_options, _selectedIds, _several);
         IsPopupOpen = _button.IsOpen = true;
@@ -188,8 +190,19 @@ public sealed class ChoicePicker : UserControl
         panel.Children.Add(heading); panel.Children.Add(list);
         _flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft, FlyoutPresenterStyle = Look.Style("ChoiceFlyoutStyle") };
         _flyout.Opened += (_, _) => list.FocusFirst(_keyboard ? FocusState.Keyboard : FocusState.Programmatic);
-        _flyout.Closed += (_, _) => { IsPopupOpen = _button.IsOpen = false; FocusButton(); };
+        _flyout.Closed += (_, _) => { IsPopupOpen = _button.IsOpen = false; if (!_elsewhere) FocusButton(); };
         return list;
+    }
+
+    /// <summary>Opens the choices at a place on the page, for a word in a sentence instead of a button.</summary>
+    internal void OpenAt(FrameworkElement target, Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions options, bool keyboard)
+    {
+        if (!IsEnabled || IsPopupOpen || _inRow) return;
+        _keyboard = keyboard; _elsewhere = true;
+        _list ??= CreateList();
+        _list.Open(_options, _selectedIds, _several);
+        IsPopupOpen = true;
+        _flyout!.ShowAt(target, options);
     }
 
     private void Choose(Choice option)

@@ -1,0 +1,435 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
+using TypeWhisper.Core.Models;
+using TypeWhisper.PluginHost;
+using TypeWhisper.PluginSDK;
+using TypeWhisper.PluginSDK.Models;
+using TypeWhisper.Presentation;
+
+namespace TypeWhisper.WinUI;
+
+// What the rows are made of and what their buttons do.
+internal sealed partial class ModelsView
+{
+    // The models on this PC that write, by plugin. Only the plugin itself knows those that are not downloaded.
+    private readonly Dictionary<string, IReadOnlyList<LocalLlmModelState>> _localTextModels = [];
+    private bool _readingTextModels, _readTextModelsAgain;
+    // What the last attempt on a row ended with.
+    private readonly Dictionary<string, string> _notes = [];
+    // The row whose model is just being loaded or removed for the user.
+    private (string Key, ModelState State)? _working;
+    private bool _canceled;
+
+    // Speech -----------------------------------------------------------------------------------
+
+    private bool LoadsModel => _session.OverlayState.Phase == DictationPhase.LoadingModel;
+
+    // The session names one provider differently from its plugin.
+    private PortableTranscriptionProvider? Registered(DictationProviderOption provider)
+    {
+        var all = _session.PluginRuntime.TranscriptionProviders.Where(item => item.PluginId == provider.PluginId).ToArray();
+        return all.FirstOrDefault(item => item.SelectionId == provider.Id) ?? all.FirstOrDefault();
+    }
+
+    private static ContentLocality LocalityOf(DictationProviderOption provider, PortableTranscriptionProvider? registered) =>
+        !provider.Cloud ? ContentLocality.Local : registered?.Locality is ContentLocality.Configurable or ContentLocality.Unknown ? ContentLocality.Configurable : ContentLocality.Cloud;
+
+    private List<ModelEntry> SpeechEntries()
+    {
+        var entries = new List<ModelEntry>();
+        var refusal = LocalDictationSession.ModelDownloadRefusal();
+        foreach (var provider in _session.DictationProviders)
+        {
+            if (provider.Id == "local")
+            {
+                var models = _session.Models;
+                entries.AddRange(models.Models.Select(item =>
+                {
+                    var id = item.Model.Id;
+                    var downloading = models.DownloadingModelId == id;
+                    var state = downloading ? ModelState.Downloading : models.RemovingModelId == id ? ModelState.Removing
+                        : !_session.UsesRegistryProvider && models.ActiveModelId == id ? ModelState.InUse
+                        : !_session.UsesRegistryProvider && LoadsModel && _working is null && models.SavedModelId == id ? ModelState.Loading : (ModelState?)null;
+                    return Speech(provider, ContentLocality.Local, item.Model, item.Downloaded, state, downloading ? models.Progress : null, false, refusal) with
+                    { CanRemove = models.SupportsModelRemoval && item.Downloaded && models.CanRemoveModel(id) };
+                }));
+                continue;
+            }
+            var registered = Registered(provider);
+            var locality = LocalityOf(provider, registered);
+            if (registered?.ModelStates.Any(model => model.SupportsDownload) == true)
+            {
+                var download = _session.RegistryModelDownload.State;
+                entries.AddRange(registered.ModelStates.Select(model =>
+                {
+                    var busy = download.IsBusy && _session.ActiveRegistryModelDownload is { } active && active.SelectionId == model.SelectionId && active.ModelId == model.ModelId;
+                    var selected = _session.IsRegistryModelSelected(model);
+                    var state = busy ? download.IsRemoval ? ModelState.Removing : ModelState.Downloading
+                        : selected && registered.Ready ? LoadsModel && _working is null ? ModelState.Loading : ModelState.InUse : (ModelState?)null;
+                    var info = registered.Models.FirstOrDefault(item => item.Id == model.ModelId) ?? new PluginModelInfo(model.ModelId, model.DisplayName) { SizeDescription = model.SizeDescription };
+                    return Speech(provider, locality, info, model.Downloaded || !model.SupportsDownload, state, busy ? download.Progress : null,
+                        model.Requirements.Any(item => item is { IsRequired: true, IsSatisfied: false }), refusal) with
+                    { CanRemove = model is { SupportsRemoval: true, Downloaded: true, RemovalBlockedReason: null } };
+                }));
+                continue;
+            }
+            // A service has one row. Which of its models is used says the line below the name.
+            var key = "speech:" + provider.Id;
+            var inUse = provider.Id == _session.ActiveProviderId && provider.Ready;
+            entries.Add(new(key, provider.Id, provider.PluginId, null, provider.Name, provider.Name,
+                new(true, locality, Model: provider.Ready ? provider.Models.FirstOrDefault(model => model.Id == provider.PreferredModelId)?.Name : null),
+                provider.Refusal is not null ? ModelState.Refused : _working is { } work && work.Key == key ? work.State : inUse ? ModelState.InUse : provider.Ready ? ModelState.Ready : Setup(provider.PluginId))
+            { Note = provider.Refusal ?? _notes.GetValueOrDefault(key) });
+        }
+        return entries;
+    }
+
+    private ModelEntry Speech(DictationProviderOption provider, ContentLocality locality, PluginModelInfo model, bool downloaded, ModelState? state, double? progress, bool requires, string? downloadRefusal)
+    {
+        var key = "speech:" + provider.Id + ":" + model.Id;
+        var refusal = provider.Refusal ?? (state is null && !downloaded ? downloadRefusal : null);
+        return new(key, provider.Id, provider.PluginId, model.Id, ModelTexts.Name(model.DisplayName), provider.Name,
+            new(true, locality, model.LanguageCount, model.SizeDescription, model.IsRecommended && Speaks(model)),
+            refusal is not null ? ModelState.Refused : state ?? (_working is { } work && work.Key == key ? work.State
+                : !provider.Enabled || !downloaded && requires ? ModelState.NeedsSetup : downloaded ? ModelState.Ready : ModelState.Available))
+        { Progress = progress, Note = refusal ?? _notes.GetValueOrDefault(key) };
+    }
+
+    // A plugin for one language recommends its model to everybody, which only helps those who speak it.
+    private static bool Speaks(PluginModelInfo model) => model.LanguageCodes.Count == 0 ? model.LanguageCount != 1
+        : model.LanguageCodes.Any(code => code.Split('-')[0].Equals(Loc.Language.Split('-')[0], StringComparison.OrdinalIgnoreCase));
+
+    private ModelState Setup(string pluginId) => _session.PluginRuntime.Snapshot().FirstOrDefault(state => state.PluginId == pluginId) is { HasApiKeySettings: true, ApiKeyConfigured: false }
+        ? ModelState.NeedsKey : ModelState.NeedsSetup;
+
+    private (IReadOnlyList<SentenceWords> Words, string? Reason) SpeechSentence()
+    {
+        var reason = LocalDictationSession.TranscriptionSelectionLocked ? _session.SelectionLockReason() ?? Loc.T("Managed by your organization") : null;
+        if (!_session.IsReady && LoadsModel) return ([new(Loc.T("Getting ready…"), SentencePart.Plain)], reason);
+        var provider = _session.IsReady ? _session.DictationProviders.FirstOrDefault(item => item.Id == _session.ActiveProviderId) : null;
+        var model = provider?.Models.FirstOrDefault(item => item.Id == _session.ActiveModelId)?.Name;
+        var languages = _session.AcceptsLanguageHints ? _session.SelectedLanguages : _session.Language == "auto" ? [] : [_session.Language];
+        return (ModelTexts.Speech(provider is null || model is null ? null : Full(ModelTexts.Name(model), provider.Name, provider.Cloud), provider is null ? ContentLocality.Unknown : LocalityOf(provider, Registered(provider)),
+            [.. languages.Select(SpokenLanguageEditor.LanguageName)]), reason);
+    }
+
+    // A model of a service is known by the service as well.
+    private static string Full(string model, string provider, bool cloud) => !cloud || model.Contains(provider, StringComparison.OrdinalIgnoreCase) ? model : Loc.T("{0} from {1}", model, provider);
+
+    // Text -------------------------------------------------------------------------------------
+
+    private WorkflowLlmSelection? ReadDefault()
+    {
+        try { return _session.WorkflowDefaults.Read(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
+    }
+
+    private List<ModelEntry> TextEntries()
+    {
+        var entries = new List<ModelEntry>();
+        var chosen = ReadDefault();
+        var refusal = LocalDictationSession.ModelDownloadRefusal();
+        var download = _session.LocalLlmDownload.State;
+        var load = _session.LocalLlmLoad is { Loading: true } running ? running : null;
+        foreach (var provider in _session.LlmProviders)
+        {
+            var refused = _session.PluginRuntime.LlmRefusal(provider.SelectionId);
+            var isChosen = chosen?.Provider == provider.SelectionId;
+            if (provider.ManagesLocalModels)
+            {
+                // Until the plugin has been asked, the models it has on this PC are known.
+                var models = _localTextModels.GetValueOrDefault(provider.PluginId) ?? [.. provider.Models.Select(model => new LocalLlmModelState(model, true, true)),
+                    .. provider.LoadableModels.Select(model => new LocalLlmModelState(model, true, false))];
+                entries.AddRange(models.Select(item =>
+                {
+                    var model = item.Model;
+                    var key = "text:" + provider.SelectionId + ":" + model.Id;
+                    var downloading = download.IsBusy && _session.LocalLlmDownloadPluginId == provider.PluginId && _session.LocalLlmDownloadModelName is { } name && ModelTexts.Name(name) == ModelTexts.Name(model.DisplayName);
+                    var here = item.Downloaded || provider.Models.Concat(provider.LoadableModels).Any(known => known.Id == model.Id);
+                    var why = refused ?? (here || downloading ? null : refusal);
+                    return new ModelEntry(key, provider.SelectionId, provider.PluginId, model.Id, ModelTexts.Name(model.DisplayName), provider.Name,
+                        new(false, provider.Locality, 0, model.SizeDescription, model.IsRecommended),
+                        why is not null ? ModelState.Refused : downloading ? ModelState.Downloading
+                            : _working is { } work && work.Key == key ? work.State : load?.PluginId == provider.PluginId && load.ModelId == model.Id ? ModelState.Loading
+                            : !here ? ModelState.Available : isChosen && chosen!.Model == model.Id ? ModelState.InUse : ModelState.Ready)
+                    { Progress = downloading ? download.Progress : null, Note = why ?? _notes.GetValueOrDefault(key), CanRemove = here };
+                }));
+                continue;
+            }
+            var row = "text:" + provider.SelectionId;
+            entries.Add(new(row, provider.SelectionId, provider.PluginId, null, provider.Name, provider.Name,
+                new(false, provider.Locality, Model: isChosen && provider.Ready ? provider.Models.FirstOrDefault(model => model.Id == chosen!.Model)?.DisplayName ?? chosen!.Model : null),
+                refused is not null ? ModelState.Refused : !provider.Ready ? Setup(provider.PluginId) : isChosen ? ModelState.InUse : ModelState.Ready)
+            { Note = refused ?? _notes.GetValueOrDefault(row) });
+        }
+        return entries;
+    }
+
+    private IReadOnlyList<SentenceWords> TextSentence(IReadOnlyList<ModelEntry> entries)
+    {
+        var chosen = ReadDefault();
+        var provider = chosen is null ? null : _session.LlmProviders.FirstOrDefault(item => item.SelectionId == chosen.Provider);
+        var model = provider?.Models.Concat(provider.LoadableModels).FirstOrDefault(item => item.Id == chosen!.Model)?.DisplayName;
+        return ModelTexts.Writer(model is null ? null : Full(ModelTexts.Name(model), provider!.Name, provider.Locality != ContentLocality.Local), provider?.Locality ?? ContentLocality.Unknown,
+            entries.Any(entry => entry.State == ModelState.Ready));
+    }
+
+    // The plugin answers only while it neither downloads nor loads, so what it said last stays until then.
+    private async void ReadTextModels()
+    {
+        if (!IsLoaded) return;
+        if (_readingTextModels) { _readTextModelsAgain = true; return; }
+        _readingTextModels = true;
+        try
+        {
+            do
+            {
+                _readTextModelsAgain = false;
+                foreach (var provider in _session.LlmProviders.Where(provider => provider.ManagesLocalModels).DistinctBy(provider => provider.PluginId).ToArray())
+                {
+                    if (_session.LocalLlmDownload.State.IsBusy || _session.LocalLlmLoad is { Loading: true }) return;
+                    try
+                    {
+                        _localTextModels[provider.PluginId] = await _session.PluginRuntime.UseConfigurationAsync(provider.PluginId,
+                            (plugin, _) => Task.FromResult<IReadOnlyList<LocalLlmModelState>>((plugin as ILocalLlmModelManagement)?.LocalModels.ToArray() ?? []), CancellationToken.None, refreshCapabilities: false);
+                    }
+                    catch (OperationCanceledException) { }
+                    // A plugin that was just turned off or removed. The next change reads again.
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("models.text.read-failed", ex); }
+                }
+                if (!IsLoaded) return;
+                Refresh();
+            } while (_readTextModelsAgain);
+        }
+        finally { _readingTextModels = false; }
+    }
+
+    // Buttons ----------------------------------------------------------------------------------
+
+    private bool CanAct(ModelEntry entry) => entry.State switch
+    {
+        ModelState.Downloading or ModelState.Removing => !_canceled,
+        ModelState.NeedsKey or ModelState.NeedsSetup => true,
+        ModelState.Ready when entry.Facts.Speech && LocalDictationSession.TranscriptionSelectionLocked => false,
+        ModelState.Ready when !entry.Facts.Speech && _session.WorkflowDefaults.Managed => false,
+        ModelState.Ready or ModelState.Available => CanStart,
+        _ => false
+    };
+
+    private bool CanStart => _working is null && !_session.Models.Busy && !_session.RegistryModelDownload.State.IsBusy && !_session.LocalLlmDownload.State.IsBusy
+        && _session.LocalLlmLoad is not { Loading: true } && _session.CanStartPluginSettingsAction;
+
+    private void Act(Row row)
+    {
+        var entry = row.Entry;
+        if (!CanAct(entry)) return;
+        switch (entry.State)
+        {
+            case ModelState.Downloading or ModelState.Removing: Cancel(entry); break;
+            case ModelState.NeedsKey or ModelState.NeedsSetup: PluginRequested?.Invoke(entry.PluginId); break;
+            case ModelState.Available: Download(entry); break;
+            case ModelState.Ready when entry.ModelId is not null: Use(entry, entry.ModelId); break;
+            case ModelState.Ready:
+                var models = entry.Facts.Speech ? SpeechChoices(entry.ProviderId) : TextChoices(entry.ProviderId);
+                if (models.Length == 1) { Use(models[0]); break; }
+                Pick(entry.Name, models, "", Use).OpenAt(row.ActionButton, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight }, row.ByKeyboard);
+                break;
+        }
+    }
+
+    private IEnumerable<EntryActionMenu.Action> MenuOf(ModelEntry entry)
+    {
+        yield return new(Loc.T("Settings of {0}", entry.Provider), () => PluginRequested?.Invoke(entry.PluginId));
+        if (entry.CanRemove) yield return new(Loc.T("Remove from this PC…"), () => Remove(entry), CanStart);
+    }
+
+    private async void Use(ModelEntry entry, string modelId)
+    {
+        await RunAsync(entry.Key, ModelState.Loading, () => entry.Facts.Speech ? UseSpeechAsync(entry.ProviderId, modelId) : UseTextAsync(entry.ProviderId, modelId));
+    }
+
+    private void Use(Choice choice)
+    {
+        var (speech, provider, model) = Parts(choice.Id);
+        // The row of the model, or that of its service.
+        var entry = (speech ? SpeechEntries() : TextEntries()).FirstOrDefault(item => item.ProviderId == provider && (item.ModelId is null || item.ModelId == model));
+        if (entry is not null) Use(entry, model);
+    }
+
+    private async Task RunAsync(string key, ModelState state, Func<Task<string?>> action)
+    {
+        if (_working is not null) return;
+        _working = (key, state);
+        _notes.Clear();
+        Refresh();
+        string? error;
+        try { error = await action(); }
+        catch (OperationCanceledException) { error = null; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("models.action.failed", ex); error = ex.Message; }
+        finally { _working = null; }
+        if (error is not null && !_canceled) _notes[key] = error;
+        _canceled = false;
+        if (!IsLoaded) return;
+        Refresh();
+        ReadTextModels();
+    }
+
+    private async Task<string?> UseSpeechAsync(string providerId, string modelId)
+    {
+        await SetupInstallation.GiveWayAsync();
+        return await _session.SelectProviderModelAsync(providerId, modelId);
+    }
+
+    private async Task<string?> UseTextAsync(string selectionId, string modelId)
+    {
+        var provider = _session.LlmProviders.FirstOrDefault(item => item.SelectionId == selectionId);
+        if (provider is null) return Loc.T("This model is no longer available. Refresh its provider settings.");
+        if (provider.ManagesLocalModels && provider.Models.All(model => model.Id != modelId))
+            await _session.LoadLocalLlmModelAsync(provider.PluginId, modelId, ModelTexts.Name(NameOf(provider, modelId)), CancellationToken.None);
+        SaveDefault(selectionId, modelId);
+        return null;
+    }
+
+    private string NameOf(PortableLlmProvider provider, string modelId) => provider.Models.Concat(provider.LoadableModels)
+        .Concat(_localTextModels.GetValueOrDefault(provider.PluginId)?.Select(item => item.Model) ?? []).FirstOrDefault(model => model.Id == modelId)?.DisplayName ?? modelId;
+
+    private void SaveDefault(string selectionId, string modelId)
+    {
+        _session.WorkflowDefaults.Save(new(selectionId, modelId));
+        DefaultsSaved?.Invoke();
+    }
+
+    // The first model is used as soon as it is there. Later ones wait until the user chooses them.
+    private async void Download(ModelEntry entry)
+    {
+        var modelId = entry.ModelId!;
+        // The download itself reports where it is; until then the row says that something happens.
+        await RunAsync(entry.Key, ModelState.Loading, async () =>
+        {
+            if (!entry.Facts.Speech)
+            {
+                var first = ReadDefault() is null && !_session.WorkflowDefaults.Managed;
+                await _session.DownloadLocalLlmModelAsync(entry.PluginId, modelId, entry.Name);
+                if (!_session.LocalLlmDownload.State.Succeeded) return _session.LocalLlmDownload.State.Message;
+                if (first && _session.LlmProviders.Any(provider => provider.SelectionId == entry.ProviderId && provider.Models.Any(model => model.Id == modelId))) SaveDefault(entry.ProviderId, modelId);
+                return null;
+            }
+            var none = !_session.IsReady && !LocalDictationSession.TranscriptionSelectionLocked;
+            string? error;
+            if (entry.ProviderId == "local")
+            {
+                await _session.Models.DownloadAsync(modelId);
+                error = _session.Models.Error;
+            }
+            else
+            {
+                var model = _session.PluginRuntime.TranscriptionProviders.Where(provider => provider.PluginId == entry.PluginId).SelectMany(provider => provider.ModelStates).FirstOrDefault(model => model.ModelId == modelId);
+                if (model is null) return Loc.T("This model is no longer available. Refresh its provider settings.");
+                error = await _session.DownloadRegistryModelAsync(model);
+            }
+            return error is null && none && !_canceled ? await UseSpeechAsync(entry.ProviderId, modelId) : error;
+        });
+    }
+
+    private async void Cancel(ModelEntry entry)
+    {
+        // The one that waits for the operation reads this; without one, there is nobody to hide a message from.
+        _canceled = _working is not null;
+        Refresh();
+        try
+        {
+            if (!entry.Facts.Speech) await _session.LocalLlmDownload.CancelAndDrainAsync();
+            else if (entry.ProviderId == "local" && entry.State == ModelState.Downloading) _session.Models.CancelDownload();
+            else await _session.CancelRegistryModelDownloadAsync();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("models.cancel.failed", ex); }
+        if (IsLoaded) Refresh();
+    }
+
+    private async void Remove(ModelEntry entry)
+    {
+        var modelId = entry.ModelId!;
+        var generation = _session.Models.Generation;
+        if (!CanStart || !await Dialogs.ConfirmAsync(this, Loc.T("Remove {0}?", entry.Name), entry.State == ModelState.InUse
+                ? Loc.T("You use this model right now. Without it you have to choose another one. You can download it again later.")
+                : Loc.T("Its files are deleted from this PC. You can download it again later."), Loc.T("Remove model"), destructive: true) || !IsLoaded || !CanStart) return;
+        await RunAsync(entry.Key, ModelState.Removing, async () =>
+        {
+            if (!entry.Facts.Speech) { await _session.PluginRuntime.RemoveLocalLlmModelAsync(entry.PluginId, modelId); return null; }
+            if (entry.ProviderId == "local") return await _session.RemoveLocalModelAsync(modelId, generation);
+            var model = _session.PluginRuntime.TranscriptionProviders.Where(provider => provider.PluginId == entry.PluginId).SelectMany(provider => provider.ModelStates).FirstOrDefault(model => model.ModelId == modelId);
+            return model is null ? null : await _session.RemoveRegistryModelAsync(model);
+        });
+    }
+
+    // Words of the sentences ---------------------------------------------------------------------
+
+    private static string Id(bool speech, string provider, string model) => (speech ? "s" : "t") + "\n" + provider + "\n" + model;
+    private static (bool Speech, string Provider, string Model) Parts(string id) => id.Split('\n', 3) is [var kind, var provider, var model] ? (kind == "s", provider, model) : default;
+
+    private Choice[] SpeechChoices(string? providerId = null) => [.. _session.DictationProviders.Where(provider => provider is { Ready: true, Refusal: null } && (providerId is null || provider.Id == providerId))
+        .SelectMany(provider => provider.Models.Where(model => model.Ready).Select(model => new Choice(Id(true, provider.Id, model.Id), ModelTexts.Name(model.Name),
+            providerId is null ? provider.Name + ", " + PlaceName(LocalityOf(provider, Registered(provider))) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
+
+    private Choice[] TextChoices(string? providerId = null) => [.. _session.LlmProviders.Where(provider => (provider.Ready || provider.LoadableModels.Count > 0)
+            && (providerId is null || provider.SelectionId == providerId) && _session.PluginRuntime.LlmRefusal(provider.SelectionId) is null)
+        .SelectMany(provider => provider.Models.Concat(provider.LoadableModels).DistinctBy(model => model.Id).Select(model => new Choice(Id(false, provider.SelectionId, model.Id), ModelTexts.Name(model.DisplayName),
+            providerId is null ? provider.Name + ", " + PlaceName(provider.Locality) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
+
+    private static string PlaceName(ContentLocality locality) => locality switch
+    {
+        ContentLocality.Local => Loc.T("on this PC"),
+        ContentLocality.Cloud => Loc.T("in the cloud"),
+        _ => Loc.T("where you set it up")
+    };
+
+    private static ChoicePicker Pick(string heading, IReadOnlyList<Choice> choices, string selected, Action<Choice> chosen)
+    {
+        var picker = new ChoicePicker();
+        picker.Configure(heading, "chip", heading);
+        picker.SetOptions(choices, selected);
+        picker.SelectionChanged += id => { if (choices.FirstOrDefault(choice => choice.Id == id) is { } choice) chosen(choice); };
+        return picker;
+    }
+
+    private void Change(TextBlock sentence, Hyperlink link, SentencePart part)
+    {
+        var keyboard = link.FocusState == FocusState.Keyboard;
+        ChoicePicker picker;
+        if (part == SentencePart.Language)
+        {
+            var languages = new SpokenLanguageEditor(_session, "language", Loc.T("Dictation language"), () => true, _ => Refresh());
+            languages.Refresh();
+            picker = languages.Picker;
+        }
+        else if (!CanStart) return;
+        else if (part is SentencePart.SpeechPlace or SentencePart.TextPlace) picker = Places(part == SentencePart.SpeechPlace);
+        else
+        {
+            var speech = part == SentencePart.SpeechModel;
+            var chosen = ReadDefault();
+            picker = Pick(speech ? Loc.T("Understands you") : Loc.T("Writes for your workflows"), speech ? SpeechChoices() : TextChoices(),
+                speech ? Id(true, _session.ActiveProviderId, _session.ActiveModelId ?? "") : chosen is null ? "" : Id(false, chosen.Provider, chosen.Model), Use);
+        }
+        picker.OpenAt(sentence, Below(link), keyboard);
+    }
+
+    // On this PC or in the cloud: takes the first model that is ready there.
+    private ChoicePicker Places(bool speech)
+    {
+        var choices = speech ? SpeechChoices() : TextChoices();
+        var places = speech
+            ? _session.DictationProviders.ToDictionary(provider => provider.Id, provider => LocalityOf(provider, Registered(provider)))
+            : _session.LlmProviders.ToDictionary(provider => provider.SelectionId, provider => provider.Locality);
+        Choice? In(ContentLocality place) => choices.FirstOrDefault(choice => places.GetValueOrDefault(Parts(choice.Id).Provider) == place);
+        var now = places.GetValueOrDefault(speech ? _session.ActiveProviderId : ReadDefault()?.Provider ?? "");
+        Choice Option(ContentLocality place, string name) => new(place.ToString(), name,
+            In(place) is not { } first ? Loc.T("No model is ready there yet") : place != ContentLocality.Local ? speech ? Loc.T("Your recording leaves this PC") : Loc.T("Your text leaves this PC") : Loc.T("Works without the internet"),
+            In(place) is not null) { Icon = place == ContentLocality.Local ? "drive" : "cloud" };
+        return Pick(speech ? Loc.T("Where TypeWhisper listens") : Loc.T("Where TypeWhisper writes"),
+            [Option(ContentLocality.Local, Loc.T("On this PC")), Option(ContentLocality.Cloud, Loc.T("In the cloud"))], now.ToString(),
+            choice => { if (In(Enum.Parse<ContentLocality>(choice.Id)) is { } model) Use(model); });
+    }
+}
