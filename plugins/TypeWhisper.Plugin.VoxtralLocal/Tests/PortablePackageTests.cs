@@ -34,9 +34,12 @@ public sealed class PortablePackageTests(ITestOutputHelper output) : IDisposable
         Assert.Empty(Directory.EnumerateFiles(package, "transcribe*.dll", SearchOption.AllDirectories));
         Assert.Empty(Directory.EnumerateFiles(package, "ggml*.dll", SearchOption.AllDirectories));
         // Release builds on Windows ship the Visual C++ runtime files transcribe.cpp needs, and no other native file.
-        var native = Path.Combine(package, "runtimes", "win-x64", "native");
-        Assert.Equal(configuration == "Release" && OperatingSystem.IsWindows() ? ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"] : [],
-            Directory.Exists(native) ? Directory.EnumerateFiles(native).Select(file => Path.GetFileName(file)!.ToLowerInvariant()).Order() : []);
+        string[] expected = configuration == "Release" && OperatingSystem.IsWindows()
+            ? ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"] : [];
+        var runtimes = Path.Combine(package, "runtimes");
+        string[] shipped = Directory.Exists(runtimes)
+            ? Directory.GetFiles(runtimes, "*", SearchOption.AllDirectories).Select(file => Path.GetFileName(file).ToLowerInvariant()).ToArray() : [];
+        Assert.Equal(expected, shipped.Order(StringComparer.Ordinal));
 
         var host = new VocabularyHostServices(Path.Combine(_root, "data"));
         await using (var loaded = await PortablePluginPackage.LoadAsync(package, host, new(1, 3, 0)))
