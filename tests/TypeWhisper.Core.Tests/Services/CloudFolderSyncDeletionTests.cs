@@ -182,6 +182,43 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
         Assert.Equal(["word"], Words("b"));
     }
 
+    // "a" sends an older change while the folder already holds a newer deletion. "b" then adds the entry again.
+    [Theory]
+    [InlineData("completed")]
+    [InlineData("nothing saved")]
+    [InlineData("only the dictionary saved")]
+    public async Task EntryAddedAgainElsewhereAfterItsDeletionWasReceivedStays(string firstPass)
+    {
+        // Only Windows refuses to replace a file that is open elsewhere.
+        if (firstPass == "only the dictionary saved" && !OperatingSystem.IsWindows()) return;
+        var a = Client("a"); var b = Client("b");
+        var created = DateTime.UtcNow.AddHours(-1); var snippets = Path.Combine(_root, "a", "snippets.json");
+        Save("a", Word("word", created)); File.WriteAllText(snippets, "[]");
+        await a.SyncAsync(() => true); await b.SyncAsync(() => true);
+        Save("a", Saved("a").Single() with { IsEnabled = false, UpdatedAt = created.AddMinutes(1) });
+        Save("b");
+        File.WriteAllText(Path.Combine(_root, "b", "snippets.json"), JsonSerializer.Serialize(new[]
+        { new Snippet { Id = "text", Trigger = "text", Replacement = "text", CreatedAt = created, UpdatedAt = created } }));
+        await b.SyncAsync(() => true);
+
+        if (firstPass == "nothing saved") await Interrupt(a);
+        else if (firstPass == "completed") await a.SyncAsync(() => true);
+        else
+        {
+            using (File.Open(snippets, FileMode.Open, FileAccess.Read, FileShare.Read))
+                await Assert.ThrowsAnyAsync<Exception>(() => a.SyncAsync(() => true));
+            Assert.Empty(Words("a"));
+        }
+        a = new PersistedCloudFolderSync(Path.Combine(_root, "a"));
+        await Task.Delay(5);
+        Save("b", Word("word", DateTime.UtcNow)); await b.SyncAsync(() => true);
+        await Task.Delay(5);
+        await a.SyncAsync(() => true); await b.SyncAsync(() => true);
+
+        Assert.Equal(["word"], Words("a"));
+        Assert.Equal(["word"], Words("b"));
+    }
+
     // "off" received the entry, then stayed off while "a" deleted it and kept syncing.
     [Theory]
     [InlineData(89, false)]

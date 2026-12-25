@@ -99,7 +99,14 @@ public sealed class PersistedCloudFolderSync
                 using var mutation = ProfileMutationCoordinator.Enter();
                 if (!Same(dictionaryBytes, Read(dictionaryPath)) || !Same(snippetBytes, Read(snippetsPath)))
                     throw new InvalidOperationException(Loc.T("Local entries changed during sync. They were kept; synchronize again."));
-                // Atomic per catalog. If a later write fails, leave progress unchanged; replay is idempotent.
+                // An entry removed by another device's deletion is forgotten before it leaves the catalog. If the app ended in
+                // between, the next pass would take it for deleted here and remove it again from devices that added it anew.
+                if (preferences.State is { } before && before.KnownLocalItemIds.Except(state.KnownLocalItemIds).Any())
+                {
+                    preferences = preferences with { State = before with { KnownLocalItemIds = before.KnownLocalItemIds.Intersect(state.KnownLocalItemIds).ToHashSet(StringComparer.Ordinal) } };
+                    Save(preferences); Preferences = preferences;
+                }
+                // Atomic per catalog. If a later write fails, leave the rest of the progress unchanged; replay is idempotent.
                 if (buffer.DictionaryChanged) AtomicFileWriter.WriteAllText(dictionaryPath, JsonSerializer.Serialize(buffer.Dictionary, Json));
                 if (buffer.SnippetsChanged) AtomicFileWriter.WriteAllText(snippetsPath, JsonSerializer.Serialize(buffer.Snippets, Json));
                 // Save flushes to disk on the publishing thread, usually the UI thread; a pass that changed nothing skips it.
