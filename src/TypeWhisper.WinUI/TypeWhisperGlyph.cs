@@ -109,6 +109,13 @@ public sealed class TypeWhisperGlyph : UserControl
         "dictionary" => "\uE82D",
         "account" => "\uE77B",
         "actions" => "\uE712",
+        "headset" => "\uE95B",
+        "expand" => "\uE740",
+        "shrink" => "\uE73F",
+        "copy" => "\uE8C8",
+        "paste" => "\uE77F",
+        "cancel" => "\uE711",
+        "power" => "\uE7E8",
         _ => null
     };
 

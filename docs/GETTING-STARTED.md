@@ -72,7 +72,18 @@ If a result window opens, its heading explains why. See
 
 ## Find the main workspaces
 
-Click the tray icon to open the TypeWhisper window. The card at the top left says
+Click the tray icon to open the small TypeWhisper window, and click it again to
+close it. It shows whether you can dictate, the workflow for the next dictation,
+the language, the microphone and your latest dictations. Type to search your
+dictations, the settings and commands. With a dictation selected, Enter inserts
+it into the app you were using, Ctrl+C copies it and Ctrl+Enter opens it in
+History. Ctrl+1 to Ctrl+9 insert the numbered dictations. If the icon is hidden,
+start TypeWhisper again, use the **Recent transcriptions** shortcut, or press
+Win+B and Enter on the icon.
+
+**Large window** in the small window, or **Settings** in the menu of the tray
+icon, opens the window with everything. **Small** in its title bar leads back.
+The card at the top left says
 whether you can dictate and with which shortcut. If something is missing, its
 button takes you through that one step. The sidebar below it groups every page:
 
@@ -86,7 +97,8 @@ button takes you through that one step. The sidebar below it groups every page:
 
 The window opens again at the size and place where you left it. Right-click the tray icon for quick actions: start or stop a
 Recorder session, open Settings or History, pause dictation shortcuts,
-transcribe a file, and insert, copy or read back recent transcriptions.
+transcribe a file, and insert, copy or read back the last transcription. Recovery
+and diagnostics are commands in the small window.
 
 | Workspace | Use it to |
 | --- | --- |
@@ -98,9 +110,13 @@ transcribe a file, and insert, copy or read back recent transcriptions.
 | Dictionary | Manage terms, corrections and term packs. |
 | Snippets | Expand spoken triggers into reusable text. |
 
-The **Recent transcriptions** shortcut and tray entry open a small palette with
-your latest transcriptions. Choose one to insert it into the app you were using.
-Without selected or copied text, the workflow palette offers the same list.
+The **Recent transcriptions** shortcut opens the small window for the app in
+front. Without selected or copied text, the workflow palette offers your latest
+transcriptions too.
+
+While you dictate, the dictation view opens beside the tray icon with the time,
+the level, a stop button and, if your model supports it, your words. It never
+takes the focus. **Settings → Display** offers the smaller recording overlays too.
 
 Messages that need your attention, such as a shortcut that could not be
 registered, appear in a card at the position of the recording overlay. The card

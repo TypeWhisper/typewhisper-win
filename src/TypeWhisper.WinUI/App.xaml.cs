@@ -231,23 +231,26 @@ public partial class App : Application
         _window.RestoreProfile = (store, preview) => RestoreProfileAsync(store, preview);
         _window.RestoreApiProfile = (store, preview) => RestoreProfileAsync(store, preview, true);
         _window.DeleteAllData = DeleteAllDataAsync;
-        _tray = new TrayIconService(
-            () => _window.DispatcherQueue.TryEnqueue(_window.ToggleRecorderFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ShowRecentTranscriptionsFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.OpenSettings),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ShowHistoryFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.OpenFilesFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(ExitFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.FinishDictationFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(async () => await _window.CancelProcessingAsync()),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ToggleDictationHotkeyPause),
-            () => _window.DispatcherQueue.TryEnqueue(_window.OpenRecoveryFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ShowApplicationUpdates),
-            () => _window.DispatcherQueue.TryEnqueue(_window.PasteLastTranscriptionFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.CopyLastTranscriptionFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ReadLastTranscriptionFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ShowDiagnosticsFromTray),
-            _window.ModuleTrayItems());
+        Action OnWindow(Action run) => () => _window.DispatcherQueue.TryEnqueue(() => run());
+        _tray = new TrayIconService(new()
+        {
+            Open = OnWindow(_window.ToggleFlyoutFromTray),
+            Pressed = OnWindow(_window.TrayIconPressed),
+            Settings = OnWindow(_window.OpenSettings),
+            History = OnWindow(_window.ShowHistoryFromTray),
+            FinishDictation = OnWindow(_window.FinishDictationFromTray),
+            CancelProcessing = OnWindow(async () => await _window.CancelProcessingAsync()),
+            ToggleRecorder = OnWindow(_window.ToggleRecorderFromTray),
+            Files = OnWindow(_window.OpenFilesFromTray),
+            TogglePause = OnWindow(_window.ToggleDictationHotkeyPause),
+            PasteLast = OnWindow(_window.PasteLastTranscriptionFromTray),
+            CopyLast = OnWindow(_window.CopyLastTranscriptionFromTray),
+            ReadLast = OnWindow(_window.ReadLastTranscriptionFromTray),
+            Updates = OnWindow(_window.ShowApplicationUpdates),
+            Exit = OnWindow(ExitFromTray)
+        }, _window.ModuleTrayItems());
+        _window.TrayIconBounds = () => _tray?.Bounds();
+        _window.ExitRequested = ExitFromTray;
         _window.TrayMenuHandle = _tray.WindowHandle;
         _window.ShowTrayNotification = (title, message, clicked) => _tray?.ShowNotification(title, message, clicked);
         void UpdateTrayActions() => _tray?.UpdateHotkeyPause(_window.DictationHotkeysPaused,

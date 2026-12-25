@@ -25,6 +25,18 @@ public sealed partial class SettingsWindow
         NativeWindowAppearance.ApplyAppTitleBar(this);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
+        var small = SmallWindowButton.Create(async () =>
+        {
+            // An answer that keeps this window open keeps the small one closed.
+            var closed = false;
+            void Left(object sender, WindowEventArgs args) => closed = true;
+            Closed += Left;
+            await RequestCloseAsync();
+            Closed -= Left;
+            if (closed) SmallRequested?.Invoke();
+        });
+        SmallHost.Child = small;
+        small.LayoutUpdated += (_, _) => LetSmallButtonBeClicked(small);
         PaintCaption();
         AppWindow.Changed += (_, args) =>
         {
@@ -33,6 +45,21 @@ public sealed partial class SettingsWindow
         // Saved when the user turns to another window too, because the app can end without closing this one.
         Activated += (_, args) => { if (args.WindowActivationState == WindowActivationState.Deactivated) SavePlacement(); };
         SettingsRoot.SizeChanged += (_, e) => SidebarColumn.Width = new GridLength(e.NewSize.Width < 900 ? 244 : 272);
+    }
+
+    /// <summary>Raised after the window closed for the small one.</summary>
+    internal event Action? SmallRequested;
+    private global::Windows.Graphics.RectInt32 _smallRegion;
+
+    // The title bar takes every click in its row but the ones in this region.
+    private void LetSmallButtonBeClicked(FrameworkElement small)
+    {
+        if (small.XamlRoot is not { } root || small.ActualWidth <= 0) return;
+        var region = SmallWindowButton.Region(small, root.RasterizationScale);
+        if (region == _smallRegion) return;
+        _smallRegion = region;
+        Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
+            .SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, [region]);
     }
 
     // The buttons lie on the page, or on the blue stage of Home and setup.
@@ -45,6 +72,9 @@ public sealed partial class SettingsWindow
         bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = bar.ButtonInactiveForegroundColor = glyph;
         bar.ButtonHoverBackgroundColor = clear with { A = 28 };
         bar.ButtonPressedBackgroundColor = clear with { A = 48 };
+        if (SmallHost.Child is Microsoft.UI.Xaml.Controls.Control small) small.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(glyph);
+        // Setup has its own way out.
+        SmallHost.Visibility = SetupHost.Child is null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Brings the window to the front. It opens where the user left it, or in the middle of the display in use.</summary>

@@ -21,6 +21,7 @@ public sealed partial class MainWindow
         SuppressStartupWhatsNewForNavigation();
         if (_historyWindow is null)
         {
+            var area = ResolveInvocationDisplayArea();
             var window = _historyWindow = new HistoryWindow(new HistoryReader(_historyService), _dictation.HistoryActions, _historyService)
             {
                 CanPlayAudio = CanPlayHistoryAudio,
@@ -35,7 +36,8 @@ public sealed partial class MainWindow
                 WinUICloudSync.HistoryDevicesChanged -= DevicesChanged;
                 if (ReferenceEquals(_historyWindow, window)) _historyWindow = null;
             };
-            window.ShowOn(ResolveInvocationDisplayArea());
+            window.SmallRequested += () => ShowSmall(area);
+            window.ShowOn(area);
         }
         else _historyWindow.BringToFront();
         if (recordId is not null) _historyWindow?.Reveal(recordId, atSeconds);

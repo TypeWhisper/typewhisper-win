@@ -316,6 +316,7 @@ public sealed partial class OverlayWindow : Window
     {
         OverlayMode.Compact => Loc.T("Compact"),
         OverlayMode.Minimal => Loc.T("Minimal"),
+        OverlayMode.Stage => Loc.T("Dictation view"),
         _ => Loc.T("Standard")
     };
 

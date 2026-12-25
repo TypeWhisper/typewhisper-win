@@ -56,7 +56,7 @@ internal sealed class TrayMenuWindow : Window
                             </VisualState>
                         </VisualStateGroup>
                     </VisualStateManager.VisualStateGroups>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <ContentPresenter Content="{TemplateBinding Icon}" VerticalAlignment="Center" HorizontalAlignment="Left" />
                     <TextBlock x:Name="Label" Grid.Column="1" Text="{TemplateBinding Text}" Foreground="{TemplateBinding Foreground}"
                                FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center" />
@@ -74,8 +74,8 @@ internal sealed class TrayMenuWindow : Window
             if (item is not MenuFlyoutSeparator)
             {
                 item.MinHeight = 0;
-                item.Height = item is MenuFlyoutItem { Command: null } ? 24 : 28;
-                item.Padding = new Thickness(11, 0, 11, 0);
+                item.Height = 35;
+                item.Padding = new Thickness(14, 0, 14, 0);
             }
             if (item is MenuFlyoutItem action)
             {

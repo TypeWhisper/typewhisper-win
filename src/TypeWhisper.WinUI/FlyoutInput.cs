@@ -30,20 +30,29 @@ internal static class FlyoutKeys
 /// </summary>
 internal sealed class FlyoutToggle
 {
+    // Windows reports the press on the icon right after the window lost the focus to it.
+    private const long ReportMilliseconds = 400;
     // Longer than anyone holds a click, shorter than the way back to the icon.
     private const long PressMilliseconds = 1500;
-    private long? _closedByPress;
+    private long? _lostFocus, _closing;
 
     /// <summary>The window closed because it lost the focus.</summary>
-    /// <param name="pressingIcon">Whether the mouse was pressed on the tray icon at that moment.</param>
-    internal void LostFocus(bool pressingIcon, long now) => _closedByPress = pressingIcon ? now : null;
+    internal void LostFocus(long now) => _lostFocus = now;
+
+    /// <summary>The mouse went down on the icon.</summary>
+    /// <param name="open">Whether the window is still open, because Windows did not take the focus or has yet to say so.</param>
+    internal void Pressed(bool open, long now)
+    {
+        _closing = open || _lostFocus is { } lost && now - lost is >= 0 and <= ReportMilliseconds ? now : null;
+        _lostFocus = null;
+    }
 
     /// <summary>Whether this click on the icon opens the window. A click that already closed it does not.</summary>
     internal bool Opens(long now)
     {
-        var closed = _closedByPress;
-        _closedByPress = null;
-        return closed is not { } at || now - at is < 0 or > PressMilliseconds;
+        var closing = _closing;
+        _closing = null;
+        return closing is not { } at || now - at is < 0 or > PressMilliseconds;
     }
 }
 

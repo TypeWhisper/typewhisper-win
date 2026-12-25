@@ -120,7 +120,7 @@ public sealed partial class SetupWizard
         var recording = _session.IsRecording;
         var installation = SetupInstallation.Latest;
         Stage(_testSucceeded && !recording ? Loc.T("It works") : Loc.T("Your first dictation"),
-            _testSucceeded && !recording ? Loc.T("Use the shortcut in any app. TypeWhisper waits in the taskbar corner.")
+            _testSucceeded && !recording ? Loc.T("Use the shortcut in any app. Click the icon in the taskbar corner to see your last dictations.")
             : recording ? Loc.T("Speak now.") : phase == DictationPhase.Processing ? Loc.T("Writing…")
             : StillLoading ? Loc.T("The speech model is still loading. You can start as soon as it is ready.") : Loc.T("Use your shortcut and read the sentence aloud."));
         var devices = _session.GetMicrophones();

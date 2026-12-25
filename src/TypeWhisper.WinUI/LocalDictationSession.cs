@@ -509,7 +509,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         _microphoneNotice = MicrophoneNotice();
         return _microphoneStatus = !IsReady ? SelectionLockReason() ?? (UsesRegistryProvider ? Loc.T("The selected provider is unavailable or not configured. Open Plugins, then select a ready model under Speech recognition.") : !Models.Enabled ? Loc.T("Local transcription plugin disabled") : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under Speech recognition."))
             : _microphoneNotice is { } notice ? Loc.T("{0} ready · {1}", ActiveModelName, notice)
-            : prepared ? Loc.T("{0} ready · {1} to dictate", ActiveModelName, Loc.T(Shortcut)) : Loc.T("{0} ready · microphone preparation failed; check the device", ActiveModelName);
+            : prepared ? Loc.T("{0} ready · {1} to dictate", ActiveModelName, ShortcutKeys.Display(Shortcut, ShortcutKeys.LayoutCharacter)) : Loc.T("{0} ready · microphone preparation failed; check the device", ActiveModelName);
     }
 
     // Every idle "ready" status keeps a current microphone warning visible.

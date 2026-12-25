@@ -37,12 +37,14 @@ public sealed class ChoicePicker : UserControl
     private Flyout? _flyout;
     // The place under the row where the choices unfold; null for a picker with a flyout.
     private Border? _fold;
-    private bool _inRow;
+    private bool _inRow, _tile;
 
     internal string SelectedId { get; private set; } = "";
     internal bool IsPopupOpen { get; private set; }
     /// <summary>Shows no value beside the title, for a row that says elsewhere what is chosen.</summary>
     internal bool HideValue { set => _label.Visibility = value ? Visibility.Collapsed : Visibility.Visible; }
+    /// <summary>Shows another text for the choice, such as the microphone behind the Windows default.</summary>
+    internal void ShowValue(string text) => ShowSelection(text);
     internal event Action<string>? SelectionChanged;
     // Several choices can be selected: a click reports the choice and leaves the list open. The owner decides what is
     // selected then and passes it to SetOptions.
@@ -79,6 +81,23 @@ public sealed class ChoicePicker : UserControl
     // Beside a settings row's title the picker is as high as a button.
     internal void UseRowHeight() => _button.MinHeight = 36;
 
+    /// <summary>Shows the value large over what it is, for the small window.</summary>
+    internal void UseTile(string caption)
+    {
+        _tile = true;
+        _content.Children.Remove(_label);
+        var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        words.Children.Add(_label);
+        var name = Look.Caption(caption); name.FontWeight = Microsoft.UI.Text.FontWeights.Normal; name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
+        words.Children.Add(name);
+        Grid.SetColumn(words, 1); _content.Children.Add(words);
+        _content.ColumnSpacing = 6;
+        _content.ColumnDefinitions[0].Width = new GridLength(18); _content.ColumnDefinitions[2].Width = new GridLength(10); _icon.Width = _icon.Height = 17; _chevron.Width = _chevron.Height = 10;
+        _icon.Foreground = Look.Brush("AccentBrush");
+        _button.Padding = new Thickness(9, 6, 8, 7); _button.MinHeight = 52; _button.CornerRadius = new CornerRadius(7);
+        _button.Background = Look.Brush("SurfaceBrush"); _button.BorderThickness = new Thickness(Look.HighContrast ? 1 : 0);
+    }
+
     internal void SetOptions(IReadOnlyList<Choice> options, string selectedId, string? placeholder = null)
     {
         _several = false;
@@ -104,7 +123,7 @@ public sealed class ChoicePicker : UserControl
         _label.Text = label;
         // The value is part of what the control is, so a screen reader reads both.
         AutomationProperties.SetItemStatus(_button, label);
-        ToolTipService.SetToolTip(_button, _inRow && label.Length > 28 ? label : null);
+        ToolTipService.SetToolTip(_button, _inRow && label.Length > 28 || _tile && label.Length > 11 ? label : null);
         if (_inRow) return;
         var pluginId = _options.FirstOrDefault(option => option.Id == SelectedId)?.PluginId;
         var branded = !string.IsNullOrEmpty(pluginId);

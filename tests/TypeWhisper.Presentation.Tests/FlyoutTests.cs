@@ -109,20 +109,30 @@ public sealed class FlyoutTests
     {
         var toggle = new FlyoutToggle();
         Assert.True(toggle.Opens(1000));
-        toggle.LostFocus(pressingIcon: true, 2000);
+        toggle.LostFocus(2000);
+        toggle.Pressed(open: false, 2010);
         Assert.False(toggle.Opens(2120));
         // The next click is a new one.
+        toggle.Pressed(open: false, 2250);
         Assert.True(toggle.Opens(2300));
+        // The window says only after the press that it lost the focus.
+        toggle.Pressed(open: true, 5000);
+        toggle.LostFocus(5010);
+        Assert.False(toggle.Opens(5100));
     }
 
     [Fact]
     public void AClickElsewhereDoesNotSwallowTheNextClickOnTheIcon()
     {
         var toggle = new FlyoutToggle();
-        toggle.LostFocus(pressingIcon: false, 2000);
-        Assert.True(toggle.Opens(2100));
+        toggle.LostFocus(2000);
+        toggle.Pressed(open: false, 2900);
+        Assert.True(toggle.Opens(3000));
+        // Enter on the icon, right after the window closed: nothing was pressed with the mouse.
+        toggle.LostFocus(4000);
+        Assert.True(toggle.Opens(4100));
         // Pressed on the icon, but dragged away: the click never came.
-        toggle.LostFocus(pressingIcon: true, 3000);
+        toggle.Pressed(open: true, 6000);
         Assert.True(toggle.Opens(9000));
     }
 

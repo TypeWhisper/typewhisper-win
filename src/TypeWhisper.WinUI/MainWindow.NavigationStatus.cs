@@ -28,6 +28,8 @@ public sealed partial class MainWindow
         TrayActionsChanged += QueueNavigationStatus;
     }
 
+    private bool ShowsStatus => _settingsWindow is not null || _flyout?.IsOpen == true;
+
     private void DictationStarted()
     {
         _dictationStarted = true;
@@ -37,7 +39,7 @@ public sealed partial class MainWindow
     // Several things change at once, and a download reports many times a second. The sidebar draws the outcome once.
     private void QueueNavigationStatus()
     {
-        if (_settingsWindow is null || Interlocked.Exchange(ref _navigationStatusQueued, 1) == 1) return;
+        if (!ShowsStatus || Interlocked.Exchange(ref _navigationStatusQueued, 1) == 1) return;
         if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             _navigationStatusQueued = 0;
@@ -47,7 +49,7 @@ public sealed partial class MainWindow
 
     private void LookForMicrophone()
     {
-        if (_settingsWindow is null) return;
+        if (!ShowsStatus) return;
         _ = Task.Run(() =>
         {
             try { _microphone = new(SetupWizard.MicrophoneAccessBlocked, _dictation.ActiveMicrophone?.Name); }
@@ -58,7 +60,7 @@ public sealed partial class MainWindow
 
     private void ShowNavigationStatus()
     {
-        if (_settingsWindow is not { } window || _closing) return;
+        if (!ShowsStatus || _closing) return;
         var phase = _dictation.OverlayState.Phase;
         var ready = _dictation.IsReady;
         var setup = SetupInstallation.Latest is { Running: true } running ? running : null;
@@ -75,8 +77,14 @@ public sealed partial class MainWindow
         };
         var updates = _dictation.Packages.Updates.Available.Count;
         _readiness = new(facts.Readiness, shortcut, facts.Readiness == DictationReadiness.Installing ? SetupWizard.InstallationText(setup!) : "", setup?.Progress);
+#if DEBUG
+        // Opt-in visual fixture: shows a state without a model or a microphone.
+        if (WinUIProfile.IsTestProfile && Enum.TryParse<DictationReadiness>(Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_READINESS_FIXTURE"), out var shown))
+            _readiness = new(shown, "Ctrl+Shift+Space");
+#endif
         _home?.ShowReadiness(_readiness);
-        window.ShowStatus(new(
+        RefreshFlyoutStatus();
+        _settingsWindow?.ShowStatus(new(
             _readiness,
             ready ? (_dictation.ActiveModelName, false) : setup is not null || busy ? (Loc.T("Getting ready…"), false) : (Loc.T("Not ready"), true),
             shortcut.Length == 0 ? _dictationStarted ? Loc.T("Not set") : "" : ShortcutKeys.Display(shortcut, ShortcutKeys.LayoutCharacter),

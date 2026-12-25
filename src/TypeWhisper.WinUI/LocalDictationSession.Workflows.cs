@@ -11,6 +11,8 @@ internal sealed partial class LocalDictationSession
     private IReadOnlyList<string> _hintsAtStart = [];
     private AutomaticWorkflowSnapshot? _workflowAtStart;
     private string? _targetHostAtStart;
+    /// <summary>The workflow that handles the text of the running dictation, or null for none.</summary>
+    internal string? WorkflowNameAtStart => _workflowAtStart?.Name;
     // Policy can fix the pair for every workflow or supply the default for a profile that has not saved one.
     // Created on first use: the policy pairs resolve provider IDs through this session's registry.
     private WorkflowLlmDefaults? _workflowDefaults;

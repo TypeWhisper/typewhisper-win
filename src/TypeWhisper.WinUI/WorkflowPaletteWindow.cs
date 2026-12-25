@@ -19,7 +19,7 @@ internal sealed class WorkflowPaletteWindow : Window
     private const int WorkflowWidth = 380, WorkflowHeight = 344, RecentWidth = 520, RecentHeight = 380;
     private readonly IReadOnlyList<WorkflowPaletteItem> _workflows;
     private readonly IReadOnlyList<TranscriptionRecord> _recent;
-    private readonly bool _hasText, _recentOnly;
+    private readonly bool _hasText;
     private readonly TextBox _search = new() { PlaceholderText = Loc.T("Search workflows…") };
     private readonly StackPanel _rows = new() { Spacing = 2 };
     private readonly ScrollViewer _scroll;
@@ -40,13 +40,12 @@ internal sealed class WorkflowPaletteWindow : Window
     internal Action? Cancel { get; set; }
     internal bool IsClosed => _closing;
 
-    internal WorkflowPaletteWindow(IReadOnlyList<WorkflowPaletteItem> workflows, IReadOnlyList<TranscriptionRecord> recent, bool hasText, bool recentOnly = false)
+    internal WorkflowPaletteWindow(IReadOnlyList<WorkflowPaletteItem> workflows, IReadOnlyList<TranscriptionRecord> recent, bool hasText)
     {
         _workflows = workflows;
         _recent = recent;
         _hasText = hasText;
-        _recentOnly = recentOnly;
-        Title = recentOnly ? Loc.T("Recent Transcriptions") : Loc.T("Workflow Palette");
+        Title = Loc.T("Workflow Palette");
         var root = new Grid { Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(1), Padding = new Thickness(10) };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition());
@@ -78,16 +77,7 @@ internal sealed class WorkflowPaletteWindow : Window
             // A click outside hides the panel, as on macOS; a running workflow keeps it for its result.
             if (args.WindowActivationState == WindowActivationState.Deactivated && !_busy && !_closing) Dismiss();
         };
-        AppWindow.IsShownInSwitchers = false;
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.SetBorderAndTitleBar(false, false);
-            presenter.IsResizable = false;
-            presenter.IsMaximizable = presenter.IsMinimizable = false;
-            presenter.IsAlwaysOnTop = true;
-        }
-        NativeWindowAppearance.RemoveSystemBorder(this);
-        RoundCorners();
+        NativeWindowAppearance.MakeFloatingPanel(this);
         // Without text, only recent transcriptions can be inserted, as on macOS.
         _recentLevel = !_hasText || _workflows.Count == 0;
         Render();
@@ -174,7 +164,7 @@ internal sealed class WorkflowPaletteWindow : Window
         }
         else
         {
-            if (!_hasText && !_recentOnly)
+            if (!_hasText)
             {
                 var note = Text(Loc.T("No text is selected or copied. Choose a recent transcription to insert."), 12, muted: true);
                 note.Margin = new Thickness(6, 2, 6, 8);
@@ -302,13 +292,6 @@ internal sealed class WorkflowPaletteWindow : Window
         var local = DateTime.SpecifyKind(record.Timestamp, DateTimeKind.Utc).ToLocalTime();
         var when = local.Date == DateTime.Today ? local.ToString("t") : local.ToString("g");
         return Row("text", text.Length == 0 ? Loc.T("Untitled transcript") : text, string.IsNullOrWhiteSpace(record.AppName) ? when : when + " · " + record.AppName);
-    }
-
-    private void RoundCorners()
-    {
-        // Windows 11 rounds borderless windows only when asked.
-        var preference = 2; // DWMWCP_ROUND
-        _ = NativeMethods.DwmSetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(this), 33, ref preference, sizeof(int));
     }
 
     private static IEnumerable<T> Descendants<T>(Panel? panel) where T : class

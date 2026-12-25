@@ -37,28 +37,20 @@ public sealed partial class MainWindow
         IReadOnlyList<WorkflowPaletteItem> workflows;
         try { workflows = WorkflowPalette.Candidates(new ManualWorkflowStore(WinUIProfile.DataPath("workflows.json")).Read()); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { workflows = []; }
-        ShowPalette(workflows, text, target, recentOnly: false);
+        ShowPalette(workflows, text, target);
     }
 
-    // The recent-transcriptions palette of the macOS menu bar and its shortcut: pick an entry to insert it.
-    private void OpenRecentTranscriptions(PasteTarget? target)
-    {
-        if (_closing || _profileRestoreClosing || _workflowShortcutsStopping) return;
-        if (_workflowPalette is { } open) { open.Dismiss(); return; }
-        ShowPalette([], "", target, recentOnly: true);
-    }
-
-    private void ShowPalette(IReadOnlyList<WorkflowPaletteItem> workflows, string text, PasteTarget? target, bool recentOnly)
+    private void ShowPalette(IReadOnlyList<WorkflowPaletteItem> workflows, string text, PasteTarget? target)
     {
         var recent = (_historyService?.Records ?? []).Where(record => !string.IsNullOrWhiteSpace(record.DisplayText))
             .OrderByDescending(record => record.Timestamp).Take(20).ToArray();
         var hasText = !string.IsNullOrWhiteSpace(text);
         if (!hasText && recent.Length == 0)
         {
-            ShowActivationNotice(recentOnly ? Loc.T("No transcriptions yet. Dictate once, then try again.") : Loc.T("Please select or copy some text first."));
+            ShowActivationNotice(Loc.T("Please select or copy some text first."));
             return;
         }
-        var palette = _workflowPalette = new WorkflowPaletteWindow(workflows, recent, hasText, recentOnly);
+        var palette = _workflowPalette = new WorkflowPaletteWindow(workflows, recent, hasText);
         palette.RunWorkflow = item => RunPaletteWorkflowAsync(palette, item.Workflow, text, target);
         palette.InsertRecent = record => DeliverPaletteTextAsync(palette, record.DisplayText, target);
         palette.Cancel = RequestWorkflowCancellation;
@@ -138,8 +130,7 @@ public sealed partial class MainWindow
         if (string.IsNullOrEmpty(text)) { palette.ShowMessage(Loc.T("The workflow returned no text. Your selected text was not changed.")); return; }
         if (target is { } destination)
         {
-            palette.HideForInsertion();
-            if (await _dictation.InsertIntoAsync(text, destination)) { palette.Dismiss(); return; }
+            if (await _dictation.InsertIntoAsync(text, destination, palette.HideForInsertion)) { palette.Dismiss(); return; }
         }
         try
         {
