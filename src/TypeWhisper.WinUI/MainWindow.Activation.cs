@@ -90,7 +90,7 @@ public sealed partial class MainWindow
         }
         if (request.Error is { } error) { ShowActivationNotice(error); return; }
         if (request.SettingsCategory is { } category) { OpenSettingsPage(category, rowKey: request.SettingsRowKey); return; }
-        // Routes open a settings page, which keeps any unsaved work of its own, or the History window.
+        // Routes open a settings page, which keeps any unsaved work of its own.
         switch (request.Route)
         {
             case "--account": OpenAccount(); break;

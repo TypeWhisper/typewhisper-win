@@ -88,7 +88,6 @@
             <TextBlock x:Name="WorkflowPageTitle" Text="Workflows" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <TextBlock x:Name="WorkflowSummary" Grid.Column="1" Text="Workflows" FontSize="11" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
         </Grid>
-        <Border x:Name="WorkflowSearchHost" Grid.Row="1" Margin="12,0,12,14" />
         <Grid x:Name="WorkflowListPage" Grid.Row="2" Margin="12,0,12,0">
             <Border x:Name="WorkflowListCard" VerticalAlignment="Top" Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="12">
                 <ListView x:Name="WorkflowList" ItemsSource="{x:Bind FilteredWorkflows}" ItemContainerStyle="{StaticResource WorkflowRowStyle}"

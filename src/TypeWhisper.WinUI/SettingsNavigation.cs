@@ -8,8 +8,8 @@ using global::Windows.System;
 namespace TypeWhisper.WinUI;
 
 /// <summary>
-/// The pages of the settings window by topic. An entry can say in a few words how things stand, such as the model in
-/// use, so the user need not open the page to find out.
+/// The settings by topic. An entry can say in a few words how things stand, such as the shortcut in use, so the user
+/// need not open the page to find out.
 /// </summary>
 internal sealed class SettingsNavigation : StackPanel
 {
@@ -27,11 +27,10 @@ internal sealed class SettingsNavigation : StackPanel
     // The heading of a topic, then its pages: the category that --page, search and links use, and its icon.
     private static readonly (string? Heading, (string Category, string Icon)[] Pages)[] Topics =
     [
-        (null, [("Home", "home")]),
-        (Loc.Mark("Dictation"), [("Dictation", "signal"), ("Shortcuts", "keyboard"), ("Audio", "microphone"), ("Appearance", "desktop")]),
-        (Loc.Mark("Text"), [("Dictionary", "dictionary"), ("Snippets", "text"), ("Workflows", "workflow")]),
-        (Loc.Mark("Recordings"), [("Privacy", "history"), ("File transcription", "file"), ("Recorder", "recorder"), ("Files & recovery", "restore"), ("Statistics", "stats")]),
-        (Loc.Mark("App"), [("General", "settings"), ("Integrations", "plugin"), ("Sync & backup", "devices"), ("Advanced", "sliders"), ("Premium", "crown"), ("Account & about", "account")])
+        (null, [("General", "settings")]),
+        (Loc.Mark("Dictation"), [("Shortcuts", "keyboard"), ("Audio", "microphone"), ("Appearance", "desktop")]),
+        (Loc.Mark("Your data"), [("Privacy", "lock"), ("Sync & backup", "devices")]),
+        (Loc.Mark("App"), [("Advanced", "sliders"), ("Premium", "crown"), ("Account & about", "account")])
     ];
 
     private readonly List<Entry> _entries = [];

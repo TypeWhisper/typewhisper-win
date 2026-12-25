@@ -8,7 +8,7 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-/// <summary>The blue stage of the small window: how dictation stands, and one round button that starts or stops it.</summary>
+/// <summary>The blue stage: how dictation stands, and one round button that starts or stops it.</summary>
 internal sealed class FlyoutStage : UserControl
 {
     private readonly LogoBars _bars = new(38, Look.Color("OnStageBrush")) { VerticalAlignment = VerticalAlignment.Center };
@@ -25,7 +25,9 @@ internal sealed class FlyoutStage : UserControl
     /// <summary>Raised when the user presses the button; the state says what it stands for.</summary>
     internal event Action<DictationReadiness>? Requested;
 
-    internal FlyoutStage(Func<float> level)
+    /// <param name="level">How loud the microphone is while a dictation records.</param>
+    /// <param name="wide">Whether everything stands in one line, as on the page of the large window.</param>
+    internal FlyoutStage(Func<float> level, bool wide = false)
     {
         IsTabStop = false;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -33,7 +35,7 @@ internal sealed class FlyoutStage : UserControl
         _title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         AutomationProperties.SetLiveSetting(_title, AutomationLiveSetting.Polite);
         var copy = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        copy.Children.Add(_title); copy.Children.Add(_detail); copy.Children.Add(_keys);
+        copy.Children.Add(_title); copy.Children.Add(_detail);
         var face = new Grid(); face.Children.Add(_microphone); face.Children.Add(_stop);
         _round.Content = face; _round.Width = _round.Height = 48; _round.MinHeight = 48; _round.Padding = new Thickness(0); _round.CornerRadius = new CornerRadius(24);
         _round.VerticalAlignment = VerticalAlignment.Center;
@@ -45,7 +47,19 @@ internal sealed class FlyoutStage : UserControl
         var shell = new Grid { ColumnSpacing = 16, RowSpacing = 12 };
         shell.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); shell.ColumnDefinitions.Add(new()); shell.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         shell.RowDefinitions.Add(new() { MinHeight = 48 }); shell.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        Grid.SetColumn(copy, 1); Grid.SetColumn(_round, 2); Grid.SetRow(_missing, 1); Grid.SetColumnSpan(_missing, 3);
+        Grid.SetColumn(copy, 1);
+        if (wide)
+        {
+            shell.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            _keys.VerticalAlignment = VerticalAlignment.Center; _missing.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(_keys, 2); shell.Children.Add(_keys);
+            Grid.SetColumn(_round, 3); Grid.SetColumn(_missing, 3);
+        }
+        else
+        {
+            copy.Children.Add(_keys);
+            Grid.SetColumn(_round, 2); Grid.SetRow(_missing, 1); Grid.SetColumnSpan(_missing, 3);
+        }
         shell.Children.Add(_bars); shell.Children.Add(copy); shell.Children.Add(_round); shell.Children.Add(_missing);
         // A contrast theme draws the stage in the window color, so it gets an outline.
         Content = new Border { Child = shell, Padding = new Thickness(16, 13, 16, 13), CornerRadius = new CornerRadius(9), Background = Look.Brush("StageBrush"),
@@ -60,10 +74,10 @@ internal sealed class FlyoutStage : UserControl
         _shown = view;
         var ready = view.State == DictationReadiness.Ready;
         var recording = view.State == DictationReadiness.Recording;
-        _title.Text = ready ? Loc.T("Just start talking") : ReadinessCard.Title(view.State);
+        _title.Text = ready ? Loc.T("Just start talking") : ReadinessTexts.Title(view.State);
         _detail.Text = view.Detail; _detail.Visibility = view.Detail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         _keys.Show(ready ? view.Shortcut : "");
-        var missing = ReadinessCard.Action(view.State);
+        var missing = ReadinessTexts.Action(view.State);
         _missing.Content = missing ?? ""; _missing.Visibility = missing is null ? Visibility.Collapsed : Visibility.Visible;
         _round.Visibility = missing is null ? Visibility.Visible : Visibility.Collapsed;
         _microphone.Visibility = recording ? Visibility.Collapsed : Visibility.Visible;

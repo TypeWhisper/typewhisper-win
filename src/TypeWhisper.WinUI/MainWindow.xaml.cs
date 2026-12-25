@@ -230,7 +230,7 @@ public sealed partial class MainWindow : Window
         var setup = SetupInstallation.ShutdownAsync();
         var session = _dictation.ShutdownAsync();
         var files = _fileTranscription?.ShutdownAsync() ?? Task.CompletedTask;
-        _historyWindow?.CloseForShutdown();
+        _history?.StopAudioPlayback();
         _services.ModuleHost.ClosePanels();
         var workflows = WorkflowsView.ShutdownAsync();
         var lexicon = _lexicon?.ShutdownAsync() ?? Task.CompletedTask;
@@ -407,11 +407,11 @@ public sealed partial class MainWindow : Window
         };
         // Also for a sync started from Sync & backup while the app starts.
         WinUICloudSync.DataChanged += () => _lexicon?.RefreshApiData();
-        _dictation.StopHistoryPlayback = () => { _historyWindow?.StopAudioPlayback(); RecorderView.StopAudioPlayback(); };
+        _dictation.StopHistoryPlayback = () => { _history?.StopAudioPlayback(); RecorderView.StopAudioPlayback(); };
         RecorderView.CanPlayAudio = CanPlayHistoryAudio;
         RecorderView.PrepareAudioPlayback = async () =>
         {
-            _historyWindow?.StopAudioPlayback();
+            _history?.StopAudioPlayback();
             await _dictation.SpokenFeedback.CancelAndDrainAsync();
         };
         WorkflowsView.Connect(_dictation);
@@ -430,7 +430,6 @@ public sealed partial class MainWindow : Window
         _historyService.RecordsChanged += () => DispatcherQueue.TryEnqueue(async () =>
         {
             _flyout?.RefreshRecords();
-            if (_historyWindow is not null) await _historyWindow.RefreshAsync();
             await RefreshSettingsPagesAsync();
         });
         PluginsView.ConfigureRuntime(_dictation);
@@ -558,10 +557,10 @@ public sealed partial class MainWindow : Window
             _settingsWindow = new SettingsWindow(OverlayPreferences, _settingsValues, () => _dictation.CurrentLevel);
             _settingsWindow.SetIntegrationsContent(_integrationSettingsHost!);
             _settingsWindow.NavigateIntegrationBack = NavigateIntegrationSettingsBack;
-            _settingsWindow.CanLeaveIntegrationAsync = PluginsView.CanLeaveSettingsAsync;
+            _settingsWindow.CanLeaveIntegrationAsync = async () => await PluginsView.CanLeaveSettingsAsync() && (_history is null || await _history.CanLeaveAsync());
+            _settingsWindow.SearchOf = SearchOf;
             _settingsWindow.IntegrationRequested += ShowIntegrationPage;
             _settingsWindow.IntegrationDismissed += PluginsView.CloseSettingsPage;
-            _settingsWindow.ReadinessRequested += TakeMissingStep;
             // Microphone access can change in the settings of Windows, which tell nobody.
             _settingsWindow.Activated += (_, args) => { if (args.WindowActivationState != WindowActivationState.Deactivated) LookForMicrophone(); };
             _settingsWindow.SetLiveTranscriptionAvailability(_dictation.SupportsLiveTranscription);

@@ -25,7 +25,7 @@ public sealed partial class SettingsWindow : Window
         set
         {
             _workspacePage = value;
-            // The window opens on Home before its owner connects the pages.
+            // The window opens on the history before its owner connects the pages.
             if (WorkspaceCategories.Contains(_currentCategory) && SetupHost.Child is null) ShowCategoryCore(_currentCategory);
         }
     }
@@ -40,7 +40,7 @@ public sealed partial class SettingsWindow : Window
         "Dictation" => Loc.T("Speech recognition"),
         "Audio" => Loc.T("Microphone & sound"),
         "Appearance" => Loc.T("Display"),
-        "Privacy" => Loc.T("History"),
+        "Home" => Loc.T("History"),
         "Files & recovery" => Loc.T("Recovery"),
         "Integrations" or DiscoverCategory => Loc.T("Plugins"),
         _ => Loc.T(category)
@@ -148,11 +148,10 @@ public sealed partial class SettingsWindow : Window
     private void LocalizeXamlText()
     {
         Title = WinUIProfile.StoreBetaBuild ? "TypeWhisper Beta · " + Loc.T("Settings") : Loc.T("TypeWhisper Settings");
-        SettingsBrandTitle.Text = WinUIProfile.StoreBetaBuild ? "TypeWhisper Beta" : "TypeWhisper";
         AutomationProperties.SetName(SettingsSearch, Loc.T("Search settings"));
         SearchPlaceholder.Text = Loc.T("Search settings…");
         SearchField.ShowFocus(SettingsSearch, SearchFrame);
-        AutomationProperties.SetName(ClearSettingsSearch, Loc.T("Clear settings search"));
+        AutomationProperties.SetName(ClearSettingsSearch, Loc.T("Clear search"));
         AppearanceTitle.Text = DisplayName("Appearance");
         AppearanceSubtitle.Text = Loc.T("Choose how much you want to see while you speak.");
         RecordingOverlayHeading.Text = Loc.T("RECORDING OVERLAY");
@@ -460,17 +459,12 @@ public sealed partial class SettingsWindow : Window
         // this page again and remove the control focused by OpenSearchResult.
         _searchActive = false;
         // A link on a page takes the focus away with it. Then the entry of the new page gets it, not the first control.
-        var followFocus = NavigationPage(category) != NavigationPage(_currentCategory) && (Look.HasFocus(SettingsBody) || Look.HasFocus(_navigation));
+        var followFocus = NavigationPage(category) != NavigationPage(_currentCategory) && (Look.HasFocus(SettingsBody) || Look.HasFocus(RailHost));
         _currentCategory = category;
-        _changingSearch = true;
-        SettingsSearch.Text = "";
-        _changingSearch = false;
-        SearchPlaceholder.Visibility = Visibility.Visible;
-        ClearSettingsSearch.Visibility = Visibility.Collapsed;
         _searchButtons.Clear();
         // Status notes belong to the page that set them.
         SessionHint.Text = "";
-        _navigation.Select(NavigationPage(category));
+        ShowPlace(category);
         SettingsScroll.Visibility = category == "Appearance" ? Visibility.Visible : Visibility.Collapsed;
         EditorScroll.Visibility = category == "Overlay editor" ? Visibility.Visible : Visibility.Collapsed;
         if (category == "Overlay editor") RefreshPreviewSize();
@@ -478,10 +472,11 @@ public sealed partial class SettingsWindow : Window
         if (!integration) IntegrationDismissed?.Invoke();
         IntegrationsHost.Visibility = integration ? Visibility.Visible : Visibility.Collapsed;
         var workspace = WorkspaceCategories.Contains(category);
-        ShowStage(category == "Home");
+        ShowWide(category == "Home");
         WorkspaceHost.Child = workspace ? WorkspacePage?.Invoke(category) : null;
         WorkspaceHost.Visibility = workspace ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceChanged?.Invoke(workspace ? category : null);
+        ShowSearch();
         if (WorkspaceHost.Child is RecorderView recorder) RenderRecorderDefaults(recorder.DefaultsPanel);
         var catalog = category != "Appearance" && category != "Overlay editor" && !integration && !workspace;
         CatalogScroll.Visibility = catalog ? Visibility.Visible : Visibility.Collapsed;
@@ -501,7 +496,7 @@ public sealed partial class SettingsWindow : Window
             }
             CatalogScroll.ChangeView(null, 0, null, true);
         }
-        if (followFocus) _navigation.FocusPage(NavigationPage(category), FocusState.Programmatic);
+        if (followFocus) FocusNavigation(category, FocusState.Programmatic);
     }
 
     // The footer only appears for a status message or a page action.
@@ -524,7 +519,7 @@ public sealed partial class SettingsWindow : Window
     {
         if (_currentCategory == "Files & recovery") return;
         if (allowNavigation) ShowCategory("Files & recovery");
-        else SessionHint.Text = Loc.T("Your saved audio is under Recovery on the left. This page stays open so that nothing you changed is lost.");
+        else SessionHint.Text = Loc.T("Your saved audio is under Recordings, Recovery. This page stays open so that nothing you changed is lost.");
     }
     internal void ShowAccount() => ShowCategory("Account & about");
     // The setup wizard covers the settings; it stays in front until the user finishes or leaves it.
@@ -582,7 +577,8 @@ public sealed partial class SettingsWindow : Window
 
     private void ClearSearch_Click(object sender, RoutedEventArgs e)
     {
-        ShowCategory(_currentCategory);
+        if (Searched is not null) SettingsSearch.Text = "";
+        else ShowCategory(_currentCategory);
         SettingsSearch.Focus(FocusState.Keyboard);
     }
 
@@ -612,11 +608,18 @@ public sealed partial class SettingsWindow : Window
         ShowFrame(settings: true);
         UpdateFooter();
         ShowCategory(page);
-        _navigation.FocusPage(NavigationPage(page), FocusState.Programmatic);
+        FocusNavigation(page, FocusState.Programmatic);
     }
 
     private void SettingsSearch_KeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (Searched is { } page)
+        {
+            if (page.Enter is null || e.Key is not (global::Windows.System.VirtualKey.Down or global::Windows.System.VirtualKey.Up or global::Windows.System.VirtualKey.Enter)) return;
+            page.Enter(e.Key == global::Windows.System.VirtualKey.Up ? -1 : e.Key == global::Windows.System.VirtualKey.Down ? 1 : 0);
+            e.Handled = true;
+            return;
+        }
         if (e.Key == global::Windows.System.VirtualKey.Down && _searchButtons.Count > 0)
         {
             _searchButtons[0].Focus(FocusState.Keyboard);
@@ -645,7 +648,7 @@ public sealed partial class SettingsWindow : Window
         new("Premium", "", Loc.T("Premium"), Loc.T("Premium access, commercial license and development activation."), "lock", "supporter calendar correction learning cloud sync"),
         new("Account & about", "", Loc.T("Account & about"), Loc.T("License, Premium, updates and app information."), "info"),
         new("Account & about", AccountView.WhatsNewSettingKey, Loc.T("What's new in TypeWhisper"), Loc.T("Review the latest feature highlights."), "info", "news release features updates"),
-        new("Home", "", Loc.T("Home"), Loc.T("Recent activity and transcriptions."), "home", "dashboard overview start"),
+        new("Home", "", Loc.T("History"), Loc.T("Everything you said, with its text and audio."), "history", "home dashboard overview start inbox transcriptions"),
         new("Workflows", "", Loc.T("Workflows"), Loc.T("Create and edit workflows, triggers and their LLM."), "workflow", "prompt template automation selected text"),
         new("Dictionary", "", Loc.T("Dictionary"), Loc.T("Your words, corrections and term packs."), "dictionary", "vocabulary words corrections spelling"),
         new("Snippets", "", Loc.T("Snippets"), Loc.T("Reusable text with spoken triggers."), "text", "text expansion shortcut"),
@@ -661,6 +664,7 @@ public sealed partial class SettingsWindow : Window
         var query = SettingsSearch.Text;
         SearchPlaceholder.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         ClearSettingsSearch.Visibility = query.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (Searched is { } page) { page.Search(query); return; }
         if (string.IsNullOrWhiteSpace(query))
         {
             if (_searchActive) ShowCategory(_currentCategory);
@@ -671,7 +675,8 @@ public sealed partial class SettingsWindow : Window
         IntegrationsHost.Visibility = Visibility.Collapsed;
         WorkspaceHost.Child = null;
         WorkspaceHost.Visibility = Visibility.Collapsed;
-        ShowStage(false);
+        ShowWide(false);
+        GroupTabs.Visibility = Visibility.Collapsed;
         WorkspaceChanged?.Invoke(null);
         SettingsScroll.Visibility = EditorScroll.Visibility = EditorPreviewButton.Visibility = Visibility.Collapsed;
         CatalogScroll.Visibility = Visibility.Visible;
@@ -758,7 +763,7 @@ public sealed partial class SettingsWindow : Window
                 if (target is Control control) control.Focus(FocusState.Keyboard);
                 else Descendants(target).OfType<Control>().FirstOrDefault(control => control is Button or TextBox or ToggleSwitch && control.IsTabStop && control.IsEnabled && !SettingsHelp.IsHelp(control))?.Focus(FocusState.Keyboard);
             }
-            else _navigation.FocusPage(NavigationPage(category), FocusState.Keyboard);
+            else FocusNavigation(category, FocusState.Keyboard);
         });
     }
 

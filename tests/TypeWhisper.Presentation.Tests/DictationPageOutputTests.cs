@@ -30,7 +30,7 @@ public sealed class DictationPageOutputTests
         Assert.True(result.Inserted);
         Assert.False(result.NeedsReview);
         Assert.False(result.CopiedToClipboard);
-        Assert.Equal("Shown on Home. Saved to History.", result.Message);
+        Assert.Equal("Shown in TypeWhisper. Saved to History.", result.Message);
         history.Verify(item => item.TryAddRecord(record), Times.Once());
     }
 
@@ -57,7 +57,7 @@ public sealed class DictationPageOutputTests
         var result = await page.DeliverAsync(new(history.Object), Record(), preferences, () => preferences);
         Assert.Equal("Text for the page", page.Latest?.FinalText);
         Assert.False(page.Saved);
-        Assert.Equal("Shown on Home. Not saved to History.", result.Message);
+        Assert.Equal("Shown in TypeWhisper. Not saved to History.", result.Message);
         // It was never in History, so its absence there says nothing.
         page.ClearIfDeleted([]);
         Assert.NotNull(page.Latest);

@@ -4,7 +4,7 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-// Connects explicit History deletions to History sync. Every way a user deletes entries, the History window and the
+// Connects explicit History deletions to History sync. Every way a user deletes entries, the history page and the
 // local API alike, uses the actions created here; retention cleanup does not and stays on this PC, as on macOS.
 internal static class HistoryDeletionSync
 {

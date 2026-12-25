@@ -82,7 +82,7 @@ public sealed partial class MainWindow
         if (WinUIProfile.IsTestProfile && Enum.TryParse<DictationReadiness>(Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_READINESS_FIXTURE"), out var shown))
             _readiness = new(shown, "Ctrl+Shift+Space");
 #endif
-        _home?.ShowReadiness(_readiness);
+        _history?.ShowReadiness(_readiness);
         RefreshFlyoutStatus();
         _settingsWindow?.ShowStatus(new(
             _readiness,
@@ -97,7 +97,7 @@ public sealed partial class MainWindow
 
     private static string[] Shortcuts(string value) => value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
-    // The button on the stage of Home starts and stops a dictation like the shortcut, or does what is missing.
+    // The button on the stage of the history starts and stops a dictation like the shortcut, or does what is missing.
     private void PressHomeButton(DictationReadiness state)
     {
         if (state is DictationReadiness.Ready or DictationReadiness.Recording) _ = _dictationInput?.SubmitAsync(DictationInputAction.Toggle);

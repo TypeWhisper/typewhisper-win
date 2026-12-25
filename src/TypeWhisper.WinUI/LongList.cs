@@ -11,7 +11,7 @@ namespace TypeWhisper.WinUI;
 internal sealed record LongListRow(object[] Shows, Func<bool, bool, UIElement> Create);
 
 /// <summary>
-/// One card of rows for lists with thousands of entries. A row is only built when it comes near the visible part.
+/// Rows for lists with thousands of entries. A row is only built when it comes near the visible part.
 /// </summary>
 internal sealed class LongList : UserControl
 {
@@ -24,13 +24,23 @@ internal sealed class LongList : UserControl
     private readonly ItemsRepeater _rows = new() { ItemTemplate = new RowFactory(), Layout = new StackLayout() };
     private ObservableCollection<Func<UIElement>> _source = [];
     private Shown[] _shown = [];
+    private readonly bool _card;
 
-    internal LongList() => Content = new Border
+    /// <param name="card">Whether the rows are one card with lines between them. Other rows draw their lines themselves.</param>
+    internal LongList(bool card = true)
     {
-        Child = _rows, CornerRadius = Look.CardRadius, Background = Look.Brush("SurfaceBrush"),
-        // As on SettingsCard: a contrast theme has no second background, so the card gets an outline.
-        BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0)
-    };
+        _card = card;
+        IsTabStop = false;
+        Content = !card ? _rows : new Border
+        {
+            Child = _rows, CornerRadius = Look.CardRadius, Background = Look.Brush("SurfaceBrush"),
+            // As on SettingsCard: a contrast theme has no second background, so the card gets an outline.
+            BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0)
+        };
+    }
+
+    /// <summary>The row at this place, built if it lies outside the visible part.</summary>
+    internal FrameworkElement Row(int index) => (FrameworkElement)_rows.GetOrCreateElement(index);
 
     /// <summary>
     /// Shows these rows. Rows that stay the same are kept, so the page does not lose its place. False when the list
@@ -54,7 +64,7 @@ internal sealed class LongList : UserControl
         _rows.ItemsSource = _source = new(Enumerable.Range(0, rows.Count).Select(Item));
         return false;
 
-        Func<UIElement> Item(int index) => () => new Border
+        Func<UIElement> Item(int index) => () => !_card ? rows[index].Create(shown[index].First, shown[index].Last) : new Border
         {
             Child = rows[index].Create(shown[index].First, shown[index].Last),
             BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(0, shown[index].First ? 0 : 1, 0, 0)

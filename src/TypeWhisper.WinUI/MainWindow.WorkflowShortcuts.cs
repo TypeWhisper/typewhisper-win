@@ -78,10 +78,10 @@ public sealed partial class MainWindow
         NativeMethods.GetWindowThreadProcessId(target, out var processId);
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _workflowTask = completion.Task;
-        _ = CaptureAndRunWorkflowAsync(workflow, target, processId, completion);
+        _ = RunWorkflowInWindowAsync(workflow, cancellation => new WindowsSelectedTextCapture(WinRT.Interop.WindowNative.GetWindowHandle(this)).CaptureAsync(target, processId, cancellation), completion);
     }
 
-    private async Task CaptureAndRunWorkflowAsync(TypeWhisper.Core.Models.Workflow workflow, IntPtr target, uint processId, TaskCompletionSource completion)
+    private async Task RunWorkflowInWindowAsync(TypeWhisper.Core.Models.Workflow workflow, Func<CancellationToken, Task<string>> read, TaskCompletionSource completion)
     {
         using var cancellation = new CancellationTokenSource();
         _workflowCancellation = cancellation;
@@ -93,8 +93,7 @@ public sealed partial class MainWindow
             DictationChanged?.Invoke(Loc.T("Workflow: {0}", workflow.Name), false);
             if (workflow.Template != TypeWhisper.Core.Models.WorkflowTemplate.Dictation && (provider is not { Ready: true } || !provider.Models.Any(m => m.Id == workflow.Behavior.ModelOverride)))
                 throw new InvalidOperationException(Loc.T("The workflow provider or model is unavailable. Configure it in Workflows before running this shortcut."));
-            var capture = new WindowsSelectedTextCapture(WinRT.Interop.WindowNative.GetWindowHandle(this));
-            var source = await capture.CaptureAsync(target, processId, cancellation.Token);
+            var source = await read(cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closing || _workflowShortcutsStopping) return;
             var window = TrackWorkflowWindow(new(workflow.Name, source, label));

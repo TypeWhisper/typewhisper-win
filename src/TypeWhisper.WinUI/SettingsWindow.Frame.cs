@@ -36,7 +36,7 @@ public sealed partial class SettingsWindow
             if (closed) SmallRequested?.Invoke();
         });
         SmallHost.Child = small;
-        small.LayoutUpdated += (_, _) => LetSmallButtonBeClicked(small);
+        small.LayoutUpdated += (_, _) => LetTitleBarBeClicked();
         PaintCaption();
         AppWindow.Changed += (_, args) =>
         {
@@ -44,29 +44,30 @@ public sealed partial class SettingsWindow
         };
         // Saved when the user turns to another window too, because the app can end without closing this one.
         Activated += (_, args) => { if (args.WindowActivationState == WindowActivationState.Deactivated) SavePlacement(); };
-        SettingsRoot.SizeChanged += (_, e) => SidebarColumn.Width = new GridLength(e.NewSize.Width < 900 ? 244 : 272);
+        SettingsRoot.SizeChanged += (_, e) => PagesPanel.Width = e.NewSize.Width < 900 ? 200 : 236;
     }
 
     /// <summary>Raised after the window closed for the small one.</summary>
     internal event Action? SmallRequested;
-    private global::Windows.Graphics.RectInt32 _smallRegion;
+    private RectInt32[] _titleBarRegions = [];
 
-    // The title bar takes every click in its row but the ones in this region.
-    private void LetSmallButtonBeClicked(FrameworkElement small)
+    // The title bar takes every click in its row but the ones in these regions.
+    private void LetTitleBarBeClicked()
     {
-        if (small.XamlRoot is not { } root || small.ActualWidth <= 0) return;
-        var region = SmallWindowButton.Region(small, root.RasterizationScale);
-        if (region == _smallRegion) return;
-        _smallRegion = region;
+        if (SettingsRoot.XamlRoot is not { } root || SmallHost.Child is not FrameworkElement small) return;
+        var regions = new[] { small, SearchFrame }.Where(part => part.ActualWidth > 0 && ((FrameworkElement)part.Parent).Visibility == Visibility.Visible && part.Visibility == Visibility.Visible)
+            .Select(part => SmallWindowButton.Region(part, root.RasterizationScale)).ToArray();
+        if (regions.SequenceEqual(_titleBarRegions)) return;
+        _titleBarRegions = regions;
         Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
-            .SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, [region]);
+            .SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, regions);
     }
 
-    // The buttons lie on the page, or on the blue stage of Home and setup.
+    // The buttons lie on the page, or on the blue stage of setup.
     private void PaintCaption()
     {
         var bar = AppWindow.TitleBar;
-        var glyph = Look.Color(SetupHost.Child is null && SettingsBody.Visibility == Visibility.Visible && StageSurface.Visibility == Visibility.Collapsed ? "TextBrush" : "OnStageBrush");
+        var glyph = Look.Color(SetupHost.Child is null && SettingsBody.Visibility == Visibility.Visible ? "TextBrush" : "OnStageBrush");
         var clear = global::Windows.UI.Color.FromArgb(0, glyph.R, glyph.G, glyph.B);
         bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = clear;
         bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = bar.ButtonInactiveForegroundColor = glyph;

@@ -53,6 +53,8 @@ public sealed partial class LexiconView : UserControl
     private readonly MenuFlyout _entryMenu;
     private readonly HashSet<string> _expandedCorrections = new(StringComparer.Ordinal);
     internal event Action? ExitRequested;
+    /// <summary>Raised when the page searches something else, or for something else.</summary>
+    internal event Action? SearchChanged;
 
     public LexiconView()
     {
@@ -95,6 +97,10 @@ public sealed partial class LexiconView : UserControl
         _query = ""; _listed = null; Render(); _scroll.ChangeView(null, 0, null, true);
     }
 
+    /// <summary>What the search field in the title bar finds here. The term packs are a short list without a search.</summary>
+    internal PageSearch? Search => _showPacks ? null : new((_kind switch { LexiconKind.Word => Loc.T("Search words"), LexiconKind.Correction => Loc.T("Search corrections"), _ => Loc.T("Search snippets") }) + "…",
+        () => _query, text => { _query = text; RenderRows(); });
+
     internal void GoBack() => ExitRequested?.Invoke();
 
     private string Section => _kind switch { LexiconKind.Word => Loc.T("Words"), LexiconKind.Correction => Loc.T("Corrections"), _ => Loc.T("Snippets") };
@@ -105,6 +111,7 @@ public sealed partial class LexiconView : UserControl
         if (_showPacks || _listed != _kind) { _body.Children.Clear(); _rows.Children.Clear(); _list = new(); }
         _tabs.Visibility = _kind == LexiconKind.Snippet && !_showPacks ? Visibility.Collapsed : Visibility.Visible;
         RenderTabs();
+        SearchChanged?.Invoke();
         if (_showPacks) { _listed = null; RenderPacks(); return; }
         _heading.Text = _kind == LexiconKind.Snippet ? Loc.T("Snippets") : Loc.T("Dictionary");
         _notice.Text = _store.LastError ?? "";
@@ -127,17 +134,7 @@ public sealed partial class LexiconView : UserControl
             LexiconKind.Correction => Loc.T("Replace commonly misheard phrases with the spelling you prefer."),
             _ => Loc.T("Turn a short spoken phrase into a reusable block of text.")
         });
-        var searchLabel = _kind switch { LexiconKind.Word => Loc.T("Search words"), LexiconKind.Correction => Loc.T("Search corrections"), _ => Loc.T("Search snippets") };
-        var search = Input(_query, searchLabel, false);
-        var searchGrid = new Grid { ColumnSpacing = 8 }; searchGrid.ColumnDefinitions.Add(new() { Width = new GridLength(24) }); searchGrid.ColumnDefinitions.Add(new());
-        searchGrid.Children.Add(new TypeWhisperGlyph { Kind = "search", Width = 18, Height = 18 });
-        var placeholder = Text(searchLabel + "…", 14, true); placeholder.IsHitTestVisible = false;
-        placeholder.Margin = new Thickness(12, 0, 0, 0); placeholder.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(search, 1); Grid.SetColumn(placeholder, 1); searchGrid.Children.Add(search); searchGrid.Children.Add(placeholder);
-        void SearchChanged() { _query = search.Text; placeholder.Visibility = _query.Length == 0 ? Visibility.Visible : Visibility.Collapsed; RenderRows(); }
-        search.TextChanged += (_, _) => SearchChanged();
-        var searchBox = Surface(searchGrid, 2); searchBox.Padding = new Thickness(12, 2, 4, 2);
-        _body.Children.Add(searchBox); _count.Margin = new Thickness(4, 0, 0, 0); _body.Children.Add(_count); _body.Children.Add(_rows); SearchChanged();
+        _count.Margin = new Thickness(4, 0, 0, 0); _body.Children.Add(_count); _body.Children.Add(_rows); RenderRows();
     }
 
     private void RenderRows()

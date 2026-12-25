@@ -176,8 +176,6 @@ public sealed partial class WorkflowsView : UserControl
         return true;
     }
     internal bool IsDetail => _page != Page.List;
-    // The settings page owns the search box; it sits between the title and the list.
-    internal void SetSearch(UIElement search) => WorkflowSearchHost.Child = search;
 
     public WorkflowsView()
     {
@@ -388,7 +386,7 @@ public sealed partial class WorkflowsView : UserControl
     {
         _page = page;
         var list = page == Page.List;
-        WorkflowListPage.Visibility = WorkflowSearchHost.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
+        WorkflowListPage.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
         WorkflowConfigurationPage.Visibility = ConfigurationValidation.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
         WorkflowPageTitle.Text = list ? Loc.T("Workflows") : _creating ? Loc.T("New workflow") : _opened?.Title ?? Loc.T("Edit workflow");
         WorkflowSummary.Text = list ? (FilteredWorkflows.Count == 1 ? Loc.T("1 workflow") : Loc.T("{0} workflows", FilteredWorkflows.Count)) : "";
