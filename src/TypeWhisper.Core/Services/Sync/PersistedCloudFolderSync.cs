@@ -101,14 +101,29 @@ public sealed class PersistedCloudFolderSync
                     throw new InvalidOperationException(Loc.T("Local entries changed during sync. They were kept; synchronize again."));
                 // An entry removed by another device's deletion is forgotten before it leaves the catalog. If the app ended in
                 // between, the next pass would take it for deleted here and remove it again from devices that added it anew.
-                if (preferences.State is { } before && before.KnownLocalItemIds.Except(state.KnownLocalItemIds).Any())
+                var known = preferences.State?.KnownLocalItemIds ?? [];
+                var removed = known.Except(state.KnownLocalItemIds).ToArray();
+                void SaveKnown(IEnumerable<string> ids)
                 {
-                    preferences = preferences with { State = before with { KnownLocalItemIds = before.KnownLocalItemIds.Intersect(state.KnownLocalItemIds).ToHashSet(StringComparer.Ordinal) } };
-                    Save(preferences); Preferences = preferences;
+                    preferences = preferences with { State = preferences.State! with { KnownLocalItemIds = ids.ToHashSet(StringComparer.Ordinal) } };
+                    Preferences = preferences; Save(preferences);
                 }
-                // Atomic per catalog. If a later write fails, leave the rest of the progress unchanged; replay is idempotent.
-                if (buffer.DictionaryChanged) AtomicFileWriter.WriteAllText(dictionaryPath, JsonSerializer.Serialize(buffer.Dictionary, Json));
-                if (buffer.SnippetsChanged) AtomicFileWriter.WriteAllText(snippetsPath, JsonSerializer.Serialize(buffer.Snippets, Json));
+                var dictionarySaved = false;
+                try
+                {
+                    if (removed.Length > 0) SaveKnown(known.Except(removed));
+                    // Atomic per catalog. If a later write fails, leave the rest of the progress unchanged; replay is idempotent.
+                    if (buffer.DictionaryChanged) AtomicFileWriter.WriteAllText(dictionaryPath, JsonSerializer.Serialize(buffer.Dictionary, Json));
+                    dictionarySaved = true;
+                    if (buffer.SnippetsChanged) AtomicFileWriter.WriteAllText(snippetsPath, JsonSerializer.Serialize(buffer.Snippets, Json));
+                }
+                catch when (removed.Length > 0)
+                {
+                    // What is still in its catalog is known again, or deleting it here would not reach the other devices.
+                    try { SaveKnown(known.Except(removed.Where(id => dictionarySaved && !id.StartsWith("snippet:", StringComparison.Ordinal)))); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { System.Diagnostics.Trace.TraceWarning("Sync progress was not saved: {0}", ex.Message); }
+                    throw;
+                }
                 // Save flushes to disk on the publishing thread, usually the UI thread; a pass that changed nothing skips it.
                 if (stateUnchanged) return;
                 var next = preferences with { State = state };

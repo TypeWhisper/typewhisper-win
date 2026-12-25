@@ -205,7 +205,7 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
         else if (firstPass == "completed") await a.SyncAsync(() => true);
         else
         {
-            using (File.Open(snippets, FileMode.Open, FileAccess.Read, FileShare.Read))
+            using (Locked(snippets))
                 await Assert.ThrowsAnyAsync<Exception>(() => a.SyncAsync(() => true));
             Assert.Empty(Words("a"));
         }
@@ -217,6 +217,33 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
 
         Assert.Equal(["word"], Words("a"));
         Assert.Equal(["word"], Words("b"));
+    }
+
+    // The dictionary is saved without the word, the snippets keep the one that was deleted elsewhere. Deleted here later,
+    // its deletion still has to be sent.
+    [Fact]
+    public async Task OnlyWhatLeftItsCatalogIsForgottenWhenAReceivedDeletionCannotBeSaved()
+    {
+        // Only Windows refuses to replace a file that is open elsewhere.
+        if (!OperatingSystem.IsWindows()) return;
+        var a = Client("a"); var b = Client("b");
+        var created = DateTime.UtcNow.AddHours(-1); var snippets = Path.Combine(_root, "a", "snippets.json");
+        Save("a", Word("word", created));
+        File.WriteAllText(snippets, JsonSerializer.Serialize(new[] { new Snippet { Id = "text", Trigger = "text", Replacement = "text", CreatedAt = created, UpdatedAt = created } }));
+        await a.SyncAsync(() => true); await b.SyncAsync(() => true);
+        Save("b"); File.WriteAllText(Path.Combine(_root, "b", "snippets.json"), "[]");
+        await b.SyncAsync(() => true);
+
+        using (Locked(snippets))
+            await Assert.ThrowsAnyAsync<Exception>(() => a.SyncAsync(() => true));
+
+        a = new PersistedCloudFolderSync(Path.Combine(_root, "a"));
+        Assert.Empty(Words("a"));
+        Assert.Equal([UserDataSyncIdentity.SnippetItemId("text")], a.Preferences.State!.KnownLocalItemIds);
+        var sent = OperationFiles("a").Length;
+        File.WriteAllText(snippets, "[]");
+        await a.SyncAsync(() => true);
+        Assert.Equal(sent + 1, OperationFiles("a").Length);
     }
 
     // "off" received the entry, then stayed off while "a" deleted it and kept syncing.
@@ -590,6 +617,8 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
             Assert.Equal((0, 0), (quiet.OperationsWritten, quiet.MutationsApplied));
         }
     }
+
+    private static IDisposable Locked(string file) => File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
 
     private static Task Interrupt(PersistedCloudFolderSync client) => Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
         client.SyncAsync(() => true, (_, _) => throw new OperationCanceledException()));
