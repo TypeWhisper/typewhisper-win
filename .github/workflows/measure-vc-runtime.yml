@@ -13,31 +13,35 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { engine: whisper-cpp, model: tiny, plugin: com.typewhisper.whisper-cpp }
-          - { engine: whisper-cpp-cpu, model: tiny, plugin: com.typewhisper.whisper-cpp }
-          - { engine: gigaam, model: gigaam-v3-e2e-rnnt, plugin: com.typewhisper.gigaam }
-          - { engine: qwen3-local, model: qwen3-asr-0.6b-int8, plugin: com.typewhisper.qwen3-local }
-          - { engine: cohere-transcribe, model: cohere-transcribe-2-nano-q8_0, plugin: com.typewhisper.cohere-transcribe }
-          - { engine: voxtral-local, model: voxtral-mini-4b-realtime-q4, plugin: com.typewhisper.voxtral-local }
+          - { project: WhisperCpp, plugin: com.typewhisper.whisper-cpp, engine: whisper-cpp, model: tiny }
+          - { project: VoxtralLocal, plugin: com.typewhisper.voxtral-local, engine: voxtral-local, model: voxtral-mini-4b-realtime-q4 }
+          - { project: SherpaOnnx, plugin: com.typewhisper.sherpa-onnx }
+          - { project: GemmaLocal, plugin: com.typewhisper.gemma-local }
+          - { project: LocalLlm, plugin: com.typewhisper.local-llm-llamacpp }
+          - { project: SupertonicTts, plugin: com.typewhisper.supertonic-tts }
+          - { project: Diarization.Nemotron, plugin: com.typewhisper.nemotron-diarization }
+          - { project: GitHubCopilot, plugin: com.typewhisper.github-copilot }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
-      - run: dotnet build measure-start/prepare.csproj -c Release -v q
-      - if: matrix.engine == 'dlls'
+      - run: dotnet build plugins/TypeWhisper.Plugin.${{ matrix.project }}/portable.proj -c Release -v q
+      - name: Package check
         run: |
-          dotnet run --project measure-start/prepare.csproj -c Release --no-build -- C:\profile 1 com.typewhisper.whisper-cpp com.typewhisper.gemma-local com.typewhisper.local-llm-llamacpp com.typewhisper.gigaam com.typewhisper.nemotron-diarization com.typewhisper.qwen3-local com.typewhisper.sherpa-onnx com.typewhisper.supertonic-tts com.typewhisper.github-copilot
-          mkdir C:\native | Out-Null; curl.exe -sSfL -o C:\t.tgz https://github.com/handy-computer/transcribe.cpp/releases/download/v0.3.1/transcribe-native-0.3.1-windows-x86_64-cpu-vulkan.tar.gz; tar -xzf C:\t.tgz -C C:\native
-          ./measure-start/dlls.ps1
-      - if: matrix.engine != 'dlls'
+          $built = 'plugins/TypeWhisper.Plugin.${{ matrix.project }}/bin/Release/portable-host/Plugins'
+          python eng/native_runtime.py $built; if ($LASTEXITCODE) { exit 1 }
+          Compress-Archive -Path "$built/${{ matrix.plugin }}/*" -DestinationPath C:\built.zip
+      - run: dotnet build measure-start/prepare.csproj -c Release -v q
+      - if: matrix.engine
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: app-before
           path: C:\before\current
           run-id: 51789233197
           github-token: ${{ github.token }}
-      - if: matrix.engine != 'dlls'
+      - if: matrix.engine
+        name: Published and new package in the app, without the runtime
         shell: powershell
         run: |
           function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
@@ -45,6 +49,25 @@ jobs:
           prep C:\before\Data 1 ${{ matrix.plugin }}
           prep --api C:\before\Data
           prep --set C:\before\Data ${{ matrix.plugin }} selectedModel '${{ matrix.model }}'
-          $engine = '${{ matrix.engine }}'
-          if ($engine -eq 'whisper-cpp-cpu') { prep --set C:\before\Data ${{ matrix.plugin }} acceleration Cpu; $engine = 'whisper-cpp' }
-          ./measure-start/engine.ps1 -Engine $engine -Model '${{ matrix.model }}'
+          Write-Output "######## published"
+          ./measure-start/engine.ps1 -Engine '${{ matrix.engine }}' -Model '${{ matrix.model }}' -States hide
+          ./measure-start/runtime.ps1 show
+          Remove-Item C:\before\Data\PluginPackages -Recurse -Force
+          prep --install C:\before\Data ${{ matrix.plugin }} C:\built.zip
+          Write-Output "######## new"
+          ./measure-start/engine.ps1 -Engine '${{ matrix.engine }}' -Model '${{ matrix.model }}' -States hide
+          ./measure-start/runtime.ps1 show
+      - if: "!matrix.engine"
+        name: Native files of the new package, with and without the runtime
+        run: |
+          dotnet run --project measure-start/prepare.csproj -c Release --no-build -- --install C:\profile ${{ matrix.plugin }} C:\built.zip
+          ./measure-start/dlls.ps1
+      - if: matrix.project == 'GitHubCopilot'
+        name: Copilot runtime, published and new, without the runtime
+        run: |
+          dotnet run --project measure-start/prepare.csproj -c Release --no-build -- C:\old 1 ${{ matrix.plugin }}
+          ./measure-start/runtime.ps1 hide; $env:PATH = 'C:\Windows\System32;C:\Windows'
+          foreach ($root in 'C:\old', 'C:\profile') {
+            $exe = (Get-ChildItem $root -Recurse -Filter copilot-runtime.exe | Select-Object -First 1).FullName
+            $p = Start-Process $exe -ArgumentList '--version' -PassThru -NoNewWindow; if (-not $p.WaitForExit(20000)) { $p.Kill(); "$root runs (stopped after 20 s)" } else { "$root exit code 0x{0:X8}" -f $p.ExitCode }
+          }

@@ -32,6 +32,19 @@ if (args[0] == "--select")
     dictation.SetSetting("Provider", args[2]); dictation.SetSetting("ProviderPluginId", args[3]);
     return;
 }
+// "--install <profile> <plugin> <zip>": a package built here, installed by the app's own store.
+if (args[0] == "--install")
+{
+    var target = Path.GetFullPath(args[1]); var package = File.ReadAllBytes(args[3]);
+    using var feed = new HttpClient(); var listed = (await new PortablePluginCatalog(feed).FetchAsync()).Single(e => e.Id == args[2]);
+    using var local = new HttpClient(new LocalPackage(package));
+    var target2 = new PortablePluginStore(Path.Combine(target, "PluginPackages"), new Version(1, 4, 2), local, id => new VocabularyHostServices(Path.Combine(target, "PluginData", id)));
+    await target2.InitializeAsync();
+    await target2.InstallAsync(listed with { Size = package.Length, Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(package)) });
+    new VocabularyHostServices(Path.Combine(target, "PluginData", args[2])).SetSetting("Enabled", true);
+    Console.WriteLine($"{args[2]} built here {target2.InstalledVersion(args[2])} {package.Length:N0} bytes, published {listed.Size:N0} bytes");
+    return;
+}
 // "--set <profile> <plugin> <name> <value>": one plugin setting.
 if (args[0] == "--set") { new VocabularyHostServices(Path.Combine(Path.GetFullPath(args[1]), "PluginData", args[2])).SetSetting(args[3], args[4]); return; }
 if (args[0] == "--api")
@@ -79,4 +92,10 @@ foreach (var id in args.Skip(2))
     var installed = await store.InstallAsync(entry);
     new VocabularyHostServices(Path.Combine(root, "PluginData", id)).SetSetting("Enabled", true);
     Console.WriteLine($"{id} {entry.Version} {installed} {store.InstalledVersion(id)}");
+}
+
+sealed class LocalPackage(byte[] package) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+        Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { RequestMessage = request, Content = new ByteArrayContent(package) });
 }

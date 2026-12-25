@@ -1,17 +1,19 @@
 # The real app asks one engine for a text: first without the Visual C++ runtime in System32, then with it.
-param([string]$Engine, [string]$Model)
+param([string]$Engine, [string]$Model, [string[]]$States = @('hide', 'show'))
 $app = 'C:\before'; $data = "$app\Data"; $path = $env:PATH; $env:PATH = "C:\Windows\System32;C:\Windows;C:\Program Files\dotnet"
 Add-Type -AssemblyName System.Speech
 $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $voice.SetOutputToWaveFile('C:\speech.wav', (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')))
 $voice.Speak('The quick brown fox jumps over the lazy dog.'); $voice.Dispose()
-foreach ($state in 'hide', 'show') {
+foreach ($state in $States) {
   & ./measure-start/runtime.ps1 $state
   Remove-Item "$data\diagnostics.jsonl", "$data\api-discovery.json" -ErrorAction SilentlyContinue
   $p = Start-Process "$app\current\TypeWhisper.exe" -PassThru
   for ($i = 0; $i -lt 600 -and -not (Test-Path "$data\api-discovery.json") -and -not $p.HasExited; $i++) { Start-Sleep -Milliseconds 100 }
   if ($p.HasExited) { "$state : app exited $($p.ExitCode)"; continue }
   Start-Sleep -Milliseconds 300; $base = (Get-Content "$data\api-discovery.json" -Raw | ConvertFrom-Json).base_url
+  try { $r = (Invoke-RestMethod "$base/v1/models/load" -Method Post -ContentType 'application/json' -Body (@{ engine = $Engine; model = $Model } | ConvertTo-Json) -TimeoutSec 300 | ConvertTo-Json -Compress) } catch { $r = "refused: $($_.ErrorDetails.Message)" }
+  "== $Engine, runtime ${state}: load says $r"
   foreach ($try in 1, 2) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     try { $r = (Invoke-RestMethod "$base/v1/transcribe?engine=$Engine&model=$Model&await_download=1" -Method Post -InFile C:\speech.wav -ContentType 'audio/wav' -TimeoutSec 900).text } catch { $r = "refused: $($_.Exception.Message) $($_.ErrorDetails.Message)" }
