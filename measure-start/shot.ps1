@@ -12,9 +12,11 @@ $h = $p.MainWindowHandle; [W]::MoveWindow($h, 0, 0, 1024, 728, $true) | Out-Null
 $root = $A::FromHandle($h)
 function items { $root.FindAll('Descendants', $all) }
 function press($name) {
-  $e = items | Where-Object { $_.Current.Name -eq $name -and $_.Current.IsEnabled } | Select-Object -First 1
+  $e = items | Where-Object { $_.Current.Name -like $name -and $_.Current.IsEnabled } | Select-Object -First 1
   if (-not $e) { "no control '$name'"; return }
-  $o = $null
+  # A text inside a button or a card: press what surrounds it.
+  $walk = [System.Windows.Automation.TreeWalker]::ControlViewWalker; $o = $null
+  for ($up = 0; $up -lt 6 -and $e; $up++) { if (@($e.GetSupportedPatterns() | Where-Object { $_.ProgrammaticName -match 'Invoke|SelectionItem|ExpandCollapse' }).Count) { break }; $e = $walk.GetParent($e) }
   foreach ($pattern in [System.Windows.Automation.InvokePattern]::Pattern, [System.Windows.Automation.SelectionItemPattern]::Pattern, [System.Windows.Automation.ExpandCollapsePattern]::Pattern) {
     if ($e.TryGetCurrentPattern($pattern, [ref]$o)) { if ($o.Invoke) { $o.Invoke() } elseif ($o.Select) { $o.Select() } else { $o.Expand() }; "pressed '$name'"; Start-Sleep 3; return }
   }

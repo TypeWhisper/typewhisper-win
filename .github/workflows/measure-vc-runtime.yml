@@ -6,31 +6,13 @@ permissions:
   contents: read
   actions: read
 jobs:
-  build:
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: seofood/plugin-vc-runtime
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '11.0.x'
-      - run: dotnet publish src/TypeWhisper.WinUI/TypeWhisper.WinUI.csproj -c Release -r win-x64 -p:Platform=x64 -p:Version=0.0.1 --self-contained false -o out
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: app-fix
-          path: out
-          retention-days: 3
-          compression-level: 1
   use:
-    needs: build
     runs-on: windows-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        case: [busy, shot]
+        case: [shot]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -40,6 +22,8 @@ jobs:
         with:
           name: app-fix
           path: C:\before\current
+          run-id: 51792500231
+          github-token: ${{ github.token }}
       - if: matrix.case == 'busy'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -69,7 +53,7 @@ jobs:
           prep --set C:\before\Data com.typewhisper.whisper-cpp selectedModel tiny
           ./measure-start/engine.ps1 -Engine whisper-cpp -Model tiny -States hide
           prep --select C:\before\Data whisper-cpp com.typewhisper.whisper-cpp
-          ./measure-start/shot.ps1 -Pages '', 'Dictation', 'Integrations', 'Files', 'Settings'
+          ./measure-start/shot.ps1 -Pages '', 'Integrations', 'Whisper (Local)*', 'Use model'
       - if: always() && matrix.case == 'shot'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
