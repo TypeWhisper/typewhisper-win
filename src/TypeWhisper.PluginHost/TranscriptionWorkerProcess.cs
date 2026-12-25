@@ -178,7 +178,7 @@ internal sealed class TranscriptionWorkerProcess : ITranscriptionWorkerConnectio
             // Activation errors are the plugin's own and repeat on every start; they are not crashes.
             if (frame.Message.Error is { } error)
             {
-                if (error.Kind == "app-control") _log(PluginLogLevel.Warning, "Windows App Control blocked a native file while the plugin started: " + error.Message);
+                if (TranscriptionWorkerProtocol.LogText(error) is { } detail) _log(PluginLogLevel.Warning, "While the plugin started: " + detail);
                 throw TranscriptionWorkerProtocol.ToException(error);
             }
             State = frame.Message.State;
