@@ -1088,7 +1088,7 @@ public static partial class CloudFolderSyncEngine
         // An entry that took over a date far ahead from a wrong clock ignored later changes and still counted them as
         // applied. The winner replaces it, unless the date comes from a change made here.
         bool ReplacesFutureDate(CloudFolderSyncRecord? local) => local is not null &&
-            !CloudFolderSyncFiles.IsPlausible(local.UpdatedAt, now) && !itemIdsEditedHere.Contains(local.ItemId);
+            ChangeDate.IsFarAhead(local.UpdatedAt, now) && !itemIdsEditedHere.Contains(local.ItemId);
         var pending = winners.Values
             .OrderBy(operation => operation.ItemId, StringComparer.Ordinal)
             .Select(operation => (Operation: operation, Local: localRecords.GetValueOrDefault(operation.ItemId)))
@@ -1192,8 +1192,9 @@ public static partial class CloudFolderSyncEngine
         if (local is null)
             return operation.Kind == CloudFolderSyncOperationKind.Upsert;
 
-        // A date taken over from a wrong clock must not pin the local entry until that date.
-        if (!CloudFolderSyncFiles.IsPlausible(local.UpdatedAt, now))
+        // A date taken over from a wrong clock must not pin the local entry until that date. One that is only ahead still
+        // counts, or an older change could replace a newer one that waits in the folder.
+        if (ChangeDate.IsFarAhead(local.UpdatedAt, now))
             return true;
 
         if (operation.UpdatedAt > local.UpdatedAt)

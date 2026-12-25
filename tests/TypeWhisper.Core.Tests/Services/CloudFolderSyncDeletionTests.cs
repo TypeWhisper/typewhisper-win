@@ -444,6 +444,26 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
         await AssertEverywhere(stores, states, Start.AddMinutes(arrivesAfterMinutes), ["word off"]);
     }
 
+    // The change waits in the folder until its date is reached. An older one must not replace it here meanwhile.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OlderChangeDoesNotReplaceOneDatedAnHourAhead(bool readBefore)
+    {
+        var stores = new Dictionary<string, Store> { ["pc"] = new(Term("word", Start)), ["mac"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State); var pc = stores["pc"];
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start);
+        if (readBefore) await Sync(pc, states["pc"], Start.AddSeconds(30));
+        pc.Entries[0] = pc.Entries[0] with { IsEnabled = false, UpdatedAt = Start.AddHours(1) };
+        stores["mac"].Entries[0] = stores["mac"].Entries[0] with { CaseSensitive = true, UpdatedAt = Start.AddMinutes(1) };
+        await Sync(stores["mac"], states["mac"], Start.AddMinutes(1));
+
+        await Sync(pc, states["pc"], Start.AddMinutes(2));
+
+        Assert.Equal(["word off"], pc.States);
+        await AssertEverywhere(stores, states, Start.AddHours(1), ["word off"]);
+    }
+
     // The first pass sent the entry with a date after the deletion, but ended before the entry here received that date.
     [Theory]
     [InlineData(false)]

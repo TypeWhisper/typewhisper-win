@@ -552,9 +552,9 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
     }
 
     [Theory]
-    [InlineData(300_000, false)]
-    [InlineData(300_001, true)]
-    public async Task LocalItemDatedMoreThanFiveMinutesAheadLosesAgainstAnyOperation(int millisecondsAhead, bool remoteWins)
+    [InlineData(86_400_000, false)]
+    [InlineData(86_400_001, true)]
+    public async Task LocalItemDatedMoreThanADayAheadLosesAgainstAnyOperation(int millisecondsAhead, bool remoteWins)
     {
         var now = Date(1_000);
         var store = new Store([Entry("teh", "local", now.AddMilliseconds(millisecondsAhead))]);
@@ -563,7 +563,7 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
 
         await CloudFolderSyncEngine.SyncAsync(_tempDir, store, new CloudFolderSyncState { DeviceId = "win-a" }, Entitled, now);
 
-        // Within the limit the local item wins; beyond it, its own operation is held back too.
+        // Within the limit the local item wins, although its own operation is held back in the folder for as long.
         Assert.Equal(remoteWins ? "peer" : "local", Assert.Single(store.DictionaryEntries).Replacement);
     }
 
