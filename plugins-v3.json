@@ -813,23 +813,23 @@
     {
       "id": "com.typewhisper.speechmatics",
       "name": "Speechmatics",
-      "version": "1.2.6",
-      "minHostVersion": "1.1.5",
+      "version": "1.2.7",
+      "minHostVersion": "1.3.0",
       "author": "TypeWhisper",
       "description": "Speechmatics batch and live transcription with regional processing, spoken languages and custom vocabulary.",
       "categories": [
         "transcription"
       ],
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-speechmatics-v1.2.6/com.typewhisper.speechmatics-1.2.6-win-x64.zip",
-      "sha256": "321d2e3d93c775e84918c33b7006ff271a1f71a51113d3d7877beee5a14eb0c7",
-      "size": 28607,
+      "locality": "cloud",
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-speechmatics-v1.2.7/com.typewhisper.speechmatics-1.2.7-win-x64.zip",
+      "sha256": "04047f2a51d4efc20aca19543dde76c9c2b8e06b59953ddb8236fbd5e9b8ad31",
+      "size": 29602,
       "platforms": [
         "windows"
       ],
       "supportedArchitectures": [
         "x64"
-      ],
-      "locality": "cloud"
+      ]
     },
     {
       "id": "com.typewhisper.supertonic-tts",
