@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  novulkan_old_app:
+  build:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -14,29 +14,15 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
-      - run: dotnet restore plugins/TypeWhisper.Plugin.WhisperCpp/TypeWhisper.Plugin.WhisperCpp.csproj
-      - run: dotnet build plugins/TypeWhisper.Plugin.WhisperCpp/portable.proj -c Release -v q
-      - run: Compress-Archive -Path "plugins/TypeWhisper.Plugin.WhisperCpp/bin/Release/portable-host/Plugins/com.typewhisper.whisper-cpp/*" -DestinationPath C:\new.zip
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - run: dotnet publish src/TypeWhisper.WinUI/TypeWhisper.WinUI.csproj -c Release -r win-x64 -p:Platform=x64 -p:Version=0.0.1 --self-contained false -o out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: app-before
-          path: C:\old\current
-          run-id: 51789233197
-          github-token: ${{ github.token }}
-      - run: dotnet build measure-start/prepare.csproj -c Release -v q
-      - run: dotnet build measure-hook/hook.csproj -c Release -v q
-      - shell: powershell
-        run: |
-          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
-          function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
-          function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
-          setup C:\old com.typewhisper.whisper-cpp tiny
-          ./measure-start/engine.ps1 -App C:\old -Label 'app before, 1.2.25, with Vulkan' -Engine whisper-cpp -Model tiny -States show
-          ./measure-start/vulkan.ps1 hide
-          ./measure-start/engine.ps1 -App C:\old -Label 'app before, 1.2.25, no Vulkan' -Engine whisper-cpp -Model tiny -States show
-          use C:\old com.typewhisper.whisper-cpp C:\new.zip
-          ./measure-start/engine.ps1 -App C:\old -Label 'app before, 1.2.26, no Vulkan' -Engine whisper-cpp -Model tiny -States show
-  novulkan_new_app:
+          name: app-fix
+          path: out
+          retention-days: 3
+          compression-level: 1
+  messages:
+    needs: build
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -50,9 +36,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: app-fix
-          path: C:\fix\current
-          run-id: 51795363041
-          github-token: ${{ github.token }}
+          path: C:\before\current
       - run: dotnet build measure-start/prepare.csproj -c Release -v q
       - run: dotnet build measure-hook/hook.csproj -c Release -v q
       - shell: powershell
@@ -60,31 +44,20 @@ jobs:
           function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
           function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
           function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
-          setup C:\fix com.typewhisper.whisper-cpp tiny
-          ./measure-start/engine.ps1 -App C:\fix -Label 'app new, 1.2.25, with Vulkan, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
+          setup C:\before com.typewhisper.whisper-cpp tiny
+          ./measure-start/engine.ps1 -App C:\before -Label 'published, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
+          prep --select C:\before\Data whisper-cpp com.typewhisper.whisper-cpp
+          $old = $env:PATH; ./measure-start/shot.ps1 -Pages 'Whisper (Local)*', 'Use model'; $env:PATH = $old
           ./measure-start/runtime.ps1 show; ./measure-start/vulkan.ps1 hide
-          ./measure-start/engine.ps1 -App C:\fix -Label 'app new, 1.2.25, no Vulkan' -Engine whisper-cpp -Model tiny -States show
-          prep --set C:\fix\Data com.typewhisper.whisper-cpp acceleration AmdVulkan
-          ./measure-start/engine.ps1 -App C:\fix -Label 'app new, 1.2.25, Vulkan chosen, no Vulkan' -Engine whisper-cpp -Model tiny -States show
-          use C:\fix com.typewhisper.whisper-cpp C:\new.zip
-          ./measure-start/engine.ps1 -App C:\fix -Label 'app new, 1.2.26, Vulkan chosen, no Vulkan' -Engine whisper-cpp -Model tiny -States show
-          prep --set C:\fix\Data com.typewhisper.whisper-cpp acceleration Auto
-          ./measure-start/engine.ps1 -App C:\fix -Label 'app new, 1.2.26, no Vulkan' -Engine whisper-cpp -Model tiny -States show
-          ./measure-start/engine.ps1 -App C:\fix -Label 'app new, 1.2.26, no Vulkan, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
-  central:
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+          use C:\before com.typewhisper.whisper-cpp C:\new.zip
+          ./measure-start/engine.ps1 -App C:\before -Label 'new, no Vulkan' -Engine whisper-cpp -Model tiny -States show
+          ./measure-start/engine.ps1 -App C:\before -Label 'new, no Vulkan, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
+          ./measure-start/runtime.ps1 show
+          prep --set C:\before\Data com.typewhisper.whisper-cpp acceleration AmdVulkan
+          ./measure-start/engine.ps1 -App C:\before -Label 'new, Vulkan chosen, no Vulkan, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          dotnet-version: '11.0.x'
-      - run: dotnet build measure-start/prepare.csproj -c Release -v q
-      - run: dotnet build measure-hook/hook.csproj -c Release -v q
-      - shell: powershell
-        run: |
-          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
-          function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
-          function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
-          prep C:\profile 1 com.typewhisper.gemma-local com.typewhisper.local-llm-llamacpp com.typewhisper.supertonic-tts com.typewhisper.nemotron-diarization com.typewhisper.github-copilot
-          ./measure-start/central.ps1
+          name: shots
+          path: C:\shots
+          retention-days: 3
