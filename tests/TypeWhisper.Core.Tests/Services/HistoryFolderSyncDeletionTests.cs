@@ -449,6 +449,27 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         AssertEverywhere(inbox ? "x,completed,audio" : "from m,open,audio", third, "m", "b");
     }
 
+    [Theory]
+    [InlineData("b", "m", "x")]
+    [InlineData("b", "x", "m")]
+    [InlineData("m", "x", "b")]
+    [InlineData("m", "b", "x")]
+    [InlineData("x", "b", "m")]
+    [InlineData("x", "m", "b")]
+    public void DeletionAndEditWithOneDateEndTheSameOnEveryDevice(string edits, string deletes, string third)
+    {
+        ShareOneEntry(edits, deletes, third);
+        Edit(edits, 1);
+        Delete(deletes, 1);
+        Sync(edits, 2);
+        Sync(third, 3);
+
+        // The greater device ID wins. An entry that stays is complete, dated right after the deletion.
+        var stays = string.CompareOrdinal(edits, deletes) > 0;
+        AssertEverywhere(stays ? "edited,open,audio" : "missing", third, deletes, edits);
+        if (stays) Assert.All([edits, deletes, third], name => Assert.Equal(Start.AddMinutes(1).AddMilliseconds(1), this[name].Entry.ContentUpdatedAt));
+    }
+
     [Fact]
     public void ChangeNotSentYetTakesPartInTheTie()
     {
