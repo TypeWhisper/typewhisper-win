@@ -30,9 +30,13 @@ public sealed partial class LexiconView : UserControl
 
     private readonly Lexicon _store = new(DictationDictionarySnapshot.StoragePath, DictationSnippetSnapshot.StoragePath);
     private bool _showPacks;
+    private bool _presented;
     private readonly TabBar _tabs = new();
     private readonly StackPanel _body = new() { Spacing = 14 };
     private readonly StackPanel _rows = new() { Spacing = 6 };
+    private LongList _list = new();
+    // The list on the page. While it stays, a change only replaces its rows, so the page keeps its place.
+    private LexiconKind? _listed;
     private StackPanel? _editor;
     private ContentDialog? _editorDialog;
     private TextBox? _firstInput;
@@ -46,11 +50,13 @@ public sealed partial class LexiconView : UserControl
     private LexiconEntry? _original;
     private LexiconEntry? _draft;
     private string _query = "";
+    private readonly MenuFlyout _entryMenu;
     private readonly HashSet<string> _expandedCorrections = new(StringComparer.Ordinal);
     internal event Action? ExitRequested;
 
     public LexiconView()
     {
+        _entryMenu = EntryActionMenu.Shared(row => row.Tag is LexiconEntry entry ? EntryActions(entry) : []);
         CorrectionLearning.DictionaryChanged += () => { _store.ReloadDictionary(); if (_draft is null && !_closing) Render(); };
         var root = new Grid { Background = Brush("InkBrush"), Padding = new Thickness(8, 0, 8, 0), RowSpacing = 12 };
         root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new());
@@ -65,7 +71,7 @@ public sealed partial class LexiconView : UserControl
         {
             _showPacks = id == "packs";
             if (!_showPacks) { _kind = Enum.Parse<LexiconKind>(id); _query = ""; }
-            Render(); _scroll!.ChangeView(null, 0, null, true);
+            _listed = null; Render(); _scroll!.ChangeView(null, 0, null, true);
         };
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         titleRow.Children.Add(_heading); titleRow.Children.Add(_headingHelp);
@@ -83,11 +89,12 @@ public sealed partial class LexiconView : UserControl
 
     internal void Present(bool snippets, string? section = null)
     {
-        _store.ReloadDictionary();
-        _store.ReloadSnippets();
+        // The first visit shows what the constructor just read.
+        if (_presented) { _store.ReloadDictionary(); _store.ReloadSnippets(); }
+        _presented = true;
         _kind = section == "corrections" ? LexiconKind.Correction : snippets ? LexiconKind.Snippet : LexiconKind.Word;
         _showPacks = section == "packs";
-        _query = ""; Render(); _scroll.ChangeView(null, 0, null, true);
+        _query = ""; _listed = null; Render(); _scroll.ChangeView(null, 0, null, true);
     }
 
     internal void GoBack() => ExitRequested?.Invoke();
@@ -97,13 +104,15 @@ public sealed partial class LexiconView : UserControl
 
     private void Render()
     {
-        _body.Children.Clear(); _rows.Children.Clear();
+        if (_showPacks || _listed != _kind) { _body.Children.Clear(); _rows.Children.Clear(); _list = new(); }
         _tabs.Visibility = _kind == LexiconKind.Snippet && !_showPacks ? Visibility.Collapsed : Visibility.Visible;
         RenderTabs();
-        if (_showPacks) { RenderPacks(); return; }
+        if (_showPacks) { _listed = null; RenderPacks(); return; }
         _heading.Text = _kind == LexiconKind.Snippet ? Loc.T("Snippets") : Loc.T("Dictionary");
         _notice.Text = _store.LastError ?? "";
         AutomationProperties.SetName(_headingHelp, Loc.T("About {0}", Section));
+        if (_listed == _kind) { RenderRows(); return; }
+        _listed = _kind;
         RenderList();
         RenderActions();
     }
@@ -135,7 +144,7 @@ public sealed partial class LexiconView : UserControl
 
     private void RenderRows()
     {
-        _rows.Children.Clear(); var entries = _store.Search(_kind, _query).ToArray();
+        var entries = _store.Search(_kind, _query).ToArray();
         var total = _store.Entries.Count(entry => entry.Kind == _kind);
         _count.Text = _kind switch { LexiconKind.Word => Loc.T("{0} of {1} words", entries.Length, total), LexiconKind.Correction => Loc.T("{0} of {1} corrections", entries.Length, total), _ => Loc.T("{0} of {1} snippets", entries.Length, total) };
         if (entries.Length == 0)
@@ -145,52 +154,56 @@ public sealed partial class LexiconView : UserControl
             var title = Text(_query.Length == 0 ? _kind switch { LexiconKind.Word => Loc.T("Your first word starts here"), LexiconKind.Correction => Loc.T("Your first correction starts here"), _ => Loc.T("Your first snippet starts here") } : Loc.T("No matching entries"), 16); title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; title.TextAlignment = TextAlignment.Center; empty.Children.Add(title);
             var hint = Text(_query.Length == 0 ? Loc.T("Add a term or phrase with the button below.") : Loc.T("Try a different word, phrase, or tag."), 12, true); hint.TextAlignment = TextAlignment.Center; empty.Children.Add(hint);
             var emptyCard = ListCard(); emptyCard.Add(empty);
-            _rows.Children.Add(emptyCard);
+            _rows.Children.Clear(); _rows.Children.Add(emptyCard);
+            return;
         }
-        if (entries.Length == 0) return;
+        if (!_rows.Children.Contains(_list)) { _rows.Children.Clear(); _rows.Children.Add(_list); }
         if (_kind == LexiconKind.Correction) { RenderCorrectionGroups(entries); return; }
-        var card = ListCard();
-        foreach (var entry in entries)
+        ShowRows(entries.Select(entry => new LongListRow([entry], (first, last) => EntryRow(entry, RowCorners(first, last)))));
+    }
+
+    private void ShowRows(IEnumerable<LongListRow> rows)
+    {
+        if (!_list.Show([.. rows])) _scroll.ChangeView(null, 0, null, true);
+    }
+
+    private Grid EntryRow(LexiconEntry entry, CornerRadius corners)
+    {
+        var content = new Grid { ColumnSpacing = 10 };
+        content.ColumnDefinitions.Add(new()); content.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var labels = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+        var title = Text(entry.Key, 14); title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; labels.Children.Add(title);
+        if (_kind == LexiconKind.Snippet)
         {
-            var current = entry;
-            var corners = RowCorners(ReferenceEquals(entry, entries[0]), ReferenceEquals(entry, entries[^1]));
-            var content = new Grid { ColumnSpacing = 10 };
-            content.ColumnDefinitions.Add(new()); content.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            var labels = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
-            var title = Text(entry.Key, 14); title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; labels.Children.Add(title);
-            if (_kind == LexiconKind.Snippet)
-            {
-                var description = Text(entry.Value.Replace('\n', ' '), 12, true);
-                description.MaxLines = 1; description.TextTrimming = TextTrimming.CharacterEllipsis; labels.Children.Add(description);
-            }
-            content.Children.Add(labels);
-            var badges = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
-            foreach (var tag in entry.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) badges.Children.Add(Badge(tag));
-            if (entry.Kind == LexiconKind.Snippet && entry.UsageCount > 0) badges.Children.Add(Badge(entry.UsageCount == 1 ? Loc.T("Used 1 time") : Loc.T("Used {0} times", entry.UsageCount)));
-            if (entry.FromPack) badges.Children.Add(Badge(Loc.T("Term pack"), true));
-            // Entries switched off earlier stay recognizable; the context menu turns them on again.
-            if (!entry.Enabled) badges.Children.Add(Badge(Loc.T("Off")));
-            Grid.SetColumn(badges, 1); content.Children.Add(badges);
-            var open = Button("", () => { if (current.FromPack) { _showPacks = true; Render(); } else OpenEditor(current); });
-            open.ContextFlyout = LexiconEntryMenu(entry); open.Content = content;
-            open.HorizontalContentAlignment = HorizontalAlignment.Stretch; open.HorizontalAlignment = HorizontalAlignment.Stretch;
-            open.MinHeight = 44; open.Padding = new Thickness(18, 8, 18, 8);
-            open.Style = (Style)Application.Current.Resources["MenuButtonStyle"];
-            open.CornerRadius = corners;
-            AutomationProperties.SetName(open, entry.FromPack ? Loc.T("Manage term pack for {0}", entry.Key) : _kind == LexiconKind.Snippet ? Loc.T("Edit snippet: {0}", entry.Key) : Loc.T("Edit word: {0}", entry.Key));
-            var row = new Grid { ColumnSpacing = 8 };
-            row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            row.Children.Add(open);
-            // A term pack is switched on its own page.
-            if (!entry.FromPack)
-            {
-                var delete = DeleteButton(entry);
-                Grid.SetColumn(delete, 1); row.Children.Add(delete);
-                FillRow(row, open, delete, new Thickness(18, 8, 62, 8));
-            }
-            card.Add(row);
+            var description = Text(entry.Value.Replace('\n', ' '), 12, true);
+            description.MaxLines = 1; description.TextTrimming = TextTrimming.CharacterEllipsis; labels.Children.Add(description);
         }
-        _rows.Children.Add(card);
+        content.Children.Add(labels);
+        var badges = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var tag in entry.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) badges.Children.Add(Badge(tag));
+        if (entry.Kind == LexiconKind.Snippet && entry.UsageCount > 0) badges.Children.Add(Badge(entry.UsageCount == 1 ? Loc.T("Used 1 time") : Loc.T("Used {0} times", entry.UsageCount)));
+        if (entry.FromPack) badges.Children.Add(Badge(Loc.T("Term pack"), true));
+        // Entries switched off earlier stay recognizable; the context menu turns them on again.
+        if (!entry.Enabled) badges.Children.Add(Badge(Loc.T("Off")));
+        Grid.SetColumn(badges, 1); content.Children.Add(badges);
+        var open = Button("", () => { if (entry.FromPack) { _showPacks = true; Render(); } else OpenEditor(entry); });
+        open.Tag = entry; open.ContextFlyout = _entryMenu; open.Content = content;
+        open.HorizontalContentAlignment = HorizontalAlignment.Stretch; open.HorizontalAlignment = HorizontalAlignment.Stretch;
+        open.MinHeight = 44; open.Padding = new Thickness(18, 8, 18, 8);
+        open.Style = (Style)Application.Current.Resources["MenuButtonStyle"];
+        open.CornerRadius = corners;
+        AutomationProperties.SetName(open, entry.FromPack ? Loc.T("Manage term pack for {0}", entry.Key) : _kind == LexiconKind.Snippet ? Loc.T("Edit snippet: {0}", entry.Key) : Loc.T("Edit word: {0}", entry.Key));
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.Children.Add(open);
+        // A term pack is switched on its own page.
+        if (!entry.FromPack)
+        {
+            var delete = DeleteButton(entry);
+            Grid.SetColumn(delete, 1); row.Children.Add(delete);
+            FillRow(row, open, delete, new Thickness(18, 8, 62, 8));
+        }
+        return row;
     }
 
     private HandCursorButton DeleteButton(LexiconEntry entry)
@@ -214,8 +227,10 @@ public sealed partial class LexiconView : UserControl
 
     // The button fills the row under the control on its right, so the hover covers the whole row.
     // Over that control the row draws the same shade itself.
-    private static void FillRow(Grid row, HandCursorButton main, FrameworkElement trailing, Thickness padding)
+    private static void FillRow(Grid row, HandCursorButton main, Control trailing, Thickness padding)
     {
+        // The arrow keys do not find a control on top of another one by themselves.
+        main.XYFocusRight = trailing; trailing.XYFocusLeft = main;
         Grid.SetColumnSpan(main, 2);
         main.Padding = padding;
         row.CornerRadius = main.CornerRadius;
@@ -246,121 +261,125 @@ public sealed partial class LexiconView : UserControl
             .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase).ToArray();
         _count.Text = groups.Length == 1 ? Loc.T("{0} spelling · {1} variants", groups.Length, groups.Sum(group => group.Count()))
             : Loc.T("{0} spellings · {1} variants", groups.Length, groups.Sum(group => group.Count()));
-        var groupCard = ListCard();
-        _rows.Children.Add(groupCard);
-        foreach (var group in groups)
-        {
-            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            var title = Text(group.Key, 14); title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-            header.Children.Add(title);
-            header.Children.Add(Badge(group.Count() == 1 ? Loc.T("1 variant") : Loc.T("{0} variants", group.Count())));
-            // Variants span the card like the rows above them; only their text is indented.
-            var aliases = new StackPanel();
-            var ordered = group.OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase).ToArray();
-            foreach (var alias in ordered)
-            {
-                var current = alias;
-                var row = new Grid { ColumnSpacing = 12 };
-                row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-                var edit = Button("", () => OpenEditor(current));
-                EntryActionMenu.Attach(edit, () => [new(Loc.T("Edit variant"), () => OpenEditor(current)),
-                    // A variant switched off earlier has no other way back.
-                    .. current.Enabled ? [] : new EntryActionMenu.Action[] { new(Loc.T("Enable"), () =>
-                    {
-                        var error = _store.Save(current with { Enabled = true });
-                        _notice.Text = error ?? "";
-                        if (error is null) Render();
-                    }) },
-                    new(Loc.T("Delete variant…"), () => DeleteEntry(current))]);
-                var label = Text(alias.Enabled ? alias.Key : alias.Key + "  ·  " + Loc.T("Off"), 13, !alias.Enabled);
-                label.TextDecorations = global::Windows.UI.Text.TextDecorations.Strikethrough;
-                edit.Content = label;
-                edit.Style = (Style)Application.Current.Resources["MenuButtonStyle"];
-                edit.CornerRadius = RowCorners(false, ReferenceEquals(group, groups[^1]) && ReferenceEquals(alias, ordered[^1]));
-                edit.MinHeight = 38;
-                edit.HorizontalAlignment = HorizontalAlignment.Stretch;
-                edit.HorizontalContentAlignment = HorizontalAlignment.Left;
-                AutomationProperties.SetName(edit, Loc.T("Edit variant {0} for {1}", alias.Key, group.Key));
-                ToolTipService.SetToolTip(edit, Loc.T("Edit variant"));
-                row.Children.Add(edit);
-                var remove = DeleteButton(alias);
-                Grid.SetColumn(remove, 1); row.Children.Add(remove); aliases.Children.Add(row);
-                FillRow(row, edit, remove, new Thickness(40, 7, 62, 7));
-            }
-            var panel = new StackPanel();
-            var headingRow = new Grid { ColumnSpacing = 12 };
-            headingRow.ColumnDefinitions.Add(new());
-            headingRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            var chevron = Text("", 14, true); chevron.Width = 12; chevron.VerticalAlignment = VerticalAlignment.Center;
-            header.Children.Insert(0, chevron);
-            HandCursorButton? expand = null;
-            void UpdateExpansion()
-            {
-                var expanded = _expandedCorrections.Contains(group.Key);
-                aliases.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
-                chevron.Text = expanded ? "⌄" : "›";
-                headingRow.CornerRadius = expand!.CornerRadius = RowCorners(ReferenceEquals(group, groups[0]), ReferenceEquals(group, groups[^1]) && !expanded);
-            }
-            expand = Button("", () =>
-            {
-                if (!_expandedCorrections.Add(group.Key)) _expandedCorrections.Remove(group.Key);
-                UpdateExpansion();
-            });
-            expand.Content = header;
-            expand.Style = (Style)Application.Current.Resources["MenuButtonStyle"];
-            expand.HorizontalAlignment = HorizontalAlignment.Stretch;
-            expand.HorizontalContentAlignment = HorizontalAlignment.Left;
-            expand.MinHeight = 44;
-            expand.Padding = new Thickness(18, 8, 18, 8);
-            AutomationProperties.SetName(expand, Loc.T("Expand or collapse corrections for {0}", group.Key));
-            headingRow.Children.Add(expand);
-            var add = Button("+", () => OpenEditor(new LexiconEntry(Guid.NewGuid(), LexiconKind.Correction, "") with { Value = group.Key }));
-            add.VerticalAlignment = VerticalAlignment.Center;
-            add.Width = 32;
-            add.Height = add.MinHeight = 32;
-            add.MinWidth = 32;
-            add.Padding = new Thickness(4);
-            AutomationProperties.SetName(add, Loc.T("Add variant for {0}", group.Key));
-            ToolTipService.SetToolTip(add, Loc.T("Add variant"));
-            add.Margin = new Thickness(0, 0, 18, 0);
-            Grid.SetColumn(add, 1); headingRow.Children.Add(add);
-            FillRow(headingRow, expand, add, new Thickness(18, 8, 62, 8));
-            panel.Children.Add(headingRow);
-            panel.Children.Add(aliases);
-            UpdateExpansion();
-            var card = SettingsRow.Host(panel);
-            MenuFlyout GroupMenu()
-            {
-                var menu = new MenuFlyout();
-                var suggest = new MenuFlyoutItem { Text = Loc.T("Suggest aliases…") };
-                suggest.Click += (_, _) => StartAliasSuggestions(group.Key);
-                menu.Items.Add(suggest);
-                var delete = new MenuFlyoutItem { Text = Loc.T("Delete group…") };
-                delete.Click += async (_, _) =>
-                {
-                    if (_closing) return;
-                    if (!await Dialogs.ConfirmAsync(this, Loc.T("Delete corrections for {0}?", group.Key),
-                        Loc.T("This deletes all {0} variants in this group. This cannot be undone.", group.Count()), Loc.T("Delete group"), destructive: true) || _closing) return;
-                    if (!_store.RemoveCorrectionGroup(group.Key))
-                    { _notice.Text = _store.LastError ?? Loc.T("Could not delete correction group."); return; }
-                    _expandedCorrections.Remove(group.Key);
-                    Render();
-                    _notice.Text = Loc.T("Correction group deleted.");
-                };
-                menu.Items.Add(delete);
-                return menu;
-            }
-            card.ContextFlyout = GroupMenu();
-            expand.ContextFlyout = GroupMenu();
-            groupCard.Children.Add(card);
-        }
+        ShowRows(groups.Select(group => new LongListRow([.. group], (first, last) => CorrectionGroup(group, first, last))));
     }
 
-    private MenuFlyout LexiconEntryMenu(LexiconEntry entry)
+    private StackPanel CorrectionGroup(IGrouping<string, LexiconEntry> group, bool first, bool last)
     {
-        if (entry.FromPack)
-            return EntryActionMenu.Create([new(Loc.T("Show term pack"), () => { _showPacks = true; Render(); })]);
-        return EntryActionMenu.Create([
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
+        var title = Text(group.Key, 14); title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        header.Children.Add(title);
+        header.Children.Add(Badge(group.Count() == 1 ? Loc.T("1 variant") : Loc.T("{0} variants", group.Count())));
+        // Variants span the card like the rows above them; only their text is indented.
+        var aliases = new StackPanel();
+        void Fill()
+        {
+            var ordered = group.OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase).ToArray();
+            foreach (var alias in ordered) aliases.Children.Add(VariantRow(group.Key, alias, last && ReferenceEquals(alias, ordered[^1])));
+        }
+        var panel = new StackPanel();
+        var headingRow = new Grid { ColumnSpacing = 12 };
+        headingRow.ColumnDefinitions.Add(new());
+        headingRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var chevron = Text("", 14, true); chevron.Width = 12; chevron.VerticalAlignment = VerticalAlignment.Center;
+        header.Children.Insert(0, chevron);
+        HandCursorButton? expand = null;
+        void UpdateExpansion()
+        {
+            var expanded = _expandedCorrections.Contains(group.Key);
+            if (expanded && aliases.Children.Count == 0) Fill();
+            aliases.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            chevron.Text = expanded ? "⌄" : "›";
+            headingRow.CornerRadius = expand!.CornerRadius = RowCorners(first, last && !expanded);
+        }
+        expand = Button("", () =>
+        {
+            if (!_expandedCorrections.Add(group.Key)) _expandedCorrections.Remove(group.Key);
+            UpdateExpansion();
+        });
+        expand.Content = header;
+        expand.Style = (Style)Application.Current.Resources["MenuButtonStyle"];
+        expand.HorizontalAlignment = HorizontalAlignment.Stretch;
+        expand.HorizontalContentAlignment = HorizontalAlignment.Left;
+        expand.MinHeight = 44;
+        expand.Padding = new Thickness(18, 8, 18, 8);
+        AutomationProperties.SetName(expand, Loc.T("Expand or collapse corrections for {0}", group.Key));
+        headingRow.Children.Add(expand);
+        var add = Button("+", () => OpenEditor(new LexiconEntry(Guid.NewGuid(), LexiconKind.Correction, "") with { Value = group.Key }));
+        add.VerticalAlignment = VerticalAlignment.Center;
+        add.Width = 32;
+        add.Height = add.MinHeight = 32;
+        add.MinWidth = 32;
+        add.Padding = new Thickness(4);
+        AutomationProperties.SetName(add, Loc.T("Add variant for {0}", group.Key));
+        ToolTipService.SetToolTip(add, Loc.T("Add variant"));
+        add.Margin = new Thickness(0, 0, 18, 0);
+        Grid.SetColumn(add, 1); headingRow.Children.Add(add);
+        FillRow(headingRow, expand, add, new Thickness(18, 8, 62, 8));
+        panel.Children.Add(headingRow);
+        panel.Children.Add(aliases);
+        UpdateExpansion();
+        MenuFlyout GroupMenu()
+        {
+            var menu = new MenuFlyout();
+            var suggest = new MenuFlyoutItem { Text = Loc.T("Suggest aliases…") };
+            suggest.Click += (_, _) => StartAliasSuggestions(group.Key);
+            menu.Items.Add(suggest);
+            var delete = new MenuFlyoutItem { Text = Loc.T("Delete group…") };
+            delete.Click += async (_, _) =>
+            {
+                if (_closing) return;
+                if (!await Dialogs.ConfirmAsync(this, Loc.T("Delete corrections for {0}?", group.Key),
+                    Loc.T("This deletes all {0} variants in this group. This cannot be undone.", group.Count()), Loc.T("Delete group"), destructive: true) || _closing) return;
+                if (!_store.RemoveCorrectionGroup(group.Key))
+                { _notice.Text = _store.LastError ?? Loc.T("Could not delete correction group."); return; }
+                _expandedCorrections.Remove(group.Key);
+                Render();
+                _notice.Text = Loc.T("Correction group deleted.");
+            };
+            menu.Items.Add(delete);
+            return menu;
+        }
+        panel.ContextFlyout = GroupMenu();
+        expand.ContextFlyout = GroupMenu();
+        return panel;
+    }
+
+    private Grid VariantRow(string spelling, LexiconEntry alias, bool last)
+    {
+        var row = new Grid { ColumnSpacing = 12 };
+        row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var edit = Button("", () => OpenEditor(alias));
+        EntryActionMenu.Attach(edit, () => [new(Loc.T("Edit variant"), () => OpenEditor(alias)),
+            // A variant switched off earlier has no other way back.
+            .. alias.Enabled ? [] : new EntryActionMenu.Action[] { new(Loc.T("Enable"), () =>
+            {
+                var error = _store.Save(alias with { Enabled = true });
+                _notice.Text = error ?? "";
+                if (error is null) Render();
+            }) },
+            new(Loc.T("Delete variant…"), () => DeleteEntry(alias))]);
+        var label = Text(alias.Enabled ? alias.Key : alias.Key + "  ·  " + Loc.T("Off"), 13, !alias.Enabled);
+        label.TextDecorations = global::Windows.UI.Text.TextDecorations.Strikethrough;
+        edit.Content = label;
+        edit.Style = (Style)Application.Current.Resources["MenuButtonStyle"];
+        edit.CornerRadius = RowCorners(false, last);
+        edit.MinHeight = 38;
+        edit.HorizontalAlignment = HorizontalAlignment.Stretch;
+        edit.HorizontalContentAlignment = HorizontalAlignment.Left;
+        AutomationProperties.SetName(edit, Loc.T("Edit variant {0} for {1}", alias.Key, spelling));
+        ToolTipService.SetToolTip(edit, Loc.T("Edit variant"));
+        row.Children.Add(edit);
+        var remove = DeleteButton(alias);
+        Grid.SetColumn(remove, 1); row.Children.Add(remove);
+        FillRow(row, edit, remove, new Thickness(40, 7, 62, 7));
+        return row;
+    }
+
+    private IEnumerable<EntryActionMenu.Action> EntryActions(LexiconEntry entry)
+    {
+        if (entry.FromPack) return [new(Loc.T("Show term pack"), () => { _showPacks = true; Render(); })];
+        return [
             new(Loc.T("Edit"), () => OpenEditor(entry)),
             .. entry.Kind == LexiconKind.Word ? new EntryActionMenu.Action[] { new(Loc.T("Suggest aliases…"), () => StartAliasSuggestions(entry.Key)) } : [],
             .. entry.Enabled ? [] : new EntryActionMenu.Action[] { new(Loc.T("Enable"), () =>
@@ -370,7 +389,7 @@ public sealed partial class LexiconView : UserControl
                 if (error is null) Render();
             }) },
             new(Loc.T("Delete…"), () => DeleteEntry(entry))
-        ]);
+        ];
     }
 
     // Editing happens in a dialog, so the list stays as it is behind it.

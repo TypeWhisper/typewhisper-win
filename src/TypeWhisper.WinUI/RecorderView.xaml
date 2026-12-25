@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:TypeWhisper.WinUI"
-    xmlns:canvas="using:Microsoft.Graphics.Canvas.UI.Xaml" KeyDown="Recorder_KeyDown">
+    KeyDown="Recorder_KeyDown">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -58,8 +58,11 @@
                         Foreground="{ThemeResource MutedBrush}" AutomationProperties.LiveSetting="Polite" />
                     <TextBlock x:Name="RecorderDuration" Text="00:00" FontFamily="Cascadia Mono" FontSize="32"
                         HorizontalAlignment="Center" />
-                    <canvas:CanvasControl x:Name="SignalCanvas" Draw="SignalCanvas_Draw" Height="28" MaxWidth="420"
-                        HorizontalAlignment="Stretch" ClearColor="Transparent" IsHitTestVisible="False" />
+                    <Grid Height="28" MaxWidth="420" HorizontalAlignment="Stretch" IsHitTestVisible="False">
+                        <Border Height="8" CornerRadius="3" VerticalAlignment="Bottom" Background="{ThemeResource AccentBrush}">
+                            <Border.RenderTransform><ScaleTransform x:Name="SignalLevel" ScaleX="0" /></Border.RenderTransform>
+                        </Border>
+                    </Grid>
                     <TextBlock x:Name="SessionHint" Text="Choose a source, then start your session." FontSize="12"
                         Foreground="{ThemeResource MutedBrush}" HorizontalAlignment="Center" TextWrapping="Wrap" />
                 </StackPanel>
