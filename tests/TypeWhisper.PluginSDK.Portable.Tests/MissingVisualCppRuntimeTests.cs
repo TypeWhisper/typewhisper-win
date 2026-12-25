@@ -48,8 +48,11 @@ public sealed class MissingVisualCppRuntimeTests : IDisposable
     {
         var error = new TranscriptionWorkerError("missing-vc-runtime", "Unable to load 'C:\\p\\transcribe.dll'.");
 
-        var shown = Assert.IsType<InvalidOperationException>(TranscriptionWorkerProtocol.ToException(error));
+        var shown = Assert.IsType<MissingVisualCppRuntimeException>(TranscriptionWorkerProtocol.ToException(error));
         Assert.Equal(MissingVisualCppRuntime.Message, shown.Message);
+        // Pages that hide a plugin's error text show this one.
+        Assert.IsAssignableFrom<PluginFileNotLoadedException>(shown);
+        Assert.IsAssignableFrom<PluginFileNotLoadedException>(new AppControlBlockedException(AppControlBlock.Message));
         Assert.Contains("transcribe.dll", TranscriptionWorkerProtocol.LogText(error));
         Assert.Null(TranscriptionWorkerProtocol.LogText(new("invalid-operation", "Download this model first.")));
     }

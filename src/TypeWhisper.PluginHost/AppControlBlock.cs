@@ -55,8 +55,13 @@ public static class AppControlBlock
 }
 
 /// <summary>
-/// Windows blocked one of a plugin's native files; see <see cref="AppControlBlock"/>. It is an
-/// <see cref="InvalidOperationException"/>, as the worker's errors without a kind of their own are.
+/// Windows did not load one of a plugin's native files. The message is the app's own explanation, so every page may
+/// show it, also where a plugin's error text stays hidden. It is an <see cref="InvalidOperationException"/>, as the
+/// worker's errors without a kind of their own are.
 /// </summary>
-public sealed class AppControlBlockedException(string message, Exception? innerException = null)
+public abstract class PluginFileNotLoadedException(string message, Exception? innerException)
     : InvalidOperationException(message, innerException);
+
+/// <summary>Windows blocked one of a plugin's native files; see <see cref="AppControlBlock"/>.</summary>
+public sealed class AppControlBlockedException(string message, Exception? innerException = null)
+    : PluginFileNotLoadedException(message, innerException);

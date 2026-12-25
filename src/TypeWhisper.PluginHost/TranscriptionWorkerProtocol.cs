@@ -100,7 +100,7 @@ internal static class TranscriptionWorkerProtocol
         "timeout" => new TimeoutException(error.Message),
         // The plugin's text names the file for the log; the user is told why Windows did not load it.
         "app-control" => new AppControlBlockedException(AppControlBlock.Message, new InvalidOperationException(error.Message)),
-        "missing-vc-runtime" => new InvalidOperationException(MissingVisualCppRuntime.Message, new InvalidOperationException(error.Message)),
+        "missing-vc-runtime" => new MissingVisualCppRuntimeException(new InvalidOperationException(error.Message)),
         _ => new InvalidOperationException(error.Message)
     };
 

@@ -22,17 +22,24 @@ public sealed class PortablePackageTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
-    public async Task StagedPackageLoadsThroughTheHostWithoutNativeFiles()
+    public async Task StagedPackageLoadsThroughTheHostWithoutTheNativeRuntime()
     {
         var project = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", ".."));
         var manifest = PortablePluginPackage.ReadManifest(project);
-        var package = Path.Combine(project, "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", manifest.Id);
+        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
+        var package = Path.Combine(project, "bin", configuration, "portable-host", "Plugins", manifest.Id);
 
         Assert.True(File.Exists(Path.Combine(package, "THIRD-PARTY-NOTICES.md")));
         // transcribe.cpp and the model are downloaded on first use, never shipped.
         Assert.Empty(Directory.EnumerateFiles(package, "transcribe*.dll", SearchOption.AllDirectories));
         Assert.Empty(Directory.EnumerateFiles(package, "ggml*.dll", SearchOption.AllDirectories));
-        Assert.False(Directory.Exists(Path.Combine(package, "runtimes")));
+        // Release builds on Windows ship the Visual C++ runtime files transcribe.cpp needs, and no other native file.
+        string[] expected = configuration == "Release" && OperatingSystem.IsWindows()
+            ? ["msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll"] : [];
+        var runtimes = Path.Combine(package, "runtimes");
+        string[] shipped = Directory.Exists(runtimes)
+            ? Directory.GetFiles(runtimes, "*", SearchOption.AllDirectories).Select(file => Path.GetFileName(file).ToLowerInvariant()).ToArray() : [];
+        Assert.Equal(expected, shipped.Order(StringComparer.Ordinal));
 
         var host = new VocabularyHostServices(Path.Combine(_root, "data"));
         await using (var loaded = await PortablePluginPackage.LoadAsync(package, host, new(1, 3, 0)))

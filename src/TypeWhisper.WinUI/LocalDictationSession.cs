@@ -438,7 +438,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppDiagnostics.WriteFailure(AppDiagnostics.PluginStage("plugin.change.failed", id), ex);
-            var message = Loc.T("Plugin operation could not be completed ({0}). Check the plugin's configuration and try again.", ex.GetType().Name);
+            // A plugin's own error text may hold private data; the app's explanation of a file Windows did not load does not.
+            var message = ex is PluginFileNotLoadedException ? ex.Message
+                : Loc.T("Plugin operation could not be completed ({0}). Check the plugin's configuration and try again.", ex.GetType().Name);
             SetStatus(message, DictationPhase.Idle); return message;
         }
         finally { _gate.Release(); Changed?.Invoke(); }
