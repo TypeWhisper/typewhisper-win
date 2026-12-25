@@ -37,6 +37,16 @@ internal static partial class ModelTexts
     /// <summary>The name of a model without how its numbers are stored, such as “(Q4_K_M)”.</summary>
     internal static string Name(string name) => Stored().Replace(name, "");
 
+    /// <summary>
+    /// Why a model is not in use yet. The name of a .NET error helps nobody, so such a reason, or none at all, becomes
+    /// what happened and what to try next. The log keeps the error itself.
+    /// </summary>
+    internal static string Failure(string? reason) => string.IsNullOrWhiteSpace(reason) || Technical().IsMatch(reason)
+        ? Loc.T("This model could not be started. Try again, restart TypeWhisper or choose another model.") : reason;
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b\w+Exception\b")]
+    private static partial System.Text.RegularExpressions.Regex Technical();
+
     [System.Text.RegularExpressions.GeneratedRegex(@"\s*[(\[]I?Q\d+(_\w+)*[)\]]\s*$")]
     private static partial System.Text.RegularExpressions.Regex Stored();
 

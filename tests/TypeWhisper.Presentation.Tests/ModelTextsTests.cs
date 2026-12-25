@@ -79,6 +79,16 @@ public sealed class ModelTextsTests : IDisposable
         Assert.False(entry.Matches("ultra cloud"));
     }
 
+    [Theory]
+    [InlineData("Plugin operation could not be completed (InvalidOperationException). Check the plugin's configuration and try again.")]
+    [InlineData("")]
+    [InlineData(null)]
+    public void AFailureNeverNamesATechnicalError(string? reason) =>
+        Assert.Equal("This model could not be started. Try again, restart TypeWhisper or choose another model.", ModelTexts.Failure(reason));
+
+    [Fact]
+    public void AFailureKeepsAReasonThatHelps() => Assert.Equal("Finish dictation first.", ModelTexts.Failure("Finish dictation first."));
+
     [Fact]
     public void EveryStateHasAButtonOrAWord()
     {

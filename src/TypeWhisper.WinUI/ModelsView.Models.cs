@@ -267,9 +267,9 @@ internal sealed partial class ModelsView
         string? error;
         try { error = await action(); }
         catch (OperationCanceledException) { error = null; }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("models.action.failed", ex); error = ex.Message; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("models.action.failed", ex); error = ""; }
         finally { _working = null; }
-        if (error is not null && !_canceled) _notes[key] = error;
+        if (error is not null && !_canceled) _notes[key] = ModelTexts.Failure(error);
         _canceled = false;
         if (!IsLoaded) return;
         Refresh();

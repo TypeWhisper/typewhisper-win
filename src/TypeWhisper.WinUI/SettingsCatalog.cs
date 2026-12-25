@@ -101,15 +101,7 @@ internal static partial class SettingsCatalog
         Choice("Recorder", "RecorderOutputFormat", Loc.T("Audio format"), "WAV", ["WAV"], Loc.T("16 kHz mono WAV recording.")),
         Choice("Recorder", "RecorderTrackMode", Loc.T("Tracks"), "Mixed", [Loc.Mark("Mixed")], Loc.T("Microphone and system audio are mixed into one mono track.")),
 
-        Text("Files & recovery", "FileTranscriptionEngineOverride", Loc.T("File transcription engine"), "", Loc.T("Empty uses the default engine.")),
-        Text("Files & recovery", "FileTranscriptionModelOverride", Loc.T("File transcription model")),
         Choice("Files & recovery", "DictationRecoveryRetentionDays", Loc.T("Keep recovery audio"), "30 days", [Loc.Mark("Delete immediately"), Loc.Mark("7 days"), Loc.Mark("30 days"), Loc.Mark("90 days"), Loc.Mark("Forever")]),
-        Toggle("Files & recovery", "DictationRecoveryAutomaticFallbackEnabled", Loc.T("Automatic transcription fallback")),
-        Text("Files & recovery", "DictationRecoveryEngineId", Loc.T("Recovery engine")),
-        Text("Files & recovery", "DictationRecoveryModelId", Loc.T("Recovery model")),
-        Choice("Files & recovery", "DictationRecoveryLanguage", Loc.T("Recovery language"), "Automatic", [Loc.Mark("Automatic"), Loc.Mark("English"), Loc.Mark("German"), Loc.Mark("French"), Loc.Mark("Spanish")]),
-        Choice("Files & recovery", "DictationRecoveryTask", Loc.T("Recovery task"), "Transcribe", [Loc.Mark("Transcribe"), Loc.Mark("Translate")]),
-        Toggle("Files & recovery", "WorkflowRequestRecoveryEnabled", Loc.T("Recover failed workflow requests"), true),
 
         Toggle("Privacy", "SaveToHistoryEnabled", Loc.T("Save to history"), true),
         Toggle("Privacy", "SaveHistoryAudio", Loc.T("Keep dictation audio")),
@@ -283,7 +275,7 @@ internal static partial class SettingsCatalog
         "SelectedMicrophoneDevice" => "microphone",
         "RecorderSystemAudioDeviceId" or "AudioDuckingLevel" or "SpokenFeedbackProviderId" => "speaker",
         "UiLanguage" or "Language" or "TranslationTargetLanguage"
-            or "EnglishOutputVariant" or "GermanOutputVariant" or "DictationRecoveryLanguage"
+            or "EnglishOutputVariant" or "GermanOutputVariant"
             or "WatchFolderLanguage" or "VocabularyBoostingEnabledPackIds"
             or "VocabularyBoostingSelectedIndustryPresetId" => "dictionary",
         "SelectedModelId" or "LocalModelAcceleration" => "chip",
@@ -292,7 +284,7 @@ internal static partial class SettingsCatalog
             or "DictationRecoveryRetentionDays" or "HistoryRetentionMode" or "HistoryRetentionMinutes" => "history",
         "LiveTranscriptionFontSize" or "SpokenFormattingProfiles" => "text",
         "RecorderOutputFormat" or "WatchFolderOutputFormat" => "file",
-        "TranscriptionTask" or "RecorderTranscriptionTask" or "DictationRecoveryTask" => "workflow",
+        "TranscriptionTask" or "RecorderTranscriptionTask" => "workflow",
         "RecorderTrackMode" => "layout",
         "InterfaceTheme" => "desktop",
         "Mode" or "CancellationBehavior" => "microphone",
