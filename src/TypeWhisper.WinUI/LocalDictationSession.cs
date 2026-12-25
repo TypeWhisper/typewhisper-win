@@ -933,7 +933,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _target = adoptEarlyCapture ? _earlyTarget : NativeMethods.GetForegroundWindow();
                 NativeMethods.GetWindowThreadProcessId(_target, out var processId);
                 _setupOutputAtStart = processId == Environment.ProcessId ? SetupTestTarget?.Invoke(_target) : null;
-                if (_target == IntPtr.Zero || (processId == Environment.ProcessId && _setupOutputAtStart is null))
+                _pageOutputAtStart = adoptEarlyCapture ? _earlyPageOutput : PageOutputFor(_target);
+                if (_target == IntPtr.Zero || (processId == Environment.ProcessId && !StaysInTypeWhisper))
                 {
                     AppDiagnostics.Write("dictation.no-target");
                     SetStatus(Loc.T("Focus a text field in another app, then press {0}.", Shortcut));
@@ -1024,7 +1025,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 // A plugin that delivers the dictation itself has no field to lock: a game's chat field only exists once
                 // the chat is open, and UI Automation queries against games only fail slowly.
                 // Neither does a workflow known by now that sends the text to another app.
-                if (OutputPreferences.Current is { AutoPaste: true, LockPasteToFocusedField: true } && _setupOutputAtStart is null
+                if (OutputPreferences.Current is { AutoPaste: true, LockPasteToFocusedField: true } && !StaysInTypeWhisper
                     && (workflow ?? (ruleMatched ? _workflowAtStart : null))?.TargetApp is null
                     && await DictationTargetPlanAsync() is null)
                     _originalField = await OriginalDictationField.CaptureAsync(_target, processId, _operationCancellation.Token);
@@ -1221,7 +1222,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             var delivery = new DictationOutputDelivery(_history);
             _targetAppMissing = null;
             AppDiagnostics.Write("delivery.begin");
-            var outcome = await delivery.DeliverAsync(record, processed.WorkflowError is null && !_reviewAfterTargetChange ? _outputAtStart : _outputAtStart with { AutoPaste = false },
+            var outcome = PageOutput is { } page ? await DeliverToPageAsync(page, delivery, record, samples)
+                : await delivery.DeliverAsync(record, processed.WorkflowError is null && !_reviewAfterTargetChange ? _outputAtStart : _outputAtStart with { AutoPaste = false },
                 () => OutputPreferences.Current, async () =>
                 {
                     // Recheck after waiting: settings can change while modifiers are held.

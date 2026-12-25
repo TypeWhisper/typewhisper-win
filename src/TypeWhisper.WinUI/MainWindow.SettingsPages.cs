@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
@@ -13,6 +14,7 @@ public sealed partial class MainWindow
     private Grid? _workflowsPage;
     private TextBox? _workflowSearch;
     private HomeView? _home;
+    private readonly DictationPageOutput _homeDictation = new();
     private ActivityView? _statistics;
     private SyncBackupView? _backup;
     private Grid? _backupPage;
@@ -24,6 +26,8 @@ public sealed partial class MainWindow
 
     private void InitializeSettingsPages()
     {
+        // A dictation that starts on Home shows its text there.
+        _dictation.PageTarget = window => _settingsWindow?.ShowsPage("Home", window) == true ? _homeDictation : null;
         var page = _workflowsPage = new Grid();
         var search = _workflowSearch = new TextBox { MinHeight = 36, Padding = new Thickness(12, 8, 12, 8), Style = (Style)Application.Current.Resources["SearchTextBoxStyle"] };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, Loc.T("Search workflows"));
@@ -70,7 +74,7 @@ public sealed partial class MainWindow
                 if (_home is null)
                 {
                     _home = new HomeView();
-                    _home.Connect(_dictation.HistoryReader, () => _dictation.Shortcut);
+                    _home.Connect(_dictation.HistoryReader, () => _dictation.Shortcut, _homeDictation);
                     _home.NavigateRequested += NavigateFromSettingsPage;
                     _home.OpenRecordRequested += id => OpenHistory(id);
                 }

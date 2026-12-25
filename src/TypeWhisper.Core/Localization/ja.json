@@ -3342,5 +3342,6 @@
   "Speech recognition missing": "音声認識がありません",
   "No shortcut yet": "ショートカット未設定",
   "Shortcut paused": "ショートカット一時停止中",
-  "Not set": "未設定"
+  "Not set": "未設定",
+  "Shown on Home.": "ホームに表示しました。"
 }

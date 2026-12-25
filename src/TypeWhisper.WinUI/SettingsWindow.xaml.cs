@@ -45,6 +45,10 @@ public sealed partial class SettingsWindow : Window
         "Integrations" or DiscoverCategory => Loc.T("Plugins"),
         _ => Loc.T(category)
     };
+    /// <summary>Whether this window shows the page, with nothing over it and no text field that would take the text.</summary>
+    internal bool ShowsPage(string category, IntPtr window) => WinRT.Interop.WindowNative.GetWindowHandle(this) == window
+        && _currentCategory == category && !_searchActive && SetupHost.Child is null
+        && FocusManager.GetFocusedElement(SettingsRoot.XamlRoot) is not (TextBox or PasswordBox or RichEditBox);
     internal void SetIntegrationsContent(UIElement content) => IntegrationsHost.Child = content;
     internal void DetachIntegrationsContent() => IntegrationsHost.Child = null;
     internal Func<bool>? NavigateIntegrationBack { get; set; }

@@ -27,6 +27,7 @@ internal sealed partial class LocalDictationSession
         try
         {
             _earlyTarget = NativeMethods.GetForegroundWindow();
+            _earlyPageOutput = PageOutputFor(_earlyTarget);
             // A plugin's indicator belongs to the dictation it accepted; this one is decided again once it is adopted.
             ResetDictationTarget();
             _earlyStopSamples = null;
