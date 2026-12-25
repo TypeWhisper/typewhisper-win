@@ -12,6 +12,23 @@ public sealed class BackupRestoreServiceTests : IDisposable
 {
     private readonly string _directory = Path.Combine(Path.GetTempPath(), $"typewhisper-backup-tests-{Guid.NewGuid():N}");
 
+    // A date from the backup could be older than a deletion in the sync folder, which would remove the entry again.
+    [Fact]
+    public async Task RestoredDictionaryEntriesAndSnippetsGetTheCurrentDate()
+    {
+        var old = new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var source = CreateProfile("source-dates");
+        source.Dictionary.AddEntry(new DictionaryEntry { Id = "word", EntryType = DictionaryEntryType.Term, Original = "word", CreatedAt = old, UpdatedAt = old });
+        source.Snippets.AddSnippet(new Snippet { Id = "snippet", Trigger = "trigger", Replacement = "text", CreatedAt = old, UpdatedAt = old });
+        var json = await source.Backup.ExportAsync();
+        var destination = CreateProfile("destination-dates"); var before = DateTime.UtcNow;
+
+        Assert.True((await destination.Backup.ImportAsync(json)).Success);
+
+        Assert.InRange(Assert.Single(destination.Dictionary.Entries).UpdatedAt, before, DateTime.UtcNow);
+        Assert.InRange(Assert.Single(destination.Snippets.Snippets).UpdatedAt, before, DateTime.UtcNow);
+    }
+
     [Fact]
     public async Task BackupRejectsRegexPatternsWithLiteralLineBreaksBeforeChangingCatalogs()
     {

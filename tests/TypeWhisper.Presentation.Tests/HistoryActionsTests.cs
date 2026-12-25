@@ -59,6 +59,25 @@ public sealed class HistoryActionsTests : IDisposable
         Assert.Null(restarted.Records.Single().InboxCompletedAt);
     }
 
+    // The entry came from a device whose clock runs ahead. A change dated before it would lose on every other device.
+    [Fact]
+    public async Task ChangesOfAnEntryDatedAheadAreNewerThanIt()
+    {
+        var service = Create(); var actions = new HistoryActions(service);
+        var ahead = DateTime.UtcNow.Date.AddHours(DateTime.UtcNow.Hour + 2);
+        Assert.True(service.TryReplaceRecord(Record with { InboxState = HistoryWorkspace.InboxOpen, ContentUpdatedAt = ahead, InboxUpdatedAt = ahead.AddMinutes(1) }));
+
+        Assert.Equal(ahead.AddMilliseconds(1), (await actions.EditAsync(Record.Id, "changed"))!.ContentUpdatedAt);
+        Assert.Equal(1, await actions.SetInboxCompletedAsync([Record.Id], completed: true));
+        Assert.Equal(ahead.AddMinutes(1).AddMilliseconds(1), service.Records.Single().InboxUpdatedAt);
+        Assert.True(service.Records.Single().InboxCompletedAt <= DateTime.UtcNow);
+
+        IReadOnlyDictionary<string, DateTime>? deleted = null;
+        actions.ExplicitlyDeleted += dates => deleted = dates;
+        Assert.True(await actions.DeleteAsync(Record.Id));
+        Assert.Equal(ahead.AddMinutes(1).AddMilliseconds(2), Assert.Single(deleted!).Value);
+    }
+
     [Fact]
     public async Task FailedDiskWritesDoNotChangeViewSnapshotOrReportSuccess()
     {

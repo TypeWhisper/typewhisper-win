@@ -49,11 +49,12 @@ public sealed class PersistedCloudFolderSync
 
     /// <summary>
     /// Exchanges operations and commits only if local catalogs still match the captured snapshot. A pass that
-    /// changed nothing leaves the catalogs and the preferences file alone.
+    /// changed nothing leaves the catalogs and the preferences file alone. What this device wrote to the folder is
+    /// remembered as soon as it is there, even if the rest of the pass fails.
     /// </summary>
     /// <param name="canUseSync">Rechecked before publication so access loss cannot commit remote changes.</param>
     /// <param name="publish">Optional host dispatcher; run the action and refresh live consumers before returning.</param>
-    /// <param name="ct">Cancellation prevents local publication and advances no sync state.</param>
+    /// <param name="ct">Cancellation prevents local publication. Only what is already in the folder counts as sent.</param>
     public async Task<CloudFolderSyncResult> SyncAsync(Func<bool> canUseSync, Func<Action, bool, Task>? publish = null, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
@@ -80,8 +81,15 @@ public sealed class PersistedCloudFolderSync
             }
             // Installed term packs share dictionary.json, so they count toward its size limit.
             var packEntries = buffer.Dictionary.Count(entry => !BufferStore.Personal(entry));
+            void SaveProgress()
+            {
+                savedState = CloudFolderSyncJson.Serialize(state with { LastSyncAt = null });
+                // A copy, because the pass goes on changing its state.
+                preferences = preferences with { State = CloudFolderSyncJson.Deserialize<CloudFolderSyncState>(CloudFolderSyncJson.Serialize(state)) };
+                Save(preferences); Preferences = preferences;
+            }
             var result = await Task.Run(() => CloudFolderSyncEngine.SyncAsync(preferences.Folder, buffer, state,
-                new PaidEntitlements(true), cancellationToken: ct, reservedDictionaryItems: packEntries), ct).ConfigureAwait(false);
+                new PaidEntitlements(true), cancellationToken: ct, reservedDictionaryItems: packEntries, saveProgress: SaveProgress), ct).ConfigureAwait(false);
             var stateUnchanged = !buffer.DictionaryChanged && !buffer.SnippetsChanged
                 && savedState == CloudFolderSyncJson.Serialize(state with { LastSyncAt = null });
             void Commit()
@@ -91,9 +99,31 @@ public sealed class PersistedCloudFolderSync
                 using var mutation = ProfileMutationCoordinator.Enter();
                 if (!Same(dictionaryBytes, Read(dictionaryPath)) || !Same(snippetBytes, Read(snippetsPath)))
                     throw new InvalidOperationException(Loc.T("Local entries changed during sync. They were kept; synchronize again."));
-                // Atomic per catalog. If a later write fails, leave progress unchanged; replay is idempotent.
-                if (buffer.DictionaryChanged) AtomicFileWriter.WriteAllText(dictionaryPath, JsonSerializer.Serialize(buffer.Dictionary, Json));
-                if (buffer.SnippetsChanged) AtomicFileWriter.WriteAllText(snippetsPath, JsonSerializer.Serialize(buffer.Snippets, Json));
+                // An entry removed by another device's deletion is forgotten before it leaves the catalog. If the app ended in
+                // between, the next pass would take it for deleted here and remove it again from devices that added it anew.
+                var known = preferences.State?.KnownLocalItemIds ?? [];
+                var removed = known.Except(state.KnownLocalItemIds).ToArray();
+                void SaveKnown(IEnumerable<string> ids)
+                {
+                    preferences = preferences with { State = preferences.State! with { KnownLocalItemIds = ids.ToHashSet(StringComparer.Ordinal) } };
+                    Preferences = preferences; Save(preferences);
+                }
+                var dictionarySaved = false;
+                try
+                {
+                    if (removed.Length > 0) SaveKnown(known.Except(removed));
+                    // Atomic per catalog. If a later write fails, leave the rest of the progress unchanged; replay is idempotent.
+                    if (buffer.DictionaryChanged) AtomicFileWriter.WriteAllText(dictionaryPath, JsonSerializer.Serialize(buffer.Dictionary, Json));
+                    dictionarySaved = true;
+                    if (buffer.SnippetsChanged) AtomicFileWriter.WriteAllText(snippetsPath, JsonSerializer.Serialize(buffer.Snippets, Json));
+                }
+                catch when (removed.Length > 0)
+                {
+                    // What is still in its catalog is known again, or deleting it here would not reach the other devices.
+                    try { SaveKnown(known.Except(removed.Where(id => dictionarySaved && !id.StartsWith("snippet:", StringComparison.Ordinal)))); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { System.Diagnostics.Trace.TraceWarning("Sync progress was not saved: {0}", ex.Message); }
+                    throw;
+                }
                 // Save flushes to disk on the publishing thread, usually the UI thread; a pass that changed nothing skips it.
                 if (stateUnchanged) return;
                 var next = preferences with { State = state };

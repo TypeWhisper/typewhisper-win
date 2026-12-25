@@ -734,7 +734,7 @@ public class DictionaryServiceTests : IDisposable
     [Fact]
     public void UpdateEntry_KeepsUpdatedAtMonotonic()
     {
-        var futureUpdatedAt = new DateTime(2100, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var futureUpdatedAt = DateTime.UtcNow.Date.AddHours(DateTime.UtcNow.Hour + 2);
         _sut.AddEntry(new DictionaryEntry
         {
             Id = "1",
@@ -745,7 +745,7 @@ public class DictionaryServiceTests : IDisposable
 
         _sut.UpdateEntry(_sut.Entries[0] with { Original = "React.js" });
 
-        Assert.Equal(futureUpdatedAt.AddTicks(1), _sut.Entries[0].UpdatedAt);
+        Assert.Equal(futureUpdatedAt.AddMilliseconds(2), _sut.Entries[0].UpdatedAt);
     }
 
     [Fact]
