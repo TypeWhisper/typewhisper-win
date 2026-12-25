@@ -38,6 +38,51 @@ public sealed class HistoryAudioStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ReadersSeeTheSavedHistoryWhileAnotherSaveRuns()
+    {
+        var service = Service();
+        Assert.True(Add(service, "first").Saved);
+        using var saving = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        var save = Task.Run(() => service.TryAddRecordWithAudio(Record("second"), Samples, 16000, () =>
+        {
+            saving.Set();
+            return finish.Wait(TimeSpan.FromSeconds(60));
+        }));
+        try
+        {
+            Assert.True(saving.Wait(TimeSpan.FromSeconds(60)));
+            var read = Task.Run(() => (service.Records, Found: service.Search("final").Count, service.TotalWords, Apps: service.GetDistinctApps().Count));
+            Assert.Same(read, await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(30))));
+            var before = (await read).Records;
+            Assert.Equal("first", Assert.Single(before).Id);
+            Assert.Equal(1, (await read).Found);
+            finish.Set();
+            Assert.True((await save).Saved);
+            // A list handed out earlier stays as it was.
+            Assert.Equal("first", Assert.Single(before).Id);
+            Assert.Equal(["second", "first"], service.Records.Select(record => record.Id));
+        }
+        finally { finish.Set(); }
+    }
+
+    [Fact]
+    public async Task SavesAtTheSameTimeLoseNoEntry()
+    {
+        var service = Service();
+        var ids = Enumerable.Range(0, 40).Select(index => "entry-" + index).ToArray();
+        await Parallel.ForEachAsync(ids, async (id, _) =>
+        {
+            await Task.Yield();
+            Assert.True(Add(service, id).Saved);
+            Assert.Contains(service.Records, record => record.Id == id);
+        });
+        Assert.Equal(ids.Order(), service.Records.Select(record => record.Id).Order());
+        Assert.Equal(service.Records.Select(record => record.Id), Service().Records.Select(record => record.Id));
+        Assert.Equal(ids.Length, service.TotalRecords);
+    }
+
+    [Fact]
     public void AudioOffCreatesNoAudioDirectoryAndDoesNotGrantLaterPermission()
     {
         var service = Service();
