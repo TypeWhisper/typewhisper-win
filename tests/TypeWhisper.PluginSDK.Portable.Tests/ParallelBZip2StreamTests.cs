@@ -7,7 +7,7 @@ namespace TypeWhisper.PluginSDK.Portable.Tests;
 public sealed class ParallelBZip2StreamTests : IDisposable
 {
     private const long Maximum = 64 * 1024 * 1024;
-    private readonly string _path = Path.Combine(Path.GetTempPath(), "parallel-bzip2-test-" + Guid.NewGuid());
+    private readonly string _path = Path.Join(Path.GetTempPath(), "parallel-bzip2-test-" + Guid.NewGuid());
 
     // Compressing takes most of the time, so the tests share the streams.
     private static readonly Lazy<(byte[] Content, byte[] Compressed)[]> Samples = new(() =>
