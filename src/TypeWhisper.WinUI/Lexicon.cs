@@ -159,6 +159,9 @@ internal sealed class Lexicon
         { return LastError = Loc.T("Import canceled: {0}", ex.Message); }
     }
 
+    /// <summary>What the last successful import did with the entries of its file.</summary>
+    internal (int Added, int Skipped) LastImport { get; private set; }
+
     internal string? Import(string json, bool snippets, bool replace)
     {
         if ((snippets ? _snippetLoadError : _loadError) is { } loadError) return LastError = loadError;
@@ -168,15 +171,21 @@ internal sealed class Lexicon
             {
                 if (_snippets is null) return LastError = Loc.T("Persistent snippets are unavailable.");
                 var imported = LexiconTransfer.ReadSnippets(json);
-                SnippetCatalogTransaction.Update(_snippetPath!, current => LexiconTransfer.MergeSnippets(current, imported, replace));
-                ReloadSnippets();
+                var counts = (Added: 0, Skipped: 0);
+                SnippetCatalogTransaction.Update(_snippetPath!, current =>
+                {
+                    var result = LexiconTransfer.ImportSnippets(current, imported, replace);
+                    counts = (result.Added, result.Skipped);
+                    return result.Entries;
+                });
+                ReloadSnippets(); LastImport = counts;
             }
             else
             {
                 if (_dictionary is null) return LastError = Loc.T("Persistent dictionary is unavailable.");
-                var next = LexiconTransfer.MergeDictionary(_dictionary.Entries, LexiconTransfer.ReadDictionary(json), replace);
-                if (!_dictionary.TryReplaceAll(next)) return LastError = DictionarySaveError(Loc.T("Could not save imported dictionary. Existing entries are unchanged."));
-                RefreshDictionary();
+                var result = LexiconTransfer.ImportDictionary(_dictionary.Entries, LexiconTransfer.ReadDictionary(json), replace);
+                if (!_dictionary.TryReplaceAll(result.Entries)) return LastError = DictionarySaveError(Loc.T("Could not save imported dictionary. Existing entries are unchanged."));
+                RefreshDictionary(); LastImport = (result.Added, result.Skipped);
             }
             return LastError = null;
         }
@@ -246,7 +255,7 @@ internal sealed class Lexicon
                     if (existing is null && wasExisting) throw new InvalidOperationException(Loc.T("This snippet was deleted elsewhere. Reopen the list before creating it again."));
                     var entry = (existing ?? new Snippet { Id = draft.Id.ToString(), Trigger = key, Replacement = draft.Value })
                         with { Trigger = key, Replacement = draft.Value, Tags = normalized.Tags, CaseSensitive = draft.CaseSensitive, IsEnabled = draft.Enabled, UpdatedAt = DateTime.UtcNow };
-                    return LexiconTransfer.MergeSnippets(current.Where(item => item.Id != entry.Id).ToArray(), [entry], replace: false);
+                    return LexiconTransfer.AddSnippet(current.Where(item => item.Id != entry.Id).ToArray(), entry);
                 });
                 ReloadSnippets(); LastError = null; return null;
             }

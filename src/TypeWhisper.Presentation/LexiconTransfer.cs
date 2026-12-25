@@ -4,8 +4,12 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Services;
+using TypeWhisper.Core.Services.Sync;
 
 namespace TypeWhisper.Presentation;
+
+/// <summary>The catalog after an import, with how many entries of the file were taken over and how many exist already.</summary>
+public sealed record LexiconImport<T>(T[] Entries, int Added, int Skipped);
 
 /// <summary>Strict, loss-aware JSON transfer for personal dictionary entries and snippets.</summary>
 public static class LexiconTransfer
@@ -54,20 +58,71 @@ public static class LexiconTransfer
     /// <summary>Serializes complete Windows snippets, retaining IDs, tags, timestamps and counters.</summary>
     public static string WriteSnippets(IReadOnlyList<Snippet> entries) => JsonSerializer.Serialize(entries, Options);
 
-    /// <summary>Builds an additive or replacement personal dictionary; installed pack entries remain unchanged.</summary>
-    public static DictionaryEntry[] MergeDictionary(IReadOnlyList<DictionaryEntry> current, IReadOnlyList<DictionaryEntry> imported, bool replace)
+    /// <summary>
+    /// Adds the entries that are missing from the personal dictionary, or replaces it. Installed pack entries remain
+    /// unchanged. New and changed entries get the current date, because one from the file could be older than a
+    /// deletion in the sync folder, which would remove the entry again.
+    /// </summary>
+    public static LexiconImport<DictionaryEntry> ImportDictionary(IReadOnlyList<DictionaryEntry> current, IReadOnlyList<DictionaryEntry> imported, bool replace)
     {
         ValidateDictionary(imported);
-        var personal = current.Where(entry => !entry.Id.StartsWith("pack:", StringComparison.Ordinal)).ToArray();
-        var next = (replace ? imported : personal.Concat(imported)).ToArray();
-        ValidateDictionary(next);
-        return current.Where(entry => entry.Id.StartsWith("pack:", StringComparison.Ordinal)).Concat(next).ToArray();
+        var packs = current.Where(entry => entry.Id.StartsWith("pack:", StringComparison.Ordinal)).ToArray();
+        var personal = current.Except(packs).ToArray();
+        var result = Import(personal, imported, replace,
+            // As on the Mac: the same type and phrase, whatever its case. Regular expressions must match exactly.
+            entry => entry.EntryType == DictionaryEntryType.Correction && entry.IsRegex ? "regex:" + entry.Original : null,
+            entry => $"{(int)entry.EntryType}:{entry.Original}",
+            entry => UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex),
+            entry => entry.Id, entry => entry.UpdatedAt,
+            (entry, id, updatedAt) => entry with { Id = id, UpdatedAt = updatedAt },
+            (local, entry) => local with { Id = entry.Id, UsageCount = entry.UsageCount, CreatedAt = entry.CreatedAt, UpdatedAt = entry.UpdatedAt } == entry);
+        ValidateDictionary(result.Entries);
+        return result with { Entries = [.. packs, .. result.Entries] };
     }
 
-    /// <summary>Builds an additive or replacement snippet list; duplicate IDs or conflicting triggers abort.</summary>
-    public static Snippet[] MergeSnippets(IReadOnlyList<Snippet> current, IReadOnlyList<Snippet> imported, bool replace)
+    /// <summary>Adds the snippets that are missing, or replaces the list, with the dates <see cref="ImportDictionary"/> describes.</summary>
+    public static LexiconImport<Snippet> ImportSnippets(IReadOnlyList<Snippet> current, IReadOnlyList<Snippet> imported, bool replace)
     {
-        var next = (replace ? imported : current.Concat(imported)).ToArray();
+        ValidateSnippets(imported);
+        var result = Import(current, imported, replace, _ => null, entry => entry.Trigger, entry => UserDataSyncIdentity.SnippetItemId(entry.Trigger),
+            entry => entry.Id, entry => entry.UpdatedAt,
+            (entry, id, updatedAt) => entry with { Id = id, UpdatedAt = updatedAt },
+            (local, entry) => local with { Id = entry.Id, UsageCount = entry.UsageCount, CreatedAt = entry.CreatedAt, UpdatedAt = entry.UpdatedAt } == entry);
+        ValidateSnippets(result.Entries);
+        return result;
+    }
+
+    private static LexiconImport<T> Import<T>(IReadOnlyList<T> current, IReadOnlyList<T> imported, bool replace,
+        Func<T, string?> exactKey, Func<T, string> key, Func<T, string> syncId, Func<T, string> id, Func<T, DateTime> updatedAt,
+        Func<T, string, DateTime, T> with, Func<T, T, bool> sameContent)
+    {
+        var now = DateTime.UtcNow;
+        if (replace)
+        {
+            var local = current.ToLookup(syncId, StringComparer.Ordinal);
+            return new(imported.Select(entry =>
+            {
+                var existing = local[syncId(entry)].ToArray();
+                var unchanged = Array.Find(existing, item => sameContent(item, entry));
+                // The folder keeps milliseconds, so a change needs at least one more than the entry it replaces.
+                var next = existing.Select(item => updatedAt(item).ToUniversalTime().AddMilliseconds(1)).Append(now).Max();
+                return with(entry, id(entry), unchanged is null ? next : updatedAt(unchanged));
+            }).ToArray(), imported.Count, 0);
+        }
+
+        var exactKeys = current.Select(exactKey).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var keys = current.Where(entry => exactKey(entry) is null).Select(key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ids = current.Select(id).ToHashSet(StringComparer.Ordinal);
+        var added = imported.Where(entry => exactKey(entry) is { } exact ? !exactKeys.Contains(exact) : !keys.Contains(key(entry)))
+            // Another entry can have the ID, for example after the phrase was changed here.
+            .Select(entry => with(entry, ids.Add(id(entry)) ? id(entry) : Guid.NewGuid().ToString(), now)).ToArray();
+        return new([.. current, .. added], added.Length, imported.Count - added.Length);
+    }
+
+    /// <summary>Appends a snippet that is edited here; a duplicate ID or conflicting trigger aborts.</summary>
+    public static Snippet[] AddSnippet(IReadOnlyList<Snippet> current, Snippet entry)
+    {
+        Snippet[] next = [.. current, entry];
         ValidateSnippets(next);
         return next;
     }

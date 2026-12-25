@@ -1,5 +1,6 @@
 using System.Text.Json;
 using TypeWhisper.Core.Models;
+using TypeWhisper.Core.Services.Sync;
 using TypeWhisper.Presentation;
 using TypeWhisper.WinUI;
 using Xunit;
@@ -103,13 +104,15 @@ public sealed class LexiconTransferTests : IDisposable
     }
 
     [Fact]
-    public void AddRejectsConflictsAndReplacePreservesTermPacks()
+    public void AddSkipsExistingEntriesAndReplacePreservesTermPacks()
     {
         Directory.CreateDirectory(_directory);
         File.WriteAllText(DictionaryPath, LexiconTransfer.WriteDictionary([Word("existing", "Existing"), Word("pack:test:term", "Packed")]));
         var store = new Lexicon(DictionaryPath, SnippetPath);
         var import = LexiconTransfer.WriteDictionary([Word("new", "existing")]);
-        Assert.NotNull(store.Import(import, snippets: false, replace: false));
+        Assert.Null(store.Import(import, snippets: false, replace: false));
+        Assert.Equal((0, 1), store.LastImport);
+        Assert.Contains(store.Entries, entry => !entry.FromPack && entry.Key == "Existing");
         Assert.Equal(2, store.Entries.Count);
         Assert.Null(store.Import(import, snippets: false, replace: true));
         Assert.Equal(2, store.Entries.Count);
@@ -122,10 +125,104 @@ public sealed class LexiconTransferTests : IDisposable
     {
         var entry = Snippet("one", "signature") with { UsageCount = 9 };
         Assert.Equal(9, Assert.Single(LexiconTransfer.ReadSnippets(LexiconTransfer.WriteSnippets([entry]))).UsageCount);
-        Assert.Throws<JsonException>(() => LexiconTransfer.MergeSnippets([entry], [Snippet("two", "SIGNATURE")], false));
+        Assert.Throws<JsonException>(() => LexiconTransfer.AddSnippet([entry], Snippet("two", "SIGNATURE")));
         Assert.Throws<JsonException>(() => LexiconTransfer.ReadSnippets("[{\"Id\":\"s\",\"Trigger\":\"hello\",\"Replacement\":\"world\",\"Future\":true}]"));
         Assert.Throws<JsonException>(() => LexiconTransfer.ReadSnippets(LexiconTransfer.WriteSnippets([entry with { Replacement = "{date:%}" }])));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AddedEntriesGetTheCurrentDateAndExistingOnesStayAsTheyAre(bool snippets)
+    {
+        Directory.CreateDirectory(_directory);
+        // "renamed" has the ID that the file still uses for the phrase it had before.
+        File.WriteAllText(DictionaryPath, LexiconTransfer.WriteDictionary([Word("one", "Kept"), Word("two", "renamed")]));
+        File.WriteAllText(SnippetPath, LexiconTransfer.WriteSnippets([Snippet("one", "Kept"), Snippet("two", "renamed")]));
+        var store = new Lexicon(DictionaryPath, SnippetPath);
+        var before = DateTime.UtcNow;
+        Assert.Null(store.Import(snippets
+            ? LexiconTransfer.WriteSnippets([Snippet("one", "kept") with { Replacement = "other" }, Snippet("two", "before") with { UsageCount = 4 }, Snippet("three", "deleted")])
+            : LexiconTransfer.WriteDictionary([Word("one", "kept") with { IsEnabled = false }, Word("two", "before") with { UsageCount = 4 }, Word("three", "deleted")]),
+            snippets, replace: false));
+
+        Assert.Equal((2, 1), store.LastImport);
+        var entries = Read(snippets);
+        Assert.Equal(["Kept", "renamed", "before", "deleted"], entries.Select(entry => entry.Key));
+        Assert.Equal(4, entries.Select(entry => entry.Id).Distinct().Count());
+        Assert.Equal(["one", "two", "three"], new[] { entries[0].Id, entries[1].Id, entries[3].Id });
+        Assert.All(entries[..2], entry => Assert.Equal(SavedAt, entry.UpdatedAt));
+        Assert.All(entries[2..], entry => { Assert.InRange(entry.UpdatedAt, before, DateTime.UtcNow); Assert.Equal(SavedAt, entry.CreatedAt); });
+        Assert.Equal(4, entries[2].UsageCount);
+        Assert.Equal(new[] { true, true, true, true }, entries.Select(entry => entry.IsEnabled));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReplacingKeepsTheDateOfUnchangedEntriesAndRaisesThatOfChangedOnes(bool snippets)
+    {
+        Directory.CreateDirectory(_directory);
+        // Another device's clock can be a few minutes ahead.
+        var ahead = DateTime.UtcNow.AddMinutes(4);
+        File.WriteAllText(DictionaryPath, LexiconTransfer.WriteDictionary([Word("one", "same"), Word("two", "changed"), Word("three", "ahead") with { UpdatedAt = ahead }, Word("four", "gone")]));
+        File.WriteAllText(SnippetPath, LexiconTransfer.WriteSnippets([Snippet("one", "same"), Snippet("two", "changed"), Snippet("three", "ahead") with { UpdatedAt = ahead }, Snippet("four", "gone")]));
+        var store = new Lexicon(DictionaryPath, SnippetPath);
+        var old = SavedAt.AddYears(-1); var before = DateTime.UtcNow;
+        Assert.Null(store.Import(snippets
+            ? LexiconTransfer.WriteSnippets([Snippet("one", "same") with { CreatedAt = old, UpdatedAt = old, UsageCount = 3 }, Snippet("two", "changed") with { Tags = "mail" }, Snippet("three", "ahead") with { Tags = "mail" }])
+            : LexiconTransfer.WriteDictionary([Word("one", "same") with { CreatedAt = old, UpdatedAt = old, UsageCount = 3 }, Word("two", "changed") with { IsEnabled = false }, Word("three", "ahead") with { IsEnabled = false }]),
+            snippets, replace: true));
+
+        var entries = Read(snippets);
+        Assert.Equal(["same", "changed", "ahead"], entries.Select(entry => entry.Key));
+        Assert.Equal((SavedAt, old, 3), (entries[0].UpdatedAt, entries[0].CreatedAt, entries[0].UsageCount));
+        Assert.InRange(entries[1].UpdatedAt, before, DateTime.UtcNow);
+        Assert.Equal(ahead.AddMilliseconds(1), entries[2].UpdatedAt);
+    }
+
+    [Fact]
+    public void ImportedRegularExpressionsExistOnlyWithTheSamePattern()
+    {
+        DictionaryEntry Regex(string id, string pattern) => Word(id, pattern) with { EntryType = DictionaryEntryType.Correction, Replacement = "x", IsRegex = true };
+        var result = LexiconTransfer.ImportDictionary([Regex("one", @"\d"), Word("word", @"\S")], [Regex("a", @"\D"), Regex("b", @"\d"), Regex("c", @"\S")], replace: false);
+        Assert.Equal([@"\d", @"\S", @"\D", @"\S"], result.Entries.Select(entry => entry.Original));
+        Assert.Equal((2, 1), (result.Added, result.Skipped));
+    }
+
+    // The deletion is in the sync folder, and the export is older. Importing must bring the entry back everywhere.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ImportedEntryWinsAgainstItsEarlierDeletion(bool snippets, bool replace)
+    {
+        var cloud = Path.Combine(_directory, "cloud"); Directory.CreateDirectory(cloud);
+        PersistedCloudFolderSync Client(string name)
+        {
+            Directory.CreateDirectory(Path.Combine(_directory, name));
+            var client = new PersistedCloudFolderSync(Path.Combine(_directory, name)); client.Configure(cloud, true); return client;
+        }
+        var file = snippets ? "snippets.json" : "dictionary.json"; var export = Path.Combine(_directory, "export.json");
+        var store = new Lexicon(Path.Combine(_directory, "a", "dictionary.json"), Path.Combine(_directory, "a", "snippets.json"));
+        var (a, b) = (Client("a"), Client("b"));
+        var json = snippets ? LexiconTransfer.WriteSnippets([Snippet("one", "word")]) : LexiconTransfer.WriteDictionary([Word("one", "word")]);
+        Assert.Null(store.Import(json, snippets, replace: false)); await a.SyncAsync(() => true); await b.SyncAsync(() => true);
+        Assert.Null(store.Export(export, snippets)); Assert.Null(store.Import("[]", snippets, replace: true));
+        await a.SyncAsync(() => true); await b.SyncAsync(() => true);
+        Assert.Equal("[]", File.ReadAllText(Path.Combine(_directory, "b", file)));
+
+        await Task.Delay(5);
+        Assert.Null(store.Import(File.ReadAllText(export), snippets, replace));
+        await a.SyncAsync(() => true); await b.SyncAsync(() => true); await a.SyncAsync(() => true);
+
+        foreach (var device in new[] { "a", "b" }) Assert.Contains("\"word\"", File.ReadAllText(Path.Combine(_directory, device, file)));
+    }
+
+    private (string Id, string Key, bool IsEnabled, int UsageCount, DateTime CreatedAt, DateTime UpdatedAt)[] Read(bool snippets) => snippets
+        ? LexiconTransfer.ReadSnippets(File.ReadAllText(SnippetPath)).Select(entry => (entry.Id, entry.Trigger, entry.IsEnabled, entry.UsageCount, entry.CreatedAt, entry.UpdatedAt)).ToArray()
+        : LexiconTransfer.ReadDictionary(File.ReadAllText(DictionaryPath)).Select(entry => (entry.Id, entry.Original, entry.IsEnabled, entry.UsageCount, entry.CreatedAt, entry.UpdatedAt)).ToArray();
 
     [Fact]
     public void ImportWriteFailurePreservesInMemoryEntries()

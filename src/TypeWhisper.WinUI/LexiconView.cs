@@ -559,8 +559,8 @@ public sealed partial class LexiconView : UserControl
             if (_closing) return;
             var count = _store.PreviewImport(json, snippets);
             _notice.Text = snippets
-                ? Loc.T("Validated {0} snippets from {1}. Add rejects conflicts. Replace removes existing snippets. Term packs stay unchanged.", count, Path.GetFileName(file.Path))
-                : Loc.T("Validated {0} personal words and corrections from {1}. Add rejects conflicts. Replace removes existing personal words and corrections. Term packs stay unchanged.", count, Path.GetFileName(file.Path));
+                ? Loc.T("Validated {0} snippets from {1}. Add skips entries that already exist. Replace removes existing snippets. Term packs stay unchanged.", count, Path.GetFileName(file.Path))
+                : Loc.T("Validated {0} personal words and corrections from {1}. Add skips entries that already exist. Replace removes existing personal words and corrections. Term packs stay unchanged.", count, Path.GetFileName(file.Path));
             _actions.Children.Clear();
             _actions.Children.Add(Button(Loc.T("Cancel import"), () => { Render(); _notice.Text = Loc.T("Import canceled."); }));
             void Apply(bool replace)
@@ -568,7 +568,12 @@ public sealed partial class LexiconView : UserControl
                 if (_closing) return;
                 var error = _store.Import(json, snippets, replace);
                 if (error is not null) { _notice.Text = error; return; }
-                Render(); _notice.Text = snippets ? Loc.T("Imported {0} snippets. Saved for the next dictation.", count)
+                Render();
+                var (added, skipped) = _store.LastImport;
+                _notice.Text = !replace
+                    ? skipped > 0 ? Loc.T("Added {0} entries, skipped {1} that already exist. Saved for the next dictation.", added, skipped)
+                        : Loc.T("Added {0} entries. Saved for the next dictation.", added)
+                    : snippets ? Loc.T("Imported {0} snippets. Saved for the next dictation.", count)
                     : Loc.T("Imported {0} personal words and corrections. Saved for the next dictation.", count);
             }
             _actions.Children.Add(Button(Loc.T("Add entries"), () => Apply(false), primary: true));
