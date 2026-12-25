@@ -1,0 +1,73 @@
+using TypeWhisper.Core.Models;
+using TypeWhisper.Core.Services;
+using TypeWhisper.PluginHost;
+using TypeWhisper.Presentation;
+
+// args: profile directory, history entries, plugin ids. Synthetic data only. "--local <profile>" adds the Parakeet and vocabulary models.
+if (args[0] == "--local")
+{
+    var profile = Path.GetFullPath(args[1]); using var downloads = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+    var models = Path.Combine(profile, "PluginData", "com.typewhisper.sherpa-onnx", "Models", "parakeet-tdt-0.6b"); Directory.CreateDirectory(models);
+    await Parallel.ForEachAsync(new[] { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt" }, async (name, ct) =>
+    {
+        await using var input = await downloads.GetStreamAsync("https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/2bda32ec70b097a55adaa07d9a7173915b43cc78/" + name, ct);
+        await using var output = File.Create(Path.Combine(models, name)); await input.CopyToAsync(output, ct);
+    });
+    await new TypeWhisper.Plugin.ParakeetCtc.CtcModelAssets(downloads).EnsureAsync(Path.Combine(profile, "PluginData", "com.typewhisper.parakeet-ctc", "model"), default, Console.WriteLine);
+    new VocabularyHostServices(Path.Combine(profile, "PluginData", "com.typewhisper.sherpa-onnx")).SetSetting("SelectedModelId", "parakeet-tdt-0.6b");
+    new DictionaryService(Path.Combine(profile, "dictionary.json")).AddEntry(new() { Id = Guid.NewGuid().ToString(), EntryType = DictionaryEntryType.Term, Original = "TypeWhisper" });
+    return;
+}
+// "--select <profile> <provider> <plugin>": the saved dictation provider. "--api <profile>": the HTTP interface is on.
+if (args[0] == "--select")
+{
+    var dictation = new VocabularyHostServices(Path.Combine(Path.GetFullPath(args[1]), "Dictation"));
+    dictation.SetSetting("Provider", args[2]); dictation.SetSetting("ProviderPluginId", args[3]);
+    return;
+}
+if (args[0] == "--api")
+{
+    File.WriteAllText(Path.Combine(Path.GetFullPath(args[1]), "http-api.json"), "{\"Enabled\":true,\"Port\":8978,\"RequireAuthentication\":false,\"Version\":2}");
+    return;
+}
+// "--server <profile>": the configurable plugin talks to the test server below. "--serve": runs it.
+if (args[0] == "--server")
+{
+    new VocabularyHostServices(Path.Combine(Path.GetFullPath(args[1]), "PluginData", "com.typewhisper.openai-compatible")).SetSetting("profiles", new[]
+    { new { Id = "openai-compatible", Name = "Test server", BaseUrl = "http://127.0.0.1:9911", TranscriptionTransport = "batch", SelectedModelId = "test-asr", FetchedModels = new[] { new { Id = "test-asr", OwnedBy = "test" } } } });
+    return;
+}
+if (args[0] == "--serve")
+{
+    using var listener = new System.Net.HttpListener(); listener.Prefixes.Add("http://127.0.0.1:9911/"); listener.Start();
+    while (true)
+    {
+        var context = await listener.GetContextAsync();
+        await context.Request.InputStream.CopyToAsync(Stream.Null);
+        var body = System.Text.Encoding.UTF8.GetBytes(context.Request.Url!.AbsolutePath.EndsWith("models") ? "{\"data\":[{\"id\":\"test-asr\"}]}" : "{\"text\":\"This is the cloud text.\"}");
+        context.Response.ContentType = "application/json"; await context.Response.OutputStream.WriteAsync(body); context.Response.Close();
+    }
+}
+var root = Path.GetFullPath(args[0]); Directory.CreateDirectory(root);
+File.WriteAllText(Path.Combine(root, "setup.json"), "{\"Step\":0,\"Completed\":true}");
+File.WriteAllText(Path.Combine(root, "whats-new.json"), "{\"LastSeenContentVersion\":100000}");
+var words = "the quick brown fox jumps over a lazy dog while seven old friends drink warm tea near the river".Split(' ');
+var random = new Random(7);
+var records = Enumerable.Range(0, int.Parse(args[1])).Select(i =>
+{
+    var text = string.Join(' ', Enumerable.Range(0, random.Next(8, 60)).Select(_ => words[random.Next(words.Length)]));
+    var at = DateTime.UtcNow.AddMinutes(-10 - i);
+    return new TranscriptionRecord { Id = Guid.NewGuid().ToString(), RawText = text, FinalText = text, Timestamp = at, CreatedAt = at, SourceKind = "dictation", DurationSeconds = 5, EngineUsed = "test", AppProcessName = "notepad" };
+}).ToArray();
+Console.WriteLine("history " + new HistoryService(Path.Combine(root, "history.json")).TryReplaceAll(records));
+using var http = new HttpClient();
+var catalog = await new PortablePluginCatalog(http).FetchAsync();
+var store = new PortablePluginStore(Path.Combine(root, "PluginPackages"), new Version(1, 4, 2), http, id => new VocabularyHostServices(Path.Combine(root, "PluginData", id)));
+await store.InitializeAsync();
+foreach (var id in args.Skip(2))
+{
+    var entry = catalog.Single(e => e.Id == id);
+    var installed = await store.InstallAsync(entry);
+    new VocabularyHostServices(Path.Combine(root, "PluginData", id)).SetSetting("Enabled", true);
+    Console.WriteLine($"{id} {entry.Version} {installed} {store.InstalledVersion(id)}");
+}
