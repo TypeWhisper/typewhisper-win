@@ -341,13 +341,17 @@ public static partial class CloudFolderSyncEngine
     /// Dictionary entries outside the store snapshot, such as installed term packs, that count toward
     /// <see cref="MaxCatalogItems"/>.
     /// </param>
+    /// <param name="saveProgress">
+    /// Saves <paramref name="state"/>. Called before the first file of an unknown entry is written and again once all
+    /// files are in the folder, so a pass that ends early leaves a state that matches the folder.
+    /// </param>
     public static Task<CloudFolderSyncResult> SyncAsync(
         string folderPath,
         IUserDataSyncStore? store,
         CloudFolderSyncState state,
         PaidEntitlements entitlements,
         DateTime? now = null, CancellationToken cancellationToken = default,
-        int reservedDictionaryItems = 0)
+        int reservedDictionaryItems = 0, Action? saveProgress = null)
     {
         if (!entitlements.CanUseCloudFolderSync)
             throw new CloudFolderSyncNotEntitledException();
@@ -418,7 +422,35 @@ public static partial class CloudFolderSyncEngine
                     legacyRegexIds[id] = UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, true);
         }
         var localOperations = MakeLocalOperations(initialRecords, publicationState, legacyRegexIds, syncNow);
-        Write(localOperations, deviceOperationsPath, syncNow);
+        void Remember(IEnumerable<string> knownIds, IEnumerable<KeyValuePair<string, string>> versions)
+        {
+            state.KnownLocalItemIds = knownIds.ToHashSet(StringComparer.Ordinal);
+            state.ExportedItemVersions = versions.ToDictionary(StringComparer.Ordinal);
+            foreach (var (id, version) in postponedDeletions)
+            {
+                if (!state.KnownLocalItemIds.Add(id)) continue;
+                if (version is not null) state.ExportedItemVersions[id] = version;
+            }
+        }
+        if (localOperations.Count > 0)
+        {
+            // A new entry counts as known before its file can be in the folder. If the pass ends in between and the
+            // entry is deleted here, its deletion is published and the file cannot bring it back. It does not count
+            // as sent, so it is written again if it is still here.
+            var added = localOperations.Where(operation => operation.Kind == CloudFolderSyncOperationKind.Upsert &&
+                !publicationState.KnownLocalItemIds.Contains(operation.ItemId)).Select(operation => operation.ItemId).ToHashSet(StringComparer.Ordinal);
+            if (added.Count > 0)
+            {
+                Remember(publicationState.KnownLocalItemIds.Concat(added), publicationState.ExportedItemVersions
+                    .Where(pair => !added.Contains(pair.Key))
+                    .Concat(added.Select(id => KeyValuePair.Create(id, UnsentVersion))));
+                saveProgress?.Invoke();
+            }
+            Write(localOperations, deviceOperationsPath, syncNow);
+            // From here on the folder holds every local entry and deletion, whatever happens to the rest of the pass.
+            Remember(initialRecords.Keys, initialRecords.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Version)));
+            saveProgress?.Invoke();
+        }
         cancellationToken.ThrowIfCancellationRequested();
 
         // Changes dated implausibly far ahead would win every later conflict; they wait until their time comes.
@@ -431,29 +463,30 @@ public static partial class CloudFolderSyncEngine
             [UserDataSyncCollection.Dictionary] = initialSnapshot.DictionaryEntries.Count + Math.Max(0, reservedDictionaryItems),
             [UserDataSyncCollection.Snippets] = initialSnapshot.Snippets.Count
         };
-        var plan = MakeMutations(winners, initialRecords, state.DeviceId, state.AppliedOperationIds, localCounts, syncNow);
+        // Entries whose latest change was made here while this device's clock was wrong.
+        var editedHere = folder.Operations.Where(operation => operation.DeviceId == state.DeviceId && !IsPlausible(operation, syncNow))
+            .Select(operation => operation.ItemId).ToHashSet(StringComparer.Ordinal);
+        var plan = MakeMutations(winners, readable, initialRecords, state.DeviceId, state.AppliedOperationIds, editedHere, localCounts, syncNow);
         var mutations = plan.Mutations;
 
         cancellationToken.ThrowIfCancellationRequested();
+        var synchronizedRecords = initialRecords;
         if (mutations.Count > 0)
-            store.Apply(mutations);
-
-        var finalRecords = RecordsFrom(store.Snapshot());
-        state.KnownLocalItemIds = finalRecords.Keys.ToHashSet(StringComparer.Ordinal);
-        state.ExportedItemVersions = finalRecords.ToDictionary(
-            pair => pair.Key,
-            pair => pair.Value.Version,
-            StringComparer.Ordinal);
-        foreach (var (id, version) in postponedDeletions)
         {
-            if (!state.KnownLocalItemIds.Add(id)) continue;
-            if (version is not null) state.ExportedItemVersions[id] = version;
+            store.Apply(mutations);
+            // Entries added, edited or deleted here during the pass are not in the folder yet. Only what the pass itself
+            // changed is taken from the store, so those changes are published by the next pass.
+            var changedIds = mutations.Select(ItemId).ToHashSet(StringComparer.Ordinal);
+            synchronizedRecords = initialRecords.Where(pair => !changedIds.Contains(pair.Key))
+                .Concat(RecordsFrom(store.Snapshot()).Where(pair => changedIds.Contains(pair.Key)))
+                .ToDictionary(StringComparer.Ordinal);
         }
+        Remember(synchronizedRecords.Keys, synchronizedRecords.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Version)));
         // Publish metadata the sender left out and migrated v1 regex entries once.
         foreach (var mutation in mutations.OfType<UserDataSyncMutation.UpsertDictionary>())
         {
             var entry = mutation.Entry;
-            var itemId = UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex);
+            var itemId = ItemId(mutation);
             // An entry turned off for review here must not publish its off state back to its other devices.
             if (plan.HeldItemIds.Contains(itemId)) continue;
             if (entry.EntryType == UserDataSyncDictionaryEntryType.Term
@@ -477,6 +510,19 @@ public static partial class CloudFolderSyncEngine
             syncNow,
             plan.HeldItemIds.Count));
     }
+
+    // Never equals the version of an entry, so the entry is still sent. The prefix keeps corrections from being taken
+    // for ones that an older version synced.
+    private const string UnsentVersion = "dictionary-v3|unsent";
+
+    private static string ItemId(UserDataSyncMutation mutation) => mutation switch
+    {
+        UserDataSyncMutation.UpsertDictionary { Entry: var entry } => UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex),
+        UserDataSyncMutation.UpsertSnippet { Snippet: var snippet } => UserDataSyncIdentity.SnippetItemId(snippet.Trigger),
+        UserDataSyncMutation.DeleteDictionary delete => delete.ItemId,
+        UserDataSyncMutation.DeleteSnippet delete => delete.ItemId,
+        _ => throw new ArgumentOutOfRangeException(nameof(mutation))
+    };
 
     // Windows 1.3 and older derived some IDs from a key that differs from the Mac's (#836), such as Straße or が.
     // Forgetting the old ID of an entry that still exists keeps the switch from publishing a deletion for it. The
@@ -948,18 +994,26 @@ public static partial class CloudFolderSyncEngine
 
     private static MutationPlan MakeMutations(
         IReadOnlyDictionary<string, CloudFolderSyncOperation> winners,
+        IReadOnlyList<CloudFolderSyncOperation> readable,
         IReadOnlyDictionary<string, CloudFolderSyncRecord> localRecords,
         string localDeviceId,
         IReadOnlySet<string> appliedOperationIds,
+        IReadOnlySet<string> itemIdsEditedHere,
         IReadOnlyDictionary<UserDataSyncCollection, int> localCounts,
         DateTime now)
     {
         var plan = new MutationPlan([], new(StringComparer.Ordinal), new(StringComparer.Ordinal));
+        var byDate = new Lazy<ILookup<DateTime, CloudFolderSyncOperation>>(() => readable.ToLookup(operation => operation.UpdatedAt));
+        // An entry that took over a date far ahead from a wrong clock ignored later changes and still counted them as
+        // applied. The winner replaces it, unless the date comes from a change made here.
+        bool ReplacesFutureDate(CloudFolderSyncRecord? local) => local is not null &&
+            !CloudFolderSyncFiles.IsPlausible(local.UpdatedAt, now) && !itemIdsEditedHere.Contains(local.ItemId);
         var pending = winners.Values
             .OrderBy(operation => operation.ItemId, StringComparer.Ordinal)
-            .Where(operation => !appliedOperationIds.Contains(operation.OperationId))
             .Select(operation => (Operation: operation, Local: localRecords.GetValueOrDefault(operation.ItemId)))
-            .Where(pair => ShouldApply(pair.Operation, pair.Local, localDeviceId, now))
+            // An applied deletion still wins against older changes that arrive later, but it deletes nothing twice.
+            .Where(pair => !appliedOperationIds.Contains(pair.Operation.OperationId) || ReplacesFutureDate(pair.Local))
+            .Where(pair => ShouldApply(pair.Operation, pair.Local, byDate, localDeviceId, now))
             .ToArray();
         // Deletions make room before additions are counted against the catalog limit.
         var counts = new Dictionary<UserDataSyncCollection, int>(localCounts);
@@ -1050,6 +1104,7 @@ public static partial class CloudFolderSyncEngine
     private static bool ShouldApply(
         CloudFolderSyncOperation operation,
         CloudFolderSyncRecord? local,
+        Lazy<ILookup<DateTime, CloudFolderSyncOperation>> byDate,
         string localDeviceId,
         DateTime now)
     {
@@ -1065,7 +1120,29 @@ public static partial class CloudFolderSyncEngine
 
         if (operation.UpdatedAt != local.UpdatedAt) return false;
         if (FieldPresencePreference(operation.Dictionary, local.Dictionary) is { } presence) return presence;
-        return string.CompareOrdinal(operation.DeviceId, localDeviceId) > 0;
+        if (operation.DeviceId == localDeviceId || HasContentOf(operation, local, ignoreEnabled: false)) return false;
+        // At the same time every device takes the winner in the folder, whichever version it received first. Only a
+        // local change that is not in the folder competes with it under this device's ID.
+        return byDate.Value[local.UpdatedAt].Any(other => HasContentOf(other, local, ignoreEnabled: true)) ||
+            string.CompareOrdinal(operation.DeviceId, localDeviceId) > 0;
+    }
+
+    // Whether the entry here is what the operation holds. An entry turned off for review here still counts as the same.
+    private static bool HasContentOf(CloudFolderSyncOperation operation, CloudFolderSyncRecord local, bool ignoreEnabled)
+    {
+        if (operation.Kind != CloudFolderSyncOperationKind.Upsert) return false;
+        if (operation.Dictionary is { } received && local.Dictionary is { } current)
+        {
+            var (theirs, ours) = (ForLocalCatalog(received), ForLocalCatalog(current));
+            return theirs.EntryType == ours.EntryType && theirs.Original == ours.Original && theirs.Replacement == ours.Replacement &&
+                theirs.CaseSensitive == ours.CaseSensitive && theirs.IsRegex == ours.IsRegex &&
+                theirs.StoredCtcMinSimilarity(ours.CtcMinSimilarity) == ours.CtcMinSimilarity &&
+                (ignoreEnabled || theirs.IsEnabled == ours.IsEnabled || NeedsReview(theirs, current));
+        }
+        return operation.Snippet is { } theirSnippet && local.Snippet is { } ourSnippet &&
+            theirSnippet.Trigger.Trim() == ourSnippet.Trigger.Trim() && theirSnippet.Replacement == ourSnippet.Replacement &&
+            theirSnippet.CaseSensitive == ourSnippet.CaseSensitive && theirSnippet.Tags.SequenceEqual(ourSnippet.Tags) &&
+            (ignoreEnabled || theirSnippet.IsEnabled == ourSnippet.IsEnabled || NeedsReview(theirSnippet, ourSnippet));
     }
 
     private static bool Prefers(CloudFolderSyncOperation candidate, CloudFolderSyncOperation existing)
@@ -1170,8 +1247,6 @@ public static partial class CloudFolderSyncEngine
         public List<string> Paths { get; } = [];
         /// <summary>Whether a file was missing data, for example because it is not downloaded yet.</summary>
         public bool HasUnreadableFiles { get; set; }
-        /// <summary>Dictionary and snippet items that operations of a newer client name.</summary>
-        public HashSet<string> UnsupportedItemIds { get; } = new(StringComparer.Ordinal);
     }
 
     private static OperationFolder ReadOperations(string operationsPath, CancellationToken cancellationToken)
@@ -1202,11 +1277,7 @@ public static partial class CloudFolderSyncEngine
                     }
                     // Valid History, collections of newer clients and future schemas are not partial files.
                     if (!IsSupportedCollection(envelope.GetProperty("collection")) || envelope.GetProperty("schemaVersion").GetInt32() > 2)
-                    {
-                        var itemId = envelope.GetProperty("itemId").GetString()!;
-                        if (!itemId.StartsWith("history:", StringComparison.Ordinal)) folder.UnsupportedItemIds.Add(itemId);
                         continue;
-                    }
                     var operation = envelope.Deserialize<CloudFolderSyncOperation>(CloudFolderSyncJson.Options);
                     if (operation is not null && HasReadableOperationStructure(operation))
                     {

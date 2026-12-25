@@ -49,11 +49,12 @@ public sealed class PersistedCloudFolderSync
 
     /// <summary>
     /// Exchanges operations and commits only if local catalogs still match the captured snapshot. A pass that
-    /// changed nothing leaves the catalogs and the preferences file alone.
+    /// changed nothing leaves the catalogs and the preferences file alone. What this device wrote to the folder is
+    /// remembered as soon as it is there, even if the rest of the pass fails.
     /// </summary>
     /// <param name="canUseSync">Rechecked before publication so access loss cannot commit remote changes.</param>
     /// <param name="publish">Optional host dispatcher; run the action and refresh live consumers before returning.</param>
-    /// <param name="ct">Cancellation prevents local publication and advances no sync state.</param>
+    /// <param name="ct">Cancellation prevents local publication. Only what is already in the folder counts as sent.</param>
     public async Task<CloudFolderSyncResult> SyncAsync(Func<bool> canUseSync, Func<Action, bool, Task>? publish = null, CancellationToken ct = default)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
@@ -80,8 +81,15 @@ public sealed class PersistedCloudFolderSync
             }
             // Installed term packs share dictionary.json, so they count toward its size limit.
             var packEntries = buffer.Dictionary.Count(entry => !BufferStore.Personal(entry));
+            void SaveProgress()
+            {
+                savedState = CloudFolderSyncJson.Serialize(state with { LastSyncAt = null });
+                // A copy, because the pass goes on changing its state.
+                preferences = preferences with { State = CloudFolderSyncJson.Deserialize<CloudFolderSyncState>(CloudFolderSyncJson.Serialize(state)) };
+                Save(preferences); Preferences = preferences;
+            }
             var result = await Task.Run(() => CloudFolderSyncEngine.SyncAsync(preferences.Folder, buffer, state,
-                new PaidEntitlements(true), cancellationToken: ct, reservedDictionaryItems: packEntries), ct).ConfigureAwait(false);
+                new PaidEntitlements(true), cancellationToken: ct, reservedDictionaryItems: packEntries, saveProgress: SaveProgress), ct).ConfigureAwait(false);
             var stateUnchanged = !buffer.DictionaryChanged && !buffer.SnippetsChanged
                 && savedState == CloudFolderSyncJson.Serialize(state with { LastSyncAt = null });
             void Commit()

@@ -666,33 +666,45 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
     }
 
     [Fact]
-    public async Task OwnDeletionStaysWhileAnotherOperationOfItsItemRemains()
+    public async Task OwnWinningDeletionStaysEvenIfNothingElseIsLeftOfItsItem()
     {
         var entry = Entry("word", null, Date(10));
         WriteOwn(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, ItemId(entry), Own, Date(20), "delete"));
         var upsert = CloudFolderSyncOperation.UpsertDictionary(entry, ItemId(entry), "peer", "upsert");
         WritePeerOperation(upsert, "peer");
 
-        await SyncEmptyDevice(Date(20).AddDays(90));
         await SyncEmptyDevice(MuchLater);
         Assert.Equal(["delete"], OwnOperationIds());
 
+        // A device that was off since then still has the entry.
         File.Delete(Assert.Single(OperationFiles("peer")));
+        await SyncEmptyDevice(MuchLater);
+        Assert.Equal(["delete"], OwnOperationIds());
+    }
+
+    [Fact]
+    public async Task OwnDeletionGoesOnceANewerChangeSupersedesIt()
+    {
+        var entry = Entry("word", null, Date(30));
+        WriteOwn(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, ItemId(entry), Own, Date(20), "delete"));
+        WritePeerOperation(CloudFolderSyncOperation.UpsertDictionary(entry, ItemId(entry), "peer", "upsert"), "peer");
+
+        await SyncEmptyDevice(Date(20).AddDays(90));
+        Assert.Equal(["delete"], OwnOperationIds());
         await SyncEmptyDevice(MuchLater);
         Assert.Empty(OwnOperationIds());
     }
 
     [Fact]
-    public async Task OwnDeletionGoesOnlyAfterTheUpsertItOutweighs()
+    public async Task OwnUpsertGoesAndTheDeletionThatOutweighsItStays()
     {
         var entry = Entry("word", null, Date(10));
         WriteOwn(CloudFolderSyncOperation.UpsertDictionary(entry, ItemId(entry), Own, "upsert"));
         WriteOwn(CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, ItemId(entry), Own, Date(20), "delete"));
 
         await SyncEmptyDevice(MuchLater);
-        Assert.Equal(["delete"], OwnOperationIds());
         await SyncEmptyDevice(MuchLater);
-        Assert.Empty(OwnOperationIds());
+        Assert.Equal(["delete"], OwnOperationIds());
     }
 
     [Fact]
@@ -722,7 +734,7 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
     }
 
     [Fact]
-    public async Task LiteralStaysWhileItHidesAnOlderLegacyRegex()
+    public async Task OwnVersionOneCorrectionsAlwaysStay()
     {
         var literal = Entry(@"\d", "literal", Date(20));
         WriteOwn(CloudFolderSyncOperation.UpsertDictionary(literal, ItemId(literal), Own, "literal"));
@@ -733,9 +745,10 @@ public sealed class CloudFolderSyncMacParityTests : IDisposable
         await SyncEmptyDevice(MuchLater);
         Assert.Equal(["literal"], OwnOperationIds());
 
+        // Devices from before regex support look them up when they upgrade, also without the regex it hides.
         File.Delete(OperationFiles("peer").Single(file => file.EndsWith("regex.json", StringComparison.Ordinal)));
         await SyncEmptyDevice(MuchLater);
-        Assert.Empty(OwnOperationIds());
+        Assert.Equal(["literal"], OwnOperationIds());
     }
 
     [Fact]
