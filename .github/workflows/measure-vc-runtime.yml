@@ -4,67 +4,33 @@ on:
     branches: [seofood/measure-vc-runtime]
 permissions:
   contents: read
-  actions: read
 jobs:
-  check:
+  message:
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { project: WhisperCpp, plugin: com.typewhisper.whisper-cpp, engine: whisper-cpp, model: tiny }
-          - { project: VoxtralLocal, plugin: com.typewhisper.voxtral-local, engine: voxtral-local, model: voxtral-mini-4b-realtime-q4 }
-          - { project: GemmaLocal, plugin: com.typewhisper.gemma-local }
-          - { project: GitHubCopilot, plugin: com.typewhisper.github-copilot }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: seofood/plugin-vc-runtime
+          path: fix
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: tools
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
-      - run: dotnet restore plugins/TypeWhisper.Plugin.${{ matrix.project }}/TypeWhisper.Plugin.${{ matrix.project }}.csproj
-      - run: dotnet build plugins/TypeWhisper.Plugin.${{ matrix.project }}/portable.proj -c Release -v q
-      - name: Package check
-        run: |
-          $built = 'plugins/TypeWhisper.Plugin.${{ matrix.project }}/bin/Release/portable-host/Plugins'
-          python eng/native_runtime.py $built; if ($LASTEXITCODE) { exit 1 }
-          Compress-Archive -Path "$built/${{ matrix.plugin }}/*" -DestinationPath C:\built.zip
-      - run: dotnet build measure-start/prepare.csproj -c Release -v q
-      - if: matrix.engine
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: app-before
-          path: C:\before\current
-          run-id: 51789233197
-          github-token: ${{ github.token }}
-      - if: matrix.engine
-        name: Published and new package in the app, without the runtime
+      - run: dotnet publish fix/src/TypeWhisper.WinUI/TypeWhisper.WinUI.csproj -c Release -r win-x64 -p:Platform=x64 -p:Version=0.0.1 --self-contained false -o C:\before\current
+      - name: Published packages in the new app, without the runtime
         shell: powershell
+        working-directory: tools
         run: |
           function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
+          dotnet build measure-start/prepare.csproj -c Release -v q
           New-Item -ItemType File C:\before\.portable | Out-Null
-          prep C:\before\Data 1 ${{ matrix.plugin }}
-          prep --api C:\before\Data
-          prep --set C:\before\Data ${{ matrix.plugin }} selectedModel '${{ matrix.model }}'
-          Write-Output "######## published"
-          ./measure-start/engine.ps1 -Engine '${{ matrix.engine }}' -Model '${{ matrix.model }}' -States hide
-          ./measure-start/runtime.ps1 show
-          Remove-Item C:\before\Data\PluginPackages -Recurse -Force
-          prep --install C:\before\Data ${{ matrix.plugin }} C:\built.zip
-          Write-Output "######## new"
-          ./measure-start/engine.ps1 -Engine '${{ matrix.engine }}' -Model '${{ matrix.model }}' -States hide
-          ./measure-start/runtime.ps1 show
-      - if: "!matrix.engine"
-        name: Native files of the new package, with and without the runtime
-        run: |
-          dotnet run --project measure-start/prepare.csproj -c Release --no-build -- --install C:\profile ${{ matrix.plugin }} C:\built.zip
-          ./measure-start/dlls.ps1
-      - if: matrix.project == 'GitHubCopilot'
-        name: Copilot runtime, published and new, without the runtime
-        run: |
-          dotnet run --project measure-start/prepare.csproj -c Release --no-build -- C:\old 1 ${{ matrix.plugin }}
-          ./measure-start/runtime.ps1 hide; $env:PATH = 'C:\Windows\System32;C:\Windows'
-          foreach ($root in 'C:\old', 'C:\profile') {
-            $exe = (Get-ChildItem $root -Recurse -Filter copilot-runtime.exe | Select-Object -First 1).FullName
-            $p = Start-Process $exe -ArgumentList '--version' -PassThru -NoNewWindow; if (-not $p.WaitForExit(20000)) { $p.Kill(); "$root runs (stopped after 20 s)" } else { "$root exit code 0x{0:X8}" -f $p.ExitCode }
+          foreach ($case in @('com.typewhisper.whisper-cpp', 'whisper-cpp', 'tiny'), @('com.typewhisper.voxtral-local', 'voxtral-local', 'voxtral-mini-4b-realtime-q4')) {
+            Remove-Item C:\before\Data -Recurse -Force -ErrorAction SilentlyContinue
+            prep C:\before\Data 1 $case[0]
+            prep --api C:\before\Data
+            prep --set C:\before\Data $case[0] selectedModel $case[2]
+            ./measure-start/engine.ps1 -Engine $case[1] -Model $case[2] -States hide, show
           }
