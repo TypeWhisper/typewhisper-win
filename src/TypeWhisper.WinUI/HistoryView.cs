@@ -284,15 +284,14 @@ public sealed partial class HistoryView : UserControl
     private void ChooseEntry()
     {
         var open = _selection.FirstOrDefault();
-        var listed = open is not null && (open == Unsaved?.Id || _visible.Any(record => record.Id == open));
-        if (listed && (!_follow || _playerId is not null)) return;
-        if (listed && open == _visible.FirstOrDefault()?.Id) return;
+        if (HistoryTexts.StaysOpen(open, Unsaved?.Id, _visible, _follow, _playerId is not null)) return;
         _selection.Clear();
+        // Also when nothing was found: without its entry, a recording could not be stopped any more.
+        StopAudioPlayback();
         if (_visible.Count == 0) return;
         _selection.Add(_visible[0].Id);
         _anchor = _visible[0].Id;
         _follow = true;
-        StopAudioPlayback();
         _detailMode = "final";
     }
 

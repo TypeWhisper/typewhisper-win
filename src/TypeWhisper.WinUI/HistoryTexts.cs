@@ -27,6 +27,13 @@ internal static partial class HistoryTexts
     internal static DateOnly Day(DateTime timestampUtc, TimeZoneInfo? zone = null) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(timestampUtc, DateTimeKind.Utc), zone ?? TimeZoneInfo.Local));
 
+    /// <summary>
+    /// Whether the open entry stays when the list changes. One the user chose stays while it is listed, and so does one
+    /// that plays. One that only opened by itself makes room for a newer one. An entry that is not listed never stays.
+    /// </summary>
+    internal static bool StaysOpen(string? open, string? unsaved, IReadOnlyList<TranscriptionRecord> visible, bool follow, bool playing) =>
+        open is not null && (open == unsaved || visible.Any(record => record.Id == open)) && (!follow || playing || open == visible.FirstOrDefault()?.Id);
+
     /// <summary>The entries in their order, each day under its heading. Entries sorted by anything else have none.</summary>
     internal static IReadOnlyList<HistoryLine> Lines(IReadOnlyList<TranscriptionRecord> records, bool byDay, IReadOnlySet<DateOnly> collapsed, TimeZoneInfo? zone = null)
     {
