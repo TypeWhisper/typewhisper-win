@@ -24,7 +24,7 @@ public sealed partial class SettingsWindow
 
     /// <summary>The search of a page, or null for a page where the field finds settings.</summary>
     internal Func<string, PageSearch?>? SearchOf { get; set; }
-    private PageSearch? Searched => WorkspaceHost.Visibility == Visibility.Visible ? SearchOf?.Invoke(_currentCategory) : null;
+    private PageSearch? Searched => WorkspaceHost.Visibility == Visibility.Visible || IntegrationsHost.Visibility == Visibility.Visible ? SearchOf?.Invoke(_currentCategory) : null;
 
     private void BuildSidebar(Func<float> level)
     {

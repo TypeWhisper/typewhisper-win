@@ -14,7 +14,8 @@ public sealed partial class MainWindow
     private StackPanel? _integrationHeader;
     private HandCursorButton? _integrationBack;
     private TabBar? _integrationTabs;
-    private SearchField? _integrationSearch;
+    private TextBlock? _integrationTitle;
+    private string _pluginQuery = "";
     private bool _discoverSettings;
     private string? _openPlugin;
 
@@ -24,25 +25,18 @@ public sealed partial class MainWindow
         var host = _integrationSettingsHost = new Grid { RowSpacing = 12 };
         host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         host.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        var tabs = _integrationTabs = new TabBar { VerticalAlignment = VerticalAlignment.Center };
+        var tabs = _integrationTabs = new TabBar { Segmented = true };
         tabs.SetItems([new(InstalledTab, Loc.T("Installed")), new(DiscoverTab, Loc.T("Discover"))], InstalledTab);
         tabs.SelectionChanged += id => _settingsWindow?.ShowCategory(id == DiscoverTab ? SettingsWindow.DiscoverCategory : "Integrations");
-        var search = _integrationSearch = new SearchField(Loc.T("Search plugins…"), Loc.T("Search plugins"));
-        search.Changed += text => { if (_discoverSettings) MarketplaceView.Filter(text); };
-        var choose = new Grid { ColumnSpacing = 16 };
-        choose.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); choose.ColumnDefinitions.Add(new());
-        // The field ends at the right edge and gives way in a narrow window.
-        choose.ColumnDefinitions.Add(new() { Width = new GridLength(9, GridUnitType.Star), MaxWidth = 280 });
-        Grid.SetColumn(search, 2); choose.Children.Add(tabs); choose.Children.Add(search);
         var header = _integrationHeader = new StackPanel { Spacing = 14, Margin = new Thickness(12, 0, 12, 0) };
-        header.Children.Add(SettingsCard.PageTitle(SettingsWindow.DisplayName("Integrations"))); header.Children.Add(choose);
+        header.Children.Add(tabs); header.Children.Add(_integrationTitle = Look.Title(""));
         var back = _integrationBack = Look.Button("← " + SettingsWindow.DisplayName("Integrations"), "QuietButtonStyle", () => NavigateIntegrationSettingsBack());
         back.HorizontalAlignment = HorizontalAlignment.Left; back.Margin = new Thickness(0, 0, 0, 0);
         AutomationProperties.SetName(back, Loc.T("Back to {0}", SettingsWindow.DisplayName("Integrations")));
         AutomationProperties.SetAutomationId(back, "BackToPlugins");
         host.Children.Add(header); host.Children.Add(back);
-        MarketplaceView.ClearSearchRequested += (_, _) => search.Text = "";
-        MarketplaceView.DetailModeChanged += _ => ShowIntegrationHeader(list: !MarketplaceView.IsDetail);
+        MarketplaceView.ClearSearchRequested += (_, _) => { SearchPlugins(""); _settingsWindow?.RefreshSearch(); };
+        MarketplaceView.DetailModeChanged += _ => { ShowIntegrationHeader(list: !MarketplaceView.IsDetail); _settingsWindow?.RefreshSearch(); };
         PluginsView.OpenRequested += id => _settingsWindow?.ShowCategory("plugin:" + id);
         PluginsView.DiscoverRequested += () => _settingsWindow?.ShowCategory(SettingsWindow.DiscoverCategory);
         foreach (var view in new FrameworkElement[] { PluginsView, MarketplaceView })
@@ -61,6 +55,17 @@ public sealed partial class MainWindow
         _integrationBack!.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>What the search field in the title bar finds while a list of plugins is shown.</summary>
+    private PageSearch? PluginSearch => _openPlugin is not null || _discoverSettings && MarketplaceView.IsDetail ? null
+        : new(Loc.T("Search plugins…"), () => _pluginQuery, SearchPlugins, move => { if (_discoverSettings) MarketplaceView.EnterResults(move); else PluginsView.EnterResults(move); });
+
+    private void SearchPlugins(string query)
+    {
+        _pluginQuery = query;
+        if (_discoverSettings) MarketplaceView.Filter(query.Trim());
+        else PluginsView.Filter(query);
+    }
+
     private void ShowIntegrationSettings()
     {
         OpenSettings();
@@ -76,15 +81,16 @@ public sealed partial class MainWindow
         _discoverSettings = plugin is null && (category == SettingsWindow.DiscoverCategory || !PluginsView.HasInstalled);
         if (_discoverSettings && MarketplaceView.IsDetail && !MarketplaceView.IsInstalling) MarketplaceView.ResetNavigation();
         _integrationTabs!.SetSelected(_discoverSettings ? DiscoverTab : InstalledTab);
-        _integrationSearch!.Visibility = _discoverSettings ? Visibility.Visible : Visibility.Collapsed;
-        if (!_discoverSettings) _integrationSearch.Text = "";
+        _integrationTitle!.Text = _discoverSettings ? Loc.T("Discover plugins") : Loc.T("Your plugins");
         ShowIntegrationHeader(list: plugin is null && !(_discoverSettings && MarketplaceView.IsDetail));
+        _settingsWindow?.RefreshSearch();
         PluginsView.Visibility = _discoverSettings ? Visibility.Collapsed : Visibility.Visible;
         MarketplaceView.Visibility = _discoverSettings ? Visibility.Visible : Visibility.Collapsed;
         // Both pages skip changes while hidden and catch up here.
-        if (_discoverSettings) { PluginsView.CloseSettingsPage(); MarketplaceView.Present(_integrationSearch.Text); }
+        if (_discoverSettings) { PluginsView.CloseSettingsPage(); MarketplaceView.Present(_pluginQuery); }
         else if (plugin is null)
         {
+            PluginsView.Filter(_pluginQuery);
             var shown = PluginsView.ShowInstalledAsync();
             if (followFocus && left is not null) PluginsView.FocusInstalled(left);
             await shown;
@@ -101,7 +107,7 @@ public sealed partial class MainWindow
     private bool NavigateIntegrationSettingsBack()
     {
         if (_discoverSettings && MarketplaceView.IsDetail) { MarketplaceView.GoBack(); return true; }
-        if (_integrationSearch?.Text.Length > 0) { _integrationSearch.Text = ""; return true; }
+        if (_pluginQuery.Length > 0 && _openPlugin is null) { SearchPlugins(""); _settingsWindow?.RefreshSearch(); return true; }
         if (_discoverSettings || _integrationBack!.Visibility == Visibility.Collapsed) return false;
         _settingsWindow?.ShowCategory("Integrations");
         return true;

@@ -38,6 +38,7 @@ public sealed partial class MainWindow
         "Home" => _history?.Search,
         "Workflows" when !WorkflowsView.IsDetail => new(Loc.T("Search workflows…"), () => _workflowQuery, SearchWorkflows, move => { if (move != 0) WorkflowsView.MoveSelection(move); }),
         "Dictionary" or "Snippets" => _lexicon?.Search,
+        "Integrations" or SettingsWindow.DiscoverCategory => PluginSearch,
         _ => null
     };
 

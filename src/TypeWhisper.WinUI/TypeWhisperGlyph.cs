@@ -88,6 +88,7 @@ public sealed class TypeWhisperGlyph : UserControl
         "devices" => "\uE772",
         "sync" => "\uE895",
         "download" => "\uE896",
+        "cloud" => "\uE753",
         "check" => "\uE73E",
         "warning" => "\uE7BA",
         "chevron-up" => "\uE70E",
