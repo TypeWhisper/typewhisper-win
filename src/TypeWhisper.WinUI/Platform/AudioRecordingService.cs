@@ -28,7 +28,6 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     private const float AgcMaxGain = 20f;
     private const float AgcMinGain = 1f;
     private const float NormalizationTarget = 0.707f;
-    private static readonly TimeSpan StopDrainDuration = TimeSpan.FromMilliseconds(120);
     private static readonly TimeSpan FallbackDevicePollInterval = TimeSpan.FromSeconds(30);
 
     /// <summary>
@@ -229,7 +228,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// </summary>
     public TimeSpan RecordingDuration => _isRecording ? DateTime.UtcNow - _recordingStartTime : TimeSpan.Zero;
     /// <summary>
-    /// Gets the number of samples a stop requested now would return, including its drain.
+    /// Gets the number of samples a stop requested now would return at most, including its longest drain.
     /// </summary>
     public int SampleCountAfterStopDrain
     {
@@ -479,6 +478,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
             {
                 _recentChunks.Clear();
                 _lastSamplesAvailableUtc = null;
+                _recentInputCount = 0;
             }
             _recordingStartTime = DateTime.UtcNow;
             _recordingStartTimestamp = startTimestamp;
@@ -660,17 +660,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
         if (!_isRecording)
             return new AudioRecordingResult(null, null);
 
-        try
-        {
-            // The drain keeps capturing what is still buffered after the key release. Without
-            // ConfigureAwait(false) its continuation would be posted back to the caller's
-            // synchronization context, which for dictation is the UI thread.
-            await Task.Delay(StopDrainDuration, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            // Still stop and return the samples captured so far.
-        }
+        await DrainAfterStopRequestAsync(cancellationToken).ConfigureAwait(false);
 
         // The stop copies the whole recording, waits for the capture thread to exit (up to two
         // seconds for a stalled WASAPI capture) and normalizes the samples. On the UI thread that
@@ -788,6 +778,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
         }
 
         var rms = MathF.Sqrt(sumSquares / sampleCount);
+        TaskCompletionSource? quietAfterStop;
 
         lock (_bufferLock)
         {
@@ -801,6 +792,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
                 sampleCount));
             while (_recentChunks.Count > TailDiagnosticChunkLimit)
                 _recentChunks.Dequeue();
+            quietAfterStop = ObserveInputForStopDrain(decodedSamples);
         }
 
         if (_activeRecoveryRecordingId is { } recoveryRecordingId)
@@ -813,6 +805,8 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
 
         if (_sampleBuffer is not null)
             RaiseSamplesAvailable(chunkBuffer);
+        // Only now, so that the stop finds the last samples in the recovery file and in the live stream as well.
+        quietAfterStop?.TrySetResult();
     }
 
     private void OnRecordingStopped(object? sender, AudioInputRecordingStoppedEventArgs e)
