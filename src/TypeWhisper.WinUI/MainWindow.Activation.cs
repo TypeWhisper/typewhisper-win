@@ -21,7 +21,7 @@ public sealed partial class MainWindow
             if (_notice is null)
             {
                 var window = _notice = new NoticeWindow();
-                window.Closed += (_, _) => { if (ReferenceEquals(_notice, window)) _notice = null; };
+                window.WhenClosed(() => { if (ReferenceEquals(_notice, window)) _notice = null; });
             }
             // Keep a visible recording overlay uncovered.
             var overlay = _stage?.IsShown == true ? _stage.ShownHeight + 8 : _liveOverlay?.IsPreviewVisible == true ? _overlayMode switch

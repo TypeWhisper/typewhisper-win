@@ -11,9 +11,9 @@
         <!-- The window is moved here. Windows draws its own buttons at the right end. -->
         <Grid x:Name="SettingsDragRegion" Grid.ColumnSpan="2" Canvas.ZIndex="1" Background="Transparent" />
         <!-- Beside the buttons of Windows, above the drag region, so it can be clicked. -->
-        <Border x:Name="SmallHost" Grid.ColumnSpan="2" Canvas.ZIndex="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,146,0" />
+        <StackPanel x:Name="TitleButtons" Orientation="Horizontal" Spacing="6" Grid.ColumnSpan="2" Canvas.ZIndex="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,146,0" />
         <!-- First in the tab order: Windows moves a lost focus here, and not to a button, which Enter would press. -->
-        <Border x:Name="SearchFrame" Grid.Column="1" Canvas.ZIndex="2" TabIndex="0" Margin="24,0,270,0" MaxWidth="400" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}">
+        <Border x:Name="SearchFrame" Grid.Column="1" Canvas.ZIndex="2" TabIndex="0" Margin="24,0,308,0" MaxWidth="400" HorizontalAlignment="Stretch" VerticalAlignment="Center" Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}">
             <Grid MinHeight="32" Padding="12,0,3,0">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <local:TypeWhisperGlyph Kind="search" Width="14" Height="14" />

@@ -49,8 +49,10 @@ public sealed partial class SettingsWindow : Window
     internal bool ShowsPage(string category, IntPtr window) => WinRT.Interop.WindowNative.GetWindowHandle(this) == window
         && _currentCategory == category && !_searchActive && SetupHost.Child is null
         && FocusManager.GetFocusedElement(SettingsRoot.XamlRoot) is not (TextBox or PasswordBox or RichEditBox);
-    internal void SetIntegrationsContent(UIElement content) => IntegrationsHost.Child = content;
-    internal void DetachIntegrationsContent() => IntegrationsHost.Child = null;
+    // Fetched and drawn as soon as it is in the window, so that waits until the user goes there.
+    private UIElement? _integrationsContent;
+    internal void SetIntegrationsContent(UIElement content) => _integrationsContent = content;
+    internal void DetachIntegrationsContent() => IntegrationsHost.Child = _integrationsContent = null;
     internal Func<bool>? NavigateIntegrationBack { get; set; }
     internal Func<Task<bool>>? CanLeaveIntegrationAsync { get; set; }
     private bool _checkingNavigation;
@@ -117,17 +119,17 @@ public sealed partial class SettingsWindow : Window
         EditorPreviewButton.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => UpdateFooter());
         ShowCategory("Home");
         BuildFrame();
-        Activated += (_, args) =>
+        this.WhenActivated((_, args) =>
         {
             if (args.WindowActivationState != WindowActivationState.Deactivated || !ShortcutRecorder.AnyEditing) return;
             foreach (var recorder in Descendants(SettingsRoot).OfType<ShortcutRecorder>()) recorder.Cancel(false);
-        };
+        });
         // A refresh after startup that waited for the user runs once focus has moved off the page or a change that
         // held it back was applied.
         CatalogContent.LostFocus += (_, _) => RetryRefreshAfterStartup();
         UnappliedEdits.Settled += RetryRefreshAfterStartup;
         SetPreferences(preferences);
-        Closed += (_, _) =>
+        this.WhenClosed(() =>
         {
             UnappliedEdits.Settled -= RetryRefreshAfterStartup;
             SavePlacement();
@@ -135,7 +137,7 @@ public sealed partial class SettingsWindow : Window
             // Release the hosted view so the next settings window can show it.
             WorkspaceHost.Child = null;
             WorkspaceChanged?.Invoke(null);
-        };
+        });
         AppWindow.Closing += async (_, args) =>
         {
             if (_allowClose) return;
@@ -443,7 +445,7 @@ public sealed partial class SettingsWindow : Window
         finally { _checkingNavigation = false; }
     }
 
-    private async Task<bool> TryShowCategoryAsync(string category)
+    internal async Task<bool> TryShowCategoryAsync(string category)
     {
         if (_checkingNavigation || category != _currentCategory && !await ConfirmLeaveIntegrationAsync()) return false;
         ShowCategoryCore(category);
@@ -469,7 +471,8 @@ public sealed partial class SettingsWindow : Window
         EditorScroll.Visibility = category == "Overlay editor" ? Visibility.Visible : Visibility.Collapsed;
         if (category == "Overlay editor") RefreshPreviewSize();
         var integration = NavigationPage(category) == "Integrations";
-        if (!integration) IntegrationDismissed?.Invoke();
+        if (integration) IntegrationsHost.Child ??= _integrationsContent;
+        else IntegrationDismissed?.Invoke();
         IntegrationsHost.Visibility = integration ? Visibility.Visible : Visibility.Collapsed;
         var workspace = WorkspaceCategories.Contains(category);
         ShowWide(category == "Home");
@@ -595,10 +598,11 @@ public sealed partial class SettingsWindow : Window
         _returnToTrayAfterSetup = returnToTray;
         foreach (var picker in _catalogPickers.Concat(_appearancePickers)) if (picker.IsPopupOpen) picker.ClosePopup();
         CatalogContent.Children.Clear(); _catalogPickers.Clear();
-        ShowFrame(settings: false);
         SettingsFooter.Visibility = Visibility.Collapsed;
         SetupHost.Child = CreateSetupWizard(ExitSetup, step);
         SetupHost.Visibility = Visibility.Visible;
+        // Last, because the title bar goes by what the window shows.
+        ShowFrame(settings: false);
     }
 
     // The page is the one setup leads to, such as the plugins for a speech recognition of another kind.

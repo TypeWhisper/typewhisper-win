@@ -140,9 +140,11 @@ public sealed class ActivityView : UserControl
     }
     private void RenderStatistics(UsageSummary summary)
     {
-        _body.Children.Add(Metrics([(Loc.T("Recorded minutes"), summary.Minutes.ToString("N1"), "history"), (Loc.T("Saved entries"), summary.Transcriptions.ToString("N0"), "signal"),
-            (Loc.T("Days with saved entries"), summary.ActiveDays.ToString(), "calendar"),
-            (Loc.T("Recorded apps"), summary.KnownApps.ToString(), "desktop"), (Loc.T("Recorded models"), summary.KnownModels.ToString(), "chip")]));
+        _body.Children.Add(Metrics([
+            (Loc.T("Time saved"), UsageData.TimeSaved(summary), "history"), (Loc.T("Words"), summary.Words.ToString("N0"), "text"),
+            (Loc.T("Avg. WPM"), UsageData.SpokenWordsPerMinute(summary), "speed"), (Loc.T("Apps used"), summary.KnownApps.ToString(), "desktop"),
+            (Loc.T("Days with saved entries"), summary.ActiveDays.ToString(), "calendar"), (Loc.T("Saved entries"), summary.Transcriptions.ToString("N0"), "signal"),
+            (Loc.T("Recorded minutes"), summary.Minutes.ToString("N1"), "microphone"), (Loc.T("Recorded models"), summary.KnownModels.ToString(), "chip")]));
         _body.Children.Add(ActivityChart(summary));
         var usage = new Grid { ColumnSpacing = 16, RowSpacing = 16 };
         usage.Children.Add(Ranking(Loc.T("Top apps"), summary.Apps, summary.Transcriptions)); usage.Children.Add(Ranking(Loc.T("Models used"), summary.Models, summary.Transcriptions));
@@ -162,7 +164,7 @@ public sealed class ActivityView : UserControl
             var metric = new StackPanel { Spacing = 2, Children = { number, Text(label, 12, true) } };
             AutomationProperties.SetName(metric, $"{label}: {value}"); grid.Children.Add(metric);
         }
-        ResponsiveColumns(grid, metrics.Length, 700); return Card(grid);
+        ResponsiveColumns(grid, 4, 600); return Card(grid);
     }
     private void ResponsiveColumns(Grid grid, int wideColumns, double breakpoint)
     {

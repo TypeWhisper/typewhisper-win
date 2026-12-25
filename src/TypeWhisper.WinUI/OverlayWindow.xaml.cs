@@ -187,7 +187,7 @@ public sealed partial class OverlayWindow : Window
             WaveformCanvas.Invalidate();
         };
 
-        Closed += (_, _) =>
+        this.WhenClosed(() =>
         {
             _closed = true;
             _iconRequest++;
@@ -197,7 +197,7 @@ public sealed partial class OverlayWindow : Window
             _transcriptWindow?.Close();
             _transcriptWindow = null;
             SystemBackdrop = null;
-        };
+        });
     }
 
     internal void ActivateWithoutTakingFocus()
@@ -404,11 +404,11 @@ public sealed partial class OverlayWindow : Window
             _transcriptWindow.SetTextSize(_layout.LiveTranscriptionFontSize);
             _transcriptWindow.SetFloating(_layout.FloatingLiveText);
             _transcriptWindow.Collapsed += (_, _) => SetJoinedShape(false);
-            _transcriptWindow.Closed += (_, _) =>
+            _transcriptWindow.WhenClosed(() =>
             {
                 _transcriptWindow = null;
                 SetJoinedShape(false);
-            };
+            });
             AnchorTranscript();
             _transcriptWindow.ShowWithoutTakingFocus(AppWindow.Position);
         }

@@ -110,7 +110,7 @@ public sealed partial class MainWindow
             flyout.ShowNotice(_dictation.SelectMicrophone(id) ?? "");
             ListFlyoutMicrophones(); LookForMicrophone();
         };
-        flyout.Closed += (_, _) => _flyout = null;
+        flyout.WhenClosed(() => _flyout = null);
         return flyout;
     }
 

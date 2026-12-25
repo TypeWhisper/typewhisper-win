@@ -110,7 +110,7 @@ internal sealed class NoticeWindow : Window
             if (remaining == 0) Dismiss();
         };
         NativeWindowAppearance.RemoveOverlayFrame(this);
-        Closed += (_, _) => { _closed = true; _timer.Stop(); SystemBackdrop = null; };
+        this.WhenClosed(() => { _closed = true; _timer.Stop(); SystemBackdrop = null; });
     }
 
     internal bool IsShowing => !_closed && AppWindow.IsVisible;

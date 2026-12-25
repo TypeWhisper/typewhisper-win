@@ -89,14 +89,14 @@ public sealed partial class TranscriptPreviewWindow : Window
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += Timer_Tick;
-        Closed += (_, _) =>
+        this.WhenClosed(() =>
         {
             FinishDragging();
             FinishResizing();
             _timer.Stop();
             _timer.Tick -= Timer_Tick;
             SystemBackdrop = null;
-        };
+        });
     }
 
     internal void ShowWithoutTakingFocus(PointInt32 recordingPosition)

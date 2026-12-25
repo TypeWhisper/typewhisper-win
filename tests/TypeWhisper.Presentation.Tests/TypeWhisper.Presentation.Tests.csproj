@@ -48,6 +48,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/ModuleDiagnostics.cs" Link="ModuleDiagnostics.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/HistoryAudioLoads.cs" Link="HistoryAudioLoads.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/HistoryTexts.cs" Link="HistoryTexts.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/UsageData.cs" Link="UsageData.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/WorkflowSentence.cs" Link="WorkflowSentence.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModelTexts.cs" Link="ModelTexts.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PageSentences.cs" Link="PageSentences.cs" />

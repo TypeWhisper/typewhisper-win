@@ -16,8 +16,10 @@ internal sealed class DictationStageSource
     internal required Func<DictationOverlayState> State { get; init; }
     internal required Func<float> Level { get; init; }
     internal required Func<string> Text { get; init; }
-    /// <summary>The workflow that will handle the text, or null for none.</summary>
-    internal required Func<string?> Workflow { get; init; }
+    /// <summary>The workflow that will handle the text, and the ones that can take over.</summary>
+    internal required Func<StageWorkflowView> Workflows { get; init; }
+    /// <summary>Hands the text to a workflow, or with null back to the rule from the start.</summary>
+    internal required Action<string?> ChooseWorkflow { get; init; }
     /// <summary>Whether Esc reaches TypeWhisper now and cancels.</summary>
     internal required Func<bool> EscapeCancels { get; init; }
     internal required Action Stop { get; init; }
@@ -45,8 +47,8 @@ internal sealed class DictationStageWindow : Window
     private readonly HandCursorButton _button = Look.Button("", "StageButtonStyle");
     private readonly Border _stopMark = new() { Width = 14, Height = 14, CornerRadius = new CornerRadius(2), Background = Look.Brush("RecordBrush"), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _buttonText = Look.Text("", 15, "OnStageButtonBrush");
-    private readonly Grid _strip = new() { ColumnSpacing = 10, Padding = new Thickness(20, 0, 20, 0), Height = 54 };
-    private readonly TextBlock _workflow = Look.Text("", 13, "OnStageButtonBrush");
+    private readonly Grid _strip = new() { ColumnSpacing = 10, Padding = new Thickness(20, 11, 20, 11) };
+    private readonly StageWorkflowStrip _workflows = new();
     private readonly DispatcherQueueTimer _timer;
     private Func<double, double, ScreenRect>? _bounds;
     private bool _transcript, _closed;
@@ -64,7 +66,7 @@ internal sealed class DictationStageWindow : Window
         // The colors here are those of the contrast theme, so Windows need not put boxes behind the text.
         _root.HighContrastAdjustment = ElementHighContrastAdjustment.None;
         Title = Loc.T("TypeWhisper Recording Overlay");
-        _title.FontWeight = _buttonText.FontWeight = _workflow.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        _title.FontWeight = _buttonText.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         // A translation places the key where its sentence needs it.
         var sentence = Loc.T("{0} cancels").Split("{0}");
         var key = new StageKeys(12); key.Show("Esc");
@@ -85,10 +87,10 @@ internal sealed class DictationStageWindow : Window
         body.Children.Add(head); body.Children.Add(_textScroll); body.Children.Add(_controls);
 
         _strip.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); _strip.ColumnDefinitions.Add(new());
-        _strip.Children.Add(new TypeWhisperGlyph { Kind = "workflow", Width = 17, Height = 17, VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush("OnStageBrush") });
-        _workflow.TextWrapping = TextWrapping.NoWrap; _workflow.TextTrimming = TextTrimming.CharacterEllipsis;
-        var chip = new Border { Child = _workflow, Background = Look.Brush("StageButtonBrush"), CornerRadius = new CornerRadius(5), Padding = new Thickness(12, 5, 12, 6), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(chip, 1); _strip.Children.Add(chip);
+        _strip.Children.Add(new TypeWhisperGlyph { Kind = "workflow", Width = 17, Height = 17, Margin = new Thickness(0, 7, 0, 0), VerticalAlignment = VerticalAlignment.Top, Foreground = Look.Brush("OnStageBrush") });
+        Grid.SetColumn(_workflows, 1); _strip.Children.Add(_workflows);
+        _workflows.Chosen += id => { _source.ChooseWorkflow(id); ShowWorkflows(); };
+        _workflows.Resized += Present;
         var strip = new Border { Child = _strip, CornerRadius = new CornerRadius(0, 0, 8, 8),
             Background = Look.HighContrast ? null : new Microsoft.UI.Xaml.Media.SolidColorBrush(global::Windows.UI.Color.FromArgb(51, 0, 0, 0)) };
         var shell = new StackPanel();
@@ -100,7 +102,7 @@ internal sealed class DictationStageWindow : Window
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(60);
         _timer.Tick += (_, _) => Tick();
-        Closed += (_, _) => { _closed = true; _timer.Stop(); };
+        this.WhenClosed(() => { _closed = true; _timer.Stop(); });
 
         static TextBlock? Words(string text) => text.Trim().Length == 0 ? null : Look.Text(text.Trim(), "OnStageBrush");
     }
@@ -139,7 +141,7 @@ internal sealed class DictationStageWindow : Window
         AutomationProperties.SetName(_button, _buttonText.Text);
         _button.Visibility = recording || cancel ? Visibility.Visible : Visibility.Collapsed;
         _controls.Visibility = recording || working ? Visibility.Visible : Visibility.Collapsed;
-        ShowWorkflow();
+        ShowWorkflows();
         ShowText();
         Present();
         if (recording) { _wave.Running = true; _timer.Start(); } else { _timer.Stop(); _wave.Running = false; }
@@ -152,10 +154,16 @@ internal sealed class DictationStageWindow : Window
         IsShown = false; ShownHeight = 0;
         _timer.Stop(); _wave.Running = false; _working.Working = false;
         _text.Text = ""; _spoken = null; _spokenMessage = "";
+        _workflows.Fold();
         AppWindow.Hide();
     }
 
-    private void ShowWorkflow() => _workflow.Text = _source.Workflow() is { Length: > 0 } name ? name : Loc.T("Automatic");
+    // The workflow can change while the recording runs. Afterwards the view keeps the one that got the text.
+    private void ShowWorkflows()
+    {
+        var phase = _source.State().Phase;
+        if (phase is DictationPhase.Recording or DictationPhase.LoadingModel or DictationPhase.Processing) _workflows.Show(_source.Workflows(), phase == DictationPhase.Recording);
+    }
 
     private void ShowText()
     {
@@ -173,7 +181,7 @@ internal sealed class DictationStageWindow : Window
         if (!state.ShowsCancelWarning && _title.Text != Clock(state.Duration)) _title.Text = Clock(state.Duration);
         ShowText();
         // The workflow is only known once the app in front was looked at, and the user can go to another display.
-        if (_ticks % 8 == 0) { ShowWorkflow(); Present(); }
+        if (_ticks % 8 == 0) { ShowWorkflows(); Present(); }
     }
 
     private static string Clock(TimeSpan duration) => $"{(int)duration.TotalMinutes}:{duration.Seconds:00}";

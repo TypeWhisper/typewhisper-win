@@ -117,6 +117,7 @@ public sealed partial class SettingsWindow
     internal void ShowStatus(NavigationStatus status)
     {
         _rail.Show(status);
+        _dictate.Show(status.Readiness);
         _navigation.Show("Shortcuts", status.Shortcut);
         _navigation.Show("Audio", status.Microphone.Text, problem: status.Microphone.Problem);
         _navigation.Show("Premium", status.Premium, beside: true);

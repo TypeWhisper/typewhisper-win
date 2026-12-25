@@ -36,6 +36,20 @@ public sealed class UsageStatisticsTests
         Assert.Equal(2, result.Models.Single(rank => rank.Name == "Model not recorded").Count);
     }
 
+    [Theory]
+    // 900 words take 20 minutes to type.
+    [InlineData(900, 5, "180", "15m")]
+    [InlineData(9000, 80, "112", "2h 0m")]
+    [InlineData(45, 3, "15", "—")]
+    [InlineData(45, 0, "—", "1m")]
+    [InlineData(0, 3, "—", "—")]
+    public void SpeedAndSavedTimeCompareSpeakingWithTyping(int words, double minutes, string speed, string saved)
+    {
+        var summary = new UsageSummary(words, minutes, 1, 1, 0, 0, [], [], [], new int[7, 24]);
+        Assert.Equal(speed, TypeWhisper.WinUI.UsageData.SpokenWordsPerMinute(summary));
+        Assert.Equal(saved, TypeWhisper.WinUI.UsageData.TimeSaved(summary));
+    }
+
     [Fact]
     public void InclusiveRangesUseLocalCalendarDateAndHour()
     {

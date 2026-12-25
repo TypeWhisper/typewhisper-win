@@ -32,7 +32,7 @@ public sealed partial class HistoryView
         if (_group is { } group) { ShowGroupDetail(group); return; }
         // Filtering or a refresh must not replace text the user is editing.
         if (_editing && _selection is [var editing] && editing == _editedId && _editor is not null) return;
-        object shown = _selection.Count > 1 ? string.Join('\n', _selection) : Opened is { } open ? (open, _detailMode, _editing, open.Id == Unsaved?.Id) : (_loading, _records.Count == 0);
+        object shown = _selection.Count > 1 ? string.Join('\n', _selection) : Opened is { } open ? (open, _detailMode, _editing, open.Id == Unsaved?.Id) : (_loading, _records.Count == 0, _startHint);
         if (Equals(shown, _shownDetail)) return;
         _shownDetail = shown;
         _editor = null; _save = null; _text = null; _playButton = null; _wave = null; _position = null;
@@ -40,7 +40,7 @@ public sealed partial class HistoryView
         if (Opened is not { } record)
         {
             _editing = false;
-            _detailHost.Child = _records.Count > 0 || _loading || _loadError is not null ? null : EmptyState("history", Loc.T("No History Yet"), Loc.T("Your dictations appear here once they are saved."));
+            _detailHost.Child = _records.Count > 0 || _loading || _loadError is not null ? null : EmptyState("history", Loc.T("No History Yet"), _startHint + Loc.T("Your dictations appear here once they are saved."));
             return;
         }
         var unsaved = record.Id == Unsaved?.Id;
@@ -186,6 +186,18 @@ public sealed partial class HistoryView
 
     private Expander Details(TranscriptionRecord record)
     {
+        var details = new Expander { Header = Loc.T("Details"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 0, 0) };
+        // Most entries are left again without a look at these.
+        details.Expanding += (_, _) => details.Content ??= DetailRows(record);
+#if DEBUG
+        // Screenshots of a test profile show the details without a click.
+        if (WinUIProfile.IsTestProfile && Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_HISTORY_DETAILS_OPEN") == "1") details.IsExpanded = true;
+#endif
+        return details;
+    }
+
+    private Grid DetailRows(TranscriptionRecord record)
+    {
         var grid = new Grid { ColumnSpacing = 24, RowSpacing = 8 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
@@ -211,12 +223,7 @@ public sealed partial class HistoryView
             Grid.SetRow(text, grid.RowDefinitions.Count - 1); Grid.SetColumn(text, 1);
             grid.Children.Add(name); grid.Children.Add(text);
         }
-        var details = new Expander { Header = Loc.T("Details"), Content = grid, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 0, 0) };
-#if DEBUG
-        // Screenshots of a test profile show the details without a click.
-        if (WinUIProfile.IsTestProfile && Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_HISTORY_DETAILS_OPEN") == "1") details.IsExpanded = true;
-#endif
-        return details;
+        return grid;
     }
 
     private static Border FailureStrip(TranscriptionRecord record)

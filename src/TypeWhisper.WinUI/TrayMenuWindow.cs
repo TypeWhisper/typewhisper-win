@@ -85,6 +85,10 @@ internal sealed class TrayMenuWindow : Window
                 action.Click += (_, _) => Hide();
             }
         }
+        // Loading the content sets the focus, which would take the foreground from the app the user works in although
+        // the window is hidden. A disabled window cannot get it.
+        NativeMethods.EnableWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), false);
+        Content = _presenter;
         ExtendsContentIntoTitleBar = true;
         AppWindow.IsShownInSwitchers = false;
         var windowPresenter = (OverlappedPresenter)AppWindow.Presenter;
@@ -101,19 +105,19 @@ internal sealed class TrayMenuWindow : Window
             _presenter.XamlRoot.Changed += OnXamlRootChanged;
             if (_opening) DispatcherQueue.TryEnqueue(LayoutAndShow);
         };
-        Closed += (_, _) => { _closed = true; _opening = false; };
+        this.WhenClosed(() => { _closed = true; _opening = false; });
         _presenter.KeyDown += (_, args) =>
         {
             if (args.Key != VirtualKey.Escape) return;
             Hide();
             args.Handled = true;
         };
-        Activated += (_, args) =>
+        this.WhenActivated((_, args) =>
         {
             NativeWindowAppearance.RemoveSystemBorder(this);
             if (!_opening && args.WindowActivationState == WindowActivationState.Deactivated)
                 Hide();
-        };
+        });
     }
 
     internal void DisableActions()
@@ -125,11 +129,10 @@ internal sealed class TrayMenuWindow : Window
     {
         NativeMethods.GetCursorPos(out _anchor);
         _opening = true;
-        // Initial activation loads XAML off-screen, without a visible empty surface. Not earlier: a loaded menu takes
-        // the focus from the app the user works in, although the window is still hidden.
+        NativeMethods.EnableWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), true);
+        // Initial activation loads XAML off-screen, without a visible empty surface.
         if (!_presenter.IsLoaded)
         {
-            Content ??= _presenter;
             AppWindow.Move(new PointInt32(-32000, -32000));
             Activate();
         }
