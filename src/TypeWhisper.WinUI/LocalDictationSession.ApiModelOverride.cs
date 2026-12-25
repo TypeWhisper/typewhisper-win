@@ -49,6 +49,13 @@ internal sealed partial class LocalDictationSession
         }
         provider ??= ApiModelProvider(_providerId)
             ?? throw new LocalApiRequestException(409, "Choose a transcription provider first.");
+        // The model the start still loads in the background is the default of the local engine and the one to restore
+        // afterwards.
+        if (provider.Id == "local" && !Models.StartLoad.IsCompleted)
+        {
+            await Models.StartLoad.WaitAsync(ct);
+            provider = ApiModelProvider("local") ?? throw new LocalApiRequestException(404, "Transcription engine not found.");
+        }
         // A provider the policy refuses answers 403, the documented policy contract, before any readiness conflict.
         if (provider.Refusal is { } refusedProvider) throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("transcription", refusedProvider);
         if (!provider.Enabled) throw new LocalApiRequestException(409, "Enable this transcription provider first.");
@@ -66,8 +73,6 @@ internal sealed partial class LocalDictationSession
         if (!model.Ready && !awaitDownload)
             throw new LocalApiRequestException(409, "The requested model is not downloaded. Set await_download to true to download it.");
 
-        // The model to restore afterwards is known once the load the start left in the background has ended.
-        if (provider.Id == "local") await Models.StartLoad.WaitAsync(ct);
         var previousProvider = _providerId;
         // A plugin that still reports a former ID is restored to the model under its current ID.
         var previousModel = provider.Id == "local" ? Models.ActiveModelId

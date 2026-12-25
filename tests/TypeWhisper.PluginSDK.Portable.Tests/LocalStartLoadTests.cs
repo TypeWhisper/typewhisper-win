@@ -158,6 +158,21 @@ public sealed class LocalStartLoadTests : IAsyncLifetime
         Assert.Equal(Parakeet, _models.SavedModelId);
     }
 
+    // The saved model is not the first downloaded one, which stands in while no model is active.
+    [Fact]
+    public async Task ARequestForTheLocalEngineWithoutAModelUsesTheOneTheStartLoads()
+    {
+        new VocabularyHostServices(_root).SetSetting("SelectedModelId", "canary");
+        await StartAsync();
+        var switching = _session.BeginApiModelOverrideAsync("local", null, awaitDownload: false, default);
+        Assert.False(switching.IsCompleted);
+
+        _load.SetResult();
+        await using (await switching.WaitAsync(Limit)) Assert.Equal("canary", _models.ActiveModelId);
+        Assert.Equal(["canary"], _loads);
+        Assert.Equal("canary", _models.SavedModelId);
+    }
+
     [Fact]
     public async Task ACloudWorkflowModelDoesNotWait()
     {
