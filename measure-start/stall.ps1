@@ -35,7 +35,7 @@ $sw = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep 9; shot '01-downloading';
 while ($sw.Elapsed.TotalSeconds -lt $Wait -and -not (has 'The download stopped*')) { Start-Sleep 1 }
 "== after $([int]$sw.Elapsed.TotalSeconds) s: message shown $(has 'The download stopped*')"; shot '02-after-the-silence'; files
 if (has 'The download stopped*') {
-  Remove-Item C:\silent; press 'Download model'; $sw.Restart()
+  Remove-Item C:\silent; "silent file there: $(Test-Path C:\silent)"; Get-Date -Format HH:mm:ss; press 'Download model'; $sw.Restart(); shot '03a-second-download-started'
   while ($sw.Elapsed.TotalSeconds -lt 60 -and -not (has 'Use model')) { Start-Sleep 1 }
   "== second download: model ready $(has 'Use model') after $([int]$sw.Elapsed.TotalSeconds) s"; shot '03-second-download'; files
 } else { press 'Cancel*'; Start-Sleep 2; shot '03-canceled'; files }

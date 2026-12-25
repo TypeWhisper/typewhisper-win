@@ -44,12 +44,12 @@ if (args[0] == "--proxy")
             using var _ = client; var near = client.GetStream(); var head = new List<byte>(); var one = new byte[1];
             while (!(head.Count > 3 && head[^4] == 13 && head[^3] == 10 && head[^2] == 13 && head[^1] == 10)) { if (await near.ReadAsync(one) == 0) return; head.Add(one[0]); }
             var target = System.Text.Encoding.ASCII.GetString([.. head]).Split(' ')[1].Split(':');
-            using var server = new System.Net.Sockets.TcpClient(); await server.ConnectAsync(target[0], int.Parse(target[1])); var far = server.GetStream();
+            using var server = new System.Net.Sockets.TcpClient(); await server.ConnectAsync(target[0], int.Parse(target[1])); var far = server.GetStream(); Console.WriteLine($"{DateTime.Now:HH:mm:ss} {target[0]} connected");
             await near.WriteAsync(System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\n\r\n"));
             var up = near.CopyToAsync(far); var buffer = new byte[1 << 20]; long total = 0; int read;
             while ((read = await far.ReadAsync(buffer)) > 0)
             {
-                await near.WriteAsync(buffer.AsMemory(0, read)); total += read;
+                await near.WriteAsync(buffer.AsMemory(0, read)); if (total / 10_000_000 != (total += read) / 10_000_000) Console.WriteLine($"{DateTime.Now:HH:mm:ss} {target[0]} {total:N0} bytes");
                 if (total > 3_000_000) await Task.Delay(Math.Max(1, read / 15_000));
                 if (total > 30_000_000 && File.Exists("C:\\silent")) { Console.WriteLine($"{DateTime.Now:HH:mm:ss} {target[0]} goes silent after {total:N0} bytes"); await Task.Delay(-1); }
             }
