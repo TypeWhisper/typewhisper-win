@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json.Nodes;
 using TypeWhisper.Core.Audio;
 using TypeWhisper.Core.Models;
@@ -80,6 +81,84 @@ public sealed class HistoryAudioStoreTests : IDisposable
         Assert.Equal(ids.Order(), service.Records.Select(record => record.Id).Order());
         Assert.Equal(service.Records.Select(record => record.Id), Service().Records.Select(record => record.Id));
         Assert.Equal(ids.Length, service.TotalRecords);
+    }
+
+    [Fact]
+    public async Task AMergeMadeBeforeARunningSaveDoesNotReplaceItsEntry()
+    {
+        var service = Service();
+        Assert.True(Add(service, "first").Saved);
+        using var saving = new ManualResetEventSlim();
+        using var finish = new ManualResetEventSlim();
+        var save = Task.Run(() => service.TryAddRecordWithAudio(Record("second"), Samples, 16000, () =>
+        {
+            saving.Set();
+            return finish.Wait(TimeSpan.FromSeconds(60));
+        }));
+        try
+        {
+            Assert.True(saving.Wait(TimeSpan.FromSeconds(60)));
+            // The sync still reads the list from before the save, so only the check at the replacement can notice it.
+            var version = service.Version;
+            TranscriptionRecord[] merged = [.. service.Records, Record("from another device")];
+            var merge = Task.Run(() => service.TryApplyMerge(merged, version));
+            Assert.NotSame(merge, await Task.WhenAny(merge, Task.Delay(200)));
+            finish.Set();
+            Assert.True((await save).Saved);
+            Assert.Equal(HistoryMergeResult.HistoryChanged, await merge);
+        }
+        finally { finish.Set(); }
+        Assert.Equal(["second", "first"], service.Records.Select(record => record.Id));
+        Assert.Equal(["second", "first"], Service().Records.Select(record => record.Id));
+        Assert.All(service.Records, record => Assert.True(File.Exists(service.ResolveAudioPath(record.AudioFileName))));
+    }
+
+    [Fact]
+    public void AMergeFromTheCurrentHistoryAddsEntriesAndRemovesDroppedAudio()
+    {
+        var service = Service();
+        var kept = Add(service, "kept").Record;
+        var dropped = Add(service, "dropped").Record;
+        var droppedAudio = service.ResolveAudioPath(dropped.AudioFileName)!;
+        var remote = Record("remote") with { Timestamp = kept.Timestamp.AddMinutes(1) };
+        Assert.Equal(HistoryMergeResult.Applied, service.TryApplyMerge([kept, remote], service.Version));
+        Assert.Equal(["remote", "kept"], service.Records.Select(record => record.Id));
+        Assert.Equal(["remote", "kept"], Service().Records.Select(record => record.Id));
+        Assert.False(File.Exists(droppedAudio));
+        Assert.True(File.Exists(service.ResolveAudioPath(kept.AudioFileName)));
+    }
+
+    [Fact]
+    public async Task ASaveWaitsUntilTheFirstLoadHasSettledAudio()
+    {
+        // Settling removes prepared audio that no loaded entry names, so audio of a new entry must not exist before it.
+        Assert.True(Add(Service(), "earlier").Saved);
+        var store = new HistoryAudioStore(AudioPath);
+        var service = new HistoryService(HistoryPath, audioStore: store);
+        var storeGate = typeof(HistoryAudioStore).GetField("_gate", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(store)!;
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var saveStarted = new ManualResetEventSlim();
+        var holder = Task.Factory.StartNew(() => { lock (storeGate) { held.Set(); release.Wait(TimeSpan.FromSeconds(60)); } }, TaskCreationOptions.LongRunning);
+        try
+        {
+            Assert.True(held.Wait(TimeSpan.FromSeconds(60)));
+            var load = service.EnsureLoadedAsync();
+            // The list is read; the load now waits for the audio store.
+            var read = Task.Run(() => SpinWait.SpinUntil(() => service.Version > 0, TimeSpan.FromSeconds(30)));
+            await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(5)));
+            var save = Task.Run(() => service.TryAddRecordWithAudio(Record("new"), Samples, 16000, () => { saveStarted.Set(); return true; }));
+            Assert.False(saveStarted.Wait(300));
+            Assert.False(load.IsCompleted);
+            release.Set();
+            await load;
+            var result = await save;
+            Assert.True(result.Saved);
+            Assert.Null(result.Warning);
+            Assert.True(File.Exists(service.ResolveAudioPath(result.Record.AudioFileName)));
+        }
+        finally { release.Set(); await holder; }
+        Assert.Equal(["new", "earlier"], service.Records.Select(record => record.Id));
     }
 
     [Fact]

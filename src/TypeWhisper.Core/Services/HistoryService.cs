@@ -6,6 +6,19 @@ using TypeWhisper.Core.Models;
 
 namespace TypeWhisper.Core.Services;
 
+/// <summary>Outcome of <see cref="HistoryService.TryApplyMerge"/>.</summary>
+public enum HistoryMergeResult
+{
+    /// <summary>History now holds the merge.</summary>
+    Applied,
+    /// <summary>History changed after the merge was made; nothing was changed.</summary>
+    HistoryChanged,
+    /// <summary>Nothing could be saved; History is unchanged.</summary>
+    NotSaved,
+    /// <summary>Dropped entries are gone, the rest of the merge could not be saved.</summary>
+    PartlySaved
+}
+
 /// <summary>
 /// Provides history service behavior.
 /// </summary>
@@ -23,7 +36,8 @@ public sealed class HistoryService : IHistoryAudioService
     private readonly object _gate = new();
     // Replaced as a whole and never changed once published, so readers can keep it.
     private List<TranscriptionRecord> _cache = [];
-    private bool _cacheLoaded;
+    // Set once the first list and its audio are settled. Volatile: a save reads the list without the gate.
+    private volatile bool _cacheLoaded;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
 
     private long _version;
@@ -105,9 +119,10 @@ public sealed class HistoryService : IHistoryAudioService
             {
                 _cache = records;
                 RebuildStats();
-                _cacheLoaded = true;
-                _audioStore?.Reconcile(AudioReferences());
             }
+            // Before the first save may start: its new audio is not referenced yet and would be removed here.
+            _audioStore?.Reconcile(AudioReferences());
+            _cacheLoaded = true;
         }
         finally
         {
@@ -468,6 +483,21 @@ public sealed class HistoryService : IHistoryAudioService
         return true;
     }
 
+    /// <summary>
+    /// Replaces History with a merge that was made from the given <see cref="Version"/>. An entry saved since then would
+    /// be missing from the merge, so nothing is changed in that case. Audio of the entries the merge dropped is removed.
+    /// </summary>
+    public HistoryMergeResult TryApplyMerge(IReadOnlyList<TranscriptionRecord> merged, long version)
+    {
+        ArgumentNullException.ThrowIfNull(merged);
+        using var mutation = ProfileMutationCoordinator.Enter();
+        EnsureCacheLoaded();
+        if (Version != version) return HistoryMergeResult.HistoryChanged;
+        var kept = merged.Select(record => record.Id).ToHashSet(StringComparer.Ordinal);
+        if (!RemoveMatching(record => !kept.Contains(record.Id))) return HistoryMergeResult.NotSaved;
+        return TryReplaceAll(merged) ? HistoryMergeResult.Applied : HistoryMergeResult.PartlySaved;
+    }
+
     private void EnsureCacheLoaded()
     {
         if (_cacheLoaded) return;
@@ -481,9 +511,10 @@ public sealed class HistoryService : IHistoryAudioService
             {
                 _cache = records;
                 RebuildStats();
-                _cacheLoaded = true;
-                _audioStore?.Reconcile(AudioReferences());
             }
+            // Before the first save may start: its new audio is not referenced yet and would be removed here.
+            _audioStore?.Reconcile(AudioReferences());
+            _cacheLoaded = true;
         }
         finally
         {
