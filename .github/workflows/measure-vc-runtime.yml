@@ -6,60 +6,153 @@ permissions:
   contents: read
   actions: read
 jobs:
-  build:
+  pack:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: WhisperCpp, id: whisper-cpp }
+          - { project: VoxtralLocal, id: voxtral-local }
+          - { project: GemmaLocal, id: gemma-local }
+          - { project: LocalLlm, id: local-llm-llamacpp }
+          - { project: SupertonicTts, id: supertonic-tts }
+          - { project: Diarization.Nemotron, id: nemotron-diarization }
+          - { project: GitHubCopilot, id: github-copilot }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: 42ee8526afb1efaa96e8bcd142dcd7ac61e39def
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
-      - run: dotnet publish src/TypeWhisper.WinUI/TypeWhisper.WinUI.csproj -c Release -r win-x64 -p:Platform=x64 -p:Version=0.0.1 --self-contained false -o out
+      - run: dotnet restore plugins/TypeWhisper.Plugin.${{ matrix.project }}/TypeWhisper.Plugin.${{ matrix.project }}.csproj
+      - run: dotnet build plugins/TypeWhisper.Plugin.${{ matrix.project }}/portable.proj -c Release -v q
+      - run: Compress-Archive -Path "plugins/TypeWhisper.Plugin.${{ matrix.project }}/bin/Release/portable-host/Plugins/com.typewhisper.${{ matrix.id }}/*" -DestinationPath C:\com.typewhisper.${{ matrix.id }}.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: app-fix
-          path: out
+          name: pkg-${{ matrix.id }}
+          path: C:\com.typewhisper.${{ matrix.id }}.zip
           retention-days: 3
-          compression-level: 1
-  messages:
-    needs: build
+          compression-level: 0
+  host:
+    needs: pack
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '11.0.x'
-      - run: dotnet restore plugins/TypeWhisper.Plugin.WhisperCpp/TypeWhisper.Plugin.WhisperCpp.csproj
-      - run: dotnet build plugins/TypeWhisper.Plugin.WhisperCpp/portable.proj -c Release -v q
-      - run: Compress-Archive -Path "plugins/TypeWhisper.Plugin.WhisperCpp/bin/Release/portable-host/Plugins/com.typewhisper.whisper-cpp/*" -DestinationPath C:\new.zip
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: app-fix
-          path: C:\before\current
+          pattern: pkg-*
+          path: C:\new
+          merge-multiple: true
       - run: dotnet build measure-start/prepare.csproj -c Release -v q
       - run: dotnet build measure-hook/hook.csproj -c Release -v q
       - shell: powershell
         run: |
+          $ErrorActionPreference = 'Continue'
           function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
-          function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
-          function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
-          setup C:\before com.typewhisper.whisper-cpp tiny
-          ./measure-start/engine.ps1 -App C:\before -Label 'published, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
-          prep --select C:\before\Data whisper-cpp com.typewhisper.whisper-cpp
-          $old = $env:PATH; ./measure-start/shot.ps1 -Pages 'Whisper (Local)*', 'Use model'; $env:PATH = $old
-          ./measure-start/runtime.ps1 show; ./measure-start/vulkan.ps1 hide
-          use C:\before com.typewhisper.whisper-cpp C:\new.zip
-          ./measure-start/engine.ps1 -App C:\before -Label 'new, no Vulkan' -Engine whisper-cpp -Model tiny -States show
-          ./measure-start/engine.ps1 -App C:\before -Label 'new, no Vulkan, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
-          ./measure-start/runtime.ps1 show
-          prep --set C:\before\Data com.typewhisper.whisper-cpp acceleration AmdVulkan
-          ./measure-start/engine.ps1 -App C:\before -Label 'new, Vulkan chosen, no Vulkan, no VC runtime' -Engine whisper-cpp -Model tiny -States hide
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+          ./measure-start/oldrt.ps1
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; $names = @($voice.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }); "voices: $($names -join ', ')"
+          $voice.SetOutputToWaveFile('C:\two.wav', (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')))
+          foreach ($round in 1, 2) {
+            $voice.SelectVoice($names[0]); $voice.Speak('Good morning, I would like to talk about the plan for the next week.')
+            $voice.SelectVoice($names[-1]); $voice.Speak('That sounds good to me, let us begin with the first point on the list.')
+          }
+          $voice.Dispose()
+          $ids = 'com.typewhisper.github-copilot', 'com.typewhisper.supertonic-tts', 'com.typewhisper.nemotron-diarization', 'com.typewhisper.local-llm-llamacpp', 'com.typewhisper.gemma-local'
+          $back = $ids.Clone(); [array]::Reverse($back)
+          prep C:\profile 1 @ids; Move-Item C:\profile\PluginPackages C:\published
+          foreach ($id in $ids) { prep --install C:\profile $id "C:\new\$id.zip" }
+          ./measure-start/runtime.ps1 hide; ./measure-start/host.ps1 'new, no runtime' $ids
+          ./measure-start/runtime.ps1 show; ./measure-start/host.ps1 'new, runtime 14.52, other order' $back
+          ./measure-start/other.ps1 put C:\oldrt; ./measure-start/host.ps1 'new, System32 14.29' $ids; ./measure-start/other.ps1 back
+          ./measure-start/host.ps1 'new, 14.29 already loaded' $ids C:\oldrt
+          Move-Item C:\profile\PluginPackages C:\branch; Move-Item C:\published C:\profile\PluginPackages
+          ./measure-start/host.ps1 'published, runtime 14.52' $ids
+          ./measure-start/other.ps1 put C:\oldrt; ./measure-start/host.ps1 'published, System32 14.29' $ids; ./measure-start/other.ps1 back
+          ./measure-start/host.ps1 'published, 14.29 already loaded' $ids C:\oldrt
+          ./measure-start/runtime.ps1 hide; ./measure-start/host.ps1 'published, no runtime' $ids
+  whisper:
+    needs: pack
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          name: shots
-          path: C:\shots
-          retention-days: 3
+          dotnet-version: '11.0.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: pkg-*
+          path: C:\new
+          merge-multiple: true
+      - run: dotnet build measure-start/prepare.csproj -c Release -v q
+      - run: dotnet build measure-hook/hook.csproj -c Release -v q
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: app-fix
+          path: C:\before\current
+          run-id: 51797014587
+          github-token: ${{ github.token }}
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
+          ./measure-start/oldrt.ps1
+          $app = 'C:\before'; $id = 'com.typewhisper.whisper-cpp'
+          New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $id; prep --api "$app\Data"; prep --set "$app\Data" $id selectedModel tiny
+          $hook = (Get-ChildItem measure-hook\bin\Release -Recurse -Filter hook.dll | Select-Object -First 1).FullName
+          function round($label) {
+            ./measure-start/engine.ps1 -App $app -Label "$label, System32 14.52" -Engine whisper-cpp -Model tiny -States show
+            ./measure-start/other.ps1 put C:\oldrt; ./measure-start/engine.ps1 -App $app -Label "$label, System32 14.29" -Engine whisper-cpp -Model tiny -States keep; ./measure-start/other.ps1 back
+            $env:DOTNET_STARTUP_HOOKS = $hook; $env:VCRT_PRELOAD = 'C:\oldrt'
+            ./measure-start/engine.ps1 -App $app -Label "$label, System32 14.52, 14.29 already loaded" -Engine whisper-cpp -Model tiny -States show
+            Remove-Item Env:DOTNET_STARTUP_HOOKS, Env:VCRT_PRELOAD
+          }
+          round 'published'
+          Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $id "C:\new\$id.zip"
+          round 'new'
+  voxtral:
+    needs: pack
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: pkg-*
+          path: C:\new
+          merge-multiple: true
+      - run: dotnet build measure-start/prepare.csproj -c Release -v q
+      - run: dotnet build measure-hook/hook.csproj -c Release -v q
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: app-fix
+          path: C:\before\current
+          run-id: 51797014587
+          github-token: ${{ github.token }}
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
+          ./measure-start/oldrt.ps1
+          $app = 'C:\before'; $id = 'com.typewhisper.voxtral-local'
+          New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $id; prep --api "$app\Data"; prep --set "$app\Data" $id selectedModel voxtral-mini-4b-realtime-q4
+          $hook = (Get-ChildItem measure-hook\bin\Release -Recurse -Filter hook.dll | Select-Object -First 1).FullName
+          function round($label) {
+            ./measure-start/engine.ps1 -App $app -Label "$label, System32 14.52" -Engine voxtral-local -Model voxtral-mini-4b-realtime-q4 -States show
+            ./measure-start/other.ps1 put C:\oldrt; ./measure-start/engine.ps1 -App $app -Label "$label, System32 14.29" -Engine voxtral-local -Model voxtral-mini-4b-realtime-q4 -States keep; ./measure-start/other.ps1 back
+            $env:DOTNET_STARTUP_HOOKS = $hook; $env:VCRT_PRELOAD = 'C:\oldrt'
+            ./measure-start/engine.ps1 -App $app -Label "$label, System32 14.52, 14.29 already loaded" -Engine voxtral-local -Model voxtral-mini-4b-realtime-q4 -States show
+            Remove-Item Env:DOTNET_STARTUP_HOOKS, Env:VCRT_PRELOAD
+          }
+          round 'published'
+          Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $id "C:\new\$id.zip"
+          round 'new'

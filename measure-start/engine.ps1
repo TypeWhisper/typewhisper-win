@@ -6,7 +6,7 @@ $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $voice.SetOutputToWaveFile('C:\speech.wav', (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')))
 $voice.Speak('The quick brown fox jumps over the lazy dog.'); $voice.Dispose()
 foreach ($state in $States) {
-  & ./measure-start/runtime.ps1 $state
+  if ($state -ne 'keep') { & ./measure-start/runtime.ps1 $state }
   Remove-Item "$data\diagnostics.jsonl", "$data\api-discovery.json" -ErrorAction SilentlyContinue
   $p = Start-Process "$app\current\TypeWhisper.exe" -PassThru
   for ($i = 0; $i -lt 600 -and -not (Test-Path "$data\api-discovery.json") -and -not $p.HasExited; $i++) { Start-Sleep -Milliseconds 100 }

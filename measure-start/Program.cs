@@ -46,6 +46,72 @@ if (args[0] == "--install")
     Console.WriteLine($"{args[2]} built here {target2.InstalledVersion(args[2])} {package.Length:N0} bytes, published {listed.Size:N0} bytes");
     return;
 }
+// "--run <profile> <plugin>...": the app's own plugin host uses each plugin for real, all of them in this process.
+if (args[0] == "--run")
+{
+    var profile = Path.GetFullPath(args[1]); using var web = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
+    var packages = new PortablePluginStore(Path.Combine(profile, "PluginPackages"), new Version(1, 4, 2), web, id => new VocabularyHostServices(Path.Combine(profile, "PluginData", id)));
+    await packages.InitializeAsync();
+    await using var registry = new PortablePluginRuntimeRegistry(packages, new Version(1, 4, 2), id => new VocabularyHostServices(Path.Combine(profile, "PluginData", id)));
+    await registry.InitializeAsync();
+    foreach (var id in args.Skip(2))
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew(); string answer;
+        try
+        {
+            using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(9)); var ct = limit.Token;
+            if (id.Contains("gemma") || id.Contains("llm"))
+            {
+                var model = id.Contains("gemma") ? "gemma3-4b-q4" : "qwen3.5-2b-q4";
+                await registry.UseConfigurationAsync(id, async (plugin, token) =>
+                {
+                    var local = (TypeWhisper.PluginSDK.ILocalLlmModelManagement)plugin;
+                    if (!local.LocalModels.Single(m => m.Model.Id == model).Downloaded) await local.DownloadModelAsync(model, null, token);
+                    await local.LoadModelAsync(model, token); return true;
+                }, ct);
+                var provider = registry.LlmProviders.Single(p => p.PluginId == id);
+                answer = "text: " + (await registry.UseLlmAsync(provider.SelectionId, (llm, token) => llm.ProcessAsync("Answer with one word.", "What is the capital of France?", model, token), ct)).ReplaceLineEndings(" ");
+                await registry.UseConfigurationAsync(id, async (plugin, token) => { await ((TypeWhisper.PluginSDK.ILocalLlmModelManagement)plugin).UnloadModelAsync(token); return true; }, ct);
+            }
+            else if (id.Contains("supertonic"))
+                answer = await registry.UseConfigurationAsync(id, async (plugin, token) =>
+                {
+                    var requirements = (TypeWhisper.PluginSDK.IModelDownloadRequirementsProvider)plugin; var local = (TypeWhisper.PluginSDK.ILocalTtsModelManagement)plugin;
+                    await requirements.SetModelDownloadLicenseAcceptanceAsync(local.LocalModel.Id, "model-license", true, token);
+                    await local.DownloadAndLoadModelAsync(null, token);
+                    try
+                    {
+                        var playback = await ((TypeWhisper.PluginSDK.ITtsProviderPlugin)plugin).SpeakAsync(new("The quick brown fox jumps over the lazy dog.", "en"), token);
+                        await Task.Delay(200, token); var said = $"speech made, playback {playback.GetType().Name}, active {playback.IsActive}, error {playback.Error ?? "none"}"; playback.Stop(); return said;
+                    }
+                    catch (Exception ex) { return $"model loaded, speech: {ex.GetType().Name} {ex.Message} at {ex.StackTrace?.Split('\n').FirstOrDefault()?.Trim()}"; }
+                }, ct);
+            else if (id.Contains("nemotron"))
+            {
+                var provider = registry.DiarizationProviders.Single(p => p.PluginId == id);
+                if (!provider.ModelsInstalled) await registry.PrepareDiarizationModelsAsync(provider.ProviderId, cancellationToken: ct);
+                var bytes = File.ReadAllBytes(@"C:\two.wav").AsSpan(44); var samples = new float[bytes.Length / 2];
+                for (var i = 0; i < samples.Length; i++) samples[i] = BitConverter.ToInt16(bytes[(i * 2)..]) / 32768f;
+                var result = await registry.DiarizeAsync(provider.ProviderId, new(samples), cancellationToken: ct);
+                answer = "turns: " + string.Join(", ", result.Turns.Select(t => $"{t.SpeakerLabel} {t.Start:0.0}-{t.End:0.0}"));
+            }
+            else
+                answer = await registry.UseConfigurationAsync(id, async (plugin, token) =>
+                {
+                    var actions = (TypeWhisper.PluginSDK.IPluginSettingsActions)plugin; var action = actions.SettingsActions.First();
+                    return $"action {action.Id}: {await actions.ExecuteSettingsActionAsync(action.Id, token)}";
+                }, ct);
+        }
+        catch (Exception ex) { answer = $"FAILED {ex.GetType().Name}: {ex.Message.ReplaceLineEndings(" ")} | {ex.InnerException?.GetType().Name} {ex.InnerException?.Message.ReplaceLineEndings(" ")}"; }
+        var state = registry.Snapshot().SingleOrDefault(s => s.PluginId == id);
+        Console.WriteLine($"== {Environment.GetEnvironmentVariable("RUN_LABEL")} | {id} {packages.InstalledVersion(id)} | {clock.Elapsed.TotalSeconds:0} s | {answer[..Math.Min(420, answer.Length)]}{(state?.Error is { } error ? " | state: " + error : "")}");
+    }
+    using var self = System.Diagnostics.Process.GetCurrentProcess();
+    foreach (System.Diagnostics.ProcessModule module in self.Modules)
+        if (System.Text.RegularExpressions.Regex.IsMatch(module.ModuleName, "^(msvcp140|vcruntime140|vcomp140)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            Console.WriteLine($"==    uses {module.FileVersionInfo.FileVersion} {module.FileName}");
+    return;
+}
 // "--set <profile> <plugin> <name> <value>": one plugin setting.
 if (args[0] == "--set") { new VocabularyHostServices(Path.Combine(Path.GetFullPath(args[1]), "PluginData", args[2])).SetSetting(args[3], args[4]); return; }
 if (args[0] == "--api")
