@@ -41,7 +41,7 @@ public sealed class CopilotPackageTests
             {
                 var plugin = package.Plugin;
                 Assert.Equal("1.1.8", plugin.PluginVersion);
-                Assert.Equal(new Version(1, 1, 7, 0), plugin.GetType().Assembly.GetName().Version);
+                Assert.Equal(new Version(1, 1, 8, 0), plugin.GetType().Assembly.GetName().Version);
                 var llm = Assert.IsAssignableFrom<ILlmProviderPlugin>(plugin);
                 Assert.Equal("GitHub Copilot", llm.ProviderName);
                 Assert.False(llm.IsAvailable);
