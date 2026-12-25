@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [published, branch, answers, onnx]
+        part: [branch, answers]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
@@ -31,7 +31,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
-          function new { foreach ($id in $g, $l) { prep --install C:\profile $id "C:\$id.zip" } }
+          function new { foreach ($id in $g, $l) { prep --install C:\profile $id "C:\$id.zip"; if ($LASTEXITCODE) { "STOP $id not installed"; exit 1 } } }
           $g = 'com.typewhisper.gemma-local'; $l = 'com.typewhisper.local-llm-llamacpp'; $s = 'com.typewhisper.supertonic-tts'; $n = 'com.typewhisper.nemotron-diarization'
           $part = '${{ matrix.part }}'
           if ($part -eq 'onnx') {
