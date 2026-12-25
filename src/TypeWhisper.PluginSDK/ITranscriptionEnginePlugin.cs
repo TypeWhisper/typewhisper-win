@@ -47,7 +47,7 @@ public interface ITranscriptionEnginePlugin : ITypeWhisperPlugin
     /// Opens the connection the next transcription uses, so that it does not wait for it. The host calls this when a
     /// dictation with this engine starts recording and its final text will come from a transcription request. It runs
     /// beside other calls to the plugin and must not send audio, text or the API key. Failures belong to the transcription.
-    /// Engines override this member as a public method, so packages also load in hosts that predate it. Plugin API 1.4.0.
+    /// Engines override this member as a public method, so packages also load in hosts that predate it. Plugin API 1.4.2.
     /// </summary>
     Task PrepareConnectionAsync(CancellationToken ct) => Task.CompletedTask;
 

@@ -432,3 +432,21 @@ Protocol references: [CloseStream](https://developers.deepgram.com/docs/close-st
 [multilingual streaming](https://developers.deepgram.com/docs/language-detection).
 
 Validate native restart and live microphone transcription for the selected package versions.
+
+## Connection before the transcription (plugin API 1.4.2)
+
+When a dictation starts recording, the host calls `ITranscriptionEnginePlugin.PrepareConnectionAsync`
+of the selected engine, unless a live stream is to supply the final text. A cloud engine can open its
+connection there, so that the transcription does not wait for DNS, TCP and TLS:
+
+- Use the `HttpClient` that sends the transcription; another client has its own connections.
+- Send no audio, text or API key, contact only the server the transcription goes to, and do nothing
+  while the plugin is not configured.
+- Return without an exception when the server cannot be reached. The transcription opens its own
+  connection and reports the reason.
+
+The call runs beside other calls to the plugin and is cancelled after 10 seconds or when the package
+is disabled or unloaded. The plugins in this repository use `plugins/shared/ConnectionWarmup.cs`.
+
+Implementing it does not raise `minHostVersion`: older hosts never call it. Implement it as a public
+member, because the plugin does not load in these hosts with an explicit interface implementation.
