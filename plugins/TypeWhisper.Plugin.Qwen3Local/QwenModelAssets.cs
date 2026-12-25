@@ -2,8 +2,6 @@ using System.Formats.Tar;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using SharpCompress.Compressors;
-using SharpCompress.Compressors.BZip2;
 using TypeWhisper.PluginSDK.Helpers;
 
 namespace TypeWhisper.Plugin.Qwen3Local;
@@ -47,6 +45,7 @@ internal sealed class QwenModelAssets(HttpClient http, QwenAssetSource source, F
         new("tokenizer/tokenizer_config.json", "c812aa17410d17b1b8c12f499d5359d6d9bd7395729bc7a7e1742aaa21f2b7df", 13585));
     internal static readonly string[] RequiredFiles = ["conv_frontend.onnx", "encoder.int8.onnx",
         "decoder.int8.onnx", "tokenizer/merges.txt", "tokenizer/vocab.json", "tokenizer/tokenizer_config.json"];
+    private const long MaximumExtractedSize = 1_500_000_000;
     private readonly QwenAssetSource _source = source;
 
     internal bool IsReady(string directory)
@@ -155,9 +154,8 @@ internal sealed class QwenModelAssets(HttpClient http, QwenAssetSource source, F
 
     internal static async Task ExtractAsync(string archive, string destination, CancellationToken ct, IProgress<double>? progress = null)
     {
-        using var input = File.OpenRead(archive);
-        using var decompressed = BZip2Stream.Create(input, CompressionMode.Decompress, false, leaveOpen: true);
-        using var tar = new TarReader(decompressed);
+        await using var decompressed = new ParallelBZip2Stream(archive, MaximumExtractedSize, ct);
+        await using var tar = new TarReader(decompressed, leaveOpen: true);
         var found = new HashSet<string>(StringComparer.Ordinal);
         long expanded = 0;
         long installed = 0;
@@ -169,7 +167,7 @@ internal sealed class QwenModelAssets(HttpClient http, QwenAssetSource source, F
                 entry.EntryType is not (TarEntryType.Directory or TarEntryType.RegularFile or TarEntryType.V7RegularFile))
                 throw new InvalidDataException("Unsafe Qwen model archive entry.");
             expanded = checked(expanded + entry.Length);
-            if (expanded > 1_500_000_000) throw new InvalidDataException("Qwen model archive exceeds its extraction limit.");
+            if (expanded > MaximumExtractedSize) throw new InvalidDataException("Qwen model archive exceeds its extraction limit.");
             if (entry.EntryType == TarEntryType.Directory) continue;
             var relative = key[(key.IndexOf('/') + 1)..];
             if (!RequiredFiles.Contains(relative, StringComparer.Ordinal)) continue;
@@ -185,6 +183,8 @@ internal sealed class QwenModelAssets(HttpClient http, QwenAssetSource source, F
                 throw new InvalidDataException("Incomplete Qwen archive entry.");
             installed += entry.Length;
         }
+        // The TAR ends before the decoded data does; the rest counts toward the limit and must be intact as well.
+        await decompressed.CopyToAsync(Stream.Null, ct).ConfigureAwait(false);
         if (found.Count != RequiredFiles.Length) throw new InvalidDataException("Qwen model archive is missing required files.");
     }
 

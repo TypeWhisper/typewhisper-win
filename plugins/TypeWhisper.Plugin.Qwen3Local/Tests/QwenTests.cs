@@ -262,6 +262,27 @@ public sealed class QwenTests : IDisposable
     }
 
     [Fact]
+    public async Task CancellationDuringExtractionCleansStagingAndCanRetry()
+    {
+        // Several BZip2 blocks, so that extraction has work left when it is cancelled.
+        var encoder = new byte[2_000_000];
+        new Random(1).NextBytes(encoder);
+        var bytes = Archive(encoder: encoder);
+        using var http = Http(() => new ByteArrayContent(bytes));
+        var assets = new QwenModelAssets(http, Source(bytes));
+        using var cts = new CancellationTokenSource();
+        // The download reports up to .85, extraction more.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => assets.DownloadAsync(_root,
+            new CallbackProgress(value => { if (value > .85) cts.Cancel(); }), cts.Token));
+        Assert.True(cts.IsCancellationRequested);
+        Assert.False(Directory.Exists(_root));
+        Assert.Empty(Directory.GetDirectories(Path.GetDirectoryName(_root)!, Path.GetFileName(_root) + ".download-*"));
+        await assets.DownloadAsync(_root, null, default);
+        Assert.True(assets.IsReady(_root));
+        Assert.Equal(encoder, File.ReadAllBytes(Path.Combine(_root, "encoder.int8.onnx")));
+    }
+
+    [Fact]
     public async Task LongAudioIsFullyCoveredAndCancellationDoesNotReturnPartialSuccess()
     {
         var bytes = Archive();
@@ -477,7 +498,7 @@ public sealed class QwenTests : IDisposable
         writer.Write("data"u8); writer.Write(4); writer.Write((short)-16384); writer.Write((short)16384);
         memory.Position = 4; writer.Write((int)memory.Length - 8); return memory.ToArray();
     }
-    private static byte[] Archive(string? failure = null)
+    private static byte[] Archive(string? failure = null, byte[]? encoder = null)
     {
         using var rawTar = new MemoryStream();
         using var memory = new MemoryStream();
@@ -486,7 +507,7 @@ public sealed class QwenTests : IDisposable
             foreach (var file in QwenModelAssets.RequiredFiles)
             {
                 if (failure == "missing" && file == "encoder.int8.onnx") continue;
-                using var data = new MemoryStream("test-model"u8.ToArray());
+                using var data = new MemoryStream(file == "encoder.int8.onnx" && encoder is not null ? encoder : "test-model"u8.ToArray());
                 tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "model/" + file) { DataStream = data });
             }
             if (failure is "traversal" or "duplicate")

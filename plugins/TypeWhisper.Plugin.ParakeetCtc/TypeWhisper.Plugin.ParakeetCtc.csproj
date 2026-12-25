@@ -11,6 +11,8 @@
   <ItemGroup>
     <None Update="manifest.json" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="TypeWhisper.PluginSDK.Portable.Tests" />
+    <Compile Include="../shared/ParallelBZip2Stream.cs" Link="Shared/ParallelBZip2Stream.cs" />
+    <Using Include="TypeWhisper.Plugin.Shared" />
     <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="SharpCompress" />
