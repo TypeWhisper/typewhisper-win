@@ -192,4 +192,71 @@ public sealed class FlyoutTests
 
     [Fact]
     public void ARowShowsOneLine() => Assert.Equal("Erste Zeile zweite", FlyoutContents.Line("\n Erste Zeile\r\nzweite \n"));
+
+    // A stage of 200, a heading and entries of 60 with a gap of 1, as in the small window.
+    private static FlyoutPart[] Parts(int entries, double selected = 60)
+    {
+        var parts = new List<FlyoutPart> { new(0, 200, false), new(210, 240, false) };
+        for (var index = 0; index < entries; index++) { var top = parts[^1].Bottom + 1; parts.Add(new(top, top + (index == 0 ? selected : 60), true)); }
+        return [.. parts];
+    }
+
+    [Fact]
+    public void TheListEndsBehindTheLastEntryThatFits()
+    {
+        var parts = Parts(10);
+        var (offset, height) = FlyoutRest.At(parts, parts[^1].Bottom + 10, 500, 0, forward: false);
+
+        Assert.Equal(0, offset);
+        Assert.Equal(parts[5].Bottom, height);
+        Assert.True(parts[6].Bottom > 500);
+    }
+
+    [Fact]
+    public void AShortListUsesTheWholeRoom() => Assert.Equal((0d, 500d), FlyoutRest.At(Parts(2), 400, 500, 0, forward: false));
+
+    [Theory]
+    [InlineData(230, true)]
+    [InlineData(300, true)]
+    [InlineData(430, true)]
+    [InlineData(300, false)]
+    [InlineData(430, false)]
+    [InlineData(5000, true)]
+    public void AfterScrollingNoEntryIsCutOff(double wanted, bool forward)
+    {
+        var parts = Parts(20, selected: 180);
+        var length = parts[^1].Bottom + 10;
+        var (offset, height) = FlyoutRest.At(parts, length, 500, wanted, forward);
+
+        Assert.InRange(height, 1, 500);
+        Assert.InRange(offset, 0, length - height + 0.01);
+        Assert.All(parts.Where(part => part.Entry), part => Assert.True(part.Bottom <= offset + 0.5 || part.Top >= offset + height - 0.5
+            || part.Top >= offset - 0.5 && part.Bottom <= offset + height + 0.5));
+        // Scrolling always moves on, however small the step is.
+        if (wanted < length - 500) Assert.True(forward ? offset >= wanted : offset <= wanted);
+        // The place it rests at is not left again.
+        Assert.Equal((offset, height), FlyoutRest.At(parts, length, 500, offset, forward));
+        Assert.Equal((offset, height), FlyoutRest.At(parts, length, 500, offset, !forward));
+    }
+
+    [Fact]
+    public void ATextLongerThanTheWindowCanBeRead()
+    {
+        var parts = Parts(5, selected: 1500);
+        Assert.Equal((600d, 500d), FlyoutRest.At(parts, parts[^1].Bottom + 10, 500, 600, forward: true));
+    }
+
+    [Fact]
+    public void ASelectedEntryShowsAsAWhole()
+    {
+        var parts = Parts(20);
+        for (var index = 2; index < parts.Length; index++)
+        {
+            var length = parts[^1].Bottom + 10;
+            var (offset, height) = FlyoutRest.At(parts, length, 500, FlyoutRest.Showing(parts, 500, 0, index), forward: false);
+            Assert.True(parts[index].Top >= offset - 0.5 && parts[index].Bottom <= offset + height + 0.5, $"entry {index}");
+        }
+        // Going up to the first entry of a day brings its heading along.
+        Assert.Equal(parts[1].Top, FlyoutRest.Showing(parts, 500, 900, 2));
+    }
 }

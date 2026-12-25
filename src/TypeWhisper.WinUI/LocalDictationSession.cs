@@ -1098,6 +1098,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                         DecodePreviewAsync,
                         text => { _hasConfirmedPreviewText |= !string.IsNullOrWhiteSpace(text); LivePreviewText = text; LivePreviewChanged?.Invoke(); },
                         _ => { LivePreviewText = Loc.T("Live preview unavailable · final transcription will continue."); LivePreviewChanged?.Invoke(); AppDiagnostics.Write("dictation.live-preview.failed"); });
+                OfferWorkflows();
                 AppDiagnostics.Write("dictation.startup.complete");
                 preparingRecording = false;
                 return;
@@ -1374,7 +1375,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     if (!_disposed) Changed?.Invoke();
                 }
                 await FinishRecoveryLeaseAsync(recoveryLease, preserveRecovery || _disposed);
-                if (!_audio.IsRecording) { _submit.Reset(); if (_originalField is not null) await _originalField.DisposeAsync(); _originalField = null; _setupOutputAtStart = null; _effects.End(); await StopCloudStreamAsync(); await RestoreWorkflowModelAsync(); }
+                if (!_audio.IsRecording) { _submit.Reset(); _workflowChoice.End(); if (_originalField is not null) await _originalField.DisposeAsync(); _originalField = null; _setupOutputAtStart = null; _effects.End(); await StopCloudStreamAsync(); await RestoreWorkflowModelAsync(); }
                 if (finishingRecording) PublishMicrophoneNoticeAfterDictation();
                 if (!_audio.IsRecording) AppDiagnostics.EndDictation();
             }

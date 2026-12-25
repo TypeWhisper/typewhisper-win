@@ -72,7 +72,7 @@ internal static class ShortcutKeys
     // active layout instead, e.g. "<" or "^" on a German keyboard.
     internal static string Label(string part, Func<int, char?>? layout = null) => !TryParse(part, out var key) ? ModifierLabel(part)
         : IsMouseButton(key) ? MouseLabel(key)
-        : IsLayoutKey(key) && layout?.Invoke(key) is { } character ? char.ToUpperInvariant(character).ToString() : Token(key);
+        : IsLayoutKey(key) && layout?.Invoke(key) is { } character ? char.ToUpperInvariant(character).ToString() : KeyLabel(key);
 
     // As printed on the keys of a keyboard in the user's language.
     private static string ModifierLabel(string part) => part.ToUpperInvariant() switch
@@ -83,6 +83,26 @@ internal static class ShortcutKeys
         "WIN" => "Win",
         _ => part
     };
+
+    // The stored token stays English, so a shortcut keeps working when the language changes.
+    private static string KeyLabel(int key) => key switch
+    {
+        0x20 => Loc.T("Space"), 0x08 => Loc.T("Backspace"), 0x2E => Loc.T("Del"), 0x2D => Loc.T("Ins"),
+        // In English the text of the catalog is longer than the name on the key, because the plain word means something else.
+        0x24 => Short(Loc.T("Home key")), 0x23 => Short(Loc.T("End key")), 0x13 => Short(Loc.T("Pause key")), 0x5F => Short(Loc.T("Sleep key")), 0xAD => Short(Loc.T("Mute key")),
+        0x21 => Loc.T("Page Up"), 0x22 => Loc.T("Page Down"), 0x26 => "↑", 0x28 => "↓", 0x25 => "←", 0x27 => "→",
+        0x2C => Loc.T("Print Screen"), 0x91 => Loc.T("Scroll Lock"), 0x14 => Loc.T("Caps Lock"), 0x90 => "Num", 0x5D => Loc.T("Menu key"),
+        >= 0x60 and <= 0x69 => Loc.T("Num {0}", key - 0x60), 0x6A => Loc.T("Num {0}", "*"), 0x6B => Loc.T("Num {0}", "+"), 0x6D => Loc.T("Num {0}", "-"), 0x6F => Loc.T("Num {0}", "/"),
+        0x6E => Loc.T("Num {0}", System.Globalization.CultureInfo.CurrentUICulture.NumberFormat.NumberDecimalSeparator),
+        0xA6 => Loc.T("Browser back"), 0xA7 => Loc.T("Browser forward"), 0xA8 => Loc.T("Browser refresh"), 0xA9 => Loc.T("Browser stop"), 0xAA => Loc.T("Browser search"),
+        0xAB => Loc.T("Browser favorites"), 0xAC => Loc.T("Browser home"), 0xAE => Loc.T("Volume down"), 0xAF => Loc.T("Volume up"),
+        0xB0 => Loc.T("Next track"), 0xB1 => Loc.T("Previous track"), 0xB2 => Loc.T("Stop media"), 0xB3 => Loc.T("Play/Pause"),
+        0xB4 => Loc.T("Mail key"), 0xB5 => Loc.T("Media key"), 0xB6 => Loc.T("Launch key {0}", 1), 0xB7 => Loc.T("Launch key {0}", 2),
+        0xBC => ",",
+        _ => Token(key)
+    };
+
+    private static string Short(string label) => label.EndsWith(" key", StringComparison.Ordinal) ? label[..^4] : label;
 
     private static string MouseLabel(int key) => key switch
     {
