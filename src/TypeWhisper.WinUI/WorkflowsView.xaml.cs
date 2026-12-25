@@ -628,7 +628,7 @@ public sealed partial class WorkflowsView : UserControl
             new("Website", Loc.T("Website"), Loc.T("Apply to dictation on matching browser domains")),
             new("Global", Loc.T("Global fallback"), Loc.T("Apply when no app or website rule matches"))], activation ?? _opened.ActivationId);
         ConfigTask.SetOptions([
-            new("", Loc.T("Use global setting"), Loc.T("Use the transcription task selected in Dictation")),
+            new("", Loc.T("Use global setting"), Loc.T("Use the transcription task selected under Speech recognition")),
             new("transcribe", Loc.T("Transcribe"), Loc.T("Keep speech in its original language")),
             new("translate", Loc.T("Translate to English"), Loc.T("Use the transcription model's native English translation"))], string.IsNullOrWhiteSpace(_opened.SelectedTask) ? "" : _opened.SelectedTask);
         ConfigureTranscriptionModels(_opened.TranscriptionModel ?? "");
@@ -671,7 +671,7 @@ public sealed partial class WorkflowsView : UserControl
             .OrderBy(choice => detects ? choice.Label : "", StringComparer.CurrentCulture);
         // Like the Dictation picker, Automatic is offered only for models that detect the language.
         Choice[] automatic = _languagesForWorkflowModel || _session?.DetectsLanguage != false ? [new("auto", Loc.T("Automatic"), Loc.T("Language detection by the model"))] : [];
-        Choice[] options = [new("", Loc.T("Use global setting"), Loc.T("Use the spoken language selected in Dictation")), .. automatic, .. languages];
+        Choice[] options = [new("", Loc.T("Use global setting"), Loc.T("Use the spoken language selected under Speech recognition")), .. automatic, .. languages];
         ConfigLanguage.SetOptions(options, language, Loc.T("{0} (unavailable)", SpokenLanguageEditor.LanguageName(language)));
     }
 
@@ -682,7 +682,7 @@ public sealed partial class WorkflowsView : UserControl
                 && (provider.Id == "local" || provider.SelectedModelId is not null))
             .SelectMany(provider => provider.Models.Where(item => item.Ready).Select(item =>
                 new Choice(provider.Id + ":" + item.Id, item.Name, provider.Name) { PluginId = provider.PluginId }));
-        Choice[] options = [new("", Loc.T("Use selected model"), Loc.T("Use the transcription model selected in Dictation")), .. models];
+        Choice[] options = [new("", Loc.T("Use selected model"), Loc.T("Use the transcription model selected under Speech recognition")), .. models];
         ConfigTranscriptionModel.SetOptions(options, model, Loc.T("{0} (unavailable)", model));
         // A workflow's own model is ignored while policy fixes the dictation selection.
         ConfigTranscriptionModel.IsEnabled = !LocalDictationSession.TranscriptionSelectionLocked;
@@ -728,12 +728,12 @@ public sealed partial class WorkflowsView : UserControl
         ConfigTaskSection.Visibility = ConfigUsesRecordingTask ? Visibility.Visible : Visibility.Collapsed;
         ConfigTaskSection.Description = Loc.T("Applies only to this recording. Native translation outputs English and requires a compatible transcription model. With Dictation Only, no LLM is needed; local models work offline.")
             + (ConfigTask.SelectedId == "translate" && ConfigSelectedTranscriptionModel is null && _session?.SupportsTranslation != true
-                ? " " + Loc.T("The current model cannot translate to English. Choose a compatible model in Dictation before running this workflow.") : "");
+                ? " " + Loc.T("The current model cannot translate to English. Choose a compatible model under Speech recognition before running this workflow.") : "");
         ConfigLanguageSection.Visibility = ConfigTaskSection.Visibility;
         ConfigTranscriptionModelSection.Visibility = ConfigUsesTranscriptionModel ? Visibility.Visible : Visibility.Collapsed;
         if ((ConfigSelectedTranscriptionModel is not null) != _languagesForWorkflowModel) ConfigureLanguages(ConfigLanguage.SelectedId);
         ConfigLanguageSection.Description = Loc.T("Applies only to this recording. Use it for a shortcut per language; the global spoken language stays unchanged.")
-            + (ConfigLanguageUnsupported ? " " + Loc.T("The current transcription model does not support this language. Choose another language, or another model in Dictation, before running this workflow.") : "");
+            + (ConfigLanguageUnsupported ? " " + Loc.T("The current transcription model does not support this language. Choose another language, or another model under Speech recognition, before running this workflow.") : "");
         ConfigShortcutSection.Visibility = ConfigTrigger.SelectedId is "Hotkey" or "DictationHotkey" ? Visibility.Visible : Visibility.Collapsed;
         ConfigAppSection.Visibility = ConfigWebsiteSection.Visibility = contextual ? Visibility.Visible : Visibility.Collapsed;
         ConfigContextSection.Visibility = contextual && !string.IsNullOrWhiteSpace(ConfigAppProcesses.Text) && !string.IsNullOrWhiteSpace(ConfigWebsiteDomains.Text) ? Visibility.Visible : Visibility.Collapsed;

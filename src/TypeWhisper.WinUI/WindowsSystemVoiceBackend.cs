@@ -38,7 +38,7 @@ internal sealed class WindowsSystemVoiceBackend : ISpokenFeedbackBackend
             if (!string.IsNullOrEmpty(request.VoiceId))
             {
                 if (!synthesizer.GetInstalledVoices().Any(voice => voice.Enabled && voice.VoiceInfo.Name == request.VoiceId))
-                    throw new InvalidOperationException("The saved Windows voice is unavailable. Choose an installed voice in Audio settings.");
+                    throw new InvalidOperationException("The saved Windows voice is unavailable. Choose an installed voice under Microphone & sound.");
                 synthesizer.SelectVoice(request.VoiceId);
             }
             synthesizer.SetOutputToWaveStream(wave);
@@ -76,7 +76,7 @@ internal sealed class WindowsSystemVoiceBackend : ISpokenFeedbackBackend
             ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)
             : enumerator.GetDevice(request.OutputDeviceId);
         if (device.State != DeviceState.Active)
-            throw new InvalidOperationException("The saved audio output is unavailable. Choose an active output in Audio settings.");
+            throw new InvalidOperationException("The saved audio output is unavailable. Choose an active output under Microphone & sound.");
         // NAudio 3 obsoletes WasapiOut; moving to WasapiPlayer is tracked in #629.
 #pragma warning disable CS0618
         using var output = new WasapiOut(device, AudioClientShareMode.Shared, true, 100);

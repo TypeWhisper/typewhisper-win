@@ -9,7 +9,7 @@ internal sealed partial class LocalDictationSession
     private TrainingCapture? _training;
     internal TrainingCapture BeginWordTraining()
     {
-        if (!IsReady) throw new InvalidOperationException(Loc.T("Select a ready model in Dictation before training a word."));
+        if (!IsReady) throw new InvalidOperationException(Loc.T("Select a ready model under Speech recognition before training a word."));
         var reservation = ReserveRecorder();
         try { return _training = new TrainingCapture(this, reservation); }
         catch { reservation.Dispose(); throw; }

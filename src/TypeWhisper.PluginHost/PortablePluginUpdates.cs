@@ -57,7 +57,7 @@ public sealed class PortablePluginUpdates(PortablePluginStore store, PortablePlu
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { if (!_shutdown.IsCancellationRequested) { CheckFailed = true; Status = "Update check unavailable. Try opening Integrations again."; } return false; }
+        { if (!_shutdown.IsCancellationRequested) { CheckFailed = true; Status = "Update check unavailable. Try opening Plugins again."; } return false; }
         finally { Checking = false; _gate.Release(); Changed?.Invoke(); }
     }
 

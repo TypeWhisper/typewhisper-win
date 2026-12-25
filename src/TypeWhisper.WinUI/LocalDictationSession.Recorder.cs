@@ -13,7 +13,7 @@ internal sealed partial class LocalDictationSession
     internal IDisposable ReserveRecorder()
     {
         if (SpokenFeedback.IsBusy)
-            throw new InvalidOperationException(Loc.T("Stop spoken feedback in Audio settings before starting the recorder."));
+            throw new InvalidOperationException(Loc.T("Stop spoken feedback under Microphone & sound before starting the recorder."));
         if (!CanChangeProvider || Models.Busy || !_gate.Wait(0))
             throw new InvalidOperationException(Loc.T("Finish dictation, file transcription or model setup before starting the recorder."));
         _recorderReserved = true;

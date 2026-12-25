@@ -18,7 +18,7 @@ internal sealed partial class LocalDictationSession
 
     internal async Task<string?> DownloadRegistryModelAsync(PortableDownloadableModel model)
     {
-        if (!IsPluginPresent(model.PluginId)) return Loc.T("Install this plugin in Integrations first.");
+        if (!IsPluginPresent(model.PluginId)) return Loc.T("Install this plugin under Plugins first.");
         if (!CanChangeProvider || Models.Busy || RegistryModelDownload.State.IsClosing || !_gate.Wait(0))
             return Loc.T("Finish dictation and model operations before downloading a model.");
         ActiveRegistryModelDownload = model;
@@ -44,7 +44,7 @@ internal sealed partial class LocalDictationSession
             ActiveRegistryModelDownload = null;
             _gate.Release();
             if (!_disposed)
-                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider in Dictation."), DictationPhase.Idle);
+                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under Speech recognition."), DictationPhase.Idle);
         }
     }
 
@@ -68,7 +68,7 @@ internal sealed partial class LocalDictationSession
         finally
         {
             _gate.Release();
-            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model in Dictation."), DictationPhase.Idle);
+            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model under Speech recognition."), DictationPhase.Idle);
         }
     }
 
@@ -100,7 +100,7 @@ internal sealed partial class LocalDictationSession
             ActiveRegistryModelDownload = null;
             _gate.Release();
             if (!_disposed)
-                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider in Dictation."), DictationPhase.Idle);
+                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under Speech recognition."), DictationPhase.Idle);
         }
     }
 
@@ -127,7 +127,7 @@ internal sealed partial class LocalDictationSession
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                saveError = Loc.T("The plugin selected the model, but saving the dictation provider failed. Check the active provider in Dictation before recording.");
+                saveError = Loc.T("The plugin selected the model, but saving the dictation provider failed. Check the active provider under Speech recognition before recording.");
             }
         }, loadingModel: true);
         return error ?? saveError;

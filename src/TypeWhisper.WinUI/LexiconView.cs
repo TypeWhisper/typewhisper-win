@@ -429,7 +429,7 @@ public sealed partial class LexiconView : UserControl
         if (_kind == LexiconKind.Correction)
         {
             AddField(Loc.T("Correct spelling"), _draft!.Value, value => _draft = _draft! with { Value = value }, 10000, help:
-                Loc.T("Type \\n for a line break, \\n\\n for a new paragraph, \\t for a tab or \\s for a space, e.g. map \"new line\" to \\n. Use \\\\ for a literal backslash. English and German built-in commands such as \"new line\" are available by choosing Replace spoken commands in Dictation settings."));
+                Loc.T("Type \\n for a line break, \\n\\n for a new paragraph, \\t for a tab or \\s for a space, e.g. map \"new line\" to \\n. Use \\\\ for a literal backslash. English and German built-in commands such as \"new line\" are available by choosing Replace spoken commands under Speech recognition."));
             AddField(Loc.T("Recognized as"), _draft.Key, value => _draft = _draft! with { Key = value }, 160);
         }
         else
@@ -531,7 +531,7 @@ public sealed partial class LexiconView : UserControl
         _actions.Children.Clear();
         _actions.Children.Add(Button(Loc.T("Back to Dictionary"), () => { _showPacks = false; _kind = LexiconKind.Word; Render(); }));
         _notice.Text = _store.LastError ?? (DictionaryBoostingPreferences.Load() ? ""
-            : Loc.T("Vocabulary boosting is off. Turn it on in Settings > Dictation to use term packs."));
+            : Loc.T("Vocabulary boosting is off. Turn it on in Settings > Speech recognition to use term packs."));
         var packs = new SettingsCard();
         _body.Children.Add(packs);
         SettingsHelp.Update(_headingHelp, Loc.T("Add specialist vocabulary from the existing TypeWhisper packs. Personal words stay untouched when you turn a pack off."));

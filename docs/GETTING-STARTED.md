@@ -158,7 +158,7 @@ dictation**, assign different shortcuts, and select **Transcribe** for one and
 workflow shortcut once to start recording and again to stop.
 
 The task applies only to that recording. **Use global setting** keeps the task
-selected in Dictation; existing workflows use this default. App, Website and
+selected in Speech recognition; existing workflows use this default. App, Website and
 Global fallback workflows can also select a recording task.
 
 Native translation produces English directly with the selected transcription

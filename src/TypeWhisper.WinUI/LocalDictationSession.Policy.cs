@@ -129,7 +129,7 @@ internal sealed partial class LocalDictationSession
                 var vocabularyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed);
                 LocalPluginError = Models.Error ?? vocabularyError;
                 SetStatus(Models.Enabled
-                    ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it in Dictation.")
+                    ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under Speech recognition.")
                     : Models.Error ?? Loc.T("Local transcription plugin disabled"), DictationPhase.Idle);
             }
             finally { _gate.Release(); }

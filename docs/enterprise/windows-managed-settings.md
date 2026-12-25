@@ -60,7 +60,7 @@ A pair names a provider by its stable selection ID and a model by the ID the
 provider lists:
 
 - The local Parakeet engine is `com.typewhisper.sherpa-onnx`; its model IDs are the
-  ones shown in Dictation and by `GET /v1/models` (`provider_id` and `id`), for
+  ones shown in Speech recognition and by `GET /v1/models` (`provider_id` and `id`), for
   example `parakeet-tdt-0.6b`.
 - Cloud plugins use their package ID (`com.typewhisper.groq`, `com.typewhisper.openai`,
   …) and the model IDs their settings page lists, for example `whisper-large-v3`.
