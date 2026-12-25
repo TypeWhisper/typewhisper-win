@@ -158,7 +158,7 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.4.1";
+    public string PluginVersion => "1.4.2";
 
     // ITranscriptionEnginePlugin
     /// <summary>

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-    <Version>1.1.7</Version>
+    <Version>1.1.8</Version>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
@@ -30,6 +30,9 @@
     <RemoveDir Directories="$(PackageDirectory)" />
     <MakeDir Directories="$(PackageDirectory)" />
     <Copy SourceFiles="@(PackageFile)" DestinationFolder="$(PackageDirectory)" />
+    <!-- The Copilot runtime links against the Visual C++ runtime. PCs without the redistributable cannot start it, so the
+         package carries the file beside each program. -->
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/../../eng/Copy-MsvcRuntime.ps1&quot; -OutputDirectory &quot;$(TargetDir).&quot; -RuntimeIdentifiers win-x64 -Folders runtimes/$(_CopilotRid)/native,runtimes/$(_CopilotRid)/native/plugins/computer-use -Dlls vcruntime140.dll -Required" Condition="'$(Configuration)' == 'Release' and '$(OS)' == 'Windows_NT'" />
     <ItemGroup>
       <PackageLocalization Include="$(TargetDir)Localization/**/*" />
       <PackageLicense Include="$(TargetDir)Licenses/**/*" />

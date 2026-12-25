@@ -3226,6 +3226,7 @@
   "The entry could not be deleted.": "无法删除该条目。",
   "Show more": "显示更多",
   "Show less": "收起",
+  "Windows could not load a file this plugin needs, and the Microsoft Visual C++ runtime is missing on this PC. Update the plugin in Integrations, or install the Microsoft Visual C++ Redistributable (x64) and restart TypeWhisper.": "Windows 无法加载此插件所需的文件，并且此电脑上缺少 Microsoft Visual C++ 运行时。请在“集成”中更新插件，或安装 Microsoft Visual C++ 可再发行程序包 (x64) 并重新启动 TypeWhisper。",
   "Windows blocked a file this plugin needs. Smart App Control or an App Control policy on this PC blocks unsigned code, and the plugin's native runtime is not signed. Use a cloud provider instead; on a managed PC, your administrator can allow the plugin.": "Windows 阻止了此插件所需的文件。此电脑上的智能应用控制或应用控制策略会阻止未签名的代码，而该插件的本机运行时未签名。请改用云服务提供商；在受管理的电脑上，管理员可以允许该插件。",
   "Without Ctrl, Alt or Shift, this key no longer types or works as usual in any app while TypeWhisper runs. Choose Use shortcut or press Enter to use it anyway.": "如果不搭配 Ctrl、Alt 或 Shift，在 TypeWhisper 运行期间，此按键在任何应用中都无法再输入或照常使用。如仍要使用，请选择“使用快捷键”或按 Enter。",
   "Without Ctrl, Alt or Shift, this key triggers the shortcut and still does its usual job in Windows. Choose Use shortcut or press Enter to use it anyway.": "如果不搭配 Ctrl、Alt 或 Shift，此按键会触发快捷键，同时仍执行其在 Windows 中的常规功能。如仍要使用，请选择“使用快捷键”或按 Enter。",

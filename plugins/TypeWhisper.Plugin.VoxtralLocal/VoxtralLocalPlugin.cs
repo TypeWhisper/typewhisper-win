@@ -61,7 +61,7 @@ public sealed partial class VoxtralLocalPlugin : IPcmTranscriptionEnginePlugin, 
     /// <inheritdoc />
     public string PluginName => "Voxtral (Local)";
     /// <inheritdoc />
-    public string PluginVersion => "1.0.1";
+    public string PluginVersion => "1.0.2";
     /// <inheritdoc />
     public string ProviderId => "voxtral-local";
     /// <inheritdoc />
