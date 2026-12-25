@@ -20,6 +20,13 @@ public sealed class PageSentencesTests : IDisposable
     public void TheRecorderSaysWhatItRecords(bool microphone, bool systemAudio, string sentence) =>
         Assert.Equal(sentence, WorkflowSentence.Text(PageSentences.Recording(microphone, systemAudio)));
 
+    [Theory]
+    [InlineData("recording-20261225-214900-b651f68c38b84d6db0bbcaed56f0f6b7", "Untitled recording")]
+    [InlineData("recording-recovered-20261225-214900-b651f68c38b84d6db0bbcaed56f0f6b7", "Recovered recording")]
+    [InlineData("recording-Team - Monday-20261225-214900-b651f68c38b84d6db0bbcaed56f0f6b7", "Team - Monday")]
+    [InlineData("Interview", "Interview")]
+    public void ARecordingIsCalledWhatTheUserCalledIt(string file, string title) => Assert.Equal(title, PageSentences.RecordingTitle(file));
+
     [Fact]
     public void TheStatisticsSayHowMuchWasDictated()
     {

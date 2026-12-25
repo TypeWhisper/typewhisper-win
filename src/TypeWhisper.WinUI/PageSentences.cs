@@ -1,7 +1,9 @@
+using System.Text.RegularExpressions;
+
 namespace TypeWhisper.WinUI;
 
 /// <summary>The sentences at the top of the pages for recordings and statistics.</summary>
-internal static class PageSentences
+internal static partial class PageSentences
 {
     /// <summary>What the Recorder records.</summary>
     internal static IReadOnlyList<SentenceWords> Recording(bool microphone, bool systemAudio) => WorkflowSentence.Fill(
@@ -10,6 +12,13 @@ internal static class PageSentences
 
     internal static string Sources(bool microphone, bool systemAudio) => !systemAudio ? Loc.T("your microphone")
         : microphone ? Loc.T("your microphone and the sound of this PC") : Loc.T("the sound of this PC");
+
+    /// <summary>The title the user gave a recording. The file adds when it was made and a number of its own.</summary>
+    internal static string RecordingTitle(string file) => Recorded().Match(file) is not { Success: true } name ? file
+        : name.Groups["title"].Value switch { "" => Loc.T("Untitled recording"), "recovered" => Loc.T("Recovered recording"), var title => title };
+
+    [GeneratedRegex(@"^recording(-(?<title>.+))?-\d{8}-\d{6}-[0-9a-f]{32}$")]
+    private static partial Regex Recorded();
 
     /// <summary>How much the user dictated, with the number as the part that stands out.</summary>
     /// <param name="period">When, as <see cref="Period"/> says it.</param>

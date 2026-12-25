@@ -3480,5 +3480,6 @@
   "Retry save": "Erneut speichern",
   "Enter": "Eingabetaste",
   "Both": "Beides",
-  "This model could not be started. Try again, restart TypeWhisper or choose another model.": "Dieses Modell konnte nicht gestartet werden. Versuche es noch einmal, starte TypeWhisper neu oder wähle ein anderes Modell."
+  "This model could not be started. Try again, restart TypeWhisper or choose another model.": "Dieses Modell konnte nicht gestartet werden. Versuche es noch einmal, starte TypeWhisper neu oder wähle ein anderes Modell.",
+  "Recovered recording": "Wiederhergestellte Aufnahme"
 }

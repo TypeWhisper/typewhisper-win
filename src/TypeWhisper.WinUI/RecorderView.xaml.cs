@@ -261,9 +261,13 @@ public sealed partial class RecorderView : UserControl
         finally
         {
             Refresh();
-            // The button is off while the recorder works, and Windows then moves the focus elsewhere.
-            if (focus != FocusState.Unfocused && button.IsEnabled && button.Visibility == Visibility.Visible && IsLoaded) button.Focus(focus);
+            KeepFocus(button, focus);
         }
+    }
+    // A button is off while the recorder works, and Windows then moves the focus elsewhere.
+    private void KeepFocus(Control button, FocusState focus)
+    {
+        if (focus != FocusState.Unfocused && button.IsEnabled && button.Visibility == Visibility.Visible && IsLoaded) button.Focus(focus);
     }
     private async Task StartRecordingAsync(RecorderPreferences preferences)
     {
@@ -319,6 +323,8 @@ public sealed partial class RecorderView : UserControl
     private async void Pause_Click(object sender, RoutedEventArgs e)
     {
         if (_recorder is null || _recorder.Busy) return;
+        var button = (Control)sender;
+        var focus = button.FocusState;
         try
         {
             if (_recorder.State == RecorderState.Recording) await _recorder.PauseAsync();
@@ -330,6 +336,6 @@ public sealed partial class RecorderView : UserControl
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { AppDiagnostics.WriteFailure("recorder.pause.failed", ex); }
-        finally { Refresh(); }
+        finally { Refresh(); KeepFocus(button, focus); }
     }
 }

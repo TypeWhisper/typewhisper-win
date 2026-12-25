@@ -3480,5 +3480,6 @@
   "Retry save": "重试保存",
   "Enter": "Enter",
   "Both": "两者",
-  "This model could not be started. Try again, restart TypeWhisper or choose another model.": "无法启动此模型。请重试、重新启动 TypeWhisper 或选择其他模型。"
+  "This model could not be started. Try again, restart TypeWhisper or choose another model.": "无法启动此模型。请重试、重新启动 TypeWhisper 或选择其他模型。",
+  "Recovered recording": "已恢复的录音"
 }

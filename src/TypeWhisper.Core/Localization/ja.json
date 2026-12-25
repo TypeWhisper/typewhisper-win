@@ -3480,5 +3480,6 @@
   "Retry save": "保存を再試行",
   "Enter": "Enter",
   "Both": "両方",
-  "This model could not be started. Try again, restart TypeWhisper or choose another model.": "このモデルを開始できませんでした。もう一度試すか、TypeWhisper を再起動するか、別のモデルを選んでください。"
+  "This model could not be started. Try again, restart TypeWhisper or choose another model.": "このモデルを開始できませんでした。もう一度試すか、TypeWhisper を再起動するか、別のモデルを選んでください。",
+  "Recovered recording": "復元した録音"
 }

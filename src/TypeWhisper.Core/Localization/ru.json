@@ -3480,5 +3480,6 @@
   "Retry save": "Повторить сохранение",
   "Enter": "Enter",
   "Both": "Оба источника",
-  "This model could not be started. Try again, restart TypeWhisper or choose another model.": "Не удалось запустить эту модель. Повторите попытку, перезапустите TypeWhisper или выберите другую модель."
+  "This model could not be started. Try again, restart TypeWhisper or choose another model.": "Не удалось запустить эту модель. Повторите попытку, перезапустите TypeWhisper или выберите другую модель.",
+  "Recovered recording": "Восстановленная запись"
 }
