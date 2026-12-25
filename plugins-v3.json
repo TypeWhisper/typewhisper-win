@@ -770,8 +770,8 @@
     {
       "id": "com.typewhisper.soniox",
       "name": "Soniox",
-      "version": "1.4.0",
-      "minHostVersion": "1.1.5",
+      "version": "1.5.1",
+      "minHostVersion": "1.3.0",
       "author": "TypeWhisper",
       "description": "Soniox speech-to-text with live transcription, translation to English and text-to-speech",
       "categories": [
@@ -779,9 +779,9 @@
         "tts"
       ],
       "locality": "cloud",
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-soniox-v1.4.0/com.typewhisper.soniox-1.4.0-win-x64.zip",
-      "sha256": "f13eebd8f12aac794a7732a0740bd9de7f5de3157a892c562ef819fb478518de",
-      "size": 470094,
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-soniox-v1.5.1/com.typewhisper.soniox-1.5.1-win-x64.zip",
+      "sha256": "94710f8b3497588f96a8285db1883a27c317aefa2343b8831a6af78e754001d4",
+      "size": 487912,
       "platforms": [
         "windows"
       ],
