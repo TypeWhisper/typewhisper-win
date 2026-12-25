@@ -95,12 +95,15 @@ The bar at the left leads to every page:
 - **Workflows** says in sentences what happens to your text.
 - **Words**: Dictionary and Snippets.
 - **Recordings**: Recorder, File transcription and Recovery.
-- **Statistics** shows your activity.
-- **Models**, **Plugins** and **Settings** are at the bottom. The settings of an
+- **Statistics** says how much you dictated and shows your activity.
+- **Models** says which model understands you and which one writes for your
+  workflows. Click a blue word to change it. Below are all models: one button
+  downloads a model, uses it or asks for the key of a cloud service.
+- **Plugins** and **Settings** are at the bottom too. The settings of an
   installed plugin are on the Plugins page. A red dot marks what needs you.
 
 The search field in the title bar searches the open page: everything you said,
-your workflows, your words, or the settings.
+your workflows, your words, the models, or the settings.
 
 The window opens again at the size and place where you left it. Right-click the tray icon for quick actions: start or stop a
 Recorder session, open Settings or History, pause dictation shortcuts,
@@ -111,7 +114,7 @@ and diagnostics are commands in the small window.
 | --- | --- |
 | History | Read every entry in full, as inserted and as spoken, with the changes marked. Listen, copy, run another workflow or teach TypeWhisper a word. **Everything** above the list opens the Inbox, entries with audio, failed entries and entries per device and source; the menu beside it filters by app and date and sorts. Select several entries with Ctrl or Shift to copy, export or delete them. |
 | Workflow palette | Run a workflow on the text selected in any app. The result replaces the selection; if that is not possible, it is copied. Assign the shortcut in **Settings → Shortcuts**. |
-| Recorder | Record microphone/system audio and manage saved recordings. |
+| Recorder | Record microphone/system audio and manage saved recordings. Click the underlined words above the clock to choose what is recorded. |
 | File transcription | Queue audio/video files and export completed transcripts. |
 | Workflows | Say when TypeWhisper does what with your text. Click a blue word to change it. |
 | Dictionary | Manage terms, corrections and term packs. |
@@ -129,9 +132,10 @@ Messages that need your attention, such as a shortcut that could not be
 registered, appear in a card at the position of the recording overlay. The card
 does not take focus from the app you are using and closes on its own.
 
-Use Plugins to manage installed plugins and their settings. Installing a
-plugin, configuring it, downloading a model and selecting that model are separate
-steps. Save edited plugin settings before running its actions.
+Use Plugins to manage installed plugins and their settings, and Models to
+download and choose the models they bring. The first model you download on the
+Models page is used right away, later ones when you choose them. Save edited
+plugin settings before running its actions.
 
 Switching from Wispr Flow or Handy? Use the optional import link below the setup
 wizard's welcome introduction. You can also use **Import → From another app…**
@@ -143,8 +147,8 @@ in Dictionary or Snippets to review and add your existing entries. See the
 In Dictionary, choose **Suggest aliases…**, or use a word's or correction group's
 context menu to start with its spelling. Enter the correct term, choose German
 or English as the spoken language, and generate suggestions with a loaded local
-language model. For example, enable Local LLM in Plugins and download and load
-a Gemma 4, Qwen3.5 or LFM2.5 model first. This feature only uses local LLMs, even if your default workflow
+language model. For example, enable Local LLM in Plugins and download a Gemma 4,
+Qwen3.5 or LFM2.5 model under Models first. This feature only uses local LLMs, even if your default workflow
 provider is a cloud service.
 
 Select the misheard variants you want to replace, then choose **Save aliases**.
@@ -187,7 +191,7 @@ dictation**, assign different shortcuts, and select **Transcribe** for one and
 workflow shortcut once to start recording and again to stop.
 
 The task applies only to that recording. **Use global setting** keeps the task
-selected in Speech recognition; existing workflows use this default. App, Website and
+selected in **Settings → Speech recognition**; existing workflows use this default. App, Website and
 Global fallback workflows can also select a recording task.
 
 Native translation produces English directly with the selected transcription
