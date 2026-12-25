@@ -382,7 +382,8 @@ internal sealed partial class FlyoutWindow : Window
             ?.RaiseNotificationEvent(AutomationNotificationKind.ItemAdded, AutomationNotificationProcessing.MostRecent, text, "flyout-selection");
     }
 
-    private void Insert(TranscriptionRecord record) => _services.Insert(record);
+    // One text at a time: another choice while the first one waits for a held key would only replace the clipboard.
+    private void Insert(TranscriptionRecord record) { if (!_keepOpen) _services.Insert(record); }
 
     private void Copy(TranscriptionRecord record)
     {

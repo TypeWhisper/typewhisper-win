@@ -56,6 +56,24 @@ internal sealed class FlyoutToggle
     }
 }
 
+/// <summary>
+/// Lets one text at a time go to another app. A held Enter chooses again while the first choice still waits for the key.
+/// </summary>
+internal sealed class SingleDelivery
+{
+    /// <summary>Whether a text is on its way.</summary>
+    internal bool Running { get; private set; }
+
+    /// <summary>Delivers a text, or does nothing while another one is on its way.</summary>
+    internal async Task RunAsync(Func<Task> deliver)
+    {
+        if (Running) return;
+        Running = true;
+        try { await deliver(); }
+        finally { Running = false; }
+    }
+}
+
 /// <summary>Puts text into another app after a key press chose it.</summary>
 internal static class ReleasedInsertion
 {
