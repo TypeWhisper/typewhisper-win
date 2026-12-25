@@ -43,6 +43,9 @@ public sealed class PortablePluginStore
     /// <summary>How plugins that only Premium can download are fetched. Null leaves them uninstallable.</summary>
     public PremiumPluginDownloads? PremiumDownloads { get; set; }
 
+    /// <summary>How long a server may send nothing before a download ends.</summary>
+    internal TimeSpan SilenceLimit { get; init; } = DownloadSilence.Limit;
+
     /// <summary>Whether plugins that only Premium can download can be installed and updated now.</summary>
     public bool CanDownloadPremium
     {
@@ -237,7 +240,7 @@ public sealed class PortablePluginStore
                     throw new InvalidOperationException(current.PendingDirectory is not null ? "Restart TypeWhisper to finish the update." : "This version or a newer version is already installed.");
             progress?.Report(new("Downloading " + entry.Name + "…", 0));
             using var response = entry.RequiresPremium ? await SendPremiumAsync(entry, ct)
-                : await _http.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+                : await DownloadSilence.WithinAsync(SilenceLimit, token => _http.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, token), ct);
             response.EnsureSuccessStatusCode();
             if (response.RequestMessage?.RequestUri?.Scheme != "https") throw new InvalidDataException("The package redirected outside HTTPS.");
             if (response.Content.Headers.ContentLength is { } length && length != entry.Size) throw new InvalidDataException("Package size does not match the catalog.");
@@ -247,9 +250,7 @@ public sealed class PortablePluginStore
                 var buffer = new byte[81920]; long total = 0;
                 while (true)
                 {
-                    using var inactivity = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    inactivity.CancelAfter(TimeSpan.FromSeconds(30));
-                    var count = await input.ReadAsync(buffer, inactivity.Token);
+                    var count = await DownloadSilence.WithinAsync(SilenceLimit, token => input.ReadAsync(buffer, token).AsTask(), ct);
                     if (count == 0) break;
                     total += count;
                     if (total > entry.Size) throw new InvalidDataException("Package exceeds the catalog size.");
@@ -322,7 +323,7 @@ public sealed class PortablePluginStore
         using var request = downloads.AuthorizedRequest(url) ?? throw new PremiumPluginDownloadException(null);
         if (request.Method != HttpMethod.Get || request.RequestUri != url)
             throw new InvalidOperationException("The Premium download request must fetch the catalog's download.");
-        var response = await downloads.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var response = await DownloadSilence.WithinAsync(SilenceLimit, token => downloads.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token), ct);
         try
         {
             if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)

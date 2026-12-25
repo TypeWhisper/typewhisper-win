@@ -100,13 +100,16 @@ public sealed class PortablePluginCatalog(HttpClient http, Uri? feed = null)
     public const string FeedUrl = "https://typewhisper.github.io/typewhisper-win/plugins-v3.json";
     public Uri Feed { get; } = feed ?? new(FeedUrl);
     internal static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
+    internal TimeSpan SilenceLimit { get; init; } = DownloadSilence.Limit;
+
     public async Task<IReadOnlyList<PortableCatalogEntry>> FetchAsync(CancellationToken ct = default)
     {
         if (Feed.Scheme != "https") throw new InvalidDataException("The plugin feed must use HTTPS.");
-        using var response = await http.GetAsync(Feed, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await DownloadSilence.WithinAsync(SilenceLimit, token => http.GetAsync(Feed, HttpCompletionOption.ResponseHeadersRead, token), ct);
         response.EnsureSuccessStatusCode();
         if (response.RequestMessage?.RequestUri?.Scheme != "https") throw new InvalidDataException("The plugin feed redirected outside HTTPS.");
-        await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, ct);
+        // The catalog is small, so the whole of it has to arrive within the limit.
+        await DownloadSilence.WithinAsync(SilenceLimit, async token => { await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, token); return true; }, ct);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         var entries = doc.RootElement.ValueKind == JsonValueKind.Array ? doc.RootElement : doc.RootElement.GetProperty("plugins");
         var plugins = entries.Deserialize<PortableCatalogEntry[]>(Json) ?? throw new InvalidDataException("Empty plugin catalog.");

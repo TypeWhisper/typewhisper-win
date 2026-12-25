@@ -527,6 +527,75 @@ public sealed class PortablePluginStoreTests : IDisposable
         Assert.Empty(updates.Available);
     }
 
+    // A server that goes silent used to end like a cancellation by the user, so the app showed no reason.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task AServerThatGoesSilentEndsTheDownloadWithAReason(bool premium, bool answers)
+    {
+        var entry = premium ? PremiumEntry() : Entry();
+        using var http = new HttpClient(new SilentHandler(answers ? _download[..(_download.Length / 2)] : null));
+        var store = new PortablePluginStore(Path.Combine(_root, "store"), new(1, 1, 0), http) { SilenceLimit = TimeSpan.FromMilliseconds(200) };
+        store.PremiumDownloads = new(() => true, LicenseRequest, http);
+        await store.InitializeAsync();
+        await Assert.ThrowsAsync<DownloadStalledException>(() => store.InstallAsync(entry));
+        Assert.False(store.IsInstalled(Id));
+        Assert.Empty(Directory.GetFiles(store.Root, "*.zip"));
+        // The next try starts anew.
+        var again = Store(); await again.InitializeAsync();
+        Assert.False(await again.InstallAsync(Entry()));
+    }
+
+    [Fact]
+    public async Task CancelingDuringTheSilenceIsStillACancellation()
+    {
+        var entry = Entry();
+        using var http = new HttpClient(new SilentHandler(_download[..10]));
+        var store = new PortablePluginStore(Path.Combine(_root, "store"), new(1, 1, 0), http);
+        await store.InitializeAsync();
+        using var cancel = new CancellationTokenSource();
+        var progress = new ImmediateProgress(value => { if (value.Fraction > 0) cancel.CancelAfter(50); });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.InstallAsync(entry, progress, cancel.Token));
+        Assert.False(store.IsInstalled(Id));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ACatalogServerThatGoesSilentEndsTheWait(bool answers)
+    {
+        using var http = new HttpClient(new SilentHandler(answers ? "{"u8.ToArray() : null));
+        var catalog = new PortablePluginCatalog(http) { SilenceLimit = TimeSpan.FromMilliseconds(200) };
+        await Assert.ThrowsAsync<DownloadStalledException>(() => catalog.FetchAsync());
+    }
+
+    /// <summary>Sends the bytes and then nothing more, or never answers.</summary>
+    private sealed class SilentHandler(byte[]? bytes) : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (bytes is null) await Task.Delay(Timeout.Infinite, ct);
+            return new(HttpStatusCode.OK) { RequestMessage = request, Content = new StreamContent(new SilentStream(bytes!)) };
+        }
+
+        private sealed class SilentStream(byte[] bytes) : MemoryStream(bytes)
+        {
+            public override bool CanSeek => false;
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+            {
+                if (Position == Length) await Task.Delay(Timeout.Infinite, ct);
+                return await base.ReadAsync(buffer, ct);
+            }
+            public override async Task CopyToAsync(Stream destination, int bufferSize, CancellationToken ct)
+            {
+                await destination.WriteAsync(ToArray(), ct);
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+        }
+    }
+
     private sealed class PremiumHandler(List<HttpRequestMessage> requests, Func<byte[]> bytes, HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
