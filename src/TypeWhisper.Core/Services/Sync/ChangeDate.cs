@@ -19,11 +19,22 @@ public static class ChangeDate
     /// The date of a change made at <paramref name="now"/> to a state from <paramref name="previous"/>. The sync folder
     /// keeps whole milliseconds, so the change is at least one later.
     /// </summary>
-    public static DateTime Next(DateTime now, DateTime? previous)
+    public static DateTime Next(DateTime now, DateTime? previous) => Next(now, previous, milliseconds: 1);
+
+    /// <summary>The date of a change made now to a dictionary entry or snippet from <paramref name="previous"/>.</summary>
+    public static DateTime NextEntry(DateTime? previous) => NextEntry(DateTime.UtcNow, previous);
+
+    /// <summary>
+    /// The date of a change made at <paramref name="now"/> to a dictionary entry or snippet from <paramref name="previous"/>.
+    /// At least two milliseconds later, because devices date a deletion that meets a change with its date one later.
+    /// </summary>
+    public static DateTime NextEntry(DateTime now, DateTime? previous) => Next(now, previous, milliseconds: 2);
+
+    private static DateTime Next(DateTime now, DateTime? previous, int milliseconds)
     {
         now = CloudFolderSyncTime.Round(Utc(now));
         if (previous is not { } replaced || IsFarAhead(replaced, now)) return now;
-        var next = CloudFolderSyncTime.Round(Utc(replaced)).AddMilliseconds(1);
+        var next = CloudFolderSyncTime.Round(Utc(replaced)).AddMilliseconds(milliseconds);
         return next > now ? next : now;
     }
 

@@ -104,7 +104,7 @@ public static class LexiconTransfer
             {
                 var existing = local[syncId(entry)].ToArray();
                 var unchanged = Array.Find(existing, item => sameContent(item, entry));
-                var next = ChangeDate.Next(now, existing.Length == 0 ? null : existing.Max(updatedAt));
+                var next = ChangeDate.NextEntry(now, existing.Length == 0 ? null : existing.Max(updatedAt));
                 return with(entry, id(entry), unchanged is null ? next : updatedAt(unchanged));
             }).ToArray(), imported.Count, 0);
         }

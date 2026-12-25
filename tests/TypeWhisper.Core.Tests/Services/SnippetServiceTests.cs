@@ -359,7 +359,7 @@ public class SnippetServiceTests : IDisposable
 
         _sut.UpdateSnippet(_sut.Snippets[0] with { Replacement = "Updated signature" });
 
-        Assert.Equal(futureUpdatedAt.AddMilliseconds(1), _sut.Snippets[0].UpdatedAt);
+        Assert.Equal(futureUpdatedAt.AddMilliseconds(2), _sut.Snippets[0].UpdatedAt);
     }
 
     [Fact]

@@ -178,7 +178,7 @@ public sealed class LexiconTransferTests : IDisposable
         Assert.Equal(["same", "changed", "ahead"], entries.Select(entry => entry.Key));
         Assert.Equal((SavedAt, old, 3), (entries[0].UpdatedAt, entries[0].CreatedAt, entries[0].UsageCount));
         Assert.InRange(entries[1].UpdatedAt, before, DateTime.UtcNow.AddMilliseconds(1));
-        Assert.Equal(ahead.AddMilliseconds(1), entries[2].UpdatedAt);
+        Assert.Equal(ahead.AddMilliseconds(2), entries[2].UpdatedAt);
     }
 
     // Another device's clock can be ahead. An edit dated before the entry would lose on every other device.
@@ -196,7 +196,7 @@ public sealed class LexiconTransferTests : IDisposable
         Assert.Null(store.Save(store.Entries.Single(entry => entry.Kind == LexiconKind.Snippet == snippets) with { Enabled = false }));
 
         var saved = Assert.Single(Read(snippets));
-        Assert.Equal((ahead.AddMilliseconds(1), false), (saved.UpdatedAt, saved.IsEnabled));
+        Assert.Equal((ahead.AddMilliseconds(2), false), (saved.UpdatedAt, saved.IsEnabled));
     }
 
     [Fact]

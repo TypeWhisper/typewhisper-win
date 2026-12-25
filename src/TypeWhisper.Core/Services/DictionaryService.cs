@@ -115,7 +115,7 @@ public sealed class DictionaryService : IDictionaryService
         if (idx >= 0)
         {
             var existing = _cache[idx];
-            _cache[idx] = BackfillTimestamps(entry) with { UpdatedAt = ChangeDate.Next(existing.UpdatedAt) };
+            _cache[idx] = BackfillTimestamps(entry) with { UpdatedAt = ChangeDate.NextEntry(existing.UpdatedAt) };
         }
         TryCommitMutation(rollback);
     }
@@ -359,7 +359,7 @@ public sealed class DictionaryService : IDictionaryService
                     {
                         Original = desiredTerm,
                         IsEnabled = true,
-                        UpdatedAt = ChangeDate.Next(entry.UpdatedAt)
+                        UpdatedAt = ChangeDate.NextEntry(entry.UpdatedAt)
                     };
                     _cache[idx] = updated;
                     touchedTerms.Add(updated);
@@ -458,7 +458,7 @@ public sealed class DictionaryService : IDictionaryService
                     Replacement = replacement,
                     CaseSensitive = caseSensitive,
                     IsEnabled = true,
-                    UpdatedAt = ChangeDate.Next(existing.UpdatedAt)
+                    UpdatedAt = ChangeDate.NextEntry(existing.UpdatedAt)
                 };
             }
         }

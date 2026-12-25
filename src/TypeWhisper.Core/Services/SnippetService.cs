@@ -110,7 +110,7 @@ public sealed partial class SnippetService : ISnippetService
         if (idx >= 0)
         {
             var existing = _cache[idx];
-            _cache[idx] = BackfillTimestamps(snippet) with { UpdatedAt = ChangeDate.Next(existing.UpdatedAt) };
+            _cache[idx] = BackfillTimestamps(snippet) with { UpdatedAt = ChangeDate.NextEntry(existing.UpdatedAt) };
         }
         TryCommitMutation(rollback);
     }

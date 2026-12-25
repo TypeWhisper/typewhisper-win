@@ -354,17 +354,300 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
         foreach (var device in stores.Keys) Assert.Equal((0, 0), await Pass(device) is var result ? (result.OperationsWritten, result.MutationsApplied) : default);
     }
 
+    // An iPhone leaves out isRegex. The deletion comes from a device ID below and above that of the change.
     [Theory]
-    [InlineData("a")]
-    [InlineData("z")]
-    public async Task DeletionMadeAtTheSameTimeAsAChangeWinsOnEveryDeviceOrOnNone(string third)
+    [InlineData("change", "delete", "correction")]
+    [InlineData("delete", "change", "correction")]
+    [InlineData("change", "delete", "iPhone correction")]
+    [InlineData("delete", "change", "iPhone correction")]
+    [InlineData("change", "delete", "snippet")]
+    [InlineData("delete", "change", "snippet")]
+    public async Task DeletionMadeAtTheSameTimeAsAChangeWinsEverywhere(string first, string second, string kind)
     {
-        var store = new Store(); var state = State(third);
-        Write("b", CloudFolderSyncOperation.UpsertDictionary(Term("word", Start), Id("word"), "b", "upsert"));
-        await Sync(store, state, Start);
-        Write("m", CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, Id("word"), "m", Start, "delete"));
-        await Sync(store, state, Start.AddMinutes(1));
-        Assert.Empty(store.Keys);
+        foreach (var (changes, deletes) in new[] { ("b", "m"), ("m", "b") })
+            foreach (var third in new[] { "a", "z" })
+            {
+                Directory.Delete(Folder, recursive: true); Directory.CreateDirectory(Folder);
+                Store With(string text, DateTime at) => kind == "snippet" ? new(Text("teh", at, text)) : new(Correction("teh", text, at));
+                var stores = new Dictionary<string, Store> { [changes] = With("old", Start), [deletes] = new(), [third] = new() };
+                var states = stores.Keys.ToDictionary(device => device, State);
+                foreach (var device in new[] { changes, deletes, third }) await Sync(stores[device], states[device], Start.AddMinutes(1));
+                Assert.All(stores.Values, store => Assert.Equal(["old"], store.Contents));
+
+                var at = Start.AddMinutes(5); var changed = With("new", at);
+                var id = kind == "snippet" ? UserDataSyncIdentity.SnippetItemId("teh") : UserDataSyncIdentity.DictionaryItemId(UserDataSyncDictionaryEntryType.Correction, "teh");
+                foreach (var step in new[] { first, second })
+                {
+                    if (step == "change")
+                    {
+                        stores[changes].Clear(); stores[changes].Entries.AddRange(changed.Entries); stores[changes].Texts.AddRange(changed.Texts);
+                        await Sync(stores[changes], states[changes], at);
+                        if (kind == "iPhone correction") LeaveOut("isRegex", changes);
+                    }
+                    else { stores[deletes].Clear(); await Sync(stores[deletes], states[deletes], at); }
+                    await Sync(stores[third], states[third], at.AddMinutes(1));
+                }
+                await AssertEverywhere(stores, states, at.AddMinutes(2), []);
+                // Earlier versions decide by device ID and presence of the field. They see a later deletion instead.
+                Assert.Equal(at.AddMilliseconds(1), Deletions(id).Max());
+            }
+    }
+
+    // The deletion beats the change that states its regex mode, that change the one that does not, and that one had
+    // beaten the deletion by its device ID.
+    [Fact]
+    public void WinnerDoesNotDependOnTheOrderOfTheFiles()
+    {
+        var id = Id("teh", UserDataSyncDictionaryEntryType.Correction); var entry = Correction("teh", "the", Start);
+        var states = CloudFolderSyncOperation.UpsertDictionary(entry, id, "a", "states");
+        var omits = CloudFolderSyncOperation.UpsertDictionary(entry with { IsRegexFieldPresent = false }, id, "z", "omits");
+        var deletion = CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, id, "m", Start, "deletion");
+        foreach (var order in new[] { [states, omits, deletion], [states, deletion, omits], [omits, states, deletion], [omits, deletion, states], [deletion, states, omits], new[] { deletion, omits, states } })
+            Assert.Equal("deletion", CloudFolderSyncEngine.WinningOperations(order)[id].OperationId);
+    }
+
+    // The change went out before the deletion made at the same time arrived, or goes out in the same pass.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReceivedDeletionBeatsAChangeMadeHereAtTheSameTime(bool isSent)
+    {
+        var stores = new Dictionary<string, Store> { ["pc"] = new(Term("word", Start)), ["mac"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State); var at = Start.AddMinutes(1);
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start);
+        stores["pc"].Entries[0] = Term("word", at) with { IsEnabled = false };
+        if (isSent) await Sync(stores["pc"], states["pc"], at);
+        Write("a", CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, Id("word"), "a", at, "deletion"));
+        await AssertEverywhere(stores, states, at, []);
+    }
+
+    // The entry here is older than the change that was about to replace it, but it was not added since.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public async Task ChangeFromAClockAheadSurvivesAPassInterruptedBeforeItWasApplied(int minutes)
+    {
+        var a = Client("a"); var b = Client("b"); var at = DateTime.UtcNow.AddMinutes(minutes);
+        Save("a", Word("word", DateTime.UtcNow.AddHours(-1))); await a.SyncAsync(() => true); await b.SyncAsync(() => true);
+        Save("b", Word("word", at) with { IsEnabled = false }); await b.SyncAsync(() => true);
+        await Interrupt(a);
+        Assert.True(Saved("a").Single().IsEnabled);
+        a = new PersistedCloudFolderSync(Path.Combine(_root, "a"));
+        for (var pass = 0; pass < 2; pass++) { await a.SyncAsync(() => true); await b.SyncAsync(() => true); }
+        Assert.False(Saved("a").Single().IsEnabled); Assert.False(Saved("b").Single().IsEnabled);
+        Assert.Single(OperationFiles("a"));
+    }
+
+    // The app can end after the later deletion is in the folder and before the entry has left the catalog.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeletionThatWonATieIsDatedLaterOnceAlsoAfterAnInterruptedPass(bool isChangedInThisPass)
+    {
+        var a = Client("a"); var at = DateTime.UtcNow.AddMinutes(-10); at = at.AddTicks(-(at.Ticks % TimeSpan.TicksPerMillisecond));
+        Save("a", Word("word", at)); await a.SyncAsync(() => true);
+        Write("0", CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, Id("word"), "0", at, "deletion"));
+        if (isChangedInThisPass)
+        {
+            Save("a", Word("word", at) with { IsEnabled = false });
+            File.Delete(OperationFiles("a").Single());
+            a.Preferences.State!.ExportedItemVersions.Clear();
+        }
+        await Interrupt(a);
+        Assert.Equal(["word"], Words("a"));
+        Assert.Equal([at, at.AddMilliseconds(1)], Deletions(Id("word")));
+
+        // The entry that is still there was not added after this device's own deletion.
+        a = new PersistedCloudFolderSync(Path.Combine(_root, "a"));
+        for (var pass = 0; pass < 3; pass++) await a.SyncAsync(() => true);
+        Assert.Empty(Words("a"));
+        Assert.Equal([at, at.AddMilliseconds(1)], Deletions(Id("word")));
+        Assert.Equal(2, OperationFiles("a").Length);
+    }
+
+    // Until 1.4 the device ID decided, and here the change had won. Neither the update nor a new device may delete it.
+    [Fact]
+    public async Task EntryThatWonATieBeforeTheUpdateStays()
+    {
+        Write("z", CloudFolderSyncOperation.UpsertDictionary(Term("word", Start), Id("word"), "z", "change"));
+        Write("b", CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, Id("word"), "b", Start, "deletion"));
+        var stores = new Dictionary<string, Store> { ["b"] = new(Term("word", Start)), ["z"] = new(Term("word", Start)), ["new"] = new(), ["reset"] = new(Term("word", Start)) };
+        var states = stores.Keys.ToDictionary(device => device, State);
+        foreach (var device in new[] { "b", "z" })
+        {
+            states[device].KnownLocalItemIds.Add(Id("word")); states[device].AppliedOperationIds.UnionWith(["change", "deletion"]);
+            states[device].ExportedItemVersions[Id("word")] = CloudFolderSyncEngine.RecordsFrom(stores[device].Snapshot())[Id("word")].Version;
+        }
+        foreach (var state in new[] { "b", "z" }) states[state].LastSyncAt = Start;
+        for (var minute = 1; minute < 4; minute++)
+            foreach (var device in new[] { "reset", "new", "b", "z" })
+            {
+                var result = await Sync(stores[device], states[device], Start.AddMinutes(minute));
+                if (device != "reset") Assert.Equal((0, 0), (result.OperationsWritten, result.MutationsApplied));
+            }
+        Assert.Equal([Start], Deletions(Id("word")));
+        Assert.Equal(["word"], stores["b"].Keys); Assert.Equal(["word"], stores["z"].Keys);
+
+        // The next change reaches everyone, the new device included.
+        stores["b"].Entries[0] = Term("word", Start.AddMinutes(5)) with { IsEnabled = false };
+        for (var minute = 5; minute < 7; minute++) foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start.AddMinutes(minute));
+        Assert.All(stores.Values, store => Assert.Equal(["word off"], store.States));
+    }
+
+    // A clock that ran ahead dated the entry. "third" knows its deletion and the first change, both made at the same time,
+    // but not yet what was changed or added after them. The deletion it dates later must not take that away.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeletionDatedLaterStaysBelowTheNextChange(bool addedAgain)
+    {
+        var ahead = Start.AddMinutes(4);
+        var stores = new Dictionary<string, Store> { ["changes"] = new(Term("word", ahead)), ["deletes"] = new(), ["third"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State);
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start);
+        // Both sides change the entry before they know of each other.
+        var offline = Path.Combine(_root, "offline"); Directory.Move(Folder, offline); Copy(offline, Folder);
+        stores["deletes"].Clear(); await Sync(stores["deletes"], states["deletes"], Start.AddSeconds(10));
+        var withDeletion = Path.Combine(_root, "with-deletion"); Directory.Move(Folder, withDeletion); Directory.Move(offline, Folder);
+        var date = ChangeDate.NextEntry(Start.AddSeconds(10), ahead);
+        stores["changes"].Entries[0] = Term("word", date) with { CaseSensitive = true };
+        await Sync(stores["changes"], states["changes"], Start.AddSeconds(10));
+        Copy(withDeletion, Folder);
+        Assert.Equal([date], Deletions(Id("word")));
+
+        var known = Path.Combine(_root, "known"); Copy(Folder, known);
+        if (addedAgain)
+        {
+            stores["deletes"].Entries.Add(Term("word", Start.AddSeconds(20)) with { IsEnabled = false });
+            await Sync(stores["deletes"], states["deletes"], Start.AddSeconds(20));
+        }
+        else
+        {
+            stores["changes"].Entries[0] = Term("word", ChangeDate.NextEntry(Start.AddSeconds(20), date)) with { IsEnabled = false };
+            await Sync(stores["changes"], states["changes"], Start.AddSeconds(20));
+        }
+        await CloudFolderSyncEngine.SyncAsync(known, stores["third"], states["third"], Entitled, Start.AddSeconds(20));
+        Assert.Empty(stores["third"].Keys);
+        Copy(known, Folder);
+        Assert.Contains(date.AddMilliseconds(1), Deletions(Id("word")));
+
+        await AssertEverywhere(stores, states, Start.AddSeconds(30), ["word off"]);
+    }
+
+    // The deletion that was dated later arrives in the pass that sends the new entry.
+    [Fact]
+    public async Task EntryAddedAgainOutranksADeletionDatedLaterThatArrivesWithIt()
+    {
+        var stores = new Dictionary<string, Store> { ["pc"] = new(Term("word", Start.AddMinutes(4))), ["mac"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State);
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start);
+        stores["mac"].Clear(); await Sync(stores["mac"], states["mac"], Start.AddSeconds(10)); await Sync(stores["pc"], states["pc"], Start.AddSeconds(10));
+        var deletedAt = Assert.Single(Deletions(Id("word")));
+
+        stores["pc"].Entries.Add(Term("word", Start.AddSeconds(20)) with { IsEnabled = false });
+        Write("other", CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, Id("word"), "other", deletedAt.AddMilliseconds(1), "later"));
+        await AssertEverywhere(stores, states, Start.AddSeconds(20), ["word off"]);
+    }
+
+    // The deletion of the ID that corrections shared before regex support does not concern a pattern that moved to its own.
+    [Fact]
+    public async Task DeletionUnderTheOldIdOfAPatternKeepsThePatternWithTheSameDate()
+    {
+        var pattern = Correction("t.h", "the", Start) with { IsRegex = true };
+        var old = Id("t.h", UserDataSyncDictionaryEntryType.Correction);
+        Write("mac", CloudFolderSyncOperation.UpsertDictionary(pattern, old, "mac", "old") with { SchemaVersion = 1 });
+        Write("mac", CloudFolderSyncOperation.UpsertDictionary(pattern, UserDataSyncIdentity.DictionaryItemId(pattern.EntryType, "t.h", true), "mac", "moved"));
+        Write("mac", CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, old, "mac", Start, "deletion"));
+        var pc = new Store(); var state = State("pc");
+        for (var minute = 0; minute < 3; minute++) await Sync(pc, state, Start.AddMinutes(minute));
+        Assert.Equal(["t.h"], pc.Keys);
+        Assert.Equal([Start], Deletions(old));
+    }
+
+    // Earlier versions moved an entry to its new ID by deleting the old one, both with the date of the entry.
+    [Theory]
+    [InlineData("term")]
+    [InlineData("correction")]
+    [InlineData("snippet")]
+    public async Task DeletionOfTheOldIdOfAMovedEntryKeepsTheEntry(string kind)
+    {
+        const string word = "Straße";
+        var type = kind == "term" ? UserDataSyncDictionaryEntryType.Term : UserDataSyncDictionaryEntryType.Correction;
+        var isSnippet = kind == "snippet";
+        var oldId = (isSnippet ? "snippet:" : $"dictionary:{kind}:") + Convert.ToBase64String("straße"u8).TrimEnd('=');
+        var moved = isSnippet ? CloudFolderSyncOperation.UpsertSnippet(Text(word, Start), UserDataSyncIdentity.SnippetItemId(word), "mac", "moved")
+            : CloudFolderSyncOperation.UpsertDictionary(type == UserDataSyncDictionaryEntryType.Term ? Term(word, Start) : Correction(word, "street", Start), Id(word, type), "mac", "moved");
+        CloudFolderSyncOperation Deletion(string device, string id) => CloudFolderSyncOperation.Delete(moved.Collection, oldId, device, Start, id);
+        Assert.NotEqual(oldId, moved.ItemId);
+        Write("mac", moved); Write("mac", Deletion("mac", "old id"));
+        var pc = new Store(); var state = State("pc");
+        for (var minute = 0; minute < 2; minute++) await Sync(pc, state, Start.AddMinutes(minute));
+        Assert.Equal([word], pc.Keys);
+
+        // The user deleted it on another device.
+        Write("other", Deletion("other", "deleted"));
+        await Sync(pc, state, Start.AddMinutes(2));
+        Assert.Empty(pc.Keys);
+        Assert.Equal([Start], Deletions(oldId));
+        Assert.Empty(Deletions(moved.ItemId));
+    }
+
+    // The Mac takes the file of an iPhone for a change of its pattern, as it does not say that it is none. The correction
+    // reaches it with the copy of a device that has no such pattern.
+    [Fact]
+    public async Task CorrectionFromAnIPhoneReachesADeviceWithAPatternOfTheSameName()
+    {
+        var pattern = Correction("teh", "pattern", Start) with { IsRegex = true };
+        var mac = new Store(pattern); var pc = new Store(); var states = (Mac: State("mac"), Pc: State("pc"));
+        Write("phone", CloudFolderSyncOperation.UpsertDictionary(Correction("teh", "phone", Start.AddMinutes(1)), Id("teh", UserDataSyncDictionaryEntryType.Correction), "phone", "phone"));
+        LeaveOut("isRegex", "phone");
+        for (var minute = 2; minute < 5; minute++) { await Sync(pc, states.Pc, Start.AddMinutes(minute)); await Sync(mac, states.Mac, Start.AddMinutes(minute)); }
+        Assert.Contains(mac.Entries, entry => entry is { IsRegex: false, Replacement: "phone" });
+        Assert.Contains(mac.Entries, entry => entry.IsRegex);
+    }
+
+    // Two iPhones change a correction at the same time. It is off for review here, so no copy of it goes out. That this
+    // device completed the first one does not make it a change of its own.
+    [Fact]
+    public async Task CompletedEntryStillYieldsToTheWinnerInTheFolder()
+    {
+        var store = new Store(); var state = State("pc"); var id = Id("teh", UserDataSyncDictionaryEntryType.Correction);
+        foreach (var phone in new[] { "b", "m" })
+        {
+            Write(phone, CloudFolderSyncOperation.UpsertDictionary(Correction("teh", "from\n" + phone, Start), id, phone, phone));
+            LeaveOut("isRegex", phone);
+            await Sync(store, state, Start.AddMinutes(1));
+        }
+        Assert.Equal(["from\nm"], store.Contents);
+        Assert.Equal(["teh off"], store.States);
+        Assert.Empty(OperationFiles("pc"));
+    }
+
+    private void LeaveOut(string field, string device)
+    {
+        foreach (var file in OperationFiles(device))
+        {
+            var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!;
+            if (json["dictionary"] is not System.Text.Json.Nodes.JsonObject entry) continue;
+            entry.Remove(field); json["schemaVersion"] = 1;
+            json["itemId"] = Id(entry["original"]!.GetValue<string>(), UserDataSyncDictionaryEntryType.Correction);
+            File.WriteAllText(file, json.ToJsonString());
+        }
+    }
+
+    private DateTime[] Deletions(string itemId) => Directory.GetFiles(Path.Combine(CloudFolderSyncEngine.PackagePath(Folder), "ops"), "*.json", SearchOption.AllDirectories)
+        .Select(file => CloudFolderSyncJson.Deserialize<CloudFolderSyncOperation>(File.ReadAllText(file))!)
+        .Where(operation => operation.Kind == CloudFolderSyncOperationKind.Delete && operation.ItemId == itemId)
+        .Select(operation => operation.UpdatedAt).Distinct().Order().ToArray();
+
+    private static void Copy(string from, string to)
+    {
+        foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(to, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, overwrite: true);
+        }
     }
 
     [Fact]
@@ -683,7 +966,8 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
                 switch (mutation)
                 {
                     case UserDataSyncMutation.UpsertDictionary upsert:
-                        Entries.RemoveAll(entry => entry.Original == upsert.Entry.Original); Entries.Add(upsert.Entry); break;
+                        Entries.RemoveAll(entry => entry.Original == upsert.Entry.Original && entry.IsRegex == upsert.Entry.IsRegex);
+                        Entries.Add(upsert.Entry with { IsRegexFieldPresent = true }); break; // As the app saves it.
                     case UserDataSyncMutation.UpsertSnippet upsert:
                         Texts.RemoveAll(snippet => snippet.Trigger == upsert.Snippet.Trigger); Texts.Add(upsert.Snippet); break;
                     case UserDataSyncMutation.DeleteDictionary delete:

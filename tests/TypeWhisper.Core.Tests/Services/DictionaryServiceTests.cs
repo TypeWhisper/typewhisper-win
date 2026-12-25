@@ -745,7 +745,7 @@ public class DictionaryServiceTests : IDisposable
 
         _sut.UpdateEntry(_sut.Entries[0] with { Original = "React.js" });
 
-        Assert.Equal(futureUpdatedAt.AddMilliseconds(1), _sut.Entries[0].UpdatedAt);
+        Assert.Equal(futureUpdatedAt.AddMilliseconds(2), _sut.Entries[0].UpdatedAt);
     }
 
     [Fact]
