@@ -99,24 +99,43 @@ public sealed class CtcModelAssetsTests : IDisposable
         Assert.Empty(Directory.GetDirectories(_root, ".ctc-staging-*"));
     }
 
-    [Fact]
-    public async Task CancellationDuringExtractionLeavesNoAssetsAndCanRetry()
+    [Theory]
+    [InlineData("Verifying and extracting")] // Extraction starts with a cancelled token.
+    [InlineData("Downloading dictionary tokenizer")] // The extracted files are in the staging directory.
+    public async Task CancellationAroundExtractionLeavesNoAssetsAndCanRetry(string cancelledStep)
     {
-        // Several BZip2 blocks, so that extraction has work left when it is cancelled.
-        var model = new byte[2_000_000];
-        new Random(1).NextBytes(model);
-        var archive = Archive(("export/model.int8.onnx", model), ("export/tokens.txt", Encoding.UTF8.GetBytes("a 0\n<blk> 1024\n")));
+        var archive = ValidArchive();
         using var client = new HttpClient(new Handler((request, _) =>
             Task.FromResult(Response(request.RequestUri!.AbsolutePath == "/model" ? archive : Tokenizer))));
-        var installer = new CtcModelAssets(client, Source("model", archive, 8 * 1024 * 1024), Source("tokenizer", Tokenizer));
         using var cancellation = new CancellationTokenSource();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => installer.EnsureAsync(Model, cancellation.Token,
-            step => { if (step.StartsWith("Verifying and extracting", StringComparison.Ordinal)) cancellation.Cancel(); }));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Create(client, archive).EnsureAsync(Model, cancellation.Token,
+            step => { if (step.StartsWith(cancelledStep, StringComparison.Ordinal)) cancellation.Cancel(); }));
+        Assert.True(cancellation.IsCancellationRequested);
         Assert.False(Directory.Exists(Model));
         Assert.Empty(Directory.GetDirectories(_root, ".ctc-staging-*"));
-        await installer.EnsureAsync(Model, CancellationToken.None);
-        Assert.Equal(model, File.ReadAllBytes(Path.Combine(Model, "model.int8.onnx")));
+        await Create(client, archive).EnsureAsync(Model, CancellationToken.None);
+        Assert.True(File.Exists(Path.Join(Model, "verified-assets.json")));
+    }
+
+    [Fact]
+    public async Task ExtractionThatFailsHalfwayLeavesNoAssetsAndCanRetry()
+    {
+        // Three BZip2 blocks. The first two are written before the damage in the last one is found.
+        var model = new byte[2_000_000];
+        new Random(1).NextBytes(model);
+        var intact = Archive(("export/model.int8.onnx", model), ("export/tokens.txt", Encoding.UTF8.GetBytes("a 0\n<blk> 1024\n")));
+        var damaged = intact.ToArray();
+        damaged[^50_000] ^= 1;
+        var archive = damaged;
+        using var client = new HttpClient(new Handler((request, _) =>
+            Task.FromResult(Response(request.RequestUri!.AbsolutePath == "/model" ? archive : Tokenizer))));
+        CtcModelAssets Installer() => new(client, Source("model", archive, 8 * 1024 * 1024), Source("tokenizer", Tokenizer));
+        await Assert.ThrowsAsync<InvalidDataException>(() => Installer().EnsureAsync(Model, CancellationToken.None));
+        Assert.False(Directory.Exists(Model));
         Assert.Empty(Directory.GetDirectories(_root, ".ctc-staging-*"));
+        archive = intact;
+        await Installer().EnsureAsync(Model, CancellationToken.None);
+        Assert.Equal(model, File.ReadAllBytes(Path.Join(Model, "model.int8.onnx")));
     }
 
     [Theory]
