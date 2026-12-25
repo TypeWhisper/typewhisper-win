@@ -35,10 +35,19 @@ internal static partial class HistoryTexts
         foreach (var day in records.GroupBy(record => Day(record.Timestamp, zone)))
         {
             var closed = collapsed.Contains(day.Key);
-            lines.Add(new(day.Key, null, day.Count(), day.Sum(record => record.WordCount), closed));
+            lines.Add(new(day.Key, null, day.Count(), day.Sum(record => WordCount(record.DisplayText)), closed));
             if (!closed) lines.AddRange(day.Select(record => new HistoryLine(day.Key, record)));
         }
         return lines;
+    }
+
+    /// <summary>The same number as the record's own, without a copy of every word: thousands of texts are counted at once.</summary>
+    internal static int WordCount(ReadOnlySpan<char> text)
+    {
+        var count = 0;
+        for (var index = 0; index < text.Length; index++)
+            if (text[index] != ' ' && (index == 0 || text[index - 1] == ' ')) count++;
+        return count;
     }
 
     /// <summary>Today, yesterday, the weekday within a week, and the date before that.</summary>

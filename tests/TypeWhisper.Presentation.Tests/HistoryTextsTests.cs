@@ -26,6 +26,10 @@ public sealed class HistoryTextsTests
         Assert.Equal((2, 6), (lines[2].Entries, lines[2].Words));
     }
 
+    [Theory]
+    [InlineData(""), InlineData(" "), InlineData("one"), InlineData("  one  two "), InlineData("one\ttwo\nthree four"), InlineData("one two three")]
+    public void WordsAreCountedLikeInTheRecord(string text) => Assert.Equal(Record("a", default, text).WordCount, HistoryTexts.WordCount(text));
+
     [Fact]
     public void AClosedDayKeepsItsHeadingAndItsCount()
     {
