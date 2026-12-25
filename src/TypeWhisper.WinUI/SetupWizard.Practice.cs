@@ -83,7 +83,7 @@ public sealed partial class SetupWizard
 
     private void RenderDictation()
     {
-        var sample = Look.Text(Loc.T("“Hello TypeWhisper, from now on I speak and you write.”"), 20);
+        var sample = Look.Text(Loc.T("“I speak, and the text appears all by itself.”"), 20);
         sample.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
         var keys = new KeyCaps(38) { HorizontalAlignment = HorizontalAlignment.Left, Listening = true };
         keys.Show(_session.Shortcut);
@@ -116,7 +116,7 @@ public sealed partial class SetupWizard
         var installation = SetupInstallation.Latest;
         Stage(_testSucceeded && !recording ? Loc.T("It works") : Loc.T("Your first dictation"),
             _testSucceeded && !recording ? Loc.T("Use the shortcut in any app. TypeWhisper waits in the taskbar corner.")
-            : recording ? Loc.T("Speak now.") : Loc.T("Use your shortcut and read the sentence aloud."));
+            : recording ? Loc.T("Speak now.") : phase == DictationPhase.Processing ? Loc.T("Writing…") : Loc.T("Use your shortcut and read the sentence aloud."));
         var devices = _session.GetMicrophones();
         _microphonePicker.SetOptions(devices.Select(device => new Choice(device.Id, device.Name, "")).Prepend(new("default", Loc.T("System default"), "")).ToArray(),
             _session.SelectedMicrophoneId, _session.SelectedMicrophoneName);
@@ -134,7 +134,11 @@ public sealed partial class SetupWizard
         }
         if (recording) Main(Loc.T("Stop"), ToggleTest);
         else if (phase == DictationPhase.Processing) Main(Loc.T("Writing…"), null);
-        else if (_testSucceeded) Main(Loc.T("Finish"), Finish);
+        else if (_testSucceeded)
+        {
+            Main(Loc.T("Finish"), Finish);
+            _later.Visibility = Visibility.Collapsed;
+        }
         else
         {
             Main(Loc.T("Start speaking"), ToggleTest);
@@ -173,7 +177,10 @@ public sealed partial class SetupWizard
         return text => DispatcherQueue.TryEnqueue(() =>
         {
             if (_closing || _testBox != target || !target.IsLoaded) return;
-            target.SelectedText = text; _testText = target.Text;
+            var at = target.SelectionStart;
+            target.SelectedText = at > 0 && !char.IsWhiteSpace(target.Text[at - 1]) ? " " + text : text; _testText = target.Text;
+            // The next dictation adds to this one instead of replacing it.
+            target.Select(target.SelectionStart + target.SelectionLength, 0);
             _testSucceeded |= !string.IsNullOrWhiteSpace(text);
             Refresh();
             if (_testSucceeded) Look.Announce(_title);

@@ -128,11 +128,12 @@ public sealed class ChoicePicker : UserControl
         _icon.Visibility = Visibility.Collapsed;
         if (_brandIcon is not null) _brandIcon.Visibility = Visibility.Collapsed;
         _content.ColumnDefinitions[0].Width = new GridLength(0);
-        _content.ColumnSpacing = 8;
+        _content.ColumnSpacing = _label.Visibility == Visibility.Visible ? 8 : 0;
         _label.FontSize = Look.BodySize; _label.Foreground = Look.Brush("MutedBrush"); _label.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
         _label.TextAlignment = TextAlignment.Right;
         _button.Style = Look.Style("QuietButtonStyle");
-        _button.Padding = new Thickness(8, 5, 0, 5);
+        // The chevron ends where the other rows end; the button reaches a little further, so it sits in its middle.
+        _button.Padding = new Thickness(8, 5, 8, 5); _button.Margin = new Thickness(0, 0, -8, 0);
         _button.HorizontalAlignment = HorizontalAlignment.Right;
         return _fold = new Border { Visibility = Visibility.Collapsed, Background = Look.Brush("InkBrush"), CornerRadius = new CornerRadius(10), Padding = new Thickness(4) };
     }

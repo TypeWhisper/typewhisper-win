@@ -3289,7 +3289,7 @@
   "Use other speech recognition": "Выбрать другое распознавание речи",
   "Speech recognition": "Распознавание речи",
   "{0} turns your recordings into text on its servers.": "{0} превращает ваши записи в текст на своих серверах.",
-  "It runs on this PC. Your voice stays here.": "Оно работает на этом ПК. Ваш голос остаётся здесь.",
+  "It runs on this PC. Your voice stays here.": "Оно работает на этом ПК.\nВаш голос остаётся здесь.",
   "Getting ready…": "Подготовка…",
   "Already on this PC": "Уже на этом ПК",
   "Recommended · {0}": "Рекомендуется · {0}",
@@ -3313,7 +3313,6 @@
   "Choose a shortcut to dictate with.": "Выберите сочетание клавиш для диктовки.",
   "That works.": "Работает.",
   "Press it once to try it.": "Нажмите один раз, чтобы попробовать.",
-  "“Hello TypeWhisper, from now on I speak and you write.”": "«Привет, TypeWhisper, теперь я говорю, а ты пишешь.»",
   "It works": "Всё работает",
   "Your first dictation": "Ваша первая диктовка",
   "Use the shortcut in any app. TypeWhisper waits in the taskbar corner.": "Используйте сочетание клавиш в любом приложении. TypeWhisper ждёт в углу панели задач.",
@@ -3331,5 +3330,7 @@
   "Windows does not let TypeWhisper use the microphone. Turn on microphone access for desktop apps.": "Windows не разрешает TypeWhisper использовать микрофон. Включите доступ к микрофону для классических приложений.",
   "No microphone is connected.": "Микрофон не подключён.",
   "Allow microphone": "Разрешить микрофон",
-  "Choose a microphone": "Выбрать микрофон"
+  "Choose a microphone": "Выбрать микрофон",
+  "“I speak, and the text appears all by itself.”": "«Я говорю, а текст появляется сам собой.»",
+  "Installing · {0:0}%": "Установка · {0:0} %"
 }

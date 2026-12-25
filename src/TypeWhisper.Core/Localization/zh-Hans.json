@@ -3289,7 +3289,7 @@
   "Use other speech recognition": "使用其他语音识别",
   "Speech recognition": "语音识别",
   "{0} turns your recordings into text on its servers.": "{0} 会在其服务器上将你的录音转换为文字。",
-  "It runs on this PC. Your voice stays here.": "它在这台电脑上运行，你的声音不会离开这里。",
+  "It runs on this PC. Your voice stays here.": "它在这台电脑上运行，\n你的声音不会离开这里。",
   "Getting ready…": "正在准备…",
   "Already on this PC": "已在这台电脑上",
   "Recommended · {0}": "推荐 · {0}",
@@ -3313,7 +3313,6 @@
   "Choose a shortcut to dictate with.": "选择用于听写的快捷键。",
   "That works.": "可以使用了。",
   "Press it once to try it.": "按一次试试看。",
-  "“Hello TypeWhisper, from now on I speak and you write.”": "“你好，TypeWhisper，从现在起我说，你来写。”",
   "It works": "成功了",
   "Your first dictation": "你的第一次听写",
   "Use the shortcut in any app. TypeWhisper waits in the taskbar corner.": "可在任何应用中使用快捷键。TypeWhisper 会在任务栏角落待命。",
@@ -3331,5 +3330,7 @@
   "Windows does not let TypeWhisper use the microphone. Turn on microphone access for desktop apps.": "Windows 未允许 TypeWhisper 使用麦克风。请为桌面应用打开麦克风访问权限。",
   "No microphone is connected.": "未连接麦克风。",
   "Allow microphone": "允许使用麦克风",
-  "Choose a microphone": "选择麦克风"
+  "Choose a microphone": "选择麦克风",
+  "“I speak, and the text appears all by itself.”": "“我一说话，文字就自动出现。”",
+  "Installing · {0:0}%": "正在安装 · {0:0}%"
 }

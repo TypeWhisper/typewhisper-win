@@ -3289,7 +3289,7 @@
   "Use other speech recognition": "別の音声認識を使う",
   "Speech recognition": "音声認識",
   "{0} turns your recordings into text on its servers.": "{0} がサーバー上で録音をテキストに変換します。",
-  "It runs on this PC. Your voice stays here.": "この PC 上で動作します。音声が外部に送られることはありません。",
+  "It runs on this PC. Your voice stays here.": "この PC 上で動作します。\n音声が外部に送られることはありません。",
   "Getting ready…": "準備中…",
   "Already on this PC": "この PC に保存済み",
   "Recommended · {0}": "おすすめ · {0}",
@@ -3313,12 +3313,11 @@
   "Choose a shortcut to dictate with.": "音声入力に使うショートカットを選んでください。",
   "That works.": "うまくいきました。",
   "Press it once to try it.": "一度押して試してみましょう。",
-  "“Hello TypeWhisper, from now on I speak and you write.”": "「こんにちは、TypeWhisper。これからは私が話して、あなたが書きます。」",
   "It works": "できました",
   "Your first dictation": "最初の音声入力",
   "Use the shortcut in any app. TypeWhisper waits in the taskbar corner.": "どのアプリでもショートカットを使えます。TypeWhisper はタスクバーの隅で待機しています。",
   "Speak now.": "話してください。",
-  "Use your shortcut and read the sentence aloud.": "ショートカットを使って、文を声に出して読んでください。",
+  "Use your shortcut and read the sentence aloud.": "ショートカットを使って、\n文を声に出して読んでください。",
   "Back to speech recognition": "音声認識に戻る",
   "Stop": "停止",
   "Writing…": "書き込み中…",
@@ -3331,5 +3330,7 @@
   "Windows does not let TypeWhisper use the microphone. Turn on microphone access for desktop apps.": "Windows が TypeWhisper のマイク使用を許可していません。デスクトップ アプリのマイクへのアクセスをオンにしてください。",
   "No microphone is connected.": "マイクが接続されていません。",
   "Allow microphone": "マイクを許可",
-  "Choose a microphone": "マイクを選択"
+  "Choose a microphone": "マイクを選択",
+  "“I speak, and the text appears all by itself.”": "「話すだけで、文章が自動で現れます。」",
+  "Installing · {0:0}%": "インストール中 · {0:0}%"
 }

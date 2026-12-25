@@ -84,6 +84,8 @@ public sealed partial class SettingsWindow : Window
         _preferences = preferences;
         InitializeComponent();
         LocalizeXamlText();
+        // Chooses the matching font for Japanese and Chinese, which share most characters.
+        SettingsRoot.Language = Loc.Language;
         PageKeyboardNavigation.Attach(SettingsRoot);
         NativeWindowAppearance.ApplyAppTitleBar(this);
         AppToggleSwitch.Configure(LiveTextToggle);

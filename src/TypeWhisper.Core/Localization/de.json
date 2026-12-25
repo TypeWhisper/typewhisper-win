@@ -3289,7 +3289,7 @@
   "Use other speech recognition": "Andere Spracherkennung nutzen",
   "Speech recognition": "Spracherkennung",
   "{0} turns your recordings into text on its servers.": "{0} wandelt deine Aufnahmen auf eigenen Servern in Text um.",
-  "It runs on this PC. Your voice stays here.": "Sie läuft auf diesem PC. Deine Stimme bleibt hier.",
+  "It runs on this PC. Your voice stays here.": "Sie läuft auf diesem PC.\nDeine Stimme bleibt hier.",
   "Getting ready…": "Wird vorbereitet …",
   "Already on this PC": "Schon auf diesem PC",
   "Recommended · {0}": "Empfohlen · {0}",
@@ -3313,7 +3313,6 @@
   "Choose a shortcut to dictate with.": "Wähle ein Kürzel zum Diktieren.",
   "That works.": "Das klappt.",
   "Press it once to try it.": "Drück es einmal zum Ausprobieren.",
-  "“Hello TypeWhisper, from now on I speak and you write.”": "„Hallo TypeWhisper, ab jetzt spreche ich und du schreibst.“",
   "It works": "Es klappt",
   "Your first dictation": "Dein erstes Diktat",
   "Use the shortcut in any app. TypeWhisper waits in the taskbar corner.": "Nutze das Kürzel in jeder App. TypeWhisper wartet unten rechts in der Taskleiste.",
@@ -3331,5 +3330,7 @@
   "Windows does not let TypeWhisper use the microphone. Turn on microphone access for desktop apps.": "Windows lässt TypeWhisper nicht ans Mikrofon. Schalte den Mikrofonzugriff für Desktop-Apps ein.",
   "No microphone is connected.": "Es ist kein Mikrofon angeschlossen.",
   "Allow microphone": "Mikrofon erlauben",
-  "Choose a microphone": "Mikrofon auswählen"
+  "Choose a microphone": "Mikrofon auswählen",
+  "“I speak, and the text appears all by itself.”": "„Ich spreche, und der Text erscheint wie von selbst.“",
+  "Installing · {0:0}%": "Wird installiert · {0:0} %"
 }

@@ -3,7 +3,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:TypeWhisper.WinUI"
     Title="TypeWhisper Settings">
-    <Grid x:Name="SettingsRoot" Background="{ThemeResource InkBrush}" PreviewKeyDown="Root_PreviewKeyDown" KeyUp="Root_KeyUp" KeyDown="Root_KeyDown">
+    <!-- App.xaml has its own colors for contrast themes, so Windows need not put boxes behind the text. -->
+    <Grid x:Name="SettingsRoot" HighContrastAdjustment="None" Background="{ThemeResource InkBrush}" PreviewKeyDown="Root_PreviewKeyDown" KeyUp="Root_KeyUp" KeyDown="Root_KeyDown">
         <Grid.RowDefinitions><RowDefinition Height="38" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <Grid x:Name="SettingsDragRegion" Canvas.ZIndex="1" Padding="18,0,8,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>

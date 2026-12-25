@@ -208,7 +208,7 @@ internal sealed class SettingsRow : StackPanel
     internal SettingsRow Fold(string title, string description, FrameworkElement content, Action<bool>? opened = null)
     {
         var chevron = new TypeWhisperGlyph { Kind = "chevron-down", Width = 12, Height = 12 };
-        var button = new DisclosureButton { Content = chevron, Style = Look.Style("QuietButtonStyle"), MinHeight = 36, Padding = new Thickness(8, 5, 0, 5) };
+        var button = new DisclosureButton { Content = chevron, Style = Look.Style("QuietButtonStyle"), MinHeight = 36, Padding = new Thickness(8, 5, 8, 5), Margin = new Thickness(0, 0, -8, 0) };
         AutomationProperties.SetName(button, title);
         content.Visibility = Visibility.Collapsed;
         void Toggle()
@@ -220,7 +220,8 @@ internal sealed class SettingsRow : StackPanel
         }
         button.Click += (_, _) => Toggle();
         button.Pressed += Toggle;
-        Set(title, description, "", button);
+        // In a grid, because the row sets the margin of its control.
+        Set(title, description, "", new Grid { Children = { button } });
         Opens(content, Toggle);
         return this;
     }

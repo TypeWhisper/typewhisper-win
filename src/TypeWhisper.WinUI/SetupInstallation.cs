@@ -18,6 +18,8 @@ internal sealed class SetupInstallation
     private readonly LocalDictationSession _session;
     private readonly CancellationTokenSource _cancellation = new();
     private readonly string _language;
+    // How much of the plugin is there in percent, or -1 while that is unknown.
+    private volatile int _installed = -1;
 
     private SetupInstallation(LocalDictationSession session, SetupEngine engine, string language)
     {
@@ -29,10 +31,15 @@ internal sealed class SetupInstallation
     /// <summary>Why it failed, in words for the user.</summary>
     internal string? Error { get; private set; }
     internal bool Running => State is Stage.Installing or Stage.Downloading or Stage.Loading;
-    /// <summary>How much of the model is downloaded, from 0 to 1, or null while something else happens.</summary>
-    internal double? Progress => State != Stage.Downloading ? null
-        : Local ? _session.Models.Progress : _session.RegistryModelDownload.State.Progress ?? 0;
-    /// <summary>Raised when the stage changes. The download itself reports through the session's own events.</summary>
+    /// <summary>How much of the plugin or the model is downloaded, from 0 to 1, or null while something else happens.</summary>
+    internal double? Progress => State switch
+    {
+        Stage.Installing => _installed < 0 ? null : _installed / 100.0,
+        Stage.Downloading => Local ? _session.Models.Progress : _session.RegistryModelDownload.State.Progress ?? 0,
+        _ => null
+    };
+    /// <summary>Raised when the stage or the plugin's progress changes, on any thread. The model's download reports
+    /// through the session's own events.</summary>
     internal event Action? Changed;
     private bool Local => Engine.PluginId == LocalTranscriptionPlugin.PluginId;
 
@@ -78,28 +85,60 @@ internal sealed class SetupInstallation
         Changed?.Invoke();
     }
 
+    // The store reports after every block it reads; only a new percentage is worth a look at the page.
+    private sealed class PluginProgress(SetupInstallation owner, Action? reported = null) : IProgress<PluginInstallationProgress>
+    {
+        public void Report(PluginInstallationProgress value)
+        {
+            reported?.Invoke();
+            var percent = value.Fraction is { } fraction ? (int)(Math.Clamp(fraction, 0, 1) * 100) : -1;
+            if (owner._installed == percent) return;
+            owner._installed = percent;
+            owner.Changed?.Invoke();
+        }
+    }
+
     private async Task<string?> SetUpLocalAsync(CancellationToken ct)
     {
         var models = _session.Models;
+        Task<string?>? install = null;
         if (!models.Enabled || !_session.Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId))
         {
-            // Without the dictionary's model dictation still works, so its error does not stop setup.
-            var error = await _session.InstallSetupPluginAsync(new Progress<PluginInstallationProgress>(), ct);
-            ct.ThrowIfCancellationRequested();
-            if (error is not null && !models.Enabled) return error;
+            // Once the plugin runs, only the dictionary's model is left, and unpacking that takes half a minute. The
+            // speech model downloads meanwhile.
+            var runs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            install = _session.InstallSetupPluginAsync(new PluginProgress(this, () => { if (models.Enabled) runs.TrySetResult(); }), ct);
+            if (await Task.WhenAny(install, runs.Task) == install)
+            {
+                // Without the dictionary's model dictation still works, so its error does not stop setup.
+                var error = await install;
+                ct.ThrowIfCancellationRequested();
+                if (error is not null && !models.Enabled) return error;
+            }
         }
-        var model = models.Models.FirstOrDefault(item => item.Model.Id == Engine.ModelId)
-            ?? models.Models.FirstOrDefault(item => item.Model.IsRecommended) ?? models.Models.FirstOrDefault();
-        if (model is null) return models.Error ?? Loc.T("This plugin offers no model.");
-        if (!model.Downloaded)
+        try
         {
-            Move(Stage.Downloading);
-            try { await models.DownloadAsync(model.Model.Id, ct, propagateErrors: true); }
-            catch (OperationCanceledException) { throw; }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { return models.Error ?? ex.Message; }
+            var model = models.Models.FirstOrDefault(item => item.Model.Id == Engine.ModelId)
+                ?? models.Models.FirstOrDefault(item => item.Model.IsRecommended) ?? models.Models.FirstOrDefault();
+            if (model is null) return models.Error ?? Loc.T("This plugin offers no model.");
+            if (!model.Downloaded)
+            {
+                Move(Stage.Downloading);
+                try { await models.DownloadAsync(model.Model.Id, ct, propagateErrors: true); }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { return models.Error ?? ex.Message; }
+            }
+            Move(Stage.Loading);
+            // The model can be chosen as soon as the plugin's installation is over.
+            if (install is not null) await install;
+            ct.ThrowIfCancellationRequested();
+            return await _session.SelectModelAsync(model.Model.Id);
         }
-        Move(Stage.Loading);
-        return await _session.SelectModelAsync(model.Model.Id);
+        finally
+        {
+            // Another try could not start while this one still installs.
+            if (install is not null) await install;
+        }
     }
 
     private async Task<string?> SetUpPluginAsync(CancellationToken ct)
@@ -109,7 +148,7 @@ internal sealed class SetupInstallation
             var entry = (await _session.Packages.Catalog.FetchAsync(ct)).SingleOrDefault(item => item.Id == Engine.PluginId
                 && item.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture));
             if (entry is null) return Loc.T("This plugin is not available for this PC.");
-            if (await _session.Packages.Store.InstallAsync(entry, new Progress<PluginInstallationProgress>(), ct))
+            if (await _session.Packages.Store.InstallAsync(entry, new PluginProgress(this), ct))
                 return Loc.T("Restart TypeWhisper to finish installing the plugin.");
         }
         ct.ThrowIfCancellationRequested();

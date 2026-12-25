@@ -41,7 +41,7 @@ public sealed partial class SetupWizard : UserControl
     private string? _reported;
     private bool _closing;
     private bool _narrow;
-    private bool _refreshPending;
+    private volatile bool _refreshPending;
     private Action? _main, _quiet;
 
     /// <param name="exit">Closes setup and opens the named page.</param>
@@ -72,7 +72,8 @@ public sealed partial class SetupWizard : UserControl
         _sheet.Background = Look.Brush("InkBrush");
         var sheet = new Grid();
         sheet.RowDefinitions.Add(new()); sheet.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        _scroll = new ScrollViewer { Content = _body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        // A scroll viewer places content with a maximum width beside the middle after a resize, a grid does not.
+        _scroll = new ScrollViewer { Content = new Grid { Children = { _body } }, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         sheet.Children.Add(_scroll);
         var footer = new Grid { ColumnSpacing = 8, RowSpacing = 12, Padding = new Thickness(28, 12, 28, 24) };
@@ -218,6 +219,7 @@ public sealed partial class SetupWizard : UserControl
     private void Quiet(string text, Action action)
     {
         if (_later.Content as string != text) _later.Content = text;
+        _later.Visibility = Visibility.Visible;
         _quiet = action;
     }
 

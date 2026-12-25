@@ -71,7 +71,7 @@ public sealed partial class SetupWizard
         var state = new Grid { VerticalAlignment = VerticalAlignment.Center };
         _cancelInstallation = Look.Button(Loc.T("Cancel"), "QuietButtonStyle", () => SetupInstallation.Latest?.Cancel());
         _engineReady = new TypeWhisperGlyph { Kind = "check", Width = 20, Height = 20, Foreground = Look.Brush("SuccessBrush"), VerticalAlignment = VerticalAlignment.Center };
-        _cancelInstallation.Padding = new Thickness(8, 5, 0, 5);
+        _cancelInstallation.Padding = new Thickness(8, 5, 8, 5); _cancelInstallation.Margin = new Thickness(0, 0, -8, 0);
         state.Children.Add(_cancelInstallation); state.Children.Add(_engineReady);
         _engineProgress = new ProgressBar { Minimum = 0, Maximum = 1, Height = 4, Visibility = Visibility.Collapsed, Foreground = Look.Brush("AccentBrush") };
         AutomationProperties.SetName(_engineProgress, Loc.T("Download"));
@@ -137,7 +137,7 @@ public sealed partial class SetupWizard
 
     private static string InstallationText(SetupInstallation installation) => installation.State switch
     {
-        SetupInstallation.Stage.Installing => Loc.T("Installing…"),
+        SetupInstallation.Stage.Installing => installation.Progress is { } part ? Loc.T("Installing · {0:0}%", part * 100) : Loc.T("Installing…"),
         SetupInstallation.Stage.Downloading => Loc.T("Downloading · {0} of {1} MB",
             Math.Round((installation.Progress ?? 0) * installation.Engine.SizeMegabytes), installation.Engine.SizeMegabytes),
         SetupInstallation.Stage.Loading => Loc.T("Getting ready…"),
