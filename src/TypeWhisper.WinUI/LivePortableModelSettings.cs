@@ -277,6 +277,7 @@ internal sealed class LivePortableModelSettings : UserControl
         try
         {
             if (!Current(lifetime)) return;
+            await SetupInstallation.GiveWayAsync();
             var error = await _session.UseRegistryModelAsync(expected);
             if (Current(lifetime)) _status.Text = error ?? Loc.T("Model selected for dictation.");
         }

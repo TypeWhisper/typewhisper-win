@@ -16,7 +16,7 @@ internal sealed class AccountView : UserControl
         var body = new StackPanel { Spacing = 20 };
         Content = body;
         var identity = new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
-        identity.Children.Add(new SetupLogo { HorizontalAlignment = HorizontalAlignment.Center });
+        identity.Children.Add(new LogoBars(56, Look.Color("AccentBrush")) { HorizontalAlignment = HorizontalAlignment.Center });
         identity.Children.Add(Copy("TypeWhisper", 26, center: true));
         identity.Children.Add(Copy("Windows", 13, true, true));
         identity.Children.Add(Copy(Loc.T("Speak naturally. Keep your flow."), 14, true, true));

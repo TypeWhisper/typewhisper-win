@@ -13,37 +13,100 @@
                     <SolidColorBrush x:Key="InkBrush" Color="#FF1C1C1E" />
                     <SolidColorBrush x:Key="SurfaceBrush" Color="#FF2A2A2C" />
                     <SolidColorBrush x:Key="ElevatedBrush" Color="#FF333336" />
-                    <SolidColorBrush x:Key="AccentBrush" Color="#FF0A84FF" />
-                    <SolidColorBrush x:Key="FocusBrush" Color="#FF409CFF" />
+                    <SolidColorBrush x:Key="SidebarBrush" Color="#FF17191D" />
+                    <SolidColorBrush x:Key="AccentBrush" Color="#FF54AEFF" />
+                    <SolidColorBrush x:Key="FocusBrush" Color="#FF7CC1FF" />
                     <SolidColorBrush x:Key="TextBrush" Color="#FFF5F5F7" />
                     <SolidColorBrush x:Key="MutedBrush" Color="#FFA1A1A6" />
                     <SolidColorBrush x:Key="HairlineBrush" Color="#FF3A3A3C" />
-                    <SolidColorBrush x:Key="SelectionFillBrush" Color="#FF0A6BD6" />
-                    <SolidColorBrush x:Key="SelectionSurfaceBrush" Color="#FF13283A" />
+                    <SolidColorBrush x:Key="SelectionFillBrush" Color="#FF1466C0" />
+                    <SolidColorBrush x:Key="OnSelectionBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="SelectionSurfaceBrush" Color="#FF16304A" />
                     <SolidColorBrush x:Key="ControlFillBrush" Color="#0FFFFFFF" />
                     <SolidColorBrush x:Key="ControlBorderBrush" Color="#FF48484A" />
                     <SolidColorBrush x:Key="StateOverlayBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="StageBrush" Color="#FF0A2F5C" />
+                    <SolidColorBrush x:Key="OnStageBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="StageButtonBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="OnStageButtonBrush" Color="#FF0A2F5C" />
+                    <SolidColorBrush x:Key="TileBrush" Color="#FF1466C0" />
+                    <SolidColorBrush x:Key="OnTileBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="RecordBrush" Color="#FFC83028" />
+                    <SolidColorBrush x:Key="DangerBrush" Color="#FFFF8B82" />
+                    <SolidColorBrush x:Key="SuccessBrush" Color="#FF5FD38A" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
                     <SolidColorBrush x:Key="InkBrush" Color="#FFF2F2F7" />
                     <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="ElevatedBrush" Color="#FFFFFFFF" />
-                    <SolidColorBrush x:Key="AccentBrush" Color="#FF0066CC" />
+                    <SolidColorBrush x:Key="SidebarBrush" Color="#FFE9EDF5" />
+                    <SolidColorBrush x:Key="AccentBrush" Color="#FF006FC8" />
                     <SolidColorBrush x:Key="FocusBrush" Color="#FF0055AA" />
                     <SolidColorBrush x:Key="TextBrush" Color="#FF1D1D1F" />
-                    <SolidColorBrush x:Key="MutedBrush" Color="#FF6E6E73" />
-                    <SolidColorBrush x:Key="HairlineBrush" Color="#FFD1D1D6" />
-                    <SolidColorBrush x:Key="SelectionFillBrush" Color="#FF0066CC" />
-                    <SolidColorBrush x:Key="SelectionSurfaceBrush" Color="#FFD9E9FA" />
+                    <SolidColorBrush x:Key="MutedBrush" Color="#FF6A6A6F" />
+                    <SolidColorBrush x:Key="HairlineBrush" Color="#FFD9D9DF" />
+                    <SolidColorBrush x:Key="SelectionFillBrush" Color="#FF0074D1" />
+                    <SolidColorBrush x:Key="OnSelectionBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="SelectionSurfaceBrush" Color="#FFE3EFFC" />
                     <SolidColorBrush x:Key="ControlFillBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="ControlBorderBrush" Color="#FFC7C7CC" />
                     <SolidColorBrush x:Key="StateOverlayBrush" Color="#FF000000" />
+                    <SolidColorBrush x:Key="StageBrush" Color="#FF0078D7" />
+                    <SolidColorBrush x:Key="OnStageBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="StageButtonBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="OnStageButtonBrush" Color="#FF006FC8" />
+                    <SolidColorBrush x:Key="TileBrush" Color="#FF0078D7" />
+                    <SolidColorBrush x:Key="OnTileBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="RecordBrush" Color="#FFC83028" />
+                    <SolidColorBrush x:Key="DangerBrush" Color="#FFC83028" />
+                    <SolidColorBrush x:Key="SuccessBrush" Color="#FF0B7A3B" />
+                </ResourceDictionary>
+                <!-- Windows contrast themes: only the colors the user chose. -->
+                <ResourceDictionary x:Key="HighContrast">
+                    <SolidColorBrush x:Key="InkBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="SurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="ElevatedBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="SidebarBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="AccentBrush" Color="{ThemeResource SystemColorHotlightColor}" />
+                    <SolidColorBrush x:Key="FocusBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="TextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="MutedBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="HairlineBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SelectionFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="OnSelectionBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <SolidColorBrush x:Key="SelectionSurfaceBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="ControlFillBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
+                    <SolidColorBrush x:Key="ControlBorderBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
+                    <SolidColorBrush x:Key="StateOverlayBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StageBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="OnStageBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="StageButtonBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="OnStageButtonBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
+                    <SolidColorBrush x:Key="TileBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="OnTileBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="RecordBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="DangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="SuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
             <Thickness x:Key="VerticalScrollGutter">0,0,20,0</Thickness>
 
-            <FontFamily x:Key="InterfaceFont">ms-appx:///Assets/Fonts/InterVariable.ttf#Inter Variable</FontFamily>
+            <!-- The fonts of Windows 11, with Segoe UI on Windows 10. -->
+            <FontFamily x:Key="InterfaceFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+            <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+            <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+            <!-- Sizes shared by every page. Look.cs reads the same values for pages built in code. -->
+            <x:Double x:Key="TitleSize">26</x:Double>
+            <x:Double x:Key="HeadingSize">18</x:Double>
+            <x:Double x:Key="BodySize">14</x:Double>
+            <x:Double x:Key="CaptionSize">12</x:Double>
+            <CornerRadius x:Key="CardRadius">14</CornerRadius>
+            <CornerRadius x:Key="ControlRadius">8</CornerRadius>
+            <CornerRadius x:Key="TileRadius">8</CornerRadius>
+            <!-- The sheet on the blue stage is rounded towards the stage only. -->
+            <CornerRadius x:Key="SheetRadius">28,28,0,0</CornerRadius>
 
             <Style TargetType="TextBlock">
                 <Setter Property="FontFamily" Value="{StaticResource InterfaceFont}" />
@@ -92,6 +155,17 @@
                     </Setter.Value>
                 </Setter>
             </Style>
+            <Style x:Key="ChoiceFlyoutStyle" TargetType="FlyoutPresenter">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="FlyoutPresenter">
+                            <Border Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="12" Padding="8">
+                                <ContentPresenter Content="{TemplateBinding Content}" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <Style x:Key="RangeFlyoutStyle" TargetType="FlyoutPresenter">
                 <Setter Property="Template">
                     <Setter.Value>
@@ -122,9 +196,9 @@
             <Style x:Key="ButtonStyle" TargetType="Button">
                 <Setter Property="FontFamily" Value="{StaticResource InterfaceFont}" />
                 <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontSize" Value="13" />
                 <Setter Property="Padding" Value="12,7" />
-                <Setter Property="CornerRadius" Value="7" />
+                <Setter Property="CornerRadius" Value="8" />
                 <Setter Property="MinHeight" Value="34" />
                 <Setter Property="UseSystemFocusVisuals" Value="True" />
                 <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource FocusBrush}" />
@@ -234,7 +308,39 @@
                 <Setter Property="Background" Value="{ThemeResource SelectionFillBrush}" />
                 <Setter Property="BorderBrush" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Foreground" Value="{ThemeResource OnSelectionBrush}" />
+            </Style>
+
+            <!-- The one main button of a view. -->
+            <Style x:Key="MainButtonStyle" TargetType="Button"
+                   BasedOn="{StaticResource PrimaryButtonStyle}">
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="MinHeight" Value="46" />
+                <Setter Property="Padding" Value="28,10" />
+                <Setter Property="CornerRadius" Value="12" />
+            </Style>
+
+            <!-- The main button on the blue stage. -->
+            <Style x:Key="StageButtonStyle" TargetType="Button"
+                   BasedOn="{StaticResource MainButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource StageButtonBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource OnStageButtonBrush}" />
+                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource OnStageBrush}" />
+            </Style>
+
+            <!-- A way out that does not compete with the main button. -->
+            <Style x:Key="QuietButtonStyle" TargetType="Button"
+                   BasedOn="{StaticResource ButtonStyle}">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="{ThemeResource AccentBrush}" />
+            </Style>
+
+            <Style x:Key="StageQuietButtonStyle" TargetType="Button"
+                   BasedOn="{StaticResource QuietButtonStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource OnStageBrush}" />
+                <Setter Property="FocusVisualPrimaryBrush" Value="{ThemeResource OnStageBrush}" />
             </Style>
 
             <Style x:Key="SecondaryButtonStyle" TargetType="Button"
@@ -291,7 +397,7 @@
             <Style x:Key="SidebarSelectedButtonStyle" TargetType="Button"
                    BasedOn="{StaticResource MenuButtonStyle}">
                 <Setter Property="Background" Value="{ThemeResource SelectionFillBrush}" />
-                <Setter Property="Foreground" Value="White" />
+                <Setter Property="Foreground" Value="{ThemeResource OnSelectionBrush}" />
             </Style>
 
             <Style x:Key="CommandItemStyle" TargetType="ListViewItem">

@@ -70,9 +70,19 @@ internal static class ShortcutKeys
 
     // Punctuation keys are stored by position; show the character they type on the
     // active layout instead, e.g. "<" or "^" on a German keyboard.
-    internal static string Label(string part, Func<int, char?>? layout = null) => !TryParse(part, out var key) ? part
+    internal static string Label(string part, Func<int, char?>? layout = null) => !TryParse(part, out var key) ? ModifierLabel(part)
         : IsMouseButton(key) ? MouseLabel(key)
         : IsLayoutKey(key) && layout?.Invoke(key) is { } character ? char.ToUpperInvariant(character).ToString() : Token(key);
+
+    // As printed on the keys of a keyboard in the user's language.
+    private static string ModifierLabel(string part) => part.ToUpperInvariant() switch
+    {
+        "CTRL" or "CONTROL" => Loc.T("Ctrl"),
+        "SHIFT" => Loc.T("Shift"),
+        "ALT" => "Alt",
+        "WIN" => "Win",
+        _ => part
+    };
 
     private static string MouseLabel(int key) => key switch
     {

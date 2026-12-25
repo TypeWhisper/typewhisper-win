@@ -244,14 +244,16 @@ internal static partial class SettingsCatalog
                     values[field.Key] = toggle.IsOn ? "On" : "Off";
                     refresh?.Invoke();
                 };
-                AutomationProperties.SetName(toggle, $"Preference {field.Key}");
-                AutomationProperties.SetHelpText(toggle, $"{field.Label}. {field.Hint}");
+                AutomationProperties.SetName(toggle, field.Label);
+                AutomationProperties.SetHelpText(toggle, field.Hint);
+                AutomationProperties.SetAutomationId(toggle, field.Key);
                 row.Set(field.Label, field.Hint, toggle);
             }
             else if (field.Choices is not null)
             {
                 var picker = new ChoicePicker { Tag = field.Key };
-                picker.Configure(field.Label, ChoiceIcon(field), $"Preference {field.Key}");
+                picker.Configure(field.Label, ChoiceIcon(field), field.Label);
+                AutomationProperties.SetAutomationId(picker, field.Key);
                 picker.SetOptions(field.Choices.Select(v => new Choice(v, Loc.T(v), Loc.T("Session-only setting"))).ToArray(), value);
                 picker.SelectionChanged += selected =>
                 {
@@ -264,8 +266,9 @@ internal static partial class SettingsCatalog
             else
             {
                 var input = new TextBox { Text = value, MinHeight = 36, Style = (Style)Application.Current.Resources["SearchTextBoxStyle"] };
-                AutomationProperties.SetName(input, $"Preference {field.Key}");
-                AutomationProperties.SetHelpText(input, field.Label);
+                AutomationProperties.SetName(input, field.Label);
+                AutomationProperties.SetHelpText(input, field.Hint);
+                AutomationProperties.SetAutomationId(input, field.Key);
                 input.TextChanged += (_, _) => values[field.Key] = input.Text;
                 row.Set(field.Label, field.Hint, (FrameworkElement?)null);
                 row.Below(new Border { Background = (Brush)Application.Current.Resources["InkBrush"], BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"], BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7), Child = input });
