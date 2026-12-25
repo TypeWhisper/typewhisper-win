@@ -99,6 +99,26 @@ public sealed class CtcModelAssetsTests : IDisposable
         Assert.Empty(Directory.GetDirectories(_root, ".ctc-staging-*"));
     }
 
+    [Fact]
+    public async Task CancellationDuringExtractionLeavesNoAssetsAndCanRetry()
+    {
+        // Several BZip2 blocks, so that extraction has work left when it is cancelled.
+        var model = new byte[2_000_000];
+        new Random(1).NextBytes(model);
+        var archive = Archive(("export/model.int8.onnx", model), ("export/tokens.txt", Encoding.UTF8.GetBytes("a 0\n<blk> 1024\n")));
+        using var client = new HttpClient(new Handler((request, _) =>
+            Task.FromResult(Response(request.RequestUri!.AbsolutePath == "/model" ? archive : Tokenizer))));
+        var installer = new CtcModelAssets(client, Source("model", archive, 8 * 1024 * 1024), Source("tokenizer", Tokenizer));
+        using var cancellation = new CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => installer.EnsureAsync(Model, cancellation.Token,
+            step => { if (step.StartsWith("Verifying and extracting", StringComparison.Ordinal)) cancellation.Cancel(); }));
+        Assert.False(Directory.Exists(Model));
+        Assert.Empty(Directory.GetDirectories(_root, ".ctc-staging-*"));
+        await installer.EnsureAsync(Model, CancellationToken.None);
+        Assert.Equal(model, File.ReadAllBytes(Path.Combine(Model, "model.int8.onnx")));
+        Assert.Empty(Directory.GetDirectories(_root, ".ctc-staging-*"));
+    }
+
     [Theory]
     [InlineData("../model.int8.onnx")]
     [InlineData("/model.int8.onnx")]
