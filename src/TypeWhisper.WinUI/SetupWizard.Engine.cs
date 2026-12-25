@@ -197,9 +197,18 @@ public sealed partial class SetupWizard
         // Each provider remembers its own language, so the one on the page has to go along.
         var language = _language;
         _switching = true; _error = null; Refresh();
-        try { _error = await _session.SelectProviderModelAsync(provider.Id, model.Id) ?? SetupInstallation.ApplyLanguage(_session, language); }
+        try
+        {
+            await SetupInstallation.GiveWayAsync();
+            _error = await _session.SelectProviderModelAsync(provider.Id, model.Id) ?? SetupInstallation.ApplyLanguage(_session, language);
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _error = Loc.T("Model selection failed: {0}", ex.Message); }
-        finally { _switching = false; if (!_closing) Refresh(); }
+        finally
+        {
+            _switching = false;
+            // The button was disabled meanwhile, which moved the focus away from it.
+            if (!_closing) { Refresh(); _next.Focus(FocusState.Programmatic); }
+        }
     }
 
     private void ShowLanguages(bool active)

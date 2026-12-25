@@ -67,6 +67,13 @@ internal sealed class SetupInstallation
     internal static Task ShutdownAsync()
     {
         _shutDown = true;
+        return GiveWayAsync();
+    }
+
+    /// <summary>Cancels what runs and waits for it, because the user chose another speech recognition. Otherwise the
+    /// one being set up would replace that choice as soon as it is ready.</summary>
+    internal static Task GiveWayAsync()
+    {
         Latest?.Cancel();
         // It has waited for the installations before it.
         return Latest?._run ?? Task.CompletedTask;
