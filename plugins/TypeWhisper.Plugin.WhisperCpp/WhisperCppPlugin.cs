@@ -729,8 +729,15 @@ public sealed partial class WhisperCppPlugin :
         RuntimeOptions.LibraryPath = preference == TranscriptionAccelerationPreference.AmdRocm
             ? ResolveRocmLibraryPathFromEnvironment()
             : null;
-        RuntimeOptions.RuntimeLibraryOrder = GetRuntimeLibraryOrder(preference).ToList();
+        RuntimeOptions.RuntimeLibraryOrder = GetLoadableRuntimeOrder(preference,
+            !OperatingSystem.IsWindows() || NativeLibrary.TryLoad("vulkan-1.dll", out _)).ToList();
     }
+
+    // The Vulkan files need the loader that graphics drivers install. In older app versions a failed load ends the
+    // search instead of going on to the CPU, so Auto leaves them out. An explicit choice of Vulkan reports the problem.
+    internal static IEnumerable<RuntimeLibrary> GetLoadableRuntimeOrder(TranscriptionAccelerationPreference preference, bool vulkanInstalled) =>
+        GetRuntimeLibraryOrder(preference).Where(library => vulkanInstalled || library != RuntimeLibrary.Vulkan
+            || preference != TranscriptionAccelerationPreference.Auto);
 
     private static TranscriptionAccelerationStatus CreatePendingAccelerationStatus(
         TranscriptionAccelerationPreference preference,
@@ -1078,6 +1085,7 @@ public sealed partial class WhisperCppPlugin :
                 return true;
 
             if (current.Message.Contains("Unable to load DLL", StringComparison.OrdinalIgnoreCase)
+                || current.Message.StartsWith("Failed to load native whisper library", StringComparison.Ordinal)
                 || current.Message.Contains("0x8007007E", StringComparison.OrdinalIgnoreCase))
             {
                 return true;

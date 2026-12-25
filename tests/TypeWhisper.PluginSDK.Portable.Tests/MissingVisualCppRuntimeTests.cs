@@ -18,8 +18,8 @@ public sealed class MissingVisualCppRuntimeTests : IDisposable
         new DllNotFoundException("Unable to load DLL 'transcribe.dll' or one of its dependencies."),
         new Win32Exception(126),
         new COMException("Not found", unchecked((int)0x8007007E)),
-        // Whisper.net passes on only Windows' text for the error.
-        new InvalidOperationException("Failed to load native whisper library. Error: " + new Win32Exception(126).Message));
+        new InvalidOperationException("Could not start: " + new Win32Exception(126).Message),
+        new Exception("Failed to load native whisper library. Error: Cannot load the library on this platform using NativeLibrary."));
 
     [Theory]
     [MemberData(nameof(FailedLoads), DisableDiscoveryEnumeration = true)]
