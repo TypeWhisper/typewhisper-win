@@ -204,7 +204,7 @@ internal sealed partial class FlyoutWindow : Window
             if (_opening is null) return;
             LastOpening = _opening.Elapsed.TotalMilliseconds;
             _opening = null;
-            AppDiagnostics.Write($"flyout.opened delayMs={LastOpening:0} drawn={frames >= 2}");
+            AppDiagnostics.Write($"flyout.opened delayMs={LastOpening:0}");
             _search.Focus(FocusState.Programmatic);
         }
     }
