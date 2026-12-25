@@ -13,8 +13,7 @@ using global::Windows.System;
 namespace TypeWhisper.WinUI;
 
 /// <summary>
-/// The first page: the blue stage where a dictation starts, below it everything the user said, and beside that the
-/// chosen entry in full.
+/// The first page: everything the user said, and beside it the chosen entry in full.
 /// </summary>
 public sealed partial class HistoryView : UserControl
 {
@@ -22,7 +21,7 @@ public sealed partial class HistoryView : UserControl
     private readonly HistoryActions _actions;
     private readonly IHistoryAudioService? _audio;
     private readonly DictationPageOutput _dictated;
-    private readonly FlyoutStage _stage;
+    private readonly ReadinessLine _readiness = new();
     private readonly LongList _list = new(card: false) { TabFocusNavigation = KeyboardNavigationMode.Once };
     private readonly ScrollViewer _listScroll;
     private readonly Border _listEmpty = new() { VerticalAlignment = VerticalAlignment.Top };
@@ -61,23 +60,21 @@ public sealed partial class HistoryView : UserControl
     internal Func<IReadOnlyList<WorkflowPaletteItem>> Workflows { get; set; } = () => [];
     /// <summary>Runs a workflow with a text and shows its result.</summary>
     internal Action<Workflow, string>? RunWorkflow { get; set; }
-    /// <summary>The button on the stage; the state says what it stands for.</summary>
+    /// <summary>The user wants to take the step that is missing before a dictation can start.</summary>
     internal event Action<DictationReadiness>? ActionRequested;
     /// <summary>Raised when the page emptied its search by itself.</summary>
     internal event Action? SearchCleared;
     /// <summary>Asks to look for the text in the settings instead.</summary>
     internal event Action<string>? SettingsSearchRequested;
 
-    /// <param name="level">How loud the microphone is while a dictation records.</param>
     /// <param name="dictated">The dictation that was spoken on this page.</param>
-    internal HistoryView(Func<float> level, HistoryReader reader, HistoryActions actions, IHistoryAudioService? audio, DictationPageOutput dictated)
+    internal HistoryView(HistoryReader reader, HistoryActions actions, IHistoryAudioService? audio, DictationPageOutput dictated)
     {
         _reader = reader; _actions = actions; _audio = audio; _dictated = dictated;
         _rowMenu = BuildRowMenu();
         IsTabStop = false;
         HorizontalContentAlignment = HorizontalAlignment.Stretch; VerticalContentAlignment = VerticalAlignment.Stretch;
-        _stage = new FlyoutStage(level, wide: true) { Margin = new Thickness(24, 4, 24, 16) };
-        _stage.Requested += state => ActionRequested?.Invoke(state);
+        _readiness.Requested += state => ActionRequested?.Invoke(state);
 
         _listScroll = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
         _listScroll.GettingFocus += EnterList;
@@ -103,7 +100,7 @@ public sealed partial class HistoryView : UserControl
         Grid.SetRow(body, 1);
         var root = new Grid();
         root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new());
-        root.Children.Add(_stage); root.Children.Add(body);
+        root.Children.Add(_readiness); root.Children.Add(body);
         Content = root;
 
         SizeChanged += (_, _) => SizeList();
@@ -128,7 +125,18 @@ public sealed partial class HistoryView : UserControl
         ShowEmpty();
     }
 
-    internal void ShowReadiness(ReadinessView view) => _stage.Show(view);
+    internal void ShowReadiness(ReadinessView view)
+    {
+        _readiness.Show(view);
+        // An empty history says how to fill it.
+        var hint = view.State == DictationReadiness.Ready && view.Shortcut.Length > 0
+            ? Loc.T("Press {0} in any app to begin.", ShortcutKeys.Display(view.Shortcut, ShortcutKeys.LayoutCharacter)) + "\n" : "";
+        if (hint == _startHint) return;
+        _startHint = hint;
+        if (_records.Count == 0) ShowDetail();
+    }
+
+    private string _startHint = "";
 
     /// <summary>The page comes into view with the newest entry, unless the user is still editing one.</summary>
     internal void Present()

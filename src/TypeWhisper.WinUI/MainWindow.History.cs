@@ -26,7 +26,7 @@ public sealed partial class MainWindow
     private HistoryView EnsureHistory()
     {
         if (_history is not null) return _history;
-        var page = _history = new HistoryView(() => _dictation.CurrentLevel, _dictation.HistoryReader, _dictation.HistoryActions, _historyService, _pageDictation)
+        var page = _history = new HistoryView(_dictation.HistoryReader, _dictation.HistoryActions, _historyService, _pageDictation)
         {
             CanPlayAudio = CanPlayHistoryAudio,
             PrepareAudioPlayback = _dictation.SpokenFeedback.CancelAndDrainAsync,
@@ -35,7 +35,7 @@ public sealed partial class MainWindow
             Workflows = () => WorkflowPalette.Candidates(ReadWorkflows()),
             RunWorkflow = RunWorkflowOnText
         };
-        page.ActionRequested += PressHomeButton;
+        page.ActionRequested += TakeMissingStep;
         page.SearchCleared += () => _settingsWindow?.RefreshSearch();
         page.SettingsSearchRequested += text => _settingsWindow?.SearchSettings(text);
         page.WordLearned += () => _lexicon?.RefreshApiData();

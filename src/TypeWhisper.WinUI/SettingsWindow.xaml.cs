@@ -443,7 +443,7 @@ public sealed partial class SettingsWindow : Window
         finally { _checkingNavigation = false; }
     }
 
-    private async Task<bool> TryShowCategoryAsync(string category)
+    internal async Task<bool> TryShowCategoryAsync(string category)
     {
         if (_checkingNavigation || category != _currentCategory && !await ConfirmLeaveIntegrationAsync()) return false;
         ShowCategoryCore(category);
@@ -593,10 +593,11 @@ public sealed partial class SettingsWindow : Window
         _returnToTrayAfterSetup = returnToTray;
         foreach (var picker in _catalogPickers.Concat(_appearancePickers)) if (picker.IsPopupOpen) picker.ClosePopup();
         CatalogContent.Children.Clear(); _catalogPickers.Clear();
-        ShowFrame(settings: false);
         SettingsFooter.Visibility = Visibility.Collapsed;
         SetupHost.Child = CreateSetupWizard(ExitSetup, step);
         SetupHost.Visibility = Visibility.Visible;
+        // Last, because the title bar goes by what the window shows.
+        ShowFrame(settings: false);
     }
 
     // The page is the one setup leads to, such as the plugins for a speech recognition of another kind.

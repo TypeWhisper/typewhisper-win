@@ -646,6 +646,7 @@ public sealed partial class MainWindow : Window
             };
             _settingsWindow.PreviewSizeRequested += (width, height) => _overlay?.SetFloatingTextSize(width, height);
             _settingsWindow.PreviewDismissed += HideOverlayPreview;
+            _settingsWindow.DictationRequested += PressDictationButton;
             _settingsWindow.PausePreviewRequested += PausePreview_Click;
             _settingsWindow.PreviewRequested += (_, _) =>
             {

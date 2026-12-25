@@ -32,7 +32,7 @@ public sealed partial class HistoryView
         if (_group is { } group) { ShowGroupDetail(group); return; }
         // Filtering or a refresh must not replace text the user is editing.
         if (_editing && _selection is [var editing] && editing == _editedId && _editor is not null) return;
-        object shown = _selection.Count > 1 ? string.Join('\n', _selection) : Opened is { } open ? (open, _detailMode, _editing, open.Id == Unsaved?.Id) : (_loading, _records.Count == 0);
+        object shown = _selection.Count > 1 ? string.Join('\n', _selection) : Opened is { } open ? (open, _detailMode, _editing, open.Id == Unsaved?.Id) : (_loading, _records.Count == 0, _startHint);
         if (Equals(shown, _shownDetail)) return;
         _shownDetail = shown;
         _editor = null; _save = null; _text = null; _playButton = null; _wave = null; _position = null;
@@ -40,7 +40,7 @@ public sealed partial class HistoryView
         if (Opened is not { } record)
         {
             _editing = false;
-            _detailHost.Child = _records.Count > 0 || _loading || _loadError is not null ? null : EmptyState("history", Loc.T("No History Yet"), Loc.T("Your dictations appear here once they are saved."));
+            _detailHost.Child = _records.Count > 0 || _loading || _loadError is not null ? null : EmptyState("history", Loc.T("No History Yet"), _startHint + Loc.T("Your dictations appear here once they are saved."));
             return;
         }
         var unsaved = record.Id == Unsaved?.Id;

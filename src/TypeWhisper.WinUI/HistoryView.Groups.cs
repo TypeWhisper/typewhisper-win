@@ -92,6 +92,14 @@ public sealed partial class HistoryView
         _ = RefilterAsync();
     }
 
+    /// <summary>Leaves a module's view, so that a new dictation can show its text.</summary>
+    internal void ShowEntries()
+    {
+        if (_group is null) return;
+        LeaveGroup();
+        _ = RefilterAsync();
+    }
+
     // Back to the history's own scopes; the caller draws again.
     private void LeaveGroup()
     {
