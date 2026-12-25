@@ -215,7 +215,7 @@ internal sealed class WorkflowPaletteWindow : Window
             AutomationProperties.SetItemStatus(_items[i].Button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
             foreach (var glyph in Descendants<TypeWhisperGlyph>(_items[i].Button.Content as Panel)) glyph.Inverse = selected;
             foreach (var text in Descendants<TextBlock>(_items[i].Button.Content as Panel))
-                text.Foreground = selected ? new SolidColorBrush(Microsoft.UI.Colors.White) : Brush(text.Tag as string == "muted" ? "MutedBrush" : "TextBrush");
+                text.Foreground = selected ? Look.Brush("OnSelectionBrush") : Brush(text.Tag as string == "muted" ? "MutedBrush" : "TextBrush");
         }
         if (index >= 0) _items[index].Button.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }

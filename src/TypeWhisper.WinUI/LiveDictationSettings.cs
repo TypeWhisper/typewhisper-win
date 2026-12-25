@@ -79,7 +79,7 @@ internal sealed class LiveDictationSettings(LocalDictationSession session, Actio
             async Task Select(string providerId, string modelId)
             {
                 selecting = true; selectionError = null; Refresh();
-                try { selectionError = await session.SelectProviderModelAsync(providerId, modelId); }
+                try { await SetupInstallation.GiveWayAsync(); selectionError = await session.SelectProviderModelAsync(providerId, modelId); }
                 finally { selecting = false; selectedProviderId = session.ActiveProviderId; Refresh(); }
             }
             provider.SelectionChanged += async id =>

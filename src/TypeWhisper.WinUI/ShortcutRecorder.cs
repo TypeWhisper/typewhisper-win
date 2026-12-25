@@ -67,8 +67,9 @@ public sealed class ShortcutRecorder : UserControl
     internal bool IsCapturing { get; private set; }
     internal bool IsEditing { get; private set; }
 
+    /// <param name="compact">Shows the keys and buttons only, for a place that already names the shortcut.</param>
     internal ShortcutRecorder(string key, string label, string defaultValue, Dictionary<string, string> values,
-        Func<IEnumerable<(string Key, string Label, string Value)>> bindings, Func<string, string?>? commit = null, string? moduleSubtitle = null)
+        Func<IEnumerable<(string Key, string Label, string Value)>> bindings, Func<string, string?>? commit = null, string? moduleSubtitle = null, bool compact = false)
     {
         _key = key; _label = label; _defaultValue = defaultValue; _values = values; _bindings = bindings;
         _commit = commit;
@@ -101,8 +102,8 @@ public sealed class ShortcutRecorder : UserControl
         ToolTipService.SetToolTip(reset, Loc.T("Restore defaults"));
         reset.MinWidth = 32; reset.Padding = new Thickness(6);
         reset.Click += (_, _) => SetValue(_defaultValue);
-        _add = Button(Text("+", 20), "SecondaryButtonStyle", Loc.T("Add {0} shortcut", label));
-        _add.MinWidth = 34; _add.MinHeight = 34; _add.Padding = new Thickness(6, 0, 6, 0);
+        _add = Button(new FontIcon { Glyph = "\uE710", FontSize = 14 }, "SecondaryButtonStyle", Loc.T("Add {0} shortcut", label));
+        _add.MinWidth = 34; _add.MinHeight = 34; _add.Padding = new Thickness(6);
         ToolTipService.SetToolTip(_add, Loc.T("Add another shortcut"));
         _add.Click += (_, _) => Begin();
         _normalActions.Children.Add(_add); _normalActions.Children.Add(reset);
@@ -156,7 +157,14 @@ public sealed class ShortcutRecorder : UserControl
             BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(1)
         };
         Content = _shell;
-        SizeChanged += (_, args) =>
+        if (compact)
+        {
+            layout.Children.Clear(); layout.ColumnDefinitions.Clear();
+            layout.Children.Add(panel); Grid.SetColumn(panel, 0);
+            _shell.Padding = new Thickness(0);
+            _shell.BorderThickness = new Thickness(0);
+        }
+        else SizeChanged += (_, args) =>
         {
             var narrow = args.NewSize.Width < 640;
             Grid.SetRow(panel, narrow ? 1 : 0); Grid.SetColumn(panel, narrow ? 1 : 2);
@@ -223,8 +231,8 @@ public sealed class ShortcutRecorder : UserControl
             edit.Click += (_, _) => Begin(index);
             ToolTipService.SetToolTip(edit, Loc.T("Change this shortcut"));
             row.Children.Add(edit);
-            var remove = Button("×", "DestructiveButtonStyle", Loc.T("Remove {0} shortcut {1}", _label, chord));
-            remove.MinWidth = 28; remove.MinHeight = 28; remove.Padding = new Thickness(4, 0, 4, 0);
+            var remove = Button(new FontIcon { Glyph = "\uE711", FontSize = 12, Foreground = (Brush)Application.Current.Resources["MutedBrush"] }, "IconButtonStyle", Loc.T("Remove {0} shortcut {1}", _label, chord));
+            remove.MinWidth = 28; remove.MinHeight = 28; remove.Padding = new Thickness(6);
             ToolTipService.SetToolTip(remove, Loc.T("Remove this shortcut"));
             remove.Click += (_, _) =>
             {
