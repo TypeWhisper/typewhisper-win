@@ -26,7 +26,9 @@ internal static class TrayMenuLayoutProbe
             using var tray = new TrayIconService(Noop, Noop, Noop, Noop, Noop, Noop, Noop, Noop,
                 Noop, Noop, Noop, Noop, Noop, Noop, Noop);
             var menu = (TrayMenuWindow)typeof(TrayIconService).GetField("_menuWindow", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
-            var presenter = (MenuFlyoutPresenter)menu.Content;
+            // The window takes its content only when the menu opens for the first time.
+            var presenter = (MenuFlyoutPresenter)typeof(TrayMenuWindow).GetField("_presenter", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(menu)!;
+            if (menu.Content is not null) failures.Add("The hidden menu loads its content at startup and takes the focus.");
             tray.UpdateHotkeyPause(false, true, null);
             tray.UpdateDictation("Groq · Whisper Large V3 Turbo ready ·", false);
 

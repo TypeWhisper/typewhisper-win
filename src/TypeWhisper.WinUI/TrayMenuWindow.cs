@@ -85,7 +85,6 @@ internal sealed class TrayMenuWindow : Window
                 action.Click += (_, _) => Hide();
             }
         }
-        Content = _presenter;
         ExtendsContentIntoTitleBar = true;
         AppWindow.IsShownInSwitchers = false;
         var windowPresenter = (OverlappedPresenter)AppWindow.Presenter;
@@ -126,9 +125,11 @@ internal sealed class TrayMenuWindow : Window
     {
         NativeMethods.GetCursorPos(out _anchor);
         _opening = true;
-        // Initial activation loads XAML off-screen, without a visible empty surface.
+        // Initial activation loads XAML off-screen, without a visible empty surface. Not earlier: a loaded menu takes
+        // the focus from the app the user works in, although the window is still hidden.
         if (!_presenter.IsLoaded)
         {
+            Content ??= _presenter;
             AppWindow.Move(new PointInt32(-32000, -32000));
             Activate();
         }
