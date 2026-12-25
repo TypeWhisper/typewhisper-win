@@ -3,7 +3,7 @@
     {
       "id": "com.typewhisper.assemblyai",
       "name": "AssemblyAI",
-      "version": "1.4.1",
+      "version": "1.4.2",
       "minHostVersion": "1.3.1",
       "author": "TypeWhisper",
       "description": "AssemblyAI-STT-3.7 and Universal-2 transcription with live streaming, cleaned-up dictations, dictionary terms and speaker diarization.",
@@ -11,9 +11,9 @@
         "transcription"
       ],
       "locality": "cloud",
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-assemblyai-v1.4.1/com.typewhisper.assemblyai-1.4.1-win-x64.zip",
-      "sha256": "8117d209bee04289da6b72204938dc043ac262b7600a3e9d440e31888fa64f9e",
-      "size": 41230,
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-assemblyai-v1.4.2/com.typewhisper.assemblyai-1.4.2-win-x64.zip",
+      "sha256": "a49c6b7691ac405c16f66ecf472163036b2b03dd0a29c6824e7af5f0ea825d67",
+      "size": 44233,
       "platforms": [
         "windows"
       ],
