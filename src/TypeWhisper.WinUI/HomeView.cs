@@ -201,10 +201,11 @@ public sealed class HomeView : UserControl
         {
             if (i % columns == 0) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
             var total = new StackPanel { Spacing = 2 };
-            total.Children.Add(Look.Title(totals[i].Value, 24));
-            total.Children.Add(Text(totals[i].Label, 12, true));
-            // Read as one: the number with what it counts.
-            AutomationProperties.SetHeadingLevel(total.Children[0], AutomationHeadingLevel.None);
+            var (value, label) = (Look.Title(totals[i].Value, 24), Text(totals[i].Label, 12, true));
+            // Read as one: what is counted and the number, which is no heading.
+            AutomationProperties.SetAccessibilityView(value, AccessibilityView.Raw);
+            AutomationProperties.SetName(label, totals[i].Label + ": " + totals[i].Value);
+            total.Children.Add(value); total.Children.Add(label);
             Grid.SetColumn(total, i % columns); Grid.SetRow(total, i / columns);
             grid.Children.Add(total);
         }

@@ -203,7 +203,6 @@
   "Applying this choice permanently deletes existing entries older than {0:N0} minutes and their saved audio now. It also deletes entries as they reach this age in the future. This cannot be undone.": "Mit dieser Auswahl werden vorhandene Einträge, die älter als {0:N0} Minuten sind, und ihr gespeichertes Audio jetzt dauerhaft gelöscht. Künftig werden Einträge ebenfalls gelöscht, sobald sie dieses Alter erreichen. Dies kann nicht rückgängig gemacht werden.",
   "Apps used": "Genutzte Apps",
   "As transcribed": "Wie transkribiert",
-  "Assign a dictation shortcut in Shortcuts to begin.": "Weise unter „Tastenkürzel“ ein Diktat-Tastenkürzel zu, um loszulegen.",
   "Assign at least one shortcut (maximum 256 characters).": "Weise mindestens ein Tastenkürzel zu (maximal 256 Zeichen).",
   "Assign the {0} shortcut again using the shortcut editor.": "Weise das Tastenkürzel „{0}“ im Tastenkürzel-Editor erneut zu.",
   "At most 128 workflow shortcuts can be active.": "Es können höchstens 128 Workflow-Tastenkürzel aktiv sein.",
@@ -1586,7 +1585,6 @@
   "Press to start dictation with this workflow; press again to stop": "Drücken, um das Diktat mit diesem Workflow zu starten; erneut drücken zum Stoppen",
   "Press to start or stop": "Drücken zum Starten oder Stoppen",
   "Press {0} in any app to begin.": "Drücke {0} in einer beliebigen App, um zu beginnen.",
-  "Press {0} in any app to get started.": "Drücke {0} in einer beliebigen App, um loszulegen.",
   "Presses Enter after every inserted dictation, except when processing failed.": "Drückt nach jedem eingefügten Diktat Enter, außer wenn die Verarbeitung fehlgeschlagen ist.",
   "Presses Enter when the dictation ends with “press enter” or “press return”. These words are removed from the text.": "Drückt Enter, wenn das Diktat mit „press enter“ oder „press return“ endet. Diese Wörter werden aus dem Text entfernt.",
   "Preview overlay": "Overlay-Vorschau",
@@ -1656,7 +1654,6 @@
   "Ready for a new recording": "Bereit für eine neue Aufnahme",
   "Ready for the next dictation.": "Bereit für das nächste Diktat.",
   "Ready to record": "Bereit zur Aufnahme",
-  "Ready to start dictating?": "Bereit zum Diktieren?",
   "Ready to use. Choose Use shortcut or press Enter to confirm.": "Einsatzbereit. Wähle „Tastenkürzel verwenden“ oder drücke Enter zur Bestätigung.",
   "Ready · Model loaded": "Bereit · Modell geladen",
   "Ready · recovered": "Bereit · wiederhergestellt",
@@ -3343,5 +3340,6 @@
   "No shortcut yet": "Noch kein Tastenkürzel",
   "Shortcut paused": "Tastenkürzel pausiert",
   "Not set": "Nicht festgelegt",
-  "Shown on Home.": "Auf der Startseite angezeigt."
+  "Shown on Home.": "Auf der Startseite angezeigt.",
+  "Start dictation": "Diktat starten"
 }
