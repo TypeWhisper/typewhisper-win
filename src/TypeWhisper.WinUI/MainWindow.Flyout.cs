@@ -260,6 +260,8 @@ public sealed partial class MainWindow
         var error = _nextWorkflowId is not null && ReadWorkflows().FirstOrDefault(workflow => workflow.Id == id) is { } workflow ? WorkflowProblem(workflow) : null;
         if (error is not null) { _nextWorkflowId = null; ShowNextWorkflow(); }
         _flyout?.ShowNotice(error ?? "");
+        // The workflow can bring its own speech recognition along.
+        ShowNavigationStatus();
     }
 
     // The same check as for a workflow shortcut, before anything is recorded.
@@ -281,6 +283,7 @@ public sealed partial class MainWindow
         _dictation.LivePreviewEnabled = _transcriptPreviewEnabled;
         var next = NextWorkflow();
         _nextWorkflowId = null;
+        QueueNavigationStatus();
         if (next is { } chosen) ShowTaskStartError(await _dictation.StartAsync(chosen.Snapshot), chosen.Workflow);
         else ShowTaskStartError(await _dictation.StartAsync());
     }

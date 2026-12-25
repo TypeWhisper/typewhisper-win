@@ -73,7 +73,8 @@ public sealed partial class MainWindow
             Recording = phase == DictationPhase.Recording, Writing = phase == DictationPhase.Processing, Busy = busy, Installing = setup is not null,
             MicrophoneBlocked = microphone.Blocked, HasMicrophone = microphone.Name is not null,
             // The model can be loaded before startup has read the shortcut, and then nothing starts a dictation yet.
-            ModelReady = ready && _dictationStarted, HasShortcut = shortcut.Length > 0, Paused = DictationHotkeysPaused
+            ModelReady = _dictationStarted && DictationFacts.HasModel(ready, LocalDictationSession.TranscriptionSelectionLocked,
+                ready ? null : NextWorkflow()?.Snapshot.TranscriptionModel), HasShortcut = shortcut.Length > 0, Paused = DictationHotkeysPaused
         };
         var updates = _dictation.Packages.Updates.Available.Count;
         _readiness = new(facts.Readiness, shortcut, facts.Readiness == DictationReadiness.Installing ? SetupWizard.InstallationText(setup!) : "", setup?.Progress);

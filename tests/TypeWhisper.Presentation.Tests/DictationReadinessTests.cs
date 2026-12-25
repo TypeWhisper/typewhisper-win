@@ -32,6 +32,20 @@ public sealed class DictationReadinessTests
         Assert.Equal(DictationReadiness.Ready, (facts with { Paused = false }).Readiness);
     }
 
+    [Theory]
+    [InlineData(true, false, null, true)]
+    [InlineData(false, false, null, false)]
+    [InlineData(false, false, " ", false)]
+    [InlineData(false, false, "local:parakeet", true)]
+    [InlineData(false, true, "local:parakeet", false)]
+    [InlineData(true, true, "local:parakeet", true)]
+    public void AWorkflowWithItsOwnModelNeedsNoSelectedOne(bool selectedReady, bool locked, string? model, bool expected)
+    {
+        Assert.Equal(expected, DictationFacts.HasModel(selectedReady, locked, model));
+        Assert.Equal(expected ? DictationReadiness.Ready : DictationReadiness.NoSpeechRecognition,
+            (Working with { ModelReady = DictationFacts.HasModel(selectedReady, locked, model) }).Readiness);
+    }
+
     [Fact]
     public void ADownloadShowsItsProgressBeforeOtherProblems() =>
         Assert.Equal(DictationReadiness.Installing, new DictationFacts { Installing = true, Busy = true }.Readiness);
