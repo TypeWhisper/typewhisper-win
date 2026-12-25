@@ -108,7 +108,7 @@ public sealed partial class MainWindow
             // Starting TypeWhisper again while it runs opens the small window, also when its icon is hidden. Unfinished
             // setup comes first.
             default:
-                if (new SetupPreferencesStore(WinUIProfile.DataPath("setup.json")).Current.Completed) OpenFlyout(_foregroundHistory?.LastTarget, ResolveInvocationDisplayArea());
+                if (new SetupPreferencesStore(WinUIProfile.DataPath("setup.json")).Current.Completed) OpenFlyout(_foregroundHistory.LastTarget, ResolveInvocationDisplayArea());
                 else OpenSettings();
                 break;
         }

@@ -154,6 +154,22 @@ public sealed class HistoryTextsTests
         Assert.Equal([0, 0.5f, 0.125f, 1], HistoryTexts.Loudness(Wave(samples, before: [1, 2, 3]), 4)!);
     }
 
+    [Theory]
+    [InlineData("b", false, false, true)]
+    [InlineData("b", true, true, true)]
+    [InlineData("b", true, false, false)]
+    [InlineData("a", true, false, true)]
+    [InlineData("gone", false, true, false)]
+    [InlineData("unsaved", false, false, true)]
+    [InlineData(null, false, false, false)]
+    public void TheOpenEntryStaysWhileItIsListed(string? open, bool follow, bool playing, bool expected)
+    {
+        TranscriptionRecord[] visible = [new() { Id = "a", Timestamp = default, RawText = "", FinalText = "" }, new() { Id = "b", Timestamp = default, RawText = "", FinalText = "" }];
+        Assert.Equal(expected, HistoryTexts.StaysOpen(open, "unsaved", visible, follow, playing));
+        // A search without a result leaves nothing open, also not what plays.
+        Assert.Equal(open == "unsaved" && !follow, HistoryTexts.StaysOpen(open, "unsaved", [], follow, playing));
+    }
+
     [Fact]
     public void AFileThatCannotBeReadHasNoShape()
     {

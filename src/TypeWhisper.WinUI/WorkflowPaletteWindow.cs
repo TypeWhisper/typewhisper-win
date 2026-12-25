@@ -32,6 +32,7 @@ internal sealed class WorkflowPaletteWindow : Window
     private int _selected = -1;
     private bool _recentLevel;
     private bool _busy;
+    private readonly SingleDelivery _insertion = new();
     private bool _closing;
     private DisplayArea? _area;
 
@@ -75,7 +76,7 @@ internal sealed class WorkflowPaletteWindow : Window
         this.WhenActivated((_, args) =>
         {
             // A click outside hides the panel, as on macOS; a running workflow keeps it for its result.
-            if (args.WindowActivationState == WindowActivationState.Deactivated && !_busy && !_closing) Dismiss();
+            if (args.WindowActivationState == WindowActivationState.Deactivated && !_busy && !_insertion.Running && !_closing) Dismiss();
         });
         NativeWindowAppearance.MakeFloatingPanel(this);
         // Without text, only recent transcriptions can be inserted, as on macOS.
@@ -220,18 +221,20 @@ internal sealed class WorkflowPaletteWindow : Window
 
     private void Run(WorkflowPaletteItem item)
     {
-        if (_busy || RunWorkflow is null) return;
+        if (_busy || _insertion.Running || RunWorkflow is null) return;
         _ = RunWorkflow(item);
     }
 
     private void Insert(TranscriptionRecord record)
     {
-        if (_busy || InsertRecent is null) return;
-        _ = InsertRecent(record);
+        if (_busy || InsertRecent is not { } insert) return;
+        _ = _insertion.RunAsync(() => insert(record));
     }
 
     private void Root_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // The text goes out as soon as the keys that chose it are up.
+        if (_insertion.Running) { e.Handled = true; return; }
         if (_status.Visibility == Visibility.Visible)
         {
             if (e.Key != VirtualKey.Escape) return;
