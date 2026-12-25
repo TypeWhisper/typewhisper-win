@@ -3,7 +3,7 @@ namespace TypeWhisper.Presentation;
 /// <summary>Resolves a recording's spoken language without changing the global preference.</summary>
 public static class WorkflowSpokenLanguage
 {
-    /// <summary>Whether a stored value inherits the spoken language selected in Dictation.</summary>
+    /// <summary>Whether a stored value inherits the spoken language selected in Speech recognition.</summary>
     public static bool Inherits(string? language) => string.IsNullOrWhiteSpace(language)
         || language.Equals("global", StringComparison.OrdinalIgnoreCase) || language.Equals("inherit_global", StringComparison.OrdinalIgnoreCase);
 
@@ -20,7 +20,7 @@ public static class WorkflowSpokenLanguage
 
     /// <summary>Validates the effective language against the active model before decoding.</summary>
     /// <param name="language">The workflow's stored language.</param>
-    /// <param name="globalLanguage">The language selected in Dictation.</param>
+    /// <param name="globalLanguage">The language selected in Speech recognition.</param>
     /// <param name="choices">The languages the active model accepts; empty accepts every language, as in the plugin SDK.</param>
     /// <param name="detectsLanguage">Whether the active model offers automatic detection.</param>
     public static string Resolve(string? language, string globalLanguage, IReadOnlyList<string> choices, bool detectsLanguage)

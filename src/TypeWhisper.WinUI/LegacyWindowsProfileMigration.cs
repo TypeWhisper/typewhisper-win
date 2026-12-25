@@ -86,7 +86,7 @@ internal static class LegacyWindowsProfileMigration
         if (ids.Count > 0 && install is null && !downloadsRefused)
         {
             progress?.Invoke(Loc.T("Finding compatible plugins…"));
-            // Downloads are best-effort: plugins can be installed later in Integrations. Only cancellation aborts.
+            // Downloads are best-effort: plugins can be installed later in Plugins. Only cancellation aborts.
             try
             {
                 catalog = await new PortablePluginCatalog(http).FetchAsync(ct);
