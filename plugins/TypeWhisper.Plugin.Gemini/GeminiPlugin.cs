@@ -27,7 +27,7 @@ public sealed partial class GeminiPlugin :
     private const string ModelCatalogFetchedAtSettingName = "modelCatalogFetchedAtUtc";
     private const string SelectedTranscriptionModelSettingName = "selectedTranscriptionModel";
     private const string TranscriptionModeSettingName = "transcriptionMode";
-    private const string PluginVersionValue = "1.4.1";
+    private const string PluginVersionValue = "1.4.2";
     private const string SmartModeSettingValue = "smart";
     private const string VerbatimModeSettingValue = "verbatim";
 
@@ -288,6 +288,9 @@ public sealed partial class GeminiPlugin :
         _preferredTranscriptionModelId = normalized;
         _host?.NotifyCapabilitiesChanged();
     }
+
+    /// <inheritdoc />
+    public Task PrepareConnectionAsync(CancellationToken ct) => IsConfigured ? ConnectionWarmup.OpenAsync(_httpClient, NativeBaseUrl, ct) : Task.CompletedTask;
 
     /// <inheritdoc />
     public Task<PluginTranscriptionResult> TranscribeAsync(

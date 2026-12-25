@@ -20,7 +20,7 @@ public sealed partial class CoherePlugin : ITranscriptionEnginePlugin, ILlmProvi
     /// <inheritdoc />
     public string PluginName => "Cohere";
     /// <inheritdoc />
-    public string PluginVersion => "1.2.0";
+    public string PluginVersion => "1.2.1";
     /// <inheritdoc />
     /// <remarks>
     /// On the first start of 1.2.0, a Cohere Transcribe 03-2026 choice saved by an older version moves to Cohere Transcribe 2;

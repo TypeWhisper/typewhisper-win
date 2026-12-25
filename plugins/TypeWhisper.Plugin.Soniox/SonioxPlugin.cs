@@ -141,7 +141,7 @@ public sealed partial class SonioxPlugin : ITranscriptionEnginePlugin
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.5.0";
+    public string PluginVersion => "1.5.1";
 
     /// <summary>
     /// Activates the plugin and loads any persisted configuration.
@@ -275,6 +275,9 @@ public sealed partial class SonioxPlugin : ITranscriptionEnginePlugin
 
         _selectedModelId = DefaultModelId;
     }
+
+    /// <inheritdoc />
+    public Task PrepareConnectionAsync(CancellationToken ct) => IsConfigured ? ConnectionWarmup.OpenAsync(_httpClient, BaseUrl, ct) : Task.CompletedTask;
 
     /// <summary>
     /// Transcribes PCM audio using the selected provider configuration.

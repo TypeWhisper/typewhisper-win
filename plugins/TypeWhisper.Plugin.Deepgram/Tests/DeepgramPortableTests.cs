@@ -151,7 +151,7 @@ public sealed class DeepgramPortableTests : IDisposable
         { Content = new ByteArrayContent(payload), RequestMessage = request })));
         var entry = new PortableCatalogEntry
         {
-            Id = id, Name = "Deepgram", Version = "1.1.3", MinHostVersion = "1.3.0",
+            Id = id, Name = "Deepgram", Version = "1.1.4", MinHostVersion = "1.3.0",
             DownloadUrl = "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-fixture-v1.0.0/deepgram.zip", Size = payload.Length,
             Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)),
             SupportedArchitectures = [PortablePluginCatalog.Architecture]

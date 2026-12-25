@@ -45,6 +45,9 @@ public sealed partial class CoherePlugin
         Field("temperature", "Custom temperature (0–2)", "Eigene Temperatur (0–2)", "0.3", PluginSettingsSection.TextProcessing) with { VisibleWhen = new("temperatureMode",["custom"]) }
     ];
     /// <inheritdoc />
+    public Task PrepareConnectionAsync(CancellationToken ct) =>
+        IsConfigured ? ConnectionWarmup.OpenAsync(Connection.Http,"https://api.cohere.com",ct) : Task.CompletedTask;
+    /// <inheritdoc />
     public Task<PluginTranscriptionResult> TranscribeAsync(byte[] wavAudio,string? language,bool translate,string? prompt,CancellationToken ct)
     {
         ProviderConnection.Audio(wavAudio,translate,false,ct);

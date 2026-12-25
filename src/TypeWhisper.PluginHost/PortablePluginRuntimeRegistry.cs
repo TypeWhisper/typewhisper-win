@@ -101,8 +101,8 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         // Worker adapters for this activation, keyed by the in-process engine they present. Locked for readers
         // outside the gate; only gate holders change it.
         internal readonly Dictionary<ITranscriptionEnginePlugin, IsolatedTranscriptionEngine> Isolated = new(ReferenceEqualityComparer.Instance);
-        // Dictation target calls run beside the gate. Their count keeps the package loaded until they return, and the
-        // lifetime cancels them when the package stops accepting. Guarded by _sync.
+        // Dictation target calls and connection preparation run beside the gate. Their count keeps the package loaded
+        // until they return, and the lifetime cancels them when the package stops accepting. Guarded by _sync.
         internal int TargetCalls;
         internal TaskCompletionSource? TargetIdle;
         internal CancellationTokenSource TargetLifetime = new();

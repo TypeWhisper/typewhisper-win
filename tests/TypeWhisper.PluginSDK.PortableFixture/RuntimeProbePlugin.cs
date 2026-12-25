@@ -139,6 +139,16 @@ public class RuntimeProbePlugin : ITranscriptionEnginePlugin, ILlmProviderPlugin
         return Task.CompletedTask;
     }
     /// <inheritdoc />
+    public async Task PrepareConnectionAsync(CancellationToken ct)
+    {
+        _host!.SetSetting("connections", _host.GetSetting<int>("connections") + 1);
+        if (_host.GetSetting<bool>("ConnectionThrows")) throw new HttpRequestException("private connection error");
+        if (!_host.GetSetting<bool>("HoldConnection")) return;
+        _host.Log(PluginLogLevel.Info, "request-start");
+        try { await Task.Delay(Timeout.InfiniteTimeSpan, ct); }
+        finally { _host.SetSetting("disposalsWhenConnectionEnded", _host.GetSetting<int>("disposals")); }
+    }
+    /// <inheritdoc />
     public async Task<PluginTranscriptionResult> TranscribeAsync(byte[] audio, string? language, bool translate, string? prompt, CancellationToken ct)
     {
         var text = await ProcessAsync("", "transcribed", "llm", ct);

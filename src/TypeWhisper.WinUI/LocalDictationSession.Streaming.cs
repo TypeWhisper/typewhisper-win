@@ -7,22 +7,23 @@ internal sealed partial class LocalDictationSession
 {
     private readonly TypeWhisper.Presentation.BufferedAudioHandoff _streamAudio = new();
 
-    private async Task StartCloudStreamAsync()
+    /// <summary>Opens the provider's live stream when it has one. Returns whether that stream is to supply the final text.</summary>
+    private async Task<bool> StartCloudStreamAsync()
     {
         if (!LivePreviewEnabled || !SupportsLiveTranscription || !UsesRegistryProvider ||
-            ActiveRegistryProvider is not { SupportsStreaming: true }) return;
+            ActiveRegistryProvider is not { SupportsStreaming: true }) return false;
         var selection = RegistrySelectionId(_providerId);
         var dictionary = _dictionarySnapshot is null ? null : await _dictionarySnapshot;
         var terms = PromptTermsFor(selection, dictionary?.EnabledTerms);
         // Judged again under the lease: the wait for the gate may have outlasted a text-policy change.
         // A provider that cannot stream with the dictionary prompt may still offer a preview stream; the final
         // text then comes from the complete recording with the dictionary (see StreamingDictation.IsPreviewOnly).
-        var canStream = await PluginRuntime.UseTranscriptionAsync(selection, (engine, _) =>
+        var (streamsFinalText, streamsPreview) = await PluginRuntime.UseTranscriptionAsync(selection, (engine, _) =>
         {
             var prompt = LanguageHintTranscription.CreateDictionaryPrompt(engine, PromptTermsFor(selection, terms));
-            return Task.FromResult(engine.SupportsStreamingForPrompt(prompt) || engine.SupportsStreamingPreviewForPrompt(prompt));
+            return Task.FromResult((engine.SupportsStreamingForPrompt(prompt), engine.SupportsStreamingPreviewForPrompt(prompt)));
         }, _operationCancellation.Token);
-        if (!canStream) return;
+        if (!streamsFinalText && !streamsPreview) return false;
         var languages = _languageAtStart != "auto" ? [_languageAtStart] : _hintsAtStart;
         StreamingDictation? stream = null;
         stream = new StreamingDictation((use, ct) => PluginRuntime.UseTranscriptionAsync(selection, use, ct),
@@ -44,7 +45,16 @@ internal sealed partial class LocalDictationSession
         {
             // A bounded startup-buffer overflow falls back to the complete captured recording.
             await StopCloudStreamAsync();
+            return false;
         }
+        return streamsFinalText;
+    }
+
+    // After a pause, the transcription request would first wait for a new connection to the provider. It opens while the
+    // user speaks instead. The provider sees a request without audio, text or key, and only the selected one sees it.
+    private void PrepareTranscriptionConnection()
+    {
+        if (UsesRegistryProvider) _ = PluginRuntime.PrepareTranscriptionConnectionAsync(RegistrySelectionId(_providerId), _operationCancellation.Token);
     }
 
     /// <summary>

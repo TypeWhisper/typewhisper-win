@@ -33,6 +33,11 @@ package tests that load the built plugin through its public constructor stay off
 <RuntimeHostConfigurationOption Include="TypeWhisper.Plugins.DisableAutomaticModelRefresh" Value="true" />
 ```
 
+`ConnectionWarmup.OpenAsync(http, endpoint, ct)` implements `ITranscriptionEnginePlugin.PrepareConnectionAsync`: it opens
+the connection that the transcription after a dictation uses, through the same `HttpClient`. Pass the server the
+dictation's request goes to. The client must not follow redirects to other servers. Link
+`tests/ConnectionWarmupCheck.cs` into the plugin's test project and check that server there.
+
 ## Rules
 
 - A shared file must not depend on any plugin: no plugin types, no plugin namespaces, no

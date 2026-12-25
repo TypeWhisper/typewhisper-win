@@ -37,6 +37,9 @@ public sealed partial class GladiaPlugin
     /// <inheritdoc />
     public IReadOnlyList<PluginTextSetting> TextSettings => [];
     /// <inheritdoc />
+    public Task PrepareConnectionAsync(CancellationToken ct) =>
+        IsConfigured ? ConnectionWarmup.OpenAsync(Connection.Http,"https://api.gladia.io",ct) : Task.CompletedTask;
+    /// <inheritdoc />
     public Task<PluginTranscriptionResult> TranscribeAsync(byte[] wavAudio,string? language,bool translate,string? prompt,CancellationToken ct) =>
         TranscribeWithLanguageHintsAsync(wavAudio,ProviderConnection.Language(language) is { } l ? [l] : [],translate,prompt,ct);
     /// <inheritdoc />

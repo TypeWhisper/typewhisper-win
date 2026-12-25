@@ -61,6 +61,39 @@ public sealed partial class PortablePluginRuntimeRegistry
         return isolated?.PrepareAsync(cancellationToken) ?? Task.CompletedTask;
     }
 
+    // Opening a connection is only worth it while the user speaks; a server that does not answer is left to the transcription.
+    private static readonly TimeSpan ConnectionPreparationLimit = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Lets the selected engine open its connection while audio is still being recorded. Runs beside the queue that
+    /// serializes other plugin calls, so a transcription never waits for it; disabling or unloading the package cancels
+    /// it, and the package's release waits until it returned. Does nothing for an engine the policy refuses. Never throws
+    /// for a connection that fails: the transcription opens its own and reports the reason.
+    /// </summary>
+    public async Task PrepareTranscriptionConnectionAsync(string selectionId, CancellationToken cancellationToken = default)
+    {
+        TranscriptionRole? role;
+        CancellationToken lifetime;
+        lock (_sync)
+        {
+            if (_disposed || !_index.Transcription.TryGetValue(selectionId, out role) || !role.Owner.Accepting || role.Owner.Stopping
+                || SlotRefusal(role.Owner) is not null || TranscriptionRefusal(selectionId) is not null) return;
+            role.Owner.TargetCalls++;
+            lifetime = role.Owner.TargetLifetime.Token;
+        }
+        try
+        {
+            using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
+            request.CancelAfter(ConnectionPreparationLimit);
+            // The caller is the UI thread at the start of a recording; none of the plugin's code runs there. Policy may
+            // also refuse the selected model, which only the engine knows.
+            await Task.Run(() => TranscriptionRefusal(selectionId, role.Engine.SelectedModelId) is null
+                ? role.Engine.PrepareConnectionAsync(request.Token) : Task.CompletedTask, request.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        finally { ExitDictationTarget(role.Owner); }
+    }
+
     private Task UseLocalLlmModelsAsync(string pluginId, string modelId,
         Func<Slot, ILocalLlmModelManagement, CancellationToken, Task> use, CancellationToken cancellationToken)
     {

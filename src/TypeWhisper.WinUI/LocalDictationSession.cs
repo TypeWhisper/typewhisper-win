@@ -1072,8 +1072,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     return;
                 }
                 _dictionarySnapshot = Task.Run(() => DictationDictionarySnapshot.Load(DictationDictionarySnapshot.StoragePath));
-                // A recording the user already finished needs neither a live stream nor a preview.
-                if (_earlyStopSamples is null) await StartCloudStreamAsync();
+                // A recording the user already finished needs neither a live stream nor a preview, and its transcription
+                // starts right away.
+                if (_earlyStopSamples is null && !await StartCloudStreamAsync()) PrepareTranscriptionConnection();
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;
                 NativeMethods.GetWindowThreadProcessId(_target, out currentTargetProcessId);

@@ -108,7 +108,7 @@ public sealed partial class ElevenLabsPlugin : ITranscriptionEnginePlugin, IApiK
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.3.0";
+    public string PluginVersion => "1.3.1";
 
     /// <summary>
     /// Activates the plugin and loads any persisted configuration.
@@ -218,6 +218,9 @@ public sealed partial class ElevenLabsPlugin : ITranscriptionEnginePlugin, IApiK
         if (SupportsStreaming != streamedBefore)
             _host?.NotifyCapabilitiesChanged();
     }
+
+    /// <inheritdoc />
+    public Task PrepareConnectionAsync(CancellationToken ct) => IsConfigured ? ConnectionWarmup.OpenAsync(_httpClient, BaseUrl, ct) : Task.CompletedTask;
 
     /// <summary>
     /// Transcribes PCM audio using the selected provider configuration.
@@ -604,7 +607,7 @@ public sealed partial class ElevenLabsPlugin : ITranscriptionEnginePlugin, IApiK
         return false;
     }
 
-    private static HttpClient CreateHttpClient() => new() { Timeout = TimeSpan.FromSeconds(120) };
+    private static HttpClient CreateHttpClient() => new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(120) };
 
     private sealed record ElevenLabsModelEntry(
         string Id,

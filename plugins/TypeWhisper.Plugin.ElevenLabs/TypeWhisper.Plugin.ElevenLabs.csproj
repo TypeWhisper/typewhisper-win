@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
-    <RootNamespace>TypeWhisper.Plugin.ElevenLabs</RootNamespace><Version>1.2.0</Version>
+    <RootNamespace>TypeWhisper.Plugin.ElevenLabs</RootNamespace><Version>1.3.1</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Tests/**/*.cs" />
     <Using Include="TypeWhisper.Plugin.Shared" />
     <Compile Include="../shared/PluginLocalization.cs" Link="Shared/PluginLocalization.cs" />
+    <Compile Include="../shared/ConnectionWarmup.cs" Link="Shared/ConnectionWarmup.cs" />
     <InternalsVisibleTo Include="TypeWhisper.Plugin.ElevenLabs.Portable.Tests" />
     <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />
     <Content Include="manifest.json;Localization/*.json" CopyToOutputDirectory="PreserveNewest" />
