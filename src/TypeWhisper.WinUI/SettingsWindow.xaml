@@ -29,6 +29,8 @@
                 </Grid>
             </Border>
             <ScrollViewer x:Name="SidebarScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,2,12,16" />
+            <!-- The last entries fade out while more of them are below. -->
+            <Border x:Name="SidebarFade" Grid.Row="2" Height="44" Margin="0,0,12,0" VerticalAlignment="Bottom" Background="{ThemeResource SidebarFadeBrush}" IsHitTestVisible="False" Opacity="0" />
         </Grid>
         <Grid x:Name="SettingsBody" Grid.Row="1" Grid.Column="1">
         <ScrollViewer x:Name="SettingsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

@@ -23,9 +23,17 @@ public sealed partial class SettingsWindow
         ReadinessHost.Child = _readiness;
         _navigation.Requested += category => ShowCategory(category);
         SidebarScroll.Content = _navigation;
+        SidebarScroll.ViewChanged += (_, _) => FadeSidebar();
+        SidebarScroll.RegisterPropertyChangedCallback(ScrollViewer.ScrollableHeightProperty, (_, _) => FadeSidebar());
+        // An entry that gets the focus stops above the faded edge.
+        _navigation.BringIntoViewRequested += (_, e) => e.TargetRect = e.TargetRect with { Height = e.TargetRect.Height + SidebarFade.Height };
+        // Otherwise Windows starts in the search box, as if the user had chosen it.
+        SettingsRoot.Loaded += (_, _) => { if (SetupHost.Child is null) _navigation.FocusPage(NavigationPage(_currentCategory), FocusState.Programmatic); };
         // The sidebar stands out by its color, which a contrast theme does not have.
         SidebarSurface.BorderThickness = new Thickness(0, 0, Look.HighContrast ? 1 : 0, 0);
     }
+
+    private void FadeSidebar() => SidebarFade.Opacity = Math.Clamp((SidebarScroll.ScrollableHeight - SidebarScroll.VerticalOffset) / SidebarFade.Height, 0, 1);
 
     /// <summary>The page with the plugins that can be installed. It belongs to the plugins in the sidebar.</summary>
     internal const string DiscoverCategory = "Discover";

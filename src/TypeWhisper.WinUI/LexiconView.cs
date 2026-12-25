@@ -41,7 +41,7 @@ public sealed partial class LexiconView : UserControl
     private ContentDialog? _editorDialog;
     private TextBox? _firstInput;
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _heading = Text(Loc.T("Dictionary"), 22);
+    private readonly TextBlock _heading = Look.Title(Loc.T("Dictionary"));
     private readonly HandCursorButton _headingHelp = SettingsHelp.Button(Loc.T("Dictionary"), Loc.T("Dictionary and snippets are saved in this profile."));
     private readonly TextBlock _notice = Text(Loc.T("Dictionary and snippets are saved in this profile."), 11, true);
     private readonly TextBlock _count = Text("", 11, true);
@@ -58,13 +58,10 @@ public sealed partial class LexiconView : UserControl
     {
         _entryMenu = EntryActionMenu.Shared(row => row.Tag is LexiconEntry entry ? EntryActions(entry) : []);
         CorrectionLearning.DictionaryChanged += () => { _store.ReloadDictionary(); if (_draft is null && !_closing) Render(); };
-        var root = new Grid { Background = Brush("InkBrush"), Padding = new Thickness(8, 0, 8, 0), RowSpacing = 12 };
+        var root = new Grid { Background = Brush("InkBrush"), Padding = new Thickness(12, 0, 12, 0), RowSpacing = 12 };
         root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new());
         root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        _heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        AutomationProperties.SetHeadingLevel(_heading, AutomationHeadingLevel.Level1);
         var header = new StackPanel { Spacing = 12 };
-        _heading.FontSize = 24; _heading.MinHeight = 32; _heading.Margin = new Thickness(4, 0, 0, 0);
         // Settings list Dictionary and Snippets as separate pages, so only the dictionary has tabs.
         _tabs.SetItems([new("Word", Loc.T("Words")), new("Correction", Loc.T("Corrections")), new("packs", Loc.T("Term packs"))], "Word");
         _tabs.SelectionChanged += id =>
@@ -75,8 +72,9 @@ public sealed partial class LexiconView : UserControl
         };
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         titleRow.Children.Add(_heading); titleRow.Children.Add(_headingHelp);
-        header.Children.Add(_tabs); header.Children.Add(titleRow); root.Children.Add(header);
-        _scroll = new ScrollViewer { Content = _body, Padding = new Thickness(0, 0, 20, 4), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        header.Children.Add(titleRow); header.Children.Add(_tabs); root.Children.Add(header);
+        // The scroll bar lies beside the page, so the list ends where the buttons below it end.
+        _scroll = new ScrollViewer { Content = _body, Margin = new Thickness(0, 0, -20, 0), Padding = new Thickness(0, 0, 20, 4), HorizontalContentAlignment = HorizontalAlignment.Stretch,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetRow(_scroll, 1); root.Children.Add(_scroll);
         AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite); Grid.SetRow(_notice, 2); root.Children.Add(_notice);

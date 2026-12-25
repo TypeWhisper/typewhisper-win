@@ -448,7 +448,7 @@ public sealed partial class SettingsWindow : Window
         // this page again and remove the control focused by OpenSearchResult.
         _searchActive = false;
         // A link on a page takes the focus away with it. Then the entry of the new page gets it, not the first control.
-        var followFocus = NavigationPage(category) != NavigationPage(_currentCategory) && Look.HasFocus(SettingsBody);
+        var followFocus = NavigationPage(category) != NavigationPage(_currentCategory) && (Look.HasFocus(SettingsBody) || Look.HasFocus(_navigation));
         _currentCategory = category;
         _changingSearch = true;
         SettingsSearch.Text = "";

@@ -55,7 +55,9 @@ internal sealed class ReadinessCard : UserControl
         Content = new Border { Child = body, Padding = new Thickness(16, 12, 16, 12), CornerRadius = Look.CardRadius, Background = Look.Brush("StageBrush"),
             BorderBrush = Look.Brush("OnStageBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0) };
         AutomationProperties.SetAutomationId(this, "Readiness");
-        Unloaded += (_, _) => _levelTimer?.Stop();
+        // A view that moves is loaded at the new place before it is unloaded at the old one.
+        Loaded += (_, _) => Listen(_shown?.State == DictationReadiness.Recording);
+        Unloaded += (_, _) => { if (!IsLoaded) _levelTimer?.Stop(); };
         Show(new(DictationReadiness.Starting));
     }
 

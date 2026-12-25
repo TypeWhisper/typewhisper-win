@@ -126,7 +126,8 @@ internal sealed class SettingsNavigation : StackPanel
 
     internal void FocusPage(string category, FocusState state)
     {
-        if (_entries.FirstOrDefault(item => item.Category == category) is { } entry) Focus(entry, state);
+        // An entry that already has the focus keeps showing how it got it.
+        if (_entries.FirstOrDefault(item => item.Category == category) is { } entry && (state == FocusState.Keyboard || entry.Button.FocusState == FocusState.Unfocused)) Focus(entry, state);
     }
 
     private void Paint(Entry entry)

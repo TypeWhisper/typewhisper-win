@@ -39,19 +39,17 @@ public sealed partial class FileTranscriptionView : UserControl
 
     public FileTranscriptionView()
     {
-        var root = new Grid { Background = Brush("InkBrush"), RowSpacing = 10, Padding = new Thickness(24, 8, 24, 0) };
+        var root = new Grid { Background = Brush("InkBrush"), RowSpacing = 10, Padding = new Thickness(12, 0, 12, 0) };
         root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new()); root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var header = new StackPanel { Spacing = 14 };
         _tabs.SetItems([new("queue", Loc.T("Files")), new("watch", Loc.T("Watch folder"))], "queue");
         _tabs.SelectionChanged += id => { _watchTab = id == "watch"; _result = null; Render(); _tabs.SelectedControl.Focus(FocusState.Programmatic); };
         header.Children.Add(_crumbs);
-        header.Children.Add(_tabs);
-        var heading = Text(Loc.T("File transcription"), 22); heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        var heading = Look.Title(Loc.T("File transcription"));
         var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         titleRow.Children.Add(heading); titleRow.Children.Add(_headingHelp);
-        header.Children.Add(titleRow); root.Children.Add(header);
-        _scroll = new ScrollViewer { Padding = (Thickness)Application.Current.Resources["VerticalScrollGutter"], Content = _body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        header.Children.Add(titleRow); header.Children.Add(_tabs); root.Children.Add(header);
+        _scroll = new ScrollViewer { Margin = new Thickness(0, 0, -20, 0), Padding = (Thickness)Application.Current.Resources["VerticalScrollGutter"], Content = _body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetRow(_scroll, 1); root.Children.Add(_scroll);
         AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite); Grid.SetRow(_notice, 2); root.Children.Add(_notice);
         var footer = new Grid { MinHeight = 76, RowSpacing = 10 };
