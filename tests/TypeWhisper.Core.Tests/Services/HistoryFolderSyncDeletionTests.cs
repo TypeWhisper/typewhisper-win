@@ -741,10 +741,10 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void RecordingTheFolderLostIsDescribedAgainAndCopiedIfThisDeviceHasIt(bool hasRecording)
+    public void RecordingTheFolderLostIsDescribedAgainOnceItsFileCanBeCopied(bool isReadable)
     {
         ShareOneEntry("origin", "other", "third");
-        this["other"].HasRecording = hasRecording;
+        this["other"].HasRecording = isReadable;
         Delete("origin", 1);
         Sync("origin", 1);
         Sync("third", 2);
@@ -752,8 +752,15 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         var descriptions = Files.Count(file => Is(file, "audio"));
         Edit("other", 3);
         Sync("other", 4);
-        Assert.Equal(descriptions + 1, Files.Count(file => Is(file, "audio")));
-        AssertEverywhere(hasRecording ? "edited,open,audio" : "edited,open,no audio", "origin", "third");
+        Assert.Equal(descriptions + (isReadable ? 1 : 0), Files.Count(file => Is(file, "audio")));
+        if (!isReadable)
+        {
+            foreach (var name in new[] { "origin", "third" }) { Sync(name, 5); Assert.Equal("edited,open,no audio", Show(name)); }
+            this["other"].HasRecording = true;
+            Sync("other", 6);
+            Assert.Equal(descriptions + 1, Files.Count(file => Is(file, "audio")));
+        }
+        AssertEverywhere("edited,open,audio", "origin", "third");
     }
 
     [Fact]

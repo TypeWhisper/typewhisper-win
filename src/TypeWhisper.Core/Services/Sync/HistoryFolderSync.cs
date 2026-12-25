@@ -475,15 +475,16 @@ public static partial class HistoryFolderSync
             outbox.Send(id, payload with { UpdatedAt = at });
         return record;
 
-        // The recording is copied again when the folder lost it. If that is not possible here, its description still has to
-        // reach the devices that have the recording.
+        // The recording is copied again when the folder lost it. If its file cannot be read now, only the audio waits for the
+        // next pass, because the description would name a file that is not in the folder. Without a recording here, the
+        // description still has to reach the devices that have it.
         HistorySyncAudio? Describe()
         {
             var described = entry.Audio?.HistoryAudio;
             var isInFolder = described is not null && AssetPath(package, described.RelativeAssetPath) is { } path
                 && new FileInfo(path) is { Exists: true } file && file.Length == described.ByteCount;
             var canCopy = audio is not null && record.AudioFileName is not null && (described is not null || Utc(record.Timestamp) >= Utc(audio.Since));
-            return !isInFolder && canCopy ? PublishAsset(package, id, record, audio!) ?? described : described;
+            return !isInFolder && canCopy ? PublishAsset(package, id, record, audio!) : described;
         }
 
         bool WasSent(string key) => state.ExportedVersions.TryGetValue(key, out var version) && version.IndexOf('@') is var date and >= 0
