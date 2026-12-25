@@ -40,6 +40,7 @@ if (args[0] == "--install")
     using var local = new HttpClient(new LocalPackage(package));
     var target2 = new PortablePluginStore(Path.Combine(target, "PluginPackages"), new Version(1, 4, 2), local, id => new VocabularyHostServices(Path.Combine(target, "PluginData", id)));
     await target2.InitializeAsync();
+    using (var zip = new System.IO.Compression.ZipArchive(new MemoryStream(package))) using (var manifest = zip.GetEntry("manifest.json")!.Open()) using (var json = System.Text.Json.JsonDocument.Parse(manifest)) listed = listed with { Version = json.RootElement.GetProperty("version").GetString()! };
     await target2.InstallAsync(listed with { Size = package.Length, Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(package)) });
     new VocabularyHostServices(Path.Combine(target, "PluginData", args[2])).SetSetting("Enabled", true);
     Console.WriteLine($"{args[2]} built here {target2.InstalledVersion(args[2])} {package.Length:N0} bytes, published {listed.Size:N0} bytes");
