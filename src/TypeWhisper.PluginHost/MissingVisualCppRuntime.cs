@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using TypeWhisper.Core;
 
 namespace TypeWhisper.PluginHost;
@@ -21,21 +22,20 @@ internal static class MissingVisualCppRuntime
 
     /// <summary>Returns the exception in <paramref name="error"/>'s chain that reports the failed load.</summary>
     internal static Exception? Find(Exception error) =>
-        OperatingSystem.IsWindows() ? Find(error, Environment.SystemDirectory) : null;
+        OperatingSystem.IsWindows() ? Find(error, IsAvailable) : null;
 
-    internal static Exception? Find(Exception error, string systemDirectory) =>
-        AppControlBlock.Search(error, IsFailedLoad) is { } failure
-        && RuntimeFiles.Any(name => !File.Exists(Path.Join(systemDirectory, name)))
-            ? failure
-            : null;
+    internal static Exception? Find(Exception error, Func<string, bool> isAvailable) =>
+        AppControlBlock.Search(error, IsFailedLoad) is { } failure && !RuntimeFiles.All(isAvailable) ? failure : null;
+
+    // Called in the process that ran the plugin. Windows finds a file by its name when it is installed or when the
+    // plugin has loaded its own copy; then another file is missing, such as the Vulkan loader of a graphics driver.
+    private static bool IsAvailable(string file) => NativeLibrary.TryLoad(file, out _);
 
     private static bool IsFailedLoad(Exception error) =>
         error is DllNotFoundException
         || error is Win32Exception { NativeErrorCode: ModuleNotFound }
         || error.HResult == (unchecked((int)0x80070000) | ModuleNotFound)
-        || error.Message.Contains(SystemMessage.Value, StringComparison.OrdinalIgnoreCase)
-        // Whisper.net reports that none of its runtimes loaded, without a reliable reason.
-        || error.Message.StartsWith("Failed to load native whisper library", StringComparison.Ordinal);
+        || error.Message.Contains(SystemMessage.Value, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>A plugin's native file did not load and the PC has no Visual C++ runtime; see <see cref="MissingVisualCppRuntime"/>.</summary>

@@ -2,7 +2,7 @@
 
 Local Granite Speech transcription with the Windows Python/PyTorch sidecar, model management and packaged scripts.
 
-Version `1.2.11`; plugin ID `com.typewhisper.granite-speech`; minimum host `1.3.0`.
+Version `1.2.12`; plugin ID `com.typewhisper.granite-speech`; minimum host `1.3.0`.
 
 ## Setup
 
@@ -15,6 +15,8 @@ Python packages install from a fully resolved lock file per device flavor (`Scri
 A lock file change reaches existing installs only when the runtime revision suffix in `GraniteSpeechPlugin.RuntimeRevision` goes up. The model then shows as not downloaded until the next setup, which runs pip again over the installed packages: pip skips every wheel already at its locked version, so torch is not downloaded again, and the model files are only checked against the pinned revision. 1.2.10 raised it to `v2` for filelock 4.3.0, and 1.2.11 raises it to `v3` for transformers 5.25.0. Runtimes set up before the lock files existed also move to the locked package set with that setup.
 
 transformers 5.25 loads precompiled Hub kernels by default. The server passes `use_kernels=False`, so inference uses only the PyTorch code from the locked wheels.
+
+PyTorch needs the Visual C++ runtime, which Windows does not include and the embedded Python brings only in part. The package ships the files, and setup copies them beside `python.exe`.
 
 Python is launched through Windows extended-length paths so pip can install deeply nested wheel contents inside the profile directory without changing Windows settings or relying on short-name aliases.
 

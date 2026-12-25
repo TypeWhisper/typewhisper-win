@@ -3,44 +3,38 @@ using System.Runtime.InteropServices;
 using TypeWhisper.PluginHost;
 
 // Native plugin files need the Visual C++ runtime, which Windows does not include.
-public sealed class MissingVisualCppRuntimeTests : IDisposable
+public sealed class MissingVisualCppRuntimeTests
 {
-    private readonly string _system = Directory.CreateTempSubdirectory("typewhisper-system-").FullName;
-
-    public void Dispose() => Directory.Delete(_system, recursive: true);
-
-    private void Install(params string[] files)
-    {
-        foreach (var file in files) File.WriteAllText(Path.Join(_system, file), "");
-    }
+    private readonly HashSet<string> _available = [];
 
     public static TheoryData<Exception> FailedLoads => new(
         new DllNotFoundException("Unable to load DLL 'transcribe.dll' or one of its dependencies."),
         new Win32Exception(126),
         new COMException("Not found", unchecked((int)0x8007007E)),
-        new InvalidOperationException("Could not start: " + new Win32Exception(126).Message),
-        new Exception("Failed to load native whisper library. Error: Cannot load the library on this platform using NativeLibrary."));
+        // Whisper.net passes on only Windows' text for the error.
+        new InvalidOperationException("Failed to load native whisper library. Error: " + new Win32Exception(126).Message));
 
     [Theory]
     [MemberData(nameof(FailedLoads), DisableDiscoveryEnumeration = true)]
     public void AFailedLoadWithoutTheRuntimeIsRecognizedInsideThePluginsOwnError(Exception failure)
     {
-        Assert.Same(failure, MissingVisualCppRuntime.Find(new InvalidOperationException("The model could not be loaded.", failure), _system));
+        Assert.Same(failure, MissingVisualCppRuntime.Find(new InvalidOperationException("The model could not be loaded.", failure), _available.Contains));
 
         // An old redistributable has no vcruntime140_1.dll.
-        Install("vcruntime140.dll", "msvcp140.dll");
-        Assert.Same(failure, MissingVisualCppRuntime.Find(failure, _system));
+        _available.UnionWith(["vcruntime140.dll", "msvcp140.dll"]);
+        Assert.Same(failure, MissingVisualCppRuntime.Find(failure, _available.Contains));
 
-        Install("vcruntime140_1.dll");
-        Assert.Null(MissingVisualCppRuntime.Find(failure, _system));
+        // Installed or brought by the plugin: then something else is missing.
+        _available.Add("vcruntime140_1.dll");
+        Assert.Null(MissingVisualCppRuntime.Find(failure, _available.Contains));
     }
 
     [Fact]
     public void OtherErrorsKeepTheirOwnMessage()
     {
-        Assert.Null(MissingVisualCppRuntime.Find(new InvalidOperationException("Download this model first."), _system));
-        Assert.Null(MissingVisualCppRuntime.Find(new FileNotFoundException("model.gguf"), _system));
-        Assert.Null(MissingVisualCppRuntime.Find(new Win32Exception(5), _system));
+        Assert.Null(MissingVisualCppRuntime.Find(new InvalidOperationException("Download this model first."), _available.Contains));
+        Assert.Null(MissingVisualCppRuntime.Find(new FileNotFoundException("model.gguf"), _available.Contains));
+        Assert.Null(MissingVisualCppRuntime.Find(new Win32Exception(5), _available.Contains));
     }
 
     [Fact]
