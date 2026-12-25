@@ -20,6 +20,41 @@ public sealed class PortablePackageTests
         }
         finally { await plugin.DeactivateAsync(); }
     }
+
+    // PyTorch fails to import on a PC without the Visual C++ runtime. Release builds on Windows ship it.
+    [Fact]
+    public void ReleasePackageBringsTheVisualCppRuntimeForPyTorch()
+    {
+        var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
+        var runtimes = Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", "..", "bin", configuration, "portable-host", "Plugins",
+            "com.typewhisper.granite-speech", "runtimes", "win-x64"));
+        string[] expected = configuration == "Release" && OperatingSystem.IsWindows()
+            ? ["msvcp140.dll", "msvcp140_atomic_wait.dll", "vcruntime140.dll", "vcruntime140_1.dll"] : [];
+        string[] shipped = Directory.Exists(runtimes)
+            ? Directory.GetFiles(runtimes).Select(file => Path.GetFileName(file).ToLowerInvariant()).ToArray() : [];
+        Assert.Equal(expected, shipped.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void SetupPutsTheRuntimeBesidePython()
+    {
+        using var fixture = new PortableFixture();
+        var runtime = Directory.CreateDirectory(Path.Join(fixture.Root, "runtime")).FullName;
+        var python = Directory.CreateDirectory(Path.Join(fixture.Root, "python")).FullName;
+        File.WriteAllText(Path.Join(runtime, "msvcp140.dll"), "new");
+        File.WriteAllText(Path.Join(runtime, "vcruntime140.dll"), "new");
+        File.WriteAllText(Path.Join(python, "vcruntime140.dll"), "from Python");
+        File.WriteAllText(Path.Join(python, "python.exe"), "python");
+
+        GraniteSpeechPlugin.AddVisualCppRuntime(runtime, python);
+
+        Assert.Equal("new", File.ReadAllText(Path.Join(python, "msvcp140.dll")));
+        // Both parts come from the same runtime.
+        Assert.Equal("new", File.ReadAllText(Path.Join(python, "vcruntime140.dll")));
+        Assert.Equal("python", File.ReadAllText(Path.Join(python, "python.exe")));
+        // A build without the files, for example on macOS, leaves Python as it is.
+        GraniteSpeechPlugin.AddVisualCppRuntime(Path.Join(fixture.Root, "missing"), python);
+    }
 }
 
 internal sealed class PortableFixture : IDisposable
