@@ -898,17 +898,17 @@
     {
       "id": "com.typewhisper.whisper-cpp",
       "name": "Whisper (Local)",
-      "version": "1.2.25",
-      "minHostVersion": "1.1.6",
+      "version": "1.2.26",
+      "minHostVersion": "1.3.0",
       "author": "TypeWhisper",
       "description": "Local transcription with whisper.cpp",
       "categories": [
         "transcription"
       ],
       "locality": "local",
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-whisper-cpp-v1.2.25/com.typewhisper.whisper-cpp-1.2.25-win-x64.zip",
-      "sha256": "673f841fc40f125078f2f4276eb1e03c504b858825535c20f7e7eca975807d44",
-      "size": 82532961,
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-whisper-cpp-v1.2.26/com.typewhisper.whisper-cpp-1.2.26-win-x64.zip",
+      "sha256": "e7a821a710f2b3f32659eb7b384ed68ff3571d8a14e0ed996e6d9d8192046398",
+      "size": 83380653,
       "platforms": [
         "windows"
       ],
