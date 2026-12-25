@@ -86,17 +86,21 @@ Win+B and Enter on the icon.
 
 **Large window** in the small window, or **Settings** in the menu of the tray
 icon, opens the window with everything. **Small** in its title bar leads back.
-The card at the top left says
-whether you can dictate and with which shortcut. If something is missing, its
-button takes you through that one step. The sidebar below it groups every page:
+The bar at the left leads to every page:
 
-- **Home** shows your activity and recent transcriptions. Dictate while it is open and the text appears there instead of in another app.
-- **Dictation**: speech recognition, shortcuts, microphone and sound, and the
-  display while you dictate.
-- **Text**: Dictionary, Snippets and Workflows.
-- **Recordings**: History, File transcription, Recorder, Recovery and Statistics.
-- **App**: general settings, Plugins, Sync & backup, Advanced, Premium and your
-  account. The settings of an installed plugin are on the Plugins page.
+- **History** shows everything you said. The blue area above it says whether you
+  can dictate and with which shortcut; if something is missing, its button takes
+  you through that one step. Dictate while History is open and the text appears
+  there instead of in another app.
+- **Workflows** says in sentences what happens to your text.
+- **Words**: Dictionary and Snippets.
+- **Recordings**: Recorder, File transcription and Recovery.
+- **Statistics** shows your activity.
+- **Models**, **Plugins** and **Settings** are at the bottom. The settings of an
+  installed plugin are on the Plugins page. A red dot marks what needs you.
+
+The search field in the title bar searches the open page: everything you said,
+your workflows, your words, or the settings.
 
 The window opens again at the size and place where you left it. Right-click the tray icon for quick actions: start or stop a
 Recorder session, open Settings or History, pause dictation shortcuts,
@@ -105,11 +109,11 @@ and diagnostics are commands in the small window.
 
 | Workspace | Use it to |
 | --- | --- |
-| History | Open its own window with the Inbox, all entries, entries with audio, failed entries and entries per device and source. Search, edit, copy, export and mark entries complete. |
+| History | Read every entry in full, as inserted and as spoken, with the changes marked. Listen, copy, run another workflow or teach TypeWhisper a word. **Everything** above the list opens the Inbox, entries with audio, failed entries and entries per device and source; the menu beside it filters by app and date and sorts. Select several entries with Ctrl or Shift to copy, export or delete them. |
 | Workflow palette | Run a workflow on the text selected in any app. The result replaces the selection; if that is not possible, it is copied. Assign the shortcut in **Settings → Shortcuts**. |
 | Recorder | Record microphone/system audio and manage saved recordings. |
 | File transcription | Queue audio/video files and export completed transcripts. |
-| Workflows | Configure reusable text processing and explicit output actions. |
+| Workflows | Say when TypeWhisper does what with your text. Click a blue word to change it. |
 | Dictionary | Manage terms, corrections and term packs. |
 | Snippets | Expand spoken triggers into reusable text. |
 
@@ -164,6 +168,12 @@ another device is not deleted. **Sync Audio for New Entries** also copies audio 
 you turn it on, and requires **Keep dictation audio**.
 
 ## Workflows and automation
+
+Every workflow reads as a sentence, such as *When I dictate in Outlook, write an
+email reply and insert it.* Click a blue word to change that part: the apps, what
+is done with the text, or where it goes. The open sentence shows what the
+workflow last made of your words. **Edit…** opens every setting of the workflow,
+and Enter on a sentence does the same.
 
 A workflow can choose transcription options, process text with an explicitly
 configured LLM, and send output to an enabled action plugin. A workflow that
