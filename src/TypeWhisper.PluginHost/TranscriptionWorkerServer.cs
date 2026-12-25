@@ -62,11 +62,11 @@ public static class TranscriptionWorkerServer
             await connection.SendAsync(new()
             {
                 Type = TranscriptionWorkerMessageTypes.Hello, ProtocolVersion = TranscriptionWorkerProtocol.Version,
-                ProcessId = Environment.ProcessId, Error = TranscriptionWorkerProtocol.ToError(ex)
+                ProcessId = Environment.ProcessId, Error = TranscriptionWorkerProtocol.ToError(ex, options.PackageDirectory)
             }).ConfigureAwait(false);
             return ExitEngineUnavailable;
         }
-        var session = new Session(engine, connection, options.HeartbeatInterval);
+        var session = new Session(engine, connection, options.PackageDirectory, options.HeartbeatInterval);
         // Announcing the beat lets the host arm its inactivity watchdog only for a worker that will beat.
         await connection.SendAsync(new()
         {
@@ -132,7 +132,7 @@ public static class TranscriptionWorkerServer
         });
     }
 
-    private sealed class Session(IPcmTranscriptionEnginePlugin engine, Connection connection, TimeSpan? heartbeatInterval)
+    private sealed class Session(IPcmTranscriptionEnginePlugin engine, Connection connection, string packageDirectory, TimeSpan? heartbeatInterval)
     {
         private readonly Channel<(TranscriptionWorkerMessage Message, byte[] Payload)> _requests =
             Channel.CreateUnbounded<(TranscriptionWorkerMessage, byte[])>(new() { SingleReader = true, SingleWriter = true });
@@ -167,12 +167,12 @@ public static class TranscriptionWorkerServer
                 using var beating = new CancellationTokenSource();
                 var heartbeat = HeartbeatAsync(message.Id, beating.Token);
                 try { result = await ExecuteAsync(message, payload, cancellation.Token).ConfigureAwait(false); }
-                catch (Exception ex) when (ex is not OutOfMemoryException) { error = TranscriptionWorkerProtocol.ToError(ex); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { error = TranscriptionWorkerProtocol.ToError(ex, packageDirectory); }
                 finally { lock (_sync) { _current = 0; _currentCancellation = null; } beating.Cancel(); }
                 // The response is the last frame for this id.
                 await heartbeat.ConfigureAwait(false);
                 try { await connection.SendAsync(Response(message.Id, error, result)).ConfigureAwait(false); }
-                catch (InvalidDataException ex) { await connection.SendAsync(Response(message.Id, TranscriptionWorkerProtocol.ToError(ex), null)).ConfigureAwait(false); }
+                catch (InvalidDataException ex) { await connection.SendAsync(Response(message.Id, TranscriptionWorkerProtocol.ToError(ex, packageDirectory), null)).ConfigureAwait(false); }
             }
             await reader.ConfigureAwait(false);
             return 0;
