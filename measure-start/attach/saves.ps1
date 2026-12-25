@@ -1,22 +1,31 @@
-# The buttons of all four model pages after a setting was changed and saved.
+﻿# The buttons of all four model pages after a setting was changed and saved.
 . $PSScriptRoot\common.ps1
 window; Start-Sleep 6
 function status { items | Where-Object { $_.Current.ControlType.ProgrammaticName -match 'Button|CheckBox' -and $_.Current.Name -notlike 'Settings *' -and $_.Current.Name -notmatch '^(About|Minimize|Maximize|Close)' } | ForEach-Object { $_.Current.Name + $(if (-not $_.Current.IsEnabled) { ' (off)' }) } | Select-Object -Unique }
-# Picks another option in a picker of the page, saves and says what happened.
-function change($picker) {
+# Gives one setting of the page another value, saves and says what happened. Without a match it takes the first setting.
+function change($name) {
   $before = @(Get-Content C:\attach.log -ErrorAction SilentlyContinue).Count
-  press "$picker*"
-  $o = items | Where-Object { $_.Current.Name -like "$picker* option *" -and $_.Current.ItemStatus -ne 'Selected' } | Select-Object -First 1
-  if (-not $o) { "   NO OPTION in $picker"; return }
-  "   chose '$($o.Current.Name)'"; push $o; Start-Sleep 1
-  $save = find 'Save settings'; if (-not $save) { "   SAVE NOT OFFERED"; status | ForEach-Object { "      $_" }; return }
+  $fields = @(items | Where-Object { $_.Current.ControlType.ProgrammaticName -match 'ComboBox|Edit' -and $_.Current.Name -like '* for *' -and $_.Current.IsEnabled })
+  $fields | ForEach-Object { "   setting: $($_.Current.Name) [$($_.Current.ControlType.ProgrammaticName -replace '.*\.')]" }
+  $f = @($fields | Where-Object { $_.Current.Name -like "$name*" }) + $fields | Select-Object -First 1
+  if (-not $f) { "   NO SETTING on the page"; return }
+  $o = $null
+  if ($f.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$o)) {
+    $known = @(items | ForEach-Object { $_.GetRuntimeId() -join '.' })
+    $o.Expand(); Start-Sleep 1
+    $list = @(items | Where-Object { $_.Current.ControlType.ProgrammaticName -match 'ListItem' -and $known -notcontains ($_.GetRuntimeId() -join '.') })
+    foreach ($i in $list) { $s = $null; if ($i.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$s) -and -not $s.Current.IsSelected) { $s.Select(); "   chose '$($i.Current.Name)' in '$($f.Current.Name)'"; break } }
+    if (-not $list.Count) { "   NO OPTION in '$($f.Current.Name)'" }
+    try { $o.Collapse() } catch { }
+  } elseif ($f.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$o)) { $o.SetValue('2'); "   wrote 2 in '$($f.Current.Name)'" }
+  Start-Sleep 1
+  $save = find 'Save settings'; if (-not $save) { "   SAVE NOT OFFERED"; return }
   push $save; Start-Sleep 5
-  "   saved. $(@(Get-Content C:\attach.log | Select-Object -Skip $before | Where-Object { $_ -match 'isLoaded=True' } | ForEach-Object { ($_ -split ' ')[2] }) -join ' ') $(if (find 'Save settings') { 'Save still offered' })"
+  "   saved. Unloaded while loaded: $(@(Get-Content C:\attach.log | Select-Object -Skip $before | Where-Object { $_ -match 'isLoaded=True' }).Count) $(if (find 'Save settings') { 'SAVE STILL OFFERED' })"
 }
 "== Whisper"; press 'Settings integration Whisper*'; Start-Sleep 3; status | ForEach-Object { "   $_" }
 press 'Download model'; "== Whisper: after the download, 'Use model' offered: $(until 'Use model' 60)"
-$pickers = @(items | Where-Object { $_.Current.ControlType.ProgrammaticName -match 'ComboBox' } | ForEach-Object { $_.Current.Name }); "   pickers: $($pickers -join ' | ')"
-change ($pickers | Where-Object { $_ -notlike 'Model*' } | Select-Object -Last 1)
+change 'Processing device'
 shot 'whisper'; status | ForEach-Object { "   $_" }
 press 'Use model'; Start-Sleep 5; press 'Download model'; Start-Sleep 2; "== Whisper: after saving, a second download runs: $((has 'Cancel*') -gt 0 -or (has 'Downloading*') -gt 0)"; Start-Sleep 15
 "== Gemma"; press 'Settings integration Gemma*'; Start-Sleep 3
