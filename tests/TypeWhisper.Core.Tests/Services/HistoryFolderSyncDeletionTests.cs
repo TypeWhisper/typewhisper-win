@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Services.Sync;
@@ -109,7 +110,7 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
     }
 
     /// <summary>Adds a file as another app version writes it, from an existing one.</summary>
-    private void AddFile(string from, string component, Action<JsonObject> change)
+    private void AddFile(string from, string component, Action<JsonObject> change, Func<string, string>? asText = null)
     {
         var source = Files.First(file => Is(file, component));
         var json = JsonNode.Parse(File.ReadAllText(source))!.AsObject();
@@ -118,7 +119,7 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         change(json);
         var directory = Path.Join(Folder, "typewhisper-sync", "ops", from);
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Join(directory, $"1790000000000-{id}.json"), json.ToJsonString());
+        File.WriteAllText(Path.Join(directory, $"1790000000000-{id}.json"), asText?.Invoke(json.ToJsonString()) ?? json.ToJsonString());
     }
 
     private static string Time(double minute) => Start.AddMinutes(minute).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
@@ -308,11 +309,27 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         AssertEverywhere("x,open,audio", "other", "origin", "new");
     }
 
-    [Fact]
-    public void FieldsOfNewerVersionsSurviveRaisingTheText()
+    [Theory]
+    [InlineData("\"2025-12-31T23:30:00.000Z\"", true)]
+    [InlineData("null", true)]
+    // 24 hours after the pass that sends the text again, and later.
+    [InlineData("\"2026-01-02T00:04:00.000Z\"", true)]
+    [InlineData("\"2026-01-02T00:04:00.001Z\"", false)]
+    [InlineData("\"2126-01-01T00:00:00Z\"", false)]
+    // Macs reject a file with a date they cannot read.
+    [InlineData("\"yesterday\"", false)]
+    [InlineData("\"\"", false)]
+    [InlineData("\"\\ud800\"", false)]
+    [InlineData("1767225600", false)]
+    [InlineData("{}", false)]
+    public void FieldsOfNewerVersionsSurviveRaisingTheTextExceptUnusableDates(string alignmentResetAt, bool isKept)
     {
         this["pc"].AudioSync = false;
-        ShareText("origin", "pc", json => json["historyContent"]!["alignmentResetAt"] = "2025-12-31T23:30:00.000Z");
+        ShareText("origin", "pc", json =>
+        {
+            json["historyContent"]!["alignmentResetAt"] = "DATE";
+            json["historyContent"]!["unknown"] = new JsonObject { ["alignmentResetAt"] = "2126-01-01T00:00:00Z" };
+        }, text => text.Replace("\"DATE\"", alignmentResetAt));
         AddFile("mac", "content", json =>
         {
             json.Remove("historyContent");
@@ -326,17 +343,22 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         });
         Sync("pc", 4);
         var raised = Files.Where(file => file.Contains($"{Path.DirectorySeparatorChar}pc{Path.DirectorySeparatorChar}") && Is(file, "content")).ToArray();
-        var content = JsonNode.Parse(File.ReadAllText(Assert.Single(raised)))!;
-        Assert.Equal(("2025-12-31T23:30:00.000Z", "2026-01-01T00:01:00.001Z"),
-            (content["historyContent"]!["alignmentResetAt"]!.GetValue<string>(), content["historyContent"]!["updatedAt"]!.GetValue<string>()));
+        using var json = JsonDocument.Parse(File.ReadAllText(Assert.Single(raised)));
+        var content = json.RootElement.GetProperty("historyContent");
+        Assert.Equal("2026-01-01T00:01:00.001Z", content.GetProperty("updatedAt").GetString());
+        Assert.Equal(isKept ? alignmentResetAt : "missing", content.TryGetProperty("alignmentResetAt", out var date) ? date.GetRawText() : "missing");
+        Assert.Equal("2126-01-01T00:00:00Z", content.GetProperty("unknown").GetProperty("alignmentResetAt").GetString());
+        var files = Files.Length;
+        var second = Sync("pc", 5);
+        Assert.Equal((0, 0, true, files), (second.OperationsWritten, second.ChangesApplied, second.Records is null, Files.Length));
     }
 
-    private void ShareText(string from, string to, Action<JsonObject> change)
+    private void ShareText(string from, string to, Action<JsonObject> change, Func<string, string>? asText = null)
     {
         this[from].Entry = Dictation();
         Sync(from, 0);
         var original = Files.Single(file => Is(file, "content"));
-        AddFile("mac", "content", change);
+        AddFile("mac", "content", change, asText);
         File.Delete(original);
         Sync(to, 0.1);
         Assert.Equal("x", this[to].Entry.FinalText);

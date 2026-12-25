@@ -403,7 +403,7 @@ public static partial class HistoryFolderSync
             }
             // An entry that was just added sends nothing yet. If this pass ended before it is saved, the next one would take
             // the files for proof that this PC had the entry, and not add it.
-            if (isAlive && !isNewHere && Raise(package, id, current, entry, outbox, state, audio) is var raised && !ReferenceEquals(raised, records[index]))
+            if (isAlive && !isNewHere && Raise(package, id, current, entry, outbox, state, audio, now) is var raised && !ReferenceEquals(raised, records[index]))
             {
                 records[index] = raised;
                 changed = true;
@@ -447,7 +447,7 @@ public static partial class HistoryFolderSync
     /// empty text, so a change made later still wins.
     /// </summary>
     private static TranscriptionRecord Raise(string package, Guid id, TranscriptionRecord record, FolderEntry entry,
-        Outbox outbox, HistorySyncState state, HistorySyncAudioAccess? audio)
+        Outbox outbox, HistorySyncState state, HistorySyncAudioAccess? audio, DateTime now)
     {
         if (entry.Delete is null && entry.EmptyAt is null || AwaitsText(record) || IsEmpty(record)) return record;
         var textAt = TextDate(record);
@@ -459,7 +459,7 @@ public static partial class HistoryFolderSync
         if (raisedAt > textAt)
         {
             // The file in the folder can hold fields this version does not know.
-            var content = entry.Content is { } sent && HasText(record, sent) ? sent.HistoryContent! : Content(record, id, state.HistoryDeviceId);
+            var content = entry.Content is { } sent && HasText(record, sent) ? WithoutUnusableDate(sent.HistoryContent!, now) : Content(record, id, state.HistoryDeviceId);
             outbox.Send(id, content with { UpdatedAt = raisedAt });
             record = record with { ContentUpdatedAt = raisedAt };
         }
@@ -488,6 +488,17 @@ public static partial class HistoryFolderSync
 
         bool WasSent(string key) => state.ExportedVersions.TryGetValue(key, out var version) && version.IndexOf('@') is var date and >= 0
             && string.CompareOrdinal(version[(date + 1)..], Version(at)) >= 0;
+    }
+
+    // Macs hold back a whole file while any date in it is too far ahead, and skip it if they cannot read the date. The new
+    // text would not reach them, so this date, which Windows does not use, is only passed on if it can be right.
+    private static HistorySyncContent WithoutUnusableDate(HistorySyncContent content, DateTime now)
+    {
+        const string name = "alignmentResetAt";
+        if (content.OtherFields is not { } fields || !fields.TryGetValue(name, out var value)) return content;
+        try { if (value.Deserialize<DateTime?>(CloudFolderSyncJson.Options) is not { } at || !ChangeDate.IsFarAhead(at, now)) return content; }
+        catch (JsonException) { }
+        return content with { OtherFields = fields.Where(field => field.Key != name).ToDictionary() };
     }
 
     // Installs remote audio only once the file is complete and matches its size and hash.
