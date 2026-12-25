@@ -1,0 +1,31 @@
+name: Check the dictionary import (temporary)
+on:
+  push:
+    branches: [seofood/measure-sync]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  import:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet publish src/TypeWhisper.WinUI/TypeWhisper.WinUI.csproj -c Release -r win-x64 -p:Platform=x64 -p:Version=0.0.1 --self-contained false -o C:\before\current
+      - run: dotnet build measure-start/prepare.csproj -c Release -v q
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
+          New-Item -ItemType File C:\before\.portable -Force | Out-Null; prep C:\before\Data 1; prep --word C:\before\Data TypeWhisper
+          '[{"type":"term","original":"TypeWhisper"},{"type":"term","original":"Granite"},{"type":"correction","original":"teh","replacement":"the"}]' | Set-Content C:\words.json -Encoding ascii
+          ./measure-start/import.ps1
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: shots
+          path: C:\shots
+          retention-days: 3
