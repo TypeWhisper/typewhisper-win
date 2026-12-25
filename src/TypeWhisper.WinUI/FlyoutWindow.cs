@@ -112,12 +112,12 @@ internal sealed partial class FlyoutWindow : Window
         AutomationProperties.SetName(_root, WinUIProfile.DisplayName);
         Content = _root;
         _root.PreviewKeyDown += Keys;
-        Activated += (_, args) =>
+        this.WhenActivated((_, args) =>
         {
             if (args.WindowActivationState != WindowActivationState.Deactivated || !IsOpen || _keepOpen) return;
             Hide();
             _services.LostFocus();
-        };
+        });
         NativeWindowAppearance.MakeFloatingPanel(this);
         _latest = DispatcherQueue.CreateTimer();
         _latest.Interval = TimeSpan.FromMilliseconds(500); _latest.IsRepeating = false;

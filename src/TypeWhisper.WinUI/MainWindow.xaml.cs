@@ -363,7 +363,7 @@ public sealed partial class MainWindow : Window
         SuppressStartupWhatsNew();
         var review = new DictationReviewWindow(result, _dictation.PluginRuntime);
         _reviewWindows.Add(review);
-        review.Closed += (_, _) => _reviewWindows.Remove(review);
+        review.WhenClosed(() => _reviewWindows.Remove(review));
         review.ShowInFront();
     }
 
@@ -485,7 +485,7 @@ public sealed partial class MainWindow : Window
             {
                 _overlay = new OverlayWindow(_transcriptPreviewEnabled);
                 _overlay.FloatingPlacementChanged += frame => _settingsWindow?.SetFloatingPlacement(frame);
-                _overlay.Closed += (_, _) => _overlay = null;
+                _overlay.WhenClosed(() => _overlay = null);
             }
             var area = ResolveOverlayDisplayArea();
             _overlay.DisplayProvider = ResolveOverlayDisplayArea;
@@ -564,7 +564,7 @@ public sealed partial class MainWindow : Window
             _settingsWindow.IntegrationRequested += ShowIntegrationPage;
             _settingsWindow.IntegrationDismissed += PluginsView.CloseSettingsPage;
             // Microphone access can change in the settings of Windows, which tell nobody.
-            _settingsWindow.Activated += (_, args) => { if (args.WindowActivationState != WindowActivationState.Deactivated) LookForMicrophone(); };
+            _settingsWindow.WhenActivated((_, args) => { if (args.WindowActivationState != WindowActivationState.Deactivated) LookForMicrophone(); });
             _settingsWindow.SetLiveTranscriptionAvailability(_dictation.SupportsLiveTranscription);
             _settingsWindow.CommitShortcut = (key, value) => { var error = ChangeGlobalShortcut(key, value); QueueNavigationStatus(); return error; };
             _settingsWindow.CreateSetupWizard = (exit, step) => new SetupWizard(_settingsValues, exit,
@@ -605,7 +605,7 @@ public sealed partial class MainWindow : Window
             _settingsWindow.WorkspaceBack = SettingsPageBack;
             _settingsWindow.WorkspaceKey = SettingsPageKey;
             _settingsWindow.WorkspacePage = SettingsPage;
-            _settingsWindow.Closed += (_, _) =>
+            _settingsWindow.WhenClosed(() =>
             {
                 // Preserve direct-close drains after the window reference is cleared.
                 _closedSettingsImports = ShutdownSettingsImportsAsync();
@@ -615,7 +615,7 @@ public sealed partial class MainWindow : Window
                 // Closing the preview controls must release the demo microphone source.
                 // The recording overlay is separate and continues to follow dictation.
                 if (OverlayPreviewVisible) EndPreview_Click(this, new RoutedEventArgs());
-            };
+            });
             _settingsWindow.SmallRequested += () => ShowSmall(ResolveInvocationDisplayArea());
             _settingsWindow.PreferencesChanged += preferences =>
             {

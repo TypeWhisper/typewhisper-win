@@ -126,7 +126,7 @@ public sealed partial class MainWindow
     private WorkflowShortcutWindow TrackWorkflowWindow(WorkflowShortcutWindow window)
     {
         _workflowWindows.Add(window);
-        window.Closed += (_, _) => _workflowWindows.Remove(window);
+        window.WhenClosed(() => _workflowWindows.Remove(window));
         return window;
     }
     private void RequestWorkflowCancellation()

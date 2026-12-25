@@ -45,7 +45,7 @@ public sealed partial class SettingsWindow
             if (args.DidPositionChange || args.DidSizeChange || args.DidPresenterChange) RememberPlacement();
         };
         // Saved when the user turns to another window too, because the app can end without closing this one.
-        Activated += (_, args) => { if (args.WindowActivationState == WindowActivationState.Deactivated) SavePlacement(); };
+        this.WhenActivated((_, args) => { if (args.WindowActivationState == WindowActivationState.Deactivated) SavePlacement(); });
         SettingsRoot.SizeChanged += (_, e) => PagesPanel.Width = e.NewSize.Width < 900 ? 200 : 236;
     }
 

@@ -102,7 +102,7 @@ internal sealed class DictationStageWindow : Window
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(60);
         _timer.Tick += (_, _) => Tick();
-        Closed += (_, _) => { _closed = true; _timer.Stop(); };
+        this.WhenClosed(() => { _closed = true; _timer.Stop(); });
 
         static TextBlock? Words(string text) => text.Trim().Length == 0 ? null : Look.Text(text.Trim(), "OnStageBrush");
     }

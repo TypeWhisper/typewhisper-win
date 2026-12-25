@@ -119,17 +119,17 @@ public sealed partial class SettingsWindow : Window
         EditorPreviewButton.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => UpdateFooter());
         ShowCategory("Home");
         BuildFrame();
-        Activated += (_, args) =>
+        this.WhenActivated((_, args) =>
         {
             if (args.WindowActivationState != WindowActivationState.Deactivated || !ShortcutRecorder.AnyEditing) return;
             foreach (var recorder in Descendants(SettingsRoot).OfType<ShortcutRecorder>()) recorder.Cancel(false);
-        };
+        });
         // A refresh after startup that waited for the user runs once focus has moved off the page or a change that
         // held it back was applied.
         CatalogContent.LostFocus += (_, _) => RetryRefreshAfterStartup();
         UnappliedEdits.Settled += RetryRefreshAfterStartup;
         SetPreferences(preferences);
-        Closed += (_, _) =>
+        this.WhenClosed(() =>
         {
             UnappliedEdits.Settled -= RetryRefreshAfterStartup;
             SavePlacement();
@@ -137,7 +137,7 @@ public sealed partial class SettingsWindow : Window
             // Release the hosted view so the next settings window can show it.
             WorkspaceHost.Child = null;
             WorkspaceChanged?.Invoke(null);
-        };
+        });
         AppWindow.Closing += async (_, args) =>
         {
             if (_allowClose) return;
