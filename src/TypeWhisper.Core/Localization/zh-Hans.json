@@ -3515,10 +3515,9 @@
   "Media key": "媒体键",
   "Launch key {0}": "启动键 {0}",
   "Apps used": "使用的应用",
-  "Avg. WPM": "平均每分钟字数",
+  "Words per minute": "每分钟词数",
   "Time saved": "节省的时间",
   "Press {0} in any app to begin.": "在任意应用中按下 {0} 即可开始。",
   "Show less": "收起",
-  "{0}h {1}m": "{0}小时 {1}分钟",
-  "{0}m": "{0}分钟"
+  "{0} min": "{0} 分钟"
 }

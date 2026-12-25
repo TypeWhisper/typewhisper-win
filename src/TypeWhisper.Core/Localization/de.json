@@ -3515,10 +3515,9 @@
   "Media key": "Medientaste",
   "Launch key {0}": "Starttaste {0}",
   "Apps used": "Genutzte Apps",
-  "Avg. WPM": "Ø WPM",
+  "Words per minute": "Wörter pro Minute",
   "Time saved": "Gesparte Zeit",
   "Press {0} in any app to begin.": "Drücke {0} in einer beliebigen App, um zu beginnen.",
   "Show less": "Weniger anzeigen",
-  "{0}h {1}m": "{0}h {1}m",
-  "{0}m": "{0}m"
+  "{0} min": "{0} Min."
 }

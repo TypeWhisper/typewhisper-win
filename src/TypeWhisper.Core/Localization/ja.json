@@ -3515,10 +3515,9 @@
   "Media key": "メディアキー",
   "Launch key {0}": "起動キー {0}",
   "Apps used": "使用したアプリ",
-  "Avg. WPM": "平均WPM",
+  "Words per minute": "1分あたりの単語数",
   "Time saved": "節約した時間",
   "Press {0} in any app to begin.": "任意のアプリで {0} を押して開始します。",
   "Show less": "表示を減らす",
-  "{0}h {1}m": "{0}時間{1}分",
-  "{0}m": "{0}分"
+  "{0} min": "{0}分"
 }
