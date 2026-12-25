@@ -38,6 +38,10 @@ the connection that the transcription after a dictation uses, through the same `
 dictation's request goes to. The client must not follow redirects to other servers. Link
 `tests/ConnectionWarmupCheck.cs` into the plugin's test project and check that server there.
 
+`StalledDownloadHandler` ends a download when the server sends nothing for a minute. Create the `HttpClient` that
+downloads models or runtimes with it: `new HttpClient(new StalledDownloadHandler())`. `HttpClient.Timeout` does not
+cover a streamed body. Link `tests/StalledDownloadTests.cs` where `ResumableModelDownloader` is linked too.
+
 ## Rules
 
 - A shared file must not depend on any plugin: no plugin types, no plugin namespaces, no

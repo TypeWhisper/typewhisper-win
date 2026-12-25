@@ -127,7 +127,7 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     {
         _recognizerFactory = recognizerFactory;
         _gpuFactory = gpuFactory;
-        _httpClient = httpClient ?? new HttpClient();
+        _httpClient = httpClient ?? new HttpClient(new StalledDownloadHandler());
         _gpuRuntime = new(_httpClient, gpuRuntime ?? TranscribeCppAsset.Runtime, path => AvailableBytes(path));
         _models = models ?? DefaultModels;
         TranscriptionModels = _models.Select(m =>
@@ -158,7 +158,7 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.4.2";
+    public string PluginVersion => "1.4.3";
 
     // ITranscriptionEnginePlugin
     /// <summary>
