@@ -497,7 +497,7 @@ public static partial class CloudFolderSyncEngine
                 : !entry.IsRegexFieldPresent || operations.Any(operation =>
                     operation.SchemaVersion == 1 && !state.AppliedOperationIds.Contains(operation.OperationId) &&
                     operation.Dictionary?.IsRegex == true && operation.ItemId == itemId))
-                state.ExportedItemVersions.Remove(itemId);
+                state.ExportedItemVersions[itemId] = ResendPrefix + VersionDate(state.ExportedItemVersions.GetValueOrDefault(itemId));
         }
         // Suppressed v1 regex upserts were seen too. Remember them even if a
         // winning tombstone later disappears, so the stale rule cannot reappear.
@@ -517,6 +517,9 @@ public static partial class CloudFolderSyncEngine
     // Never equals the version of an entry, so the entry is still sent. The prefix keeps corrections from being taken
     // for ones that an older version synced.
     private const string UnsentVersion = "dictionary-v3|unsent";
+
+    // An entry that is sent once more keeps its date, so that a deletion made before then is dated after it.
+    private const string ResendPrefix = "dictionary-v3|resend|";
 
     private static string ItemId(UserDataSyncMutation mutation) => mutation switch
     {

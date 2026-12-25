@@ -389,6 +389,35 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
         await AssertEverywhere(stores, states, changedAt, delete ? [] : ["word off"]);
     }
 
+    // The sender leaves out a field, so this device sends the entry again. It is deleted here before that.
+    [Theory]
+    [InlineData("term", false)]
+    [InlineData("term", true)]
+    [InlineData("correction", false)]
+    [InlineData("correction", true)]
+    [InlineData("old regex", false)]
+    [InlineData("old regex", true)]
+    public async Task DeletionOfAnIncompleteEntryDatedAheadReachesEveryDevice(string kind, bool senderFileGone)
+    {
+        var ahead = Start.AddMinutes(3); var regex = kind == "old regex";
+        var entry = kind == "term" ? Term("word", ahead) : Correction("word", "text", ahead) with { IsRegex = regex };
+        var operation = CloudFolderSyncOperation.UpsertDictionary(entry, Id("word", entry.EntryType), "ahead", "first") with { SchemaVersion = 1 };
+        Write("ahead", operation);
+        var file = Path.Combine(CloudFolderSyncEngine.PackagePath(Folder), "ops", "ahead", "first.json");
+        var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(file))!;
+        json["dictionary"]!.AsObject().Remove("ctcMinSimilarity");
+        if (!regex) json["dictionary"]!.AsObject().Remove("isRegex");
+        File.WriteAllText(file, json.ToJsonString());
+        var stores = new Dictionary<string, Store> { ["pc"] = new(), ["mac"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State);
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start);
+        Assert.All(stores.Values, store => Assert.Equal(["word"], store.Keys));
+
+        if (senderFileGone) File.Delete(file);
+        stores["pc"].Clear();
+        await AssertEverywhere(stores, states, Start.AddSeconds(10), []);
+    }
+
     // An entry added again must outrank its deletion, which is dated after the entry it removed.
     [Theory]
     [InlineData("pc")]
