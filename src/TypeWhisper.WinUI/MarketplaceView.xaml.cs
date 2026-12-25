@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using TypeWhisper.PluginHost;
 using TypeWhisper.PluginSDK;
+using TypeWhisper.Presentation;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -400,7 +401,11 @@ public sealed partial class MarketplaceView : UserControl
             _error = ex.SessionEnded ? Loc.T("Your Premium account session has ended. Sign in again to install this plugin.")
                 : Loc.T("This plugin needs TypeWhisper Premium.");
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { _error = ex.Message; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppDiagnostics.WriteFailure("plugin.install.failed", ex);
+            _error = DownloadFailure.PluginText(ex);
+        }
         finally
         {
             if (ReferenceEquals(_installation, operation))

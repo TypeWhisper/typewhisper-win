@@ -3449,5 +3449,11 @@
   "Insert it in another app": "In einer anderen App einfügen",
   "More options…": "Weitere Optionen …",
   "No other app has a window open": "Keine andere App hat ein Fenster offen",
-  "Edit…": "Bearbeiten …"
+  "Edit…": "Bearbeiten …",
+  "The server has had too many requests from this connection. Try again in an hour.": "Der Server hat zu viele Anfragen von dieser Verbindung bekommen. Versuche es in einer Stunde erneut.",
+  "The server answered with an error (HTTP {0}). Try again later.": "Der Server hat mit einem Fehler geantwortet (HTTP {0}). Versuche es später erneut.",
+  "The server could not be reached. Check your internet connection and try again.": "Der Server ist nicht erreichbar. Prüfe deine Internetverbindung und versuche es erneut.",
+  "The server did not answer in time. Check your internet connection and try again.": "Der Server hat nicht rechtzeitig geantwortet. Prüfe deine Internetverbindung und versuche es erneut.",
+  "There is not enough free space on this PC. Make room and try again.": "Auf diesem PC ist nicht genug Speicherplatz frei. Schaffe Platz und versuche es erneut.",
+  "The plugin arrived incomplete or damaged. Try again.": "Das Plugin kam unvollständig oder beschädigt an. Versuche es erneut."
 }

@@ -3449,5 +3449,11 @@
   "Insert it in another app": "插入到其他应用",
   "More options…": "更多选项…",
   "No other app has a window open": "没有其他应用打开窗口",
-  "Edit…": "编辑…"
+  "Edit…": "编辑…",
+  "The server has had too many requests from this connection. Try again in an hour.": "此连接向服务器发送的请求过多。请在一小时后重试。",
+  "The server answered with an error (HTTP {0}). Try again later.": "服务器返回错误 (HTTP {0})。请稍后重试。",
+  "The server could not be reached. Check your internet connection and try again.": "无法连接到服务器。请检查网络连接，然后重试。",
+  "The server did not answer in time. Check your internet connection and try again.": "服务器未及时响应。请检查网络连接，然后重试。",
+  "There is not enough free space on this PC. Make room and try again.": "此电脑的可用空间不足。请腾出空间后重试。",
+  "The plugin arrived incomplete or damaged. Try again.": "插件下载不完整或已损坏。请重试。"
 }

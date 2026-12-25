@@ -3449,5 +3449,11 @@
   "Insert it in another app": "Вставить в другое приложение",
   "More options…": "Другие параметры…",
   "No other app has a window open": "Нет других приложений с открытым окном",
-  "Edit…": "Изменить…"
+  "Edit…": "Изменить…",
+  "The server has had too many requests from this connection. Try again in an hour.": "Сервер получил слишком много запросов с этого подключения. Повторите попытку через час.",
+  "The server answered with an error (HTTP {0}). Try again later.": "Сервер ответил ошибкой (HTTP {0}). Повторите попытку позже.",
+  "The server could not be reached. Check your internet connection and try again.": "Не удалось подключиться к серверу. Проверьте подключение к интернету и повторите попытку.",
+  "The server did not answer in time. Check your internet connection and try again.": "Сервер не ответил вовремя. Проверьте подключение к интернету и повторите попытку.",
+  "There is not enough free space on this PC. Make room and try again.": "На этом компьютере недостаточно свободного места. Освободите место и повторите попытку.",
+  "The plugin arrived incomplete or damaged. Try again.": "Плагин загружен не полностью или повреждён. Повторите попытку."
 }

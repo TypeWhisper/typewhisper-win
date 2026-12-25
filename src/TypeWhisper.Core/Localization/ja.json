@@ -3449,5 +3449,11 @@
   "Insert it in another app": "別のアプリに挿入",
   "More options…": "その他のオプション…",
   "No other app has a window open": "ほかに開いているアプリはありません",
-  "Edit…": "編集…"
+  "Edit…": "編集…",
+  "The server has had too many requests from this connection. Try again in an hour.": "この接続からサーバーへのリクエストが多すぎます。1 時間後にもう一度お試しください。",
+  "The server answered with an error (HTTP {0}). Try again later.": "サーバーがエラーを返しました (HTTP {0})。後でもう一度お試しください。",
+  "The server could not be reached. Check your internet connection and try again.": "サーバーに接続できませんでした。インターネット接続を確認して、もう一度お試しください。",
+  "The server did not answer in time. Check your internet connection and try again.": "サーバーから時間内に応答がありませんでした。インターネット接続を確認して、もう一度お試しください。",
+  "There is not enough free space on this PC. Make room and try again.": "この PC の空き容量が足りません。空き容量を増やして、もう一度お試しください。",
+  "The plugin arrived incomplete or damaged. Try again.": "プラグインが不完全か、破損した状態で届きました。もう一度お試しください。"
 }

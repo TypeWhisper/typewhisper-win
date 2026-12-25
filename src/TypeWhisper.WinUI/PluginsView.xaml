@@ -12,7 +12,7 @@
                 <local:PluginBrandIcon x:Name="PluginIcon" Width="24" Height="24" />
             </Border>
             <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
-                <TextBlock x:Name="PluginPageTitle" Text="Integrations" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="PluginPageTitle" Text="Plugins" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <Border x:Name="PluginKindPill" Margin="0,0,8,0" Background="{ThemeResource ElevatedBrush}" CornerRadius="6" Padding="8,3" Visibility="Collapsed">

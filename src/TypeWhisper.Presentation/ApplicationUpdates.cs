@@ -214,7 +214,7 @@ public sealed class AppUpdateController(AppUpdatePreferences preferences, IAppUp
                 : Offer.IsDowngrade ? Loc.T("Version {0} is older than your installed version. Installing it switches to the selected channel.", Offer.Version)
                 : Loc.T("Version {0} is available.", Offer.Version);
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Status = Loc.T("Update check failed: {0}", ex.Message); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Status = Loc.T("Update check failed: {0}", DownloadFailure.Text(ex)); }
         finally { Busy = false; Changed?.Invoke(); }
     }
     /// <summary>Downloads first, then requests orderly host shutdown and explicit installation. Policy is rechecked before applying.</summary>
@@ -241,7 +241,7 @@ public sealed class AppUpdateController(AppUpdatePreferences preferences, IAppUp
             if (refusedAtApply is not null) { Offer = null; _offerChannel = null; }
             Status = refusedAtApply ?? outcome ?? Loc.T("Restart requested.");
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Status = Loc.T("Update installation failed: {0}", ex.Message); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Status = Loc.T("Update installation failed: {0}", DownloadFailure.Text(ex)); }
         finally { Busy = false; Changed?.Invoke(); }
     }
     // The offer must belong to the channel the policy resolves to now.

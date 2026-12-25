@@ -458,7 +458,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         { Feedback = Loc.T("Download canceled. Your active model is unchanged."); if (propagateErrors) throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { Error = ModelStorageSpace.DescribeFailure(ex) ?? Loc.T("Download failed: {0}", ex.Message); if (propagateErrors) throw; }
+        { Error = ModelStorageSpace.DescribeFailure(ex) ?? Loc.T("Download failed: {0}", TypeWhisper.Presentation.DownloadFailure.Text(ex)); if (propagateErrors) throw; }
         finally { _download = null; DownloadingModelId = null; Busy = false; _operations.Release(); Changed?.Invoke(); }
     }
     internal void CancelDownload() => _download?.Cancel();

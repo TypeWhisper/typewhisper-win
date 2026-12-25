@@ -1,0 +1,35 @@
+using System.Net;
+using System.Net.Sockets;
+
+namespace TypeWhisper.Presentation;
+
+/// <summary>Says in the language of the app why something could not be fetched, and what to do next.</summary>
+public static class DownloadFailure
+{
+    private const int DiskFull = unchecked((int)0x80070070), HandleDiskFull = unchecked((int)0x80070027);
+
+    /// <summary>The reason for the user. Windows and .NET word their own reasons in English and for developers.</summary>
+    public static string Text(Exception error)
+    {
+        for (var current = error; current is not null; current = current.InnerException)
+            switch (current)
+            {
+                case HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests }:
+                    return Loc.T("The server has had too many requests from this connection. Try again in an hour.");
+                case HttpRequestException { StatusCode: { } status }:
+                    return Loc.T("The server answered with an error (HTTP {0}). Try again later.", (int)status);
+                case HttpRequestException or SocketException:
+                    return Loc.T("The server could not be reached. Check your internet connection and try again.");
+                case TimeoutException or OperationCanceledException:
+                    return Loc.T("The server did not answer in time. Check your internet connection and try again.");
+                case IOException { HResult: DiskFull or HandleDiskFull }:
+                    return Loc.T("There is not enough free space on this PC. Make room and try again.");
+            }
+        return error.Message;
+    }
+
+    /// <summary>Why a plugin could not be installed. A package that fails its checks is described by the store in
+    /// technical terms, and the next step is always the same.</summary>
+    public static string PluginText(Exception error) => error is InvalidDataException
+        ? Loc.T("The plugin arrived incomplete or damaged. Try again.") : Text(error);
+}

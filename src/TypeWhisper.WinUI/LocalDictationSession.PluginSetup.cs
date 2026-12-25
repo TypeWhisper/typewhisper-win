@@ -31,7 +31,7 @@ internal sealed partial class LocalDictationSession
         }
         catch (OperationCanceledException) { return Loc.T("Plugin installation cancelled. You can retry at any time."); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { return Loc.T("Could not install the plugin: {0}", ex.Message); }
+        { return Loc.T("Could not install the plugin: {0}", TypeWhisper.Presentation.DownloadFailure.PluginText(ex)); }
         finally
         {
             SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and download a model to start dictating."), DictationPhase.Idle);

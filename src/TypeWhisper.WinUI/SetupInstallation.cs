@@ -107,7 +107,7 @@ internal sealed class SetupInstallation
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppDiagnostics.WriteFailure("setup.engine.failed", ex);
-            Error = ex is PremiumPluginDownloadException ? Loc.T("This plugin needs TypeWhisper Premium.") : ex.Message;
+            Error = ex is PremiumPluginDownloadException ? Loc.T("This plugin needs TypeWhisper Premium.") : DownloadFailure.PluginText(ex);
             Move(_cancellation.IsCancellationRequested ? Stage.Canceled : Stage.Failed);
         }
     }
