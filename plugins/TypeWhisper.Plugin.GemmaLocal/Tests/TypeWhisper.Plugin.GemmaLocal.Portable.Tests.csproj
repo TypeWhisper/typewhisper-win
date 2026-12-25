@@ -10,6 +10,7 @@
     <ProjectReference Include="../../../src/TypeWhisper.PluginHost/TypeWhisper.PluginHost.csproj" />
     <ProjectReference Include="../TypeWhisper.Plugin.GemmaLocal.csproj" />
     <Compile Include="../../shared/tests/ResumableModelDownloaderTests.cs" Link="Shared/ResumableModelDownloaderTests.cs" />
+    <Compile Include="../../shared/tests/StalledDownloadTests.cs" Link="Shared/StalledDownloadTests.cs" />
     <None Include="../manifest.json" Link="manifest.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -57,7 +57,7 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
         ["en", "fr", "de", "es", "pt", "ja"];
 
     private readonly SemaphoreSlim _sidecarLock = new(1, 1);
-    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromMinutes(30) };
+    private readonly HttpClient _httpClient = new(new StalledDownloadHandler()) { Timeout = TimeSpan.FromMinutes(30) };
     private IPluginHostServices? _host;
     private Process? _sidecar;
     private Process? _setupProcess;
@@ -81,7 +81,7 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.2.12";
+    public string PluginVersion => "1.2.13";
 
     // ITranscriptionEnginePlugin
     /// <summary>
