@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../plugins/shared/PluginLocalization.cs" Link="Shared/PluginLocalization.cs" />
+    <Compile Include="../../plugins/shared/tests/ParallelBZip2StreamTests.cs" Link="Shared/ParallelBZip2StreamTests.cs" />
     <Using Include="TypeWhisper.Plugin.Shared" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

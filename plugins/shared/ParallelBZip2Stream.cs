@@ -4,7 +4,7 @@ using Microsoft.Win32.SafeHandles;
 using SharpCompress.Compressors;
 using SharpCompress.Compressors.BZip2;
 
-namespace TypeWhisper.Plugin.ParakeetCtc;
+namespace TypeWhisper.Plugin.Shared;
 
 /// <summary>Reads the first BZip2 stream of a file forward and decodes its blocks on several processor cores.</summary>
 /// <remarks>

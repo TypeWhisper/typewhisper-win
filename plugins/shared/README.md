@@ -38,6 +38,9 @@ the connection that the transcription after a dictation uses, through the same `
 dictation's request goes to. The client must not follow redirects to other servers. Link
 `tests/ConnectionWarmupCheck.cs` into the plugin's test project and check that server there.
 
+`ParallelBZip2Stream` reads a `.tar.bz2` model archive for a `TarReader` and decodes its blocks on several processor
+cores. Link `tests/ParallelBZip2StreamTests.cs` into the plugin's test project.
+
 ## Rules
 
 - A shared file must not depend on any plugin: no plugin types, no plugin namespaces, no

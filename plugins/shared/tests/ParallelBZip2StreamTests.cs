@@ -1,8 +1,8 @@
 using SharpCompress.Compressors;
 using SharpCompress.Compressors.BZip2;
-using TypeWhisper.Plugin.ParakeetCtc;
+using TypeWhisper.Plugin.Shared;
 
-namespace TypeWhisper.PluginSDK.Portable.Tests;
+namespace PortableMigration.Tests;
 
 public sealed class ParallelBZip2StreamTests : IDisposable
 {
