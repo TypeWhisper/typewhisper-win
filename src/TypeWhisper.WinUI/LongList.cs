@@ -62,10 +62,25 @@ internal sealed class LongList : UserControl
     }
 }
 
-/// <summary>Lets an ItemsRepeater take functions that create a row as its items.</summary>
+/// <summary>
+/// Lets an ItemsRepeater take functions that create a row as its items. The repeater leaves a row that scrolled away
+/// to its factory and never removes it, so the row is dropped here and only its empty frame is used again.
+/// </summary>
 internal sealed class RowFactory : IElementFactory
 {
-    public UIElement GetElement(ElementFactoryGetArgs args) => ((Func<UIElement>)args.Data)();
-    // A row owns its handlers and its entry, so it is not used again for another one.
-    public void RecycleElement(ElementFactoryRecycleArgs args) { }
+    private readonly Stack<Border> _frames = [];
+
+    public UIElement GetElement(ElementFactoryGetArgs args)
+    {
+        var frame = _frames.Count > 0 ? _frames.Pop() : new Border();
+        frame.Child = ((Func<UIElement>)args.Data)();
+        return frame;
+    }
+
+    public void RecycleElement(ElementFactoryRecycleArgs args)
+    {
+        var frame = (Border)args.Element;
+        frame.Child = null;
+        _frames.Push(frame);
+    }
 }
