@@ -32,7 +32,7 @@ if (args[0] == "--select")
     dictation.SetSetting("Provider", args[2]); dictation.SetSetting("ProviderPluginId", args[3]);
     return;
 }
-// "--proxy": passes connections on. While C:\silent exists, each one stops delivering after 30 MB but stays open.
+// "--proxy": passes connections on. While C:\silent exists, each one stops delivering after 30 MB but stays open. While C:\mute exists, a new one stays open and never delivers.
 if (args[0] == "--proxy")
 {
     var proxy = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 9920); proxy.Start();
@@ -46,6 +46,7 @@ if (args[0] == "--proxy")
             var target = System.Text.Encoding.ASCII.GetString([.. head]).Split(' ')[1].Split(':');
             using var server = new System.Net.Sockets.TcpClient(); await server.ConnectAsync(target[0], int.Parse(target[1])); var far = server.GetStream(); Console.WriteLine($"{DateTime.Now:HH:mm:ss} {target[0]} connected");
             await near.WriteAsync(System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\n\r\n"));
+            if (File.Exists("C:\\mute")) { Console.WriteLine($"{DateTime.Now:HH:mm:ss} {target[0]} never answers"); await Task.Delay(-1); }
             var up = near.CopyToAsync(far); var buffer = new byte[1 << 20]; long total = 0; int read;
             while ((read = await far.ReadAsync(buffer)) > 0)
             {

@@ -1,4 +1,4 @@
-# A plugin download over a connection that goes silent, on the plugin's page in Discover.
+# What the app says when a plugin download goes silent, when the server never answers, and when the user cancels.
 . $PSScriptRoot\common.ps1
 window; Start-Sleep 4
 function names { items | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique }
@@ -12,14 +12,33 @@ function pick($name) {
   }
   "   '$name' cannot be opened"
 }
-function status { (names | Where-Object { $_ -match 'Installation failed|Available$|Installing|Downloading|download|Installed|cancel' }) -join ' | ' }
-pick '*Discover*'; Start-Sleep 5; shot '00-discover'; "== first names: $((names | Select-Object -First 60) -join ' | ')"
-pick 'Whisper (Local)*'; shot '01-page'; "== page: $(status)"
-pick 'Marketplace primary action*'; $sw = [Diagnostics.Stopwatch]::StartNew(); Start-Sleep 12; shot '02-downloading'; "== after 12 s: $(status)"
-$button = { $e = items | Where-Object { $_.Current.Name -like 'Marketplace primary action*' } | Select-Object -First 1; $e -and $e.Current.IsEnabled }
-while ($sw.Elapsed.TotalSeconds -lt 130 -and -not (& $button)) { Start-Sleep 1 }
-"== download over after $([int]$sw.Elapsed.TotalSeconds) s: $(status)"; shot '03-after-the-silence'
-Remove-Item C:\silent; pick 'Marketplace primary action*'; $sw.Restart()
-while ($sw.Elapsed.TotalSeconds -lt 60 -and -not (Test-Path "$app\Data\PluginData\com.typewhisper.whisper-cpp\settings.json")) { Start-Sleep 1 }
-Start-Sleep 3; "== second try, after $([int]$sw.Elapsed.TotalSeconds) s: $((names | Select-Object -First 80) -join ' | ')"; shot '04-second-try'
+# Waits for an enabled button and says what the page shows then.
+function enabled($name) { @(items | Where-Object { $_.Current.Name -like $name -and $_.Current.IsEnabled }).Count }
+function wait($title, $name, $seconds) {
+  $sw = [Diagnostics.Stopwatch]::StartNew(); while ($sw.Elapsed.TotalSeconds -lt $seconds -and -not (enabled $name)) { Start-Sleep -Milliseconds 500 }
+  "== ${title}: $(if (enabled $name) { "over after $([int]$sw.Elapsed.TotalSeconds) s" } else { "STILL WAITING after $seconds s" }): $(new)"
+}
+function new { (names | Where-Object { $_ -notin $script:base }) -join ' | ' }
+$go = 'Marketplace primary action*'
+pick '*Discover*'; Start-Sleep 5; $script:base = names
+$box = items | Where-Object { $_.Current.Name -eq 'Search integrations' } | Select-Object -First 1
+$box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('Whisper (Local)'); Start-Sleep 2; shot '00-discover'
+pick 'Whisper (Local)*'; "== page: $(new)"; shot '01-page'
+pick $go; Start-Sleep 8; "== after 8 s: $(new)"; shot '02-downloading'
+wait 'Discover, silent' $go 110; shot '03-discover-silent'
+pick $go; Start-Sleep 6; pick 'Cancel installation'; Start-Sleep 2; "== Discover, cancelled: $(new)"; shot '04-discover-cancelled'
+New-Item -ItemType File C:\mute -Force | Out-Null
+pick $go; wait 'Discover, no answer' $go 80; shot '05-discover-no-answer'; if (-not (enabled $go)) { pick 'Cancel installation' }
+Remove-Item C:\mute, C:\silent; pick $go
+$sw = [Diagnostics.Stopwatch]::StartNew(); while ($sw.Elapsed.TotalSeconds -lt 60 -and -not (Test-Path "$app\Data\PluginData\com.typewhisper.whisper-cpp")) { Start-Sleep 1 }
+Start-Sleep 3; "== Discover, next try without the fault, after $([int]$sw.Elapsed.TotalSeconds) s: $(new)"; shot '06-discover-next-try'
+# The first setup, at the step that installs Parakeet.
+New-Item -ItemType File C:\silent -Force | Out-Null
+pick 'Settings category General'; [IO.File]::WriteAllText("$app\Data\setup.json", '{"Step":3,"Completed":false}'); press 'Open setup wizard'; Start-Sleep 2; $script:base = names
+"== setup: $($script:base -join ' | ')"; shot '10-setup'
+press 'Install NVIDIA Parakeet'; Start-Sleep 5; shot '11-setup-downloading'
+wait 'setup, silent' 'Retry installation' 110; shot '12-setup-silent'
+press 'Retry installation'; Start-Sleep 5; press 'Cancel installation'; wait 'setup, cancelled' 'Retry installation' 10; shot '13-setup-cancelled'
+New-Item -ItemType File C:\mute -Force | Out-Null
+press 'Retry installation'; wait 'setup, no answer' 'Retry installation' 80; shot '14-setup-no-answer'
 stop
