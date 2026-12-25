@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     private MicrophoneState _microphone = new(false, "");
     private int _navigationStatusQueued;
     private bool _dictationStarted;
+    private ReadinessView? _readiness;
 
     private void InitializeNavigationStatus()
     {
@@ -73,8 +74,10 @@ public sealed partial class MainWindow
             ModelReady = ready && _dictationStarted, HasShortcut = shortcut.Length > 0, Paused = DictationHotkeysPaused
         };
         var updates = _dictation.Packages.Updates.Available.Count;
+        _readiness = new(facts.Readiness, shortcut, facts.Readiness == DictationReadiness.Installing ? SetupWizard.InstallationText(setup!) : "", setup?.Progress);
+        _home?.ShowReadiness(_readiness);
         window.ShowStatus(new(
-            new(facts.Readiness, shortcut, facts.Readiness == DictationReadiness.Installing ? SetupWizard.InstallationText(setup!) : "", setup?.Progress),
+            _readiness,
             ready ? (_dictation.ActiveModelName, false) : setup is not null || busy ? (Loc.T("Getting ready…"), false) : (Loc.T("Not ready"), true),
             shortcut.Length == 0 ? _dictationStarted ? Loc.T("Not set") : "" : ShortcutKeys.Display(shortcut, ShortcutKeys.LayoutCharacter),
             microphone.Blocked ? (Loc.T("Blocked"), true) : microphone.Name is null ? (Loc.T("Not connected"), true)
@@ -85,6 +88,13 @@ public sealed partial class MainWindow
     }
 
     private static string[] Shortcuts(string value) => value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+    // The button on the stage of Home starts and stops a dictation like the shortcut, or does what is missing.
+    private void PressHomeButton(DictationReadiness state)
+    {
+        if (state is DictationReadiness.Ready or DictationReadiness.Recording) _ = _dictationInput?.SubmitAsync(DictationInputAction.Toggle);
+        else TakeMissingStep(state);
+    }
 
     // The button on the blue card does exactly what is missing.
     private async void TakeMissingStep(DictationReadiness missing)

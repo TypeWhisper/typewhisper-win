@@ -203,7 +203,6 @@
   "Applying this choice permanently deletes existing entries older than {0:N0} minutes and their saved audio now. It also deletes entries as they reach this age in the future. This cannot be undone.": "应用此选择后，超过 {0:N0} 分钟的现有条目及其已保存的音频将立即被永久删除。今后条目达到该时长时也会被删除。此操作无法撤销。",
   "Apps used": "使用的应用",
   "As transcribed": "按转录结果",
-  "Assign a dictation shortcut in Shortcuts to begin.": "请先在“快捷键”中设置听写快捷键。",
   "Assign at least one shortcut (maximum 256 characters).": "请至少分配一个快捷键（最多 256 个字符）。",
   "Assign the {0} shortcut again using the shortcut editor.": "请在快捷键编辑器中重新指定“{0}”快捷键。",
   "At most 128 workflow shortcuts can be active.": "最多可启用 128 个工作流快捷键。",
@@ -1586,7 +1585,6 @@
   "Press to start dictation with this workflow; press again to stop": "按下以使用此工作流开始听写；再次按下停止",
   "Press to start or stop": "按下以开始或停止",
   "Press {0} in any app to begin.": "在任意应用中按下 {0} 即可开始。",
-  "Press {0} in any app to get started.": "在任意应用中按下 {0} 即可开始。",
   "Presses Enter after every inserted dictation, except when processing failed.": "每次插入听写后按 Enter，处理失败时除外。",
   "Presses Enter when the dictation ends with “press enter” or “press return”. These words are removed from the text.": "当听写以“press enter”或“press return”结尾时按 Enter。这些词会从文本中删除。",
   "Preview overlay": "预览悬浮窗",
@@ -1656,7 +1654,6 @@
   "Ready for a new recording": "已准备好开始新的录音",
   "Ready for the next dictation.": "已为下一次听写做好准备。",
   "Ready to record": "已准备好录音",
-  "Ready to start dictating?": "准备开始听写了吗？",
   "Ready to use. Choose Use shortcut or press Enter to confirm.": "可以使用。选择“使用快捷键”或按 Enter 确认。",
   "Ready · Model loaded": "已就绪 · 模型已加载",
   "Ready · recovered": "已就绪 · 已恢复",
@@ -3343,5 +3340,6 @@
   "No shortcut yet": "尚无快捷键",
   "Shortcut paused": "快捷键已暂停",
   "Not set": "未设置",
-  "Shown on Home.": "已显示在主页。"
+  "Shown on Home.": "已显示在主页。",
+  "Start dictation": "开始听写"
 }

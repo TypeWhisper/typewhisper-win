@@ -203,7 +203,6 @@
   "Applying this choice permanently deletes existing entries older than {0:N0} minutes and their saved audio now. It also deletes entries as they reach this age in the future. This cannot be undone.": "При выборе этого варианта существующие записи старше {0:N0} минут и их сохранённое аудио будут безвозвратно удалены сразу. В дальнейшем записи также будут удаляться по достижении этого возраста. Отменить это нельзя.",
   "Apps used": "Использованные приложения",
   "As transcribed": "Как распознано",
-  "Assign a dictation shortcut in Shortcuts to begin.": "Чтобы начать, назначьте сочетание клавиш для диктовки в разделе «Горячие клавиши».",
   "Assign at least one shortcut (maximum 256 characters).": "Назначьте хотя бы одно сочетание клавиш (не более 256 символов).",
   "Assign the {0} shortcut again using the shortcut editor.": "Назначьте сочетание клавиш «{0}» заново в редакторе сочетаний клавиш.",
   "At most 128 workflow shortcuts can be active.": "Одновременно может быть активно не более 128 сочетаний клавиш сценариев.",
@@ -1586,7 +1585,6 @@
   "Press to start dictation with this workflow; press again to stop": "Нажмите, чтобы начать диктовку в этом сценарии; нажмите снова, чтобы остановить",
   "Press to start or stop": "Нажмите, чтобы начать или остановить",
   "Press {0} in any app to begin.": "Нажмите {0} в любом приложении, чтобы начать.",
-  "Press {0} in any app to get started.": "Нажмите {0} в любом приложении, чтобы начать работу.",
   "Presses Enter after every inserted dictation, except when processing failed.": "Нажимает Enter после каждой вставленной диктовки, кроме случаев, когда обработка завершилась ошибкой.",
   "Presses Enter when the dictation ends with “press enter” or “press return”. These words are removed from the text.": "Нажимает Enter, когда диктовка заканчивается словами «press enter» или «press return». Эти слова удаляются из текста.",
   "Preview overlay": "Предпросмотр оверлея",
@@ -1656,7 +1654,6 @@
   "Ready for a new recording": "Готово к новой записи",
   "Ready for the next dictation.": "Готово к следующей диктовке.",
   "Ready to record": "Готово к записи",
-  "Ready to start dictating?": "Готовы начать диктовку?",
   "Ready to use. Choose Use shortcut or press Enter to confirm.": "Готово к использованию. Выберите «Использовать сочетание» или нажмите Enter для подтверждения.",
   "Ready · Model loaded": "Готово · модель загружена",
   "Ready · recovered": "Готово · восстановлено",
@@ -3343,5 +3340,6 @@
   "No shortcut yet": "Нет горячей клавиши",
   "Shortcut paused": "Горячая клавиша на паузе",
   "Not set": "Не задано",
-  "Shown on Home.": "Показано на главной."
+  "Shown on Home.": "Показано на главной.",
+  "Start dictation": "Начать диктовку"
 }

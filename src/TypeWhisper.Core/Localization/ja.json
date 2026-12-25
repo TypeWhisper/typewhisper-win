@@ -203,7 +203,6 @@
   "Applying this choice permanently deletes existing entries older than {0:N0} minutes and their saved audio now. It also deletes entries as they reach this age in the future. This cannot be undone.": "この設定を適用すると、{0:N0}分より古い既存の項目と保存済みの音声が今すぐ完全に削除されます。今後も、項目がこの期間に達すると削除されます。この操作は取り消せません。",
   "Apps used": "使用したアプリ",
   "As transcribed": "文字起こしのまま",
-  "Assign a dictation shortcut in Shortcuts to begin.": "開始するには、「ショートカット」でディクテーションのショートカットを割り当ててください。",
   "Assign at least one shortcut (maximum 256 characters).": "ショートカットを1つ以上割り当ててください（最大256文字）。",
   "Assign the {0} shortcut again using the shortcut editor.": "ショートカットエディタで「{0}」のショートカットをもう一度割り当ててください。",
   "At most 128 workflow shortcuts can be active.": "有効にできるワークフローのショートカットは最大128個です。",
@@ -1586,7 +1585,6 @@
   "Press to start dictation with this workflow; press again to stop": "押すとこのワークフローでディクテーションを開始、もう一度押すと停止",
   "Press to start or stop": "押して開始または停止",
   "Press {0} in any app to begin.": "任意のアプリで {0} を押して開始します。",
-  "Press {0} in any app to get started.": "任意のアプリで {0} を押して開始してください。",
   "Presses Enter after every inserted dictation, except when processing failed.": "ディクテーションを挿入するたびにEnterを押します。ただし、処理に失敗した場合は押しません。",
   "Presses Enter when the dictation ends with “press enter” or “press return”. These words are removed from the text.": "ディクテーションが「press enter」または「press return」で終わるとEnterを押します。これらの語はテキストから削除されます。",
   "Preview overlay": "オーバーレイをプレビュー",
@@ -1656,7 +1654,6 @@
   "Ready for a new recording": "新しい録音の準備ができました",
   "Ready for the next dictation.": "次のディクテーションの準備ができました。",
   "Ready to record": "録音の準備ができました",
-  "Ready to start dictating?": "ディクテーション準備完了？",
   "Ready to use. Choose Use shortcut or press Enter to confirm.": "使用できます。「ショートカットを使用」を選択するか、Enterを押して確定します。",
   "Ready · Model loaded": "準備完了 · モデル読み込み済み",
   "Ready · recovered": "準備完了 · 復元済み",
@@ -3343,5 +3340,6 @@
   "No shortcut yet": "ショートカット未設定",
   "Shortcut paused": "ショートカット一時停止中",
   "Not set": "未設定",
-  "Shown on Home.": "ホームに表示しました。"
+  "Shown on Home.": "ホームに表示しました。",
+  "Start dictation": "ディクテーションを開始"
 }

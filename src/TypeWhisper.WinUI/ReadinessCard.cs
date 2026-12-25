@@ -1,9 +1,7 @@
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
@@ -16,18 +14,20 @@ internal sealed record ReadinessView(DictationReadiness State, string Shortcut =
 
 /// <summary>
 /// The blue card at the top of the settings window: ready to dictate, or the one step that is missing with a button
-/// that takes it. While a dictation runs, the bars show the voice.
+/// that takes it. While a dictation runs, the bars show the voice. Next to the blue stage of Home it is a plain card
+/// that only says how things stand, because the stage has the bars and the button.
 /// </summary>
 internal sealed class ReadinessCard : UserControl
 {
     private readonly LogoBars _bars = new(40, Look.Color("OnStageBrush")) { VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _title = Look.Text("", 15, "OnStageBrush");
     private readonly TextBlock _detail = Look.Caption("", "OnStageBrush");
-    private readonly StackPanel _keys = new() { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(0, 2, 0, 0) };
+    private readonly StageKeys _keys = new(Look.CaptionSize) { Margin = new Thickness(0, 2, 0, 0) };
     private readonly HandCursorButton _action = Look.Button("", "StageButtonStyle");
-    private readonly Func<float> _level;
+    private readonly Border _surface;
+    private readonly StageLevel _level;
     private ReadinessView? _shown;
-    private DispatcherQueueTimer? _levelTimer;
+    private bool _plain;
 
     /// <summary>Raised when the user presses the button; the state says which step it stands for.</summary>
     internal event Action<DictationReadiness>? Requested;
@@ -35,7 +35,7 @@ internal sealed class ReadinessCard : UserControl
     /// <param name="level">How loud the microphone is while a dictation records.</param>
     internal ReadinessCard(Func<float> level)
     {
-        _level = level;
+        _level = new StageLevel(this, _bars, level);
         IsTabStop = false;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         _title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
@@ -52,34 +52,50 @@ internal sealed class ReadinessCard : UserControl
         var body = new StackPanel { Spacing = 12 };
         body.Children.Add(head); body.Children.Add(_action);
         // A contrast theme draws the stage in the window color, so the card gets an outline.
-        Content = new Border { Child = body, Padding = new Thickness(16, 12, 16, 12), CornerRadius = Look.CardRadius, Background = Look.Brush("StageBrush"),
+        Content = _surface = new Border { Child = body, Padding = new Thickness(16, 12, 16, 12), CornerRadius = Look.CardRadius, Background = Look.Brush("StageBrush"),
             BorderBrush = Look.Brush("OnStageBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0) };
         AutomationProperties.SetAutomationId(this, "Readiness");
-        // A view that moves is loaded at the new place before it is unloaded at the old one.
-        Loaded += (_, _) => Listen(_shown?.State == DictationReadiness.Recording);
-        Unloaded += (_, _) => { if (!IsLoaded) _levelTimer?.Stop(); };
         Show(new(DictationReadiness.Starting));
+    }
+
+    /// <summary>Whether the page beside the card has the blue stage.</summary>
+    internal bool Plain
+    {
+        set
+        {
+            if (_plain == value) return;
+            _plain = value;
+            _surface.Background = Look.Brush(value ? "SurfaceBrush" : "StageBrush");
+            _title.Foreground = Look.Brush(value ? "TextBrush" : "OnStageBrush");
+            _detail.Foreground = Look.Brush(value ? "MutedBrush" : "OnStageBrush");
+            _bars.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+            Fill();
+        }
     }
 
     internal void Show(ReadinessView view)
     {
         if (view == _shown) return;
-        var moved = _shown?.State != view.State;
         _shown = view;
+        Fill();
+    }
+
+    private void Fill()
+    {
+        if (_shown is not { } view) return;
         _title.Text = Title(view.State);
         _detail.Text = view.Detail;
         _detail.Visibility = view.Detail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        ShowKeys(view.State == DictationReadiness.Ready ? view.Shortcut : "");
-        var action = Action(view.State);
+        _keys.Show(view.State == DictationReadiness.Ready ? view.Shortcut : "", _plain ? "TextBrush" : "OnStageBrush");
+        var action = _plain ? null : Action(view.State);
         _action.Content = action ?? "";
         _action.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
-        AutomationProperties.SetName(this, string.Join(", ", new[] { _title.Text, view.Detail, AutomationProperties.GetName(_keys) }.Where(part => part.Length > 0)));
-        _bars.Progress = view.State == DictationReadiness.Installing ? view.Progress : null;
-        _bars.Working = view.State is DictationReadiness.Starting or DictationReadiness.Writing || view is { State: DictationReadiness.Installing, Progress: null };
-        if (moved) Listen(view.State == DictationReadiness.Recording);
+        AutomationProperties.SetName(this, string.Join(", ", new[] { _title.Text, view.Detail, _keys.Text }.Where(part => part.Length > 0)));
+        // Bars nobody sees move nothing.
+        _level.Show(_plain ? new(DictationReadiness.Ready) : view);
     }
 
-    private static string Title(DictationReadiness state) => state switch
+    internal static string Title(DictationReadiness state) => state switch
     {
         DictationReadiness.Starting => Loc.T("Getting ready…"),
         DictationReadiness.Recording => Loc.T("Listening…"),
@@ -93,7 +109,7 @@ internal sealed class ReadinessCard : UserControl
         _ => Loc.T("Ready to dictate")
     };
 
-    private static string? Action(DictationReadiness state) => state switch
+    internal static string? Action(DictationReadiness state) => state switch
     {
         DictationReadiness.MicrophoneBlocked => Loc.T("Allow microphone"),
         DictationReadiness.NoMicrophone => Loc.T("Choose a microphone"),
@@ -102,35 +118,4 @@ internal sealed class ReadinessCard : UserControl
         DictationReadiness.Paused => Loc.T("Turn on again"),
         _ => null
     };
-
-    private void ShowKeys(string shortcut)
-    {
-        var name = shortcut.Length == 0 ? "" : ShortcutKeys.Display(shortcut, ShortcutKeys.LayoutCharacter);
-        if (AutomationProperties.GetName(_keys) == name && _keys.Children.Count > 0 == name.Length > 0) return;
-        AutomationProperties.SetName(_keys, name);
-        _keys.Children.Clear();
-        _keys.Visibility = name.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        foreach (var part in shortcut.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-        {
-            var key = Look.Caption(ShortcutKeys.Label(part, ShortcutKeys.LayoutCharacter), "OnStageBrush");
-            key.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; key.TextWrapping = TextWrapping.NoWrap;
-            AutomationProperties.SetAccessibilityView(key, AccessibilityView.Raw);
-            _keys.Children.Add(new Border { Child = key, Padding = new Thickness(7, 1, 7, 2), CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(Look.Color("OnStageBrush")) { Opacity = 0.6 } });
-        }
-    }
-
-    // The microphone reports its level only while it records, so nothing is asked for otherwise.
-    private void Listen(bool recording)
-    {
-        _bars.Listening = recording;
-        if (!recording) { _levelTimer?.Stop(); return; }
-        if (_levelTimer is null)
-        {
-            _levelTimer = DispatcherQueue.CreateTimer();
-            _levelTimer.Interval = TimeSpan.FromMilliseconds(60);
-            _levelTimer.Tick += (_, _) => { if (XamlRoot?.IsHostVisible == true) _bars.Level(LogoBars.Loudness(_level())); };
-        }
-        _levelTimer.Start();
-    }
 }

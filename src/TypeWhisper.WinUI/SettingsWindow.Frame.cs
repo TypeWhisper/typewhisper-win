@@ -35,11 +35,11 @@ public sealed partial class SettingsWindow
         SettingsRoot.SizeChanged += (_, e) => SidebarColumn.Width = new GridLength(e.NewSize.Width < 900 ? 244 : 272);
     }
 
-    // The buttons lie on the page, or on the blue stage of setup.
+    // The buttons lie on the page, or on the blue stage of Home and setup.
     private void PaintCaption()
     {
         var bar = AppWindow.TitleBar;
-        var glyph = Look.Color(SetupHost.Child is null && SettingsBody.Visibility == Visibility.Visible ? "TextBrush" : "OnStageBrush");
+        var glyph = Look.Color(SetupHost.Child is null && SettingsBody.Visibility == Visibility.Visible && StageSurface.Visibility == Visibility.Collapsed ? "TextBrush" : "OnStageBrush");
         var clear = global::Windows.UI.Color.FromArgb(0, glyph.R, glyph.G, glyph.B);
         bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = clear;
         bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = bar.ButtonInactiveForegroundColor = glyph;

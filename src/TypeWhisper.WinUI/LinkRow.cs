@@ -11,7 +11,8 @@ internal sealed partial class LinkRow : Button
     private readonly TextBlock _title = Look.Text("");
     private readonly TextBlock _state = Look.Caption("");
 
-    internal LinkRow(FrameworkElement lead, string title)
+    /// <param name="lead">The icon, or null for a row that is all text.</param>
+    internal LinkRow(FrameworkElement? lead, string title)
     {
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Hand);
         Style = Look.Style("MenuButtonStyle");
@@ -23,19 +24,22 @@ internal sealed partial class LinkRow : Button
         _title.TextTrimming = _state.TextTrimming = TextTrimming.CharacterEllipsis;
         _state.MaxLines = 2;
         var row = new Grid { ColumnSpacing = 12 };
-        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        if (lead is not null) row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var copy = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         copy.Children.Add(_title); copy.Children.Add(_state);
         var arrow = new TypeWhisperGlyph { Kind = "chevron-right", Width = 11, Height = 11, VerticalAlignment = VerticalAlignment.Center };
-        lead.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(copy, 1); Grid.SetColumn(arrow, 2);
-        row.Children.Add(lead); row.Children.Add(copy); row.Children.Add(arrow);
+        if (lead is not null) { lead.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(lead); }
+        Grid.SetColumn(copy, row.ColumnDefinitions.Count - 2); Grid.SetColumn(arrow, row.ColumnDefinitions.Count - 1);
+        row.Children.Add(copy); row.Children.Add(arrow);
         Content = row;
         AutomationProperties.SetName(this, title);
         State("");
     }
+
+    /// <summary>How many lines a long title may take.</summary>
+    internal int TitleLines { set => _title.MaxLines = value; }
 
     /// <summary>Shows how things stand; a problem in red.</summary>
     internal void State(string text, bool problem = false)

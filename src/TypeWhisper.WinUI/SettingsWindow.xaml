@@ -8,6 +8,8 @@
         <Grid.RowDefinitions><RowDefinition Height="48" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <Grid.ColumnDefinitions><ColumnDefinition x:Name="SidebarColumn" Width="272" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <Border x:Name="SidebarSurface" Grid.RowSpan="3" Background="{ThemeResource SidebarBrush}" BorderBrush="{ThemeResource HairlineBrush}" />
+        <!-- The blue stage of Home reaches up behind the title bar. -->
+        <Border x:Name="StageSurface" Grid.Column="1" Grid.RowSpan="3" Background="{ThemeResource StageBrush}" Visibility="Collapsed" />
         <!-- The window is moved here. Windows draws its own buttons at the right end. -->
         <Grid x:Name="SettingsDragRegion" Grid.ColumnSpan="2" Canvas.ZIndex="1" Padding="22,0,0,0" Background="Transparent">
             <StackPanel x:Name="SettingsBrand" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
