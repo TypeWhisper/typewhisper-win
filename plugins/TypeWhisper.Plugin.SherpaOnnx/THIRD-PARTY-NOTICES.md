@@ -20,6 +20,10 @@
 Neither the native runtime nor the GPU models are part of this package. When the GPU is chosen as the processing
 device, the plugin downloads them and verifies each against a pinned SHA-256 before it is installed.
 
+- Microsoft Visual C++ runtime (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll` in `runtimes/win-x64/native`,
+  bundled), which the native runtime needs on PCs without the redistributable: Microsoft Corporation, redistributable
+  under the Microsoft Visual Studio license terms.
+
 - transcribe.cpp 0.3.1: the transcribe.cpp authors, MIT. https://github.com/handy-computer/transcribe.cpp
   The plugin downloads the `transcribe-native-0.3.1-windows-x86_64-cpu-vulkan` release archive and keeps its DLLs,
   `contract.json` and the license texts in its `licenses` folder.

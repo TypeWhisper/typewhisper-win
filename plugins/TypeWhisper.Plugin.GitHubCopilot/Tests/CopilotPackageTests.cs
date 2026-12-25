@@ -40,7 +40,7 @@ public sealed class CopilotPackageTests
             await using (var package = await PortablePluginPackage.LoadAsync(PackageSource, host, new(1, 3, 0)))
             {
                 var plugin = package.Plugin;
-                Assert.Equal("1.1.7", plugin.PluginVersion);
+                Assert.Equal("1.1.8", plugin.PluginVersion);
                 Assert.Equal(new Version(1, 1, 7, 0), plugin.GetType().Assembly.GetName().Version);
                 var llm = Assert.IsAssignableFrom<ILlmProviderPlugin>(plugin);
                 Assert.Equal("GitHub Copilot", llm.ProviderName);
