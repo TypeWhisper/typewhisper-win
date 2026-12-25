@@ -59,14 +59,14 @@ internal sealed partial class LocalDictationSession
 
     /// <summary>
     /// The field the dictation started in, offered to an engine that may receive text. A workflow that sends the text to
-    /// another app or to an action, a plugin that delivers into its app and the setup test window offer none. Asked under the lease, right
+    /// another app or to an action, a plugin that delivers into its app and TypeWhisper's own windows offer none. Asked under the lease, right
     /// before the stream opens, so a text-policy change during the wait for the gate applies.
     /// </summary>
     private IDictationFieldReader? DictationFieldFor(string selection)
     {
         if (PluginRuntime.TranscriptionPromptRefusal(selection) is not null || TargetAppAtStart is not null
             || !string.IsNullOrWhiteSpace(_workflowAtStart?.TargetActionPluginId) || _targetPlugin is not null
-            || _setupOutputAtStart is not null || _target == IntPtr.Zero) return null;
+            || StaysInTypeWhisper || _target == IntPtr.Zero) return null;
         return new DictationFieldReader(_target, _targetProcessId);
     }
 

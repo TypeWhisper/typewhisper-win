@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Presentation;
@@ -19,6 +20,8 @@ public sealed class HomeView : UserControl
     private IReadOnlyList<TranscriptionRecord> _records = [];
     private bool _loading;
     private bool _refreshAgain;
+    private DictationPageOutput? _dictated;
+    private string? _announced;
     private string? _loadError;
     internal event Action<string>? NavigateRequested;
     // Asks to open one transcription in History; carries its record id.
@@ -48,10 +51,12 @@ public sealed class HomeView : UserControl
         _noticeTimer.Tick += (_, _) => ShowNotice("");
     }
 
-    internal void Connect(HistoryReader reader, Func<string> dictationShortcut)
+    internal void Connect(HistoryReader reader, Func<string> dictationShortcut, DictationPageOutput dictated)
     {
         _reader = reader;
         _shortcut = dictationShortcut;
+        _dictated = dictated;
+        dictated.Changed += () => DispatcherQueue.TryEnqueue(() => { if (IsLoaded) Render(); });
     }
 
     internal void Present()
@@ -78,6 +83,7 @@ public sealed class HomeView : UserControl
                 changed |= !records.SequenceEqual(_records);
                 _records = records;
                 _loadError = null;
+                _dictated?.ClearIfDeleted(records);
             } while (_refreshAgain);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _loadError = Loc.T("Recent activity could not be loaded from local history."); changed = true; }
@@ -87,7 +93,17 @@ public sealed class HomeView : UserControl
 
     private void Render()
     {
+        // Without its button Windows gives the focus to the search field, and with a text field in use nothing is
+        // dictated on this page.
+        var focused = Look.HasFocus(_body);
+        Build();
+        if (focused) (FocusManager.FindFirstFocusableElement(_body) as Control)?.Focus(FocusState.Programmatic);
+    }
+
+    private void Build()
+    {
         _body.Children.Clear();
+        if (_dictated?.Latest is { } dictated) _body.Children.Add(Dictated(dictated, _dictated.Saved));
         if (_loadError is not null)
         {
             _body.Children.Add(Text(_loadError, 13, true));
@@ -126,6 +142,26 @@ public sealed class HomeView : UserControl
         open.Click += (_, _) => OpenRecordRequested?.Invoke(record.Id);
         menu.Items.Add(open);
         return menu;
+    }
+
+    // The dictation that was spoken on this page, in full. History can be off, then this is the only place it is.
+    private Border Dictated(TranscriptionRecord record, bool saved)
+    {
+        var panel = new StackPanel { Spacing = 12 };
+        var heading = Text(Loc.T("Your dictation"), 15); heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
+        panel.Children.Add(heading);
+        var text = Text(record.DisplayText, 15);
+        text.IsTextSelectionEnabled = true;
+        AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
+        if (_announced != record.Id) { _announced = record.Id; text.Loaded += (_, _) => Look.Announce(text); }
+        panel.Children.Add(text);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        actions.Children.Add(Button(Loc.T("Copy"), () => Copy(record)));
+        if (saved) actions.Children.Add(Button(Loc.T("Open in History"), () => OpenRecordRequested?.Invoke(record.Id)));
+        else actions.Children.Add(Button(Loc.T("Remove"), () => _dictated?.Clear()));
+        panel.Children.Add(actions);
+        return Card(panel);
     }
 
     private Border GettingStarted()
