@@ -48,6 +48,9 @@ public static partial class HistoryFolderSync
             foreach (var file in files) Add(file);
         }
 
+        /// <summary>Entries whose deletion is in the folder, but dated slightly ahead and not applied yet.</summary>
+        public HashSet<Guid> HeldDeletions { get; } = [];
+
         /// <summary>The changes that count now.</summary>
         public List<HistorySyncOperation> Operations { get; } = [];
         public IEnumerable<KeyValuePair<Guid, FolderEntry>> Entries => _entries;
@@ -56,7 +59,11 @@ public static partial class HistoryFolderSync
         {
             // Changes dated implausibly far ahead would win every later conflict, and a deletion would remove the entry
             // everywhere. They are ignored, and not marked as read, until the local clock reaches them.
-            if (!IsPlausible(operation, _now)) return;
+            if (!IsPlausible(operation, _now))
+            {
+                if (operation.Kind == "delete" && !ChangeDate.IsFarAhead(operation.UpdatedAt, _now)) HeldDeletions.Add(RecordUuid(operation.ItemId)!.Value);
+                return;
+            }
             Operations.Add(operation);
             // This only says that nobody used the Inbox for the entry on this PC, so it never outranks a real state.
             if (operation.HistoryInbox?.State == "none" && operation.DeviceId == _ownDeviceId) return;

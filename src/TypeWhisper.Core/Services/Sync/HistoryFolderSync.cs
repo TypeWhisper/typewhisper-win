@@ -107,7 +107,10 @@ public static partial class HistoryFolderSync
         var exported = new Dictionary<string, string>(state.ExportedVersions, StringComparer.Ordinal);
         var known = records;
         records = DateAfterKnownChanges(records, folder, state);
-        Publish(package, outbox, state, records, audio);
+        Publish(package, outbox, state, records);
+        // The recording of an entry that is on other devices already can go only after the merge, or it would stay in the
+        // folder when the deletion of its entry just arrived.
+        PublishAudio(package, outbox, state, records, audio, id => !exported.ContainsKey(ItemId(id) + "#content"));
         var published = state.ExportedVersions.Where(pair => !exported.TryGetValue(pair.Key, out var version) || version != pair.Value)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         // Only now: a deletion that waited longer than this for the folder still has to reach the other devices.
@@ -115,6 +118,7 @@ public static partial class HistoryFolderSync
             state.ExplicitDeletions.Remove(expired);
         cancellationToken.ThrowIfCancellationRequested();
         var (merged, applied, waiting) = Merge(package, records, folder, outbox, transportDeviceId, state, now, audio);
+        PublishAudio(package, outbox, state, merged ?? records, audio, id => !folder.HeldDeletions.Contains(id));
         if (merged is null && !ReferenceEquals(records, known)) merged = records;
         // What waits is read again on the next pass. Transcripts are not marked: this version does not take them over.
         state.AppliedOperationIds.UnionWith(folder.Operations.Where(operation => operation.HistoryComponent != "transcript" && !waiting.Contains(operation.OperationId))
@@ -149,7 +153,7 @@ public static partial class HistoryFolderSync
         return dated ?? records;
     }
 
-    private static void Publish(string package, Outbox outbox, HistorySyncState state, IReadOnlyList<TranscriptionRecord> records, HistorySyncAudioAccess? audio)
+    private static void Publish(string package, Outbox outbox, HistorySyncState state, IReadOnlyList<TranscriptionRecord> records)
     {
         foreach (var record in records.OrderBy(record => record.Id, StringComparer.Ordinal))
         {
@@ -162,18 +166,23 @@ public static partial class HistoryFolderSync
             if (!local && record.InboxUpdatedAt is null) continue;
             outbox.Send(id, Inbox(record, id));
         }
-        if (audio is not null)
-            foreach (var record in records.Where(record => record.AudioFileName is not null && !AwaitsText(record) && Utc(record.Timestamp) >= Utc(audio.Since)
-                         && (record.OriginDeviceId is null || record.OriginDeviceId == state.HistoryDeviceId)))
-            {
-                var id = SyncId(record);
-                if (state.ExportedVersions.ContainsKey(ItemId(id) + "#audio")) continue;
-                if (PublishAsset(package, id, record, audio) is { } payload) outbox.Send(id, payload);
-            }
         if (state.ExplicitDeletions.Count == 0) return;
         var present = records.Select(SyncId).ToHashSet();
         foreach (var (uuid, deletedAt) in state.ExplicitDeletions.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             if (Guid.TryParse(uuid, out var id)) outbox.SendDeletion(id, deletedAt, isGone: !present.Contains(id));
+    }
+
+    private static void PublishAudio(string package, Outbox outbox, HistorySyncState state, IReadOnlyList<TranscriptionRecord> records,
+        HistorySyncAudioAccess? audio, Func<Guid, bool> includes)
+    {
+        if (audio is null) return;
+        foreach (var record in records.Where(record => record.AudioFileName is not null && !AwaitsText(record) && Utc(record.Timestamp) >= Utc(audio.Since)
+                     && (record.OriginDeviceId is null || record.OriginDeviceId == state.HistoryDeviceId)))
+        {
+            var id = SyncId(record);
+            if (state.ExportedVersions.ContainsKey(ItemId(id) + "#audio") || !includes(id)) continue;
+            if (PublishAsset(package, id, record, audio) is { } payload) outbox.Send(id, payload);
+        }
     }
 
     /// <summary>The date of the last deletion this PC sent for an entry, which later ones have to exceed.</summary>
@@ -430,7 +439,8 @@ public static partial class HistoryFolderSync
                 changed = true;
             }
             // Only here, where a deletion that just arrived has taken its entry already.
-            if (isAlive && audio is not null && current.AudioFileName is not null && entry.Audio is { HistoryAudio: { } shared })
+            if (isAlive && audio is not null && current.AudioFileName is not null && entry.Audio is { HistoryAudio: { } shared }
+                && !folder.HeldDeletions.Contains(id))
                 RestoreAsset(package, current, shared, audio);
             // Not downloaded yet, or not for this PC: keep it for a later pass, also when this PC just described it again.
             if (wantsAudio && current.AudioFileName is null)

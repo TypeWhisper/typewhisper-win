@@ -813,6 +813,36 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         Assert.False(Directory.Exists(Assets));
     }
 
+    // The text went out while the recording could not be read. The deletion arrives in the pass that could send it, or
+    // is already there but dated slightly ahead.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RecordingThatWasNeverSentStaysAwayWhenTheDeletionOfItsEntryArrives(bool isHeldBack)
+    {
+        this["origin"].Entry = Dictation();
+        this["origin"].HasRecording = false;
+        Sync("origin", 0); Sync("other", 0.1);
+        this["origin"].HasRecording = true;
+        Delete("other", isHeldBack ? 9 : 1);
+        Sync("other", 1);
+        Sync("origin", 2);
+        Assert.False(Directory.Exists(Assets));
+        Assert.DoesNotContain(Files, file => Is(file, "audio"));
+        AssertEverywhere("missing", "origin", "other");
+        Assert.False(Directory.Exists(Assets));
+    }
+
+    [Fact]
+    public void RecordingThatCouldNotBeReadAtFirstIsSentLater()
+    {
+        this["origin"].Entry = Dictation();
+        this["origin"].HasRecording = false;
+        Sync("origin", 0); Sync("other", 0.1);
+        this["origin"].HasRecording = true;
+        AssertEverywhere("x,open,audio", "origin", "other");
+    }
+
     [Fact]
     public void AudioRememberedByAnEarlierVersionIsNotSentAgain()
     {
