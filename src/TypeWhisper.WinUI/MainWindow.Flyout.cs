@@ -45,10 +45,13 @@ public sealed partial class MainWindow
         else OpenFlyout(target, ResolveInvocationDisplayArea());
     }
 
-    private void OpenFlyout(PasteTarget? target, DisplayArea area, string? message = null)
+    /// <summary>A start by hand opens the small window. News about this version still opens beside it.</summary>
+    internal void OpenFlyoutAtStart() => OpenFlyout(_foregroundHistory?.LastTarget, ResolveInvocationDisplayArea(), keepNews: true);
+
+    private void OpenFlyout(PasteTarget? target, DisplayArea area, string? message = null, bool keepNews = false)
     {
         if (_closing || _profileRestoreClosing) return;
-        SuppressStartupWhatsNewForNavigation();
+        if (!keepNews) SuppressStartupWhatsNewForNavigation();
         var flyout = _flyout ??= CreateFlyout();
         _flyoutTarget = target;
         _stage?.Hide();

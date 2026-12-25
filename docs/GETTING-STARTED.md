@@ -77,7 +77,10 @@ close it. It shows whether you can dictate, the workflow for the next dictation,
 the language, the microphone and your latest dictations. Type to search your
 dictations, the settings and commands. With a dictation selected, Enter inserts
 it into the app you were using, Ctrl+C copies it and Ctrl+Enter opens it in
-History. Ctrl+1 to Ctrl+9 insert the numbered dictations. If the icon is hidden,
+History. Ctrl+1 to Ctrl+9 insert the numbered dictations.
+
+The small window also opens when you start TypeWhisper yourself. A start with
+Windows and the restart after an app update stay quiet. If the icon is hidden,
 start TypeWhisper again, use the **Recent transcriptions** shortcut, or press
 Win+B and Enter on the icon.
 

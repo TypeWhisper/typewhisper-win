@@ -214,7 +214,7 @@ public partial class App : Application
         // Machine policy is read before setup, stores and plugins so none of them decide without it.
         WinUIManagedPolicy.Initialize();
         var setup = new TypeWhisper.Presentation.SetupPreferencesStore(WinUIProfile.DataPath("setup.json"));
-        var presentation = TypeWhisper.Presentation.StartupPresentationPolicy.Resolve(request, setup.Current.Completed);
+        var presentation = TypeWhisper.Presentation.StartupPresentationPolicy.Resolve(request, setup.Current.Completed, WindowsApplicationUpdates.RestartedAfterUpdate);
         if (presentation == TypeWhisper.Presentation.StartupPresentation.RequestedDestination) _activations.Add(request);
         var news = new TypeWhisper.Presentation.WhatsNewPreferencesStore(WinUIProfile.DataPath("whats-new.json"));
         var newsSession = new TypeWhisper.Presentation.WhatsNewSession(news, request, setup.Current.Completed, WhatsNewWindow.ContentVersion,
@@ -280,6 +280,7 @@ public partial class App : Application
         // A destination such as Settings or History opens now, while models and plugins load. Files, shares,
         // account callbacks and errors wait for the initialized session, and so does any request queued behind them.
         _navigationReady = true;
+        if (presentation == TypeWhisper.Presentation.StartupPresentation.SmallWindow) _window.OpenFlyoutAtStart();
         DrainActivations();
         // Modules can now show windows and read the policy keys they declared; dictation may still be loading.
         _window.CompleteModuleStartup();
@@ -397,7 +398,8 @@ public partial class App : Application
             if (_restartAfterProfileRestore)
             {
                 _mainInstance?.UnregisterKey();
-                var reason = AppInstance.Restart("");
+                // The app starts itself again, so no window opens as for a start by hand.
+                var reason = AppInstance.Restart("--minimized");
                 ShowProfileFailure(Loc.T("Settings were restored. Reopen TypeWhisper to use them."), reason.ToString());
                 return;
             }
@@ -588,8 +590,9 @@ public partial class App : Application
                     AppDiagnostics.Write("app.update.apply-declined");
                 }
                 // Restart the same host only after all profile writers and native owners have drained.
-                // On success this API terminates the process; returning means restart failed.
-                var reason = AppInstance.Restart("");
+                // On success this API terminates the process; returning means restart failed. No window opens as for
+                // a start by hand.
+                var reason = AppInstance.Restart("--minimized");
                 var message = Loc.T("Automatic restart failed. Close and reopen TypeWhisper to apply the plugin update.");
                 ShowProfileFailure(message, reason.ToString());
                 return message;
