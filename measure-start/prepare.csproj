@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><TreatWarningsAsErrors>false</TreatWarningsAsErrors><GenerateDocumentationFile>false</GenerateDocumentationFile><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup><ProjectReference Include="../src/TypeWhisper.PluginHost/TypeWhisper.PluginHost.csproj" /><ProjectReference Include="../src/TypeWhisper.Presentation/TypeWhisper.Presentation.csproj" /><ProjectReference Include="../plugins/TypeWhisper.Plugin.ParakeetCtc/TypeWhisper.Plugin.ParakeetCtc.csproj" /></ItemGroup>
+</Project>
