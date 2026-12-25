@@ -17,7 +17,9 @@ public sealed partial class MainWindow
             State = () => _dictation.OverlayState,
             Level = () => _dictation.IsRecording ? _dictation.CurrentLevel : 0,
             Text = () => _dictation.LivePreviewText,
-            Workflow = () => _dictation.WorkflowNameAtStart,
+            Workflows = () => new(_dictation.WorkflowChoice.ChosenId is null ? _dictation.WorkflowNameAtStart : _dictation.WorkflowChoice.StartName,
+                StageWorkflows(_dictation.WorkflowChoice.Workflows), _dictation.WorkflowChoice.ChosenId),
+            ChooseWorkflow = id => _dictation.ChooseWorkflow(id),
             EscapeCancels = () => EscapeCancelTarget is not null,
             Stop = FinishDictationFromTray,
             Cancel = () => CanCancelProcessing ? async () => await CancelProcessingAsync() : null
@@ -51,18 +53,32 @@ public sealed partial class MainWindow
     private void ShowStagePreview()
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        string? chosen = null;
         _stagePreview ??= new DictationStageWindow(new()
         {
             State = () => new(DictationPhase.Recording, clock.Elapsed, "", ""),
             Level = () => SampleLevel(clock.Elapsed.TotalSeconds),
             Text = () => Loc.T("This is where your words appear while you speak."),
-            Workflow = () => null,
+            Workflows = () => new(null, _previewWorkflows, chosen),
+            ChooseWorkflow = id => chosen = id,
             EscapeCancels = () => true,
             Stop = () => { HideOverlayPreview(); UpdateOverlayControls(); },
             Cancel = () => null
         });
+        _previewWorkflows = PreviewWorkflows();
         UpdateStage(_stagePreview, _transcriptPreviewEnabled);
     }
+
+    private IReadOnlyList<StageWorkflow> _previewWorkflows = [];
+
+    // The user's own workflows, so the sample looks like a dictation. An unreadable list is reported on its page.
+    private static IReadOnlyList<StageWorkflow> PreviewWorkflows()
+    {
+        try { return StageWorkflows(new ManualWorkflowStore(WinUIProfile.DataPath("workflows.json")).Read().Where(workflow => workflow.IsEnabled)); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return []; }
+    }
+
+    private static StageWorkflow[] StageWorkflows(IEnumerable<TypeWhisper.Core.Models.Workflow> workflows) => workflows.Select(workflow => new StageWorkflow(workflow.Id, workflow.Name)).ToArray();
 
     // Words of different length and loudness with short pauses between them.
     private static float SampleLevel(double seconds)
