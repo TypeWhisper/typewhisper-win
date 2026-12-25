@@ -56,6 +56,16 @@ public partial class WhisperCppPluginTests
         Assert.Equal(expectedOrder, order);
     }
 
+    [Theory]
+    [InlineData(TranscriptionAccelerationPreference.Auto, true, RuntimeLibrary.Cuda, RuntimeLibrary.Vulkan, RuntimeLibrary.Cpu)]
+    [InlineData(TranscriptionAccelerationPreference.Auto, false, RuntimeLibrary.Cuda, RuntimeLibrary.Cpu)]
+    [InlineData(TranscriptionAccelerationPreference.AmdVulkan, false, RuntimeLibrary.Vulkan)]
+    public void AutoLeavesVulkanOutWhenNoGraphicsDriverInstalledIt(
+        TranscriptionAccelerationPreference preference,
+        bool vulkanInstalled,
+        params RuntimeLibrary[] expectedOrder) =>
+        Assert.Equal(expectedOrder, WhisperCppPlugin.GetLoadableRuntimeOrder(preference, vulkanInstalled));
+
     [Fact]
     public void CudaRuntimePackage_IsReferencedAndRequiredInPluginOutput()
     {
