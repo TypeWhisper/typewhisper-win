@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  granite_new:
+  update_only:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -30,13 +30,16 @@ jobs:
           function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
           function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
           function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
-          setup C:\fix com.typewhisper.granite-speech granite-4.0-1b-speech
-          use C:\fix com.typewhisper.granite-speech C:\new.zip
-          ./measure-start/engine.ps1 -App C:\fix -Label 'new package' -Engine granite-speech -Model granite-4.0-1b-speech -States hide
-          $ErrorActionPreference = 'Continue'; ./measure-start/granite-try.ps1 -States hide
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001 } -MaxEvents 6 -ErrorAction SilentlyContinue | ForEach-Object { "== event $($_.TimeCreated) $($_.Message -replace '\s+', ' ')" }
-          Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Filter setup.log | ForEach-Object { Get-Content $_.FullName -Tail 15 | ForEach-Object { "== log $_" } }
-  granite_published_cpu:
+          function marker { Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Force -Filter .setup-complete | ForEach-Object { "== marker $(Get-Content $_.FullName) $($_.LastWriteTime.ToString('HH:mm:ss'))" } }
+          $p = 'com.typewhisper.granite-speech'; $m = 'granite-4.0-1b-speech'
+          setup C:\fix $p $m
+          ./measure-start/engine.ps1 -App C:\fix -Label 'published package, Auto' -Engine granite-speech -Model $m -States show
+          marker
+          use C:\fix $p C:\new.zip
+          ./measure-start/engine.ps1 -App C:\fix -Label 'updated to the new package, no new setup' -Engine granite-speech -Model $m -States show -Same
+          marker
+          $ErrorActionPreference = 'Continue'; ./measure-start/granite-try.ps1 -States show
+  switch_to_cpu:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -57,9 +60,15 @@ jobs:
           function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
           function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
           function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
-          setup C:\fix com.typewhisper.granite-speech granite-4.0-1b-speech
-          prep --set C:\fix\Data com.typewhisper.granite-speech device Cpu
-          ./measure-start/engine.ps1 -App C:\fix -Label 'published package, device CPU' -Engine granite-speech -Model granite-4.0-1b-speech -States show
+          function marker { Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Force -Filter .setup-complete | ForEach-Object { "== marker $(Get-Content $_.FullName) $($_.LastWriteTime.ToString('HH:mm:ss'))" } }
+          $p = 'com.typewhisper.granite-speech'; $m = 'granite-4.0-1b-speech'
+          setup C:\fix $p $m
+          ./measure-start/engine.ps1 -App C:\fix -Label 'published package, Auto' -Engine granite-speech -Model $m -States show
+          marker
+          prep --set C:\fix\Data $p device Cpu
+          ./measure-start/engine.ps1 -App C:\fix -Label 'published package, switched to CPU' -Engine granite-speech -Model $m -States show
+          marker
+          ./measure-start/engine.ps1 -App C:\fix -Label 'published package, CPU, removed and set up again' -Engine granite-speech -Model $m -States show -Delete
+          marker
           $ErrorActionPreference = 'Continue'
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001 } -MaxEvents 6 -ErrorAction SilentlyContinue | ForEach-Object { "== event $($_.TimeCreated) $($_.Message -replace '\s+', ' ')" }
-          Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Filter setup.log | ForEach-Object { Get-Content $_.FullName -Tail 15 | ForEach-Object { "== log $_" } }
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -MaxEvents 6 -ErrorAction SilentlyContinue | ForEach-Object { "== event $($_.TimeCreated) $(($_.Message -replace '\s+', ' ').Substring(0, 200))" }
