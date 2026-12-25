@@ -369,6 +369,39 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
         await AssertEverywhere(stores, states, Start.AddSeconds(20), ["word off"]);
     }
 
+    // The deletion is never sent, so only the state that was taken over shows what the new entry has to outrank.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EntryDeletedAndAddedAgainBetweenTwoPassesReachesEveryDevice(bool snippet)
+    {
+        var ahead = snippet ? new Store(Text("word", Start.AddMinutes(3))) : new Store(Term("word", Start.AddMinutes(3)));
+        var stores = new Dictionary<string, Store> { ["ahead"] = ahead, ["pc"] = new(), ["third"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State);
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start);
+
+        var pc = stores["pc"]; pc.Clear();
+        if (snippet) pc.Texts.Add(Text("word", Start.AddSeconds(10)) with { IsEnabled = false });
+        else pc.Entries.Add(Term("word", Start.AddSeconds(10)) with { IsEnabled = false });
+        await AssertEverywhere(stores, states, Start.AddSeconds(20), ["word off"]);
+    }
+
+    [Fact]
+    public async Task EntryFromAnOldFileDoesNotOutbidTheNewerState()
+    {
+        var stores = new Dictionary<string, Store> { ["pc"] = new(Term("word", Start)), ["mac"] = new() };
+        var states = stores.Keys.ToDictionary(device => device, State);
+        foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start);
+        stores["mac"].Entries[0] = stores["mac"].Entries[0] with { IsEnabled = false, UpdatedAt = Start.AddMinutes(1) };
+        await Sync(stores["mac"], states["mac"], Start.AddMinutes(1)); await Sync(stores["pc"], states["pc"], Start.AddMinutes(2));
+
+        // Someone puts back the dictionary file of yesterday.
+        stores["pc"].Entries[0] = Term("word", Start) with { CaseSensitive = true };
+        for (var minute = 3; minute < 5; minute++)
+            foreach (var device in stores.Keys) await Sync(stores[device], states[device], Start.AddMinutes(minute));
+        Assert.Equal(["word off"], stores["mac"].States);
+    }
+
     // Otherwise a device that was off for a while would bring back what was deleted in the meantime.
     [Fact]
     public async Task EntryAddedBeforeTheDeletionWasReceivedDoesNotOutbidIt()

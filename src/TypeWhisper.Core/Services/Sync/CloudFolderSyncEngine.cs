@@ -1024,7 +1024,10 @@ public static partial class CloudFolderSyncEngine
 
             var record = records[operation.ItemId];
             var sent = known.Where(change => change.DeviceId == state.DeviceId);
-            var newest = Newest(sent.Concat(known.Where(change => change.Kind == CloudFolderSyncOperationKind.Delete)));
+            // An entry deleted and added again between two passes no longer shows which state it replaces. One that is
+            // older than the last pass was not changed since, but came back with an old file.
+            var isFromNow = record.UpdatedAt >= state.LastSyncAt;
+            var newest = Newest(known.Where(change => isFromNow || change.DeviceId == state.DeviceId || change.Kind == CloudFolderSyncOperationKind.Delete));
             if (newest is not null && (record.UpdatedAt < newest.UpdatedAt ||
                 record.UpdatedAt == newest.UpdatedAt && newest.Kind == CloudFolderSyncOperationKind.Delete) && IsChangedHere(record))
             {
