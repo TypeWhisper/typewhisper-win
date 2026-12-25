@@ -1,0 +1,61 @@
+name: Use the local language models in one process (temporary)
+on:
+  push:
+    branches: [seofood/measure-llama]
+permissions:
+  contents: read
+jobs:
+  use:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [published, branch, answers, onnx]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet build measure-start/prepare.csproj -c Release -v q
+      - if: matrix.part == 'branch' || matrix.part == 'answers'
+        shell: pwsh
+        run: |
+          foreach ($p in 'GemmaLocal=com.typewhisper.gemma-local', 'LocalLlm=com.typewhisper.local-llm-llamacpp') {
+            $name, $id = $p.Split('=')
+            dotnet restore "plugins/TypeWhisper.Plugin.$name/TypeWhisper.Plugin.$name.csproj"
+            dotnet build "plugins/TypeWhisper.Plugin.$name/portable.proj" -c Release -v q
+            Compress-Archive -Path "plugins/TypeWhisper.Plugin.$name/bin/Release/portable-host/Plugins/$id/*" -DestinationPath "C:\$id.zip"
+          }
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
+          function new { foreach ($id in $g, $l) { prep --install C:\profile $id "C:\$id.zip" } }
+          $g = 'com.typewhisper.gemma-local'; $l = 'com.typewhisper.local-llm-llamacpp'; $s = 'com.typewhisper.supertonic-tts'; $n = 'com.typewhisper.nemotron-diarization'
+          $part = '${{ matrix.part }}'
+          if ($part -eq 'onnx') {
+            Add-Type -AssemblyName System.Speech
+            $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; $names = @($voice.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name })
+            $voice.SetOutputToWaveFile('C:\two.wav', (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')))
+            foreach ($round in 1, 2) {
+              $voice.SelectVoice($names[0]); $voice.Speak('Good morning, I would like to talk about the plan for the next week.')
+              $voice.SelectVoice($names[-1]); $voice.Speak('That sounds good to me, let us begin with the first point on the list.')
+            }
+            $voice.Dispose()
+            prep C:\profile 1 $s $n
+            ./measure-start/host.ps1 'speech output first' $s, $n, $s
+            ./measure-start/host.ps1 'speaker detection first' $n, $s, $n
+          } elseif ($part -eq 'answers') {
+            $env:PROMPTS = '1'
+            prep C:\profile 1 $g $l
+            ./measure-start/host.ps1 'published, Gemma alone' $g
+            new
+            ./measure-start/host.ps1 'branch, Gemma alone' $g
+          } else {
+            prep C:\profile 1 $g $l; if ($part -eq 'branch') { new }
+            ./measure-start/host.ps1 "$part, Gemma first" $g, $l, $g
+            ./measure-start/host.ps1 "$part, local LLM first" $l, $g, $l
+            ./measure-start/host.ps1 "$part, Gemma first, then disabled" $g, $l, "-$g", $l
+          }
+          exit 0
