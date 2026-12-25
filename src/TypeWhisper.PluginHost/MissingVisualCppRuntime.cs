@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.InteropServices;
 using TypeWhisper.Core;
 
 namespace TypeWhisper.PluginHost;
@@ -21,13 +22,14 @@ internal static class MissingVisualCppRuntime
 
     /// <summary>Returns the exception in <paramref name="error"/>'s chain that reports the failed load.</summary>
     internal static Exception? Find(Exception error) =>
-        OperatingSystem.IsWindows() ? Find(error, Environment.SystemDirectory) : null;
+        OperatingSystem.IsWindows() ? Find(error, IsAvailable) : null;
 
-    internal static Exception? Find(Exception error, string systemDirectory) =>
-        AppControlBlock.Search(error, IsFailedLoad) is { } failure
-        && RuntimeFiles.Any(name => !File.Exists(Path.Join(systemDirectory, name)))
-            ? failure
-            : null;
+    internal static Exception? Find(Exception error, Func<string, bool> isAvailable) =>
+        AppControlBlock.Search(error, IsFailedLoad) is { } failure && !RuntimeFiles.All(isAvailable) ? failure : null;
+
+    // Called in the process that ran the plugin. Windows finds a file by its name when it is installed or when the
+    // plugin has loaded its own copy; then another file is missing, such as the Vulkan loader of a graphics driver.
+    private static bool IsAvailable(string file) => NativeLibrary.TryLoad(file, out _);
 
     private static bool IsFailedLoad(Exception error) =>
         error is DllNotFoundException
