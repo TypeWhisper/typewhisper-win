@@ -183,7 +183,7 @@ public sealed partial class HistoryView : UserControl
     {
         if (_dictated.Latest is not { } latest) { _follow = true; await RefilterAsync(); return; }
         if (_editing || _group is not null) { await RefilterAsync(); return; }
-        if (_dictated.Saved) { Reveal(latest.Id); return; }
+        if (_dictated.Saved) { Notify(""); Reveal(latest.Id); return; }
         _selection.Clear(); _selection.Add(latest.Id);
         _anchor = latest.Id; _follow = false; _detailMode = "final";
         await RefilterAsync();
@@ -427,6 +427,8 @@ public sealed partial class HistoryView : UserControl
     {
         _rows[row.Id] = row;
         row.Unloaded += (_, _) => { if (!row.IsLoaded && _rows.GetValueOrDefault(row.Id) == row) _rows.Remove(row.Id); };
+        // The same rows come back when the user returns from another page.
+        row.Loaded += (_, _) => { if (_rows.TryAdd(row.Id, row)) row.Selected = IsSelected(row.Id); };
         row.Selected = IsSelected(row.Id);
         return row;
     }
