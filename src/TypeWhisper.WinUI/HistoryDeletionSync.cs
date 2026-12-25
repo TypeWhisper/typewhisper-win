@@ -17,7 +17,12 @@ internal static class HistoryDeletionSync
             var current = state();
             if (!current.Enabled || dates.Count == 0) return;
             var deletions = new Dictionary<string, DateTime>(current.ExplicitDeletions, StringComparer.Ordinal);
-            foreach (var (id, deletedAt) in dates) deletions[HistoryFolderSync.SyncId(id).ToString()] = deletedAt;
+            foreach (var (id, deletedAt) in dates)
+            {
+                // An entry that came back after a deletion is deleted again only by a newer one.
+                var syncId = HistoryFolderSync.SyncId(id);
+                deletions[syncId.ToString()] = ChangeDate.Next(deletedAt, HistoryFolderSync.LastDeletion(current, syncId));
+            }
             save(current with { ExplicitDeletions = deletions });
         };
         return actions;

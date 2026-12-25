@@ -58,8 +58,10 @@ public sealed record HistorySyncResult(IReadOnlyList<TranscriptionRecord>? Recor
 /// Synchronizes History text and Inbox state through the shared cloud folder, in the operation format of the
 /// macOS app: one write-once JSON file per component change, newest change wins per component, and only
 /// explicit deletions propagate. Audio of new entries is exchanged as write-once WAV assets when enabled.
+/// A deletion also outranks older changes that arrive after it. Text or transcript edited after the deletion keep the
+/// entry or bring it back; Inbox and audio alone do neither.
 /// </summary>
-public static class HistoryFolderSync
+public static partial class HistoryFolderSync
 {
     /// <summary>The only History generation macOS applies.</summary>
     public const string Generation = "history-v1";
@@ -98,83 +100,83 @@ public static class HistoryFolderSync
             CloudFolderSyncFiles.EnsureNotLinked(directory);
         Directory.CreateDirectory(ownOperations);
         WriteDevice(package, transportDeviceId, state.HistoryDeviceId, deviceName, appVersion, now);
-        foreach (var expired in state.ExplicitDeletions.Where(pair => now - pair.Value > DeletionRetention).Select(pair => pair.Key).ToArray())
-            state.ExplicitDeletions.Remove(expired);
+        ReadDevices(package, state);
+        var folder = new FolderContents(transportDeviceId, ReadOperations(Path.Join(package, "ops"), cancellationToken, cache), now);
+        var outbox = new Outbox(ownOperations, transportDeviceId, state, folder, now);
 
         var exported = new Dictionary<string, string>(state.ExportedVersions, StringComparer.Ordinal);
-        var written = Publish(package, ownOperations, transportDeviceId, state, records, now, audio);
+        var known = records;
+        records = DateAfterKnownChanges(records, folder, state);
+        Publish(package, outbox, state, records, audio);
         var published = state.ExportedVersions.Where(pair => !exported.TryGetValue(pair.Key, out var version) || version != pair.Value)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+        // Only now: a deletion that waited longer than this for the folder still has to reach the other devices.
+        foreach (var expired in state.ExplicitDeletions.Where(pair => now - pair.Value > DeletionRetention).Select(pair => pair.Key).ToArray())
+            state.ExplicitDeletions.Remove(expired);
         cancellationToken.ThrowIfCancellationRequested();
-        ReadDevices(package, state);
-        // Changes dated implausibly far ahead would win every later conflict, and a deletion would remove the entry
-        // everywhere. They are ignored, and not marked as read, until the local clock reaches them.
-        var operations = ReadOperations(Path.Join(package, "ops"), cancellationToken, cache)
-            .Where(operation => IsPlausible(operation, now)).ToList();
-        var (merged, applied, deferred) = Merge(package, records, operations, transportDeviceId, state, audio);
-        // Audio still downloading from the cloud provider is retried on the next pass.
-        state.AppliedOperationIds.UnionWith(operations.Select(operation => operation.OperationId).Where(id => !deferred.Contains(id)));
+        var (merged, applied, waiting) = Merge(package, records, folder, outbox, transportDeviceId, state, now, audio);
+        if (merged is null && !ReferenceEquals(records, known)) merged = records;
+        // What waits is read again on the next pass. Transcripts are not marked: this version does not take them over.
+        state.AppliedOperationIds.UnionWith(folder.Operations.Where(operation => operation.HistoryComponent != "transcript" && !waiting.Contains(operation.OperationId))
+            .Select(operation => operation.OperationId));
         state.LastSyncAt = now;
-        return new HistorySyncResult(applied > 0 ? merged : null, written, applied) { Published = published };
+        return new HistorySyncResult(merged, outbox.Written, applied) { Published = published };
     }
 
     // Publishing --------------------------------------------------------------------------------
 
-    private static int Publish(string package, string directory, string deviceId, HistorySyncState state, IReadOnlyList<TranscriptionRecord> records,
-        DateTime now, HistorySyncAudioAccess? audio)
+    /// <summary>
+    /// Dates a text edited here after the deletions of its entry this PC knows, or the edit would lose against one from a
+    /// clock that runs ahead. An unknown deletion is not outbid: it can have been made while this PC was off.
+    /// </summary>
+    private static IReadOnlyList<TranscriptionRecord> DateAfterKnownChanges(IReadOnlyList<TranscriptionRecord> records, FolderContents folder, HistorySyncState state)
     {
-        var written = 0;
-        var prefix = new DateTimeOffset(now).ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
-        void Write(HistorySyncOperation operation, string stateKey, string version)
+        TranscriptionRecord[]? dated = null;
+        for (var i = 0; i < records.Count; i++)
         {
-            if (state.ExportedVersions.TryGetValue(stateKey, out var exported) && exported == version) return;
-            WriteJson(operation, Path.Combine(directory, $"{prefix}-{operation.OperationId}.json"));
-            state.ExportedVersions[stateKey] = version;
-            written++;
+            var record = records[i];
+            // Unknown entries are new, and unchanged ones keep their date.
+            if (record.ContentUpdatedAt is not { } editedAt || !state.ExportedVersions.TryGetValue(ItemId(SyncId(record)) + "#content", out var exported)
+                || exported == Version(editedAt)) continue;
+            var deletion = folder.KnownDeletion(SyncId(record), state);
+            // An earlier pass can have sent the edit and ended before it was saved here with its new date.
+            var sent = folder.NewestOwnText(SyncId(record));
+            if ((sent?.UpdatedAt > deletion?.UpdatedAt ? sent : deletion ?? sent) is not { } newest || TextDate(record) > newest.UpdatedAt) continue;
+            var isSent = newest.HistoryContent is { } content && content.RawTranscript == record.RawText && ShownText(content) == record.FinalText;
+            dated ??= [.. records];
+            dated[i] = record with { ContentUpdatedAt = isSent ? newest.UpdatedAt : newest.UpdatedAt.AddMilliseconds(1) };
         }
+        return dated ?? records;
+    }
+
+    private static void Publish(string package, Outbox outbox, HistorySyncState state, IReadOnlyList<TranscriptionRecord> records, HistorySyncAudioAccess? audio)
+    {
         foreach (var record in records.OrderBy(record => record.Id, StringComparer.Ordinal))
         {
+            // Entries without their text wait for it and send nothing.
+            if (AwaitsText(record)) continue;
             var id = SyncId(record);
-            var item = ItemId(id);
-            // Placeholders wait for their content from the originating device.
-            if (record.ContentUpdatedAt == DateTime.UnixEpoch) continue;
-            var content = Content(record, id, state.HistoryDeviceId);
-            Write(Upsert(deviceId, item, "content", content.UpdatedAt) with { HistoryContent = content }, item + "#content", Version(content.UpdatedAt));
+            if (!IsEmpty(record.RawText, record.FinalText, record.EngineUsed)) outbox.Send(id, Content(record, id, state.HistoryDeviceId));
             // The originating device owns the Inbox state of its entries until someone here changes it.
             var local = record.OriginDeviceId is null || record.OriginDeviceId == state.HistoryDeviceId;
             if (!local && record.InboxUpdatedAt is null) continue;
-            var inbox = Inbox(record, id);
-            Write(Upsert(deviceId, item, "inbox", inbox.UpdatedAt) with { HistoryInbox = inbox }, item + "#inbox", Version(inbox.UpdatedAt));
+            outbox.Send(id, Inbox(record, id));
         }
         if (audio is not null)
             foreach (var record in records.Where(record => record.AudioFileName is not null && Utc(record.Timestamp) >= Utc(audio.Since)
                          && (record.OriginDeviceId is null || record.OriginDeviceId == state.HistoryDeviceId)))
             {
                 var id = SyncId(record);
-                var item = ItemId(id);
-                if (state.ExportedVersions.ContainsKey(item + "#audio")) continue;
-                if (PublishAsset(package, id, record, audio) is not { } payload) continue;
-                Write(Upsert(deviceId, item, "audio", payload.UpdatedAt) with { HistoryAudio = payload }, item + "#audio", payload.Sha256);
+                if (state.ExportedVersions.ContainsKey(ItemId(id) + "#audio")) continue;
+                if (PublishAsset(package, id, record, audio) is { } payload) outbox.Send(id, payload);
             }
-        foreach (var (uuid, recordedAt) in state.ExplicitDeletions.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-        {
-            // Saving the state rounds this time; the version must be the same before and after.
-            var deletedAt = CloudFolderSyncTime.Round(recordedAt);
-            var item = "history:" + uuid;
-            Write(new HistorySyncOperation
-            {
-                OperationId = Guid.NewGuid().ToString().ToUpperInvariant(), DeviceId = deviceId, ItemId = item, Kind = "delete",
-                UpdatedAt = deletedAt, DeletedAt = deletedAt, HistoryPayloadVersion = PayloadVersion, HistoryGeneration = Generation
-            }, item + "#delete", Version(deletedAt));
-        }
-        return written;
+        foreach (var (uuid, deletedAt) in state.ExplicitDeletions.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            if (Guid.TryParse(uuid, out var id)) outbox.SendDeletion(id, deletedAt);
     }
 
-    private static HistorySyncOperation Upsert(string deviceId, string itemId, string component, DateTime updatedAt) => new()
-    {
-        OperationId = Guid.NewGuid().ToString().ToUpperInvariant(), DeviceId = deviceId, ItemId = itemId, Kind = "upsert",
-        UpdatedAt = updatedAt, HistoryPayloadVersion = PayloadVersion, HistoryGeneration = Generation, HistoryComponent = component
-    };
+    /// <summary>The date of the last deletion this PC sent for an entry, which later ones have to exceed.</summary>
+    public static DateTime? LastDeletion(HistorySyncState state, Guid id) =>
+        state.ExportedVersions.TryGetValue(ItemId(id) + "#delete", out var version) && CloudFolderSyncTime.TryParse(version, out var deletedAt) ? deletedAt : null;
 
     /// <summary>The content payload macOS expects for a local record.</summary>
     public static HistorySyncContent Content(TranscriptionRecord record, Guid id, string historyDeviceId) => new()
@@ -298,9 +300,13 @@ public static class HistoryFolderSync
             "delete" => operation.DeletedAt is not null,
             "upsert" => operation.HistoryComponent switch
             {
-                "content" => operation.HistoryContent is { } c && Same(c.RecordId, id) && c.RawTranscript is not null && c.FinalText is not null,
+                // Earlier macOS versions could send the empty entry they kept for a text that had not arrived yet.
+                "content" => operation.HistoryContent is { } c && Same(c.RecordId, id) && c.RawTranscript is not null && c.FinalText is not null
+                    && !(IsEmpty(c.RawTranscript, c.FinalText, c.EngineDisplayName) && string.IsNullOrEmpty(c.RenderedDocument)),
                 "inbox" => operation.HistoryInbox is { } i && Same(i.RecordId, id) && !string.IsNullOrWhiteSpace(i.State),
                 "audio" => operation.HistoryAudio is { } a && Same(a.RecordId, id) && a.IsValid,
+                // Only its date matters here: it says that the entry was edited.
+                "transcript" => true,
                 _ => false
             },
             _ => false
@@ -313,77 +319,152 @@ public static class HistoryFolderSync
         CloudFolderSyncFiles.IsPlausible(operation.HistoryInbox?.UpdatedAt, now) &&
         CloudFolderSyncFiles.IsPlausible(operation.HistoryAudio?.UpdatedAt, now);
 
-    private static (List<TranscriptionRecord> Records, int Applied, HashSet<string> Deferred) Merge(string package, IReadOnlyList<TranscriptionRecord> local,
-        IReadOnlyList<HistorySyncOperation> operations, string transportDeviceId, HistorySyncState state, HistorySyncAudioAccess? audio)
+    private static (IReadOnlyList<TranscriptionRecord>? Records, int Applied, HashSet<string> Waiting) Merge(string package, IReadOnlyList<TranscriptionRecord> local,
+        FolderContents folder, Outbox outbox, string transportDeviceId, HistorySyncState state, DateTime now, HistorySyncAudioAccess? audio)
     {
-        var deferred = new HashSet<string>(StringComparer.Ordinal);
+        var waiting = new HashSet<string>(StringComparer.Ordinal);
         var records = local.ToList();
         var byId = new Dictionary<Guid, int>();
         for (var i = 0; i < records.Count; i++) byId[SyncId(records[i])] = i;
-        var winners = new Dictionary<string, HistorySyncOperation>(StringComparer.Ordinal);
-        // This PC's own operations describe what it already has.
-        foreach (var operation in operations.Where(operation => operation.DeviceId != transportDeviceId))
-        {
-            var key = operation.ItemId.ToLowerInvariant() + "#" + (operation.Kind == "delete" ? "delete" : operation.HistoryComponent);
-            if (!winners.TryGetValue(key, out var existing) || Prefers(operation, existing)) winners[key] = operation;
-        }
         var applied = 0;
+        var changed = false;
         var removed = new HashSet<Guid>();
-        foreach (var item in winners.Values.GroupBy(operation => RecordUuid(operation.ItemId)!.Value))
+        bool IsNew(HistorySyncOperation operation) => !state.AppliedOperationIds.Contains(operation.OperationId);
+        bool IsForeign(HistorySyncOperation operation) => operation.DeviceId != transportDeviceId;
+        // A date further ahead than any clock difference to allow for comes from a wrong clock and outranks nothing.
+        DateTime Trusted(DateTime at) => ChangeDate.IsFarAhead(at, now) ? DateTime.MinValue : at;
+
+        foreach (var (id, entry) in folder.Entries)
         {
-            var id = item.Key;
-            var delete = item.FirstOrDefault(operation => operation.Kind == "delete");
             var index = byId.TryGetValue(id, out var found) ? found : -1;
-            if (delete is not null)
+            var current = index >= 0 ? records[index] : null;
+            var isNewHere = false;
+            var isAlive = entry.Delete is not { } deletion || entry.IsEditedAfterDeletion
+                || current is not null && !AwaitsText(current) && Trusted(TextDate(current)) > deletion.UpdatedAt;
+            // A deletion made or handled here before removes nothing a second time: an entry that came back stays until
+            // someone deletes it again.
+            if (current is not null && !isAlive && (IsForeign(entry.Delete!) && IsNew(entry.Delete!) || AwaitsText(current)))
             {
-                if (index >= 0 && Newer(delete.UpdatedAt, delete.DeviceId, Newest(records[index]), transportDeviceId) && !state.AppliedOperationIds.Contains(delete.OperationId))
+                removed.Add(id);
+                applied++;
+                changed = true;
+                continue;
+            }
+
+            if (entry.Content is { } content)
+            {
+                if (current is null)
                 {
-                    removed.Add(id);
-                    applied++;
-                    continue;
+                    // Only the text adds an entry, and not one that was cleaned up here.
+                    if (IsForeign(content) && IsNew(content) && entry.Outlives(content))
+                    {
+                        current = ApplyContent(null, content.HistoryContent!, id);
+                        isNewHere = true;
+                    }
+                }
+                else if ((isAlive || entry.Outlives(content)) && (AwaitsText(current) && ShownText(content.HistoryContent!).Length > 0
+                    || Replaces(content, TextDate(current)) && !HasText(current, content)))
+                    current = ApplyContent(current, content.HistoryContent!, id);
+                if (current is not null && (index < 0 || !ReferenceEquals(current, records[index])))
+                    Received("#content", Version(content.UpdatedAt));
+            }
+            if (current is null)
+            {
+                // The folder delivers files in any order. The other parts wait for the text.
+                foreach (var part in new[] { entry.Inbox, entry.Audio })
+                    if (part is not null) waiting.Add(part.OperationId);
+                continue;
+            }
+
+            // Older parts come first, or an outdated part here would get the later date below. A new entry takes only what
+            // outlives the deletion; whoever edited it still has the rest.
+            bool Counts(HistorySyncOperation part) => entry.Outlives(part) || isAlive && !isNewHere;
+            // An Inbox state that never changed here always yields to the device that set one, even when macOS stamps it
+            // with the creation time.
+            if (entry.Inbox is { } inbox && Counts(inbox) && (current.InboxUpdatedAt is not { } inboxAt
+                || Replaces(inbox, CloudFolderSyncTime.Round(Utc(inboxAt))) && !(inbox.UpdatedAt == CloudFolderSyncTime.Round(Utc(inboxAt)) && SameInbox(Inbox(current, id), inbox.HistoryInbox!))))
+            {
+                current = ApplyInbox(current, inbox.HistoryInbox!);
+                Received("#inbox", Version(inbox.UpdatedAt));
+            }
+            if (entry.Audio is { } sound && Counts(sound) && audio is not null && current.AudioFileName is null && (isNewHere || IsForeign(sound) && IsNew(sound)))
+            {
+                if (ReceiveAudio(package, sound.HistoryAudio!, audio) is { } name)
+                {
+                    current = current with { AudioFileName = name };
+                    Received("#audio", AudioVersion(sound.HistoryAudio!));
+                }
+                // Not downloaded yet, or not for this PC: keep it for a later pass unless it is too old.
+                else if (Utc(sound.HistoryAudio!.CreatedAt) >= Utc(audio.Since).AddMinutes(-5))
+                {
+                    waiting.Add(sound.OperationId);
+                    state.AppliedOperationIds.Remove(sound.OperationId);
                 }
             }
-            foreach (var operation in item.Where(operation => operation.Kind == "upsert").OrderBy(operation => operation.HistoryComponent switch { "content" => 0, "inbox" => 1, _ => 2 }))
+            if (entry.Delete is { } outlived && isAlive && Raise(package, id, current, entry, outlived.UpdatedAt.AddMilliseconds(1), outbox, state, audio) is var raised
+                && !ReferenceEquals(raised, records[index]))
             {
-                // An older upsert must not resurrect an entry deleted afterwards. An Inbox state that never changed here
-                // always yields to the device that set one, even when macOS stamps it with the creation time.
-                if (delete is not null && operation.UpdatedAt <= delete.UpdatedAt) continue;
-                if (state.AppliedOperationIds.Contains(operation.OperationId)) continue;
-                var current = index >= 0 ? records[index] : null;
-                if (operation.HistoryComponent == "audio")
-                {
-                    if (audio is null || current is not { AudioFileName: null }) continue;
-                    if (ReceiveAudio(package, operation.HistoryAudio!, audio) is not { } name)
-                    {
-                        // Not downloaded yet, or not for this PC: keep it for a later pass unless it is too old.
-                        if (Utc(operation.HistoryAudio!.CreatedAt) >= Utc(audio.Since).AddMinutes(-5)) deferred.Add(operation.OperationId);
-                        continue;
-                    }
-                    records[index] = current with { AudioFileName = name };
-                    state.ExportedVersions[ItemId(id) + "#audio"] = operation.HistoryAudio!.Sha256;
-                    applied++;
-                    continue;
-                }
-                TranscriptionRecord? next = operation.HistoryComponent switch
-                {
-                    "content" when current is null || Newer(operation.UpdatedAt, operation.DeviceId, Utc(current.ContentUpdatedAt ?? current.Timestamp), transportDeviceId)
-                        => ApplyContent(current, operation.HistoryContent!, id),
-                    "inbox" when current?.InboxUpdatedAt is not { } inboxAt || Newer(operation.UpdatedAt, operation.DeviceId, Utc(inboxAt), transportDeviceId)
-                        => ApplyInbox(current ?? Placeholder(id, operation.UpdatedAt), operation.HistoryInbox!),
-                    _ => null
-                };
-                if (next is null) continue;
-                if (index >= 0) records[index] = next;
-                else { records.Add(next); index = records.Count - 1; byId[id] = index; }
-                // What was just received is already current everywhere; do not publish it back.
-                var itemId = ItemId(id);
-                if (operation.HistoryComponent == "content") state.ExportedVersions[itemId + "#content"] = Version(operation.UpdatedAt);
-                else state.ExportedVersions[itemId + "#inbox"] = Version(operation.UpdatedAt);
+                records[index] = raised;
+                changed = true;
+            }
+
+            bool Replaces(HistorySyncOperation operation, DateTime at)
+            {
+                at = Trusted(at);
+                // What was changed here is in the folder by now, so with equal dates the folder's winner counts on every device.
+                if (operation.UpdatedAt == at) return IsForeign(operation) && IsNew(operation);
+                // A change that lost against the deletion was only marked as read, and counts once the entry is back.
+                return operation.UpdatedAt > at && (IsNew(operation) || IsForeign(operation) && entry.Delete is { } deleted && at <= deleted.UpdatedAt);
+            }
+
+            // What was just received is already current everywhere; do not publish it back.
+            void Received(string part, string version)
+            {
+                if (index >= 0) records[index] = current!;
+                else { records.Add(current!); index = records.Count - 1; byId[id] = index; }
+                state.ExportedVersions[ItemId(id) + part] = version;
                 applied++;
+                changed = true;
             }
         }
         if (removed.Count > 0) records.RemoveAll(record => removed.Contains(SyncId(record)));
-        return (records.OrderByDescending(record => record.Timestamp).ToList(), applied, deferred);
+        return (changed ? records.OrderByDescending(record => record.Timestamp).ToList() : null, applied, waiting);
+    }
+
+    /// <summary>
+    /// Sends the parts of an entry again that are not newer than its deletion, because the entry was edited afterwards.
+    /// They would lose against the deletion on every device that applied it. All devices use the same date right after
+    /// the deletion, so a change made later still wins.
+    /// </summary>
+    private static TranscriptionRecord Raise(string package, Guid id, TranscriptionRecord record, FolderEntry entry, DateTime at,
+        Outbox outbox, HistorySyncState state, HistorySyncAudioAccess? audio)
+    {
+        if (AwaitsText(record) || IsEmpty(record.RawText, record.FinalText, record.EngineUsed)) return record;
+        if (TextDate(record) is var textAt && textAt < at)
+        {
+            // The file in the folder can hold fields this version does not know.
+            var content = entry.Content is { } sent && HasText(record, sent) ? sent.HistoryContent! : Content(record, id, state.HistoryDeviceId);
+            outbox.Send(id, content with { UpdatedAt = at });
+            record = record with { ContentUpdatedAt = at };
+        }
+        // Without a state there is nothing to send, and it could win against a real one.
+        if (record.InboxState is not null && record.InboxUpdatedAt is { } inboxAt && CloudFolderSyncTime.Round(Utc(inboxAt)) < at)
+        {
+            record = record with { InboxUpdatedAt = at };
+            outbox.Send(id, Inbox(record, id));
+        }
+        if (audio is not null && record.AudioFileName is not null && (entry.Audio is not null || Utc(record.Timestamp) >= Utc(audio.Since))
+            && !(entry.Audio?.UpdatedAt >= at) && !WasSent(ItemId(id) + "#audio"))
+        {
+            // The recording itself is only copied again when the folder lost it.
+            var payload = entry.Audio?.HistoryAudio is { } described && AssetPath(package, described.RelativeAssetPath) is { } path
+                && new FileInfo(path) is { Exists: true } file && file.Length == described.ByteCount ? described : PublishAsset(package, id, record, audio);
+            if (payload is not null) outbox.Send(id, payload with { UpdatedAt = at });
+        }
+        return record;
+
+        bool WasSent(string key) => state.ExportedVersions.TryGetValue(key, out var version) && version.IndexOf('@') is var date and >= 0
+            && string.CompareOrdinal(version[(date + 1)..], Version(at)) >= 0;
     }
 
     // Installs remote audio only once the file is complete and matches its size and hash.
@@ -405,15 +486,18 @@ public static class HistoryFolderSync
         }
     }
 
-    private static DateTime Newest(TranscriptionRecord record) => new[]
-    {
-        Utc(record.ContentUpdatedAt ?? record.Timestamp), Utc(record.InboxUpdatedAt ?? record.Timestamp)
-    }.Max();
+    // When the text last changed, as the folder shows it.
+    private static DateTime TextDate(TranscriptionRecord record) => CloudFolderSyncTime.Round(Utc(record.ContentUpdatedAt ?? record.Timestamp));
 
-    // The local time is compared as it was published, rounded to a millisecond.
-    private static bool Newer(DateTime remote, string remoteDevice, DateTime local, string localDevice) =>
-        Utc(remote).CompareTo(CloudFolderSyncTime.Round(local)) is var order && (order > 0 ||
-            order == 0 && string.CompareOrdinal(remoteDevice, localDevice) > 0);
+    private static bool HasText(TranscriptionRecord record, HistorySyncOperation file) =>
+        file.UpdatedAt == TextDate(record) && file.HistoryContent!.RawTranscript == record.RawText && ShownText(file.HistoryContent) == record.FinalText;
+
+    // Earlier versions added an empty entry for an Inbox state that arrived before its text, or took over the empty text
+    // of such an entry on a Mac.
+    private static bool AwaitsText(TranscriptionRecord record) =>
+        record.ContentUpdatedAt == DateTime.UnixEpoch || record.ProcessingState != "failed" && IsEmpty(record.RawText, record.FinalText, record.EngineUsed);
+
+    private static bool IsEmpty(string rawText, string finalText, string? engine) => engine == "remote" && rawText.Length == 0 && finalText.Length == 0;
 
     private static bool Prefers(HistorySyncOperation candidate, HistorySyncOperation existing)
     {
@@ -421,12 +505,6 @@ public static class HistoryFolderSync
         var device = string.CompareOrdinal(candidate.DeviceId, existing.DeviceId);
         return device != 0 ? device > 0 : string.CompareOrdinal(candidate.OperationId, existing.OperationId) > 0;
     }
-
-    private static TranscriptionRecord Placeholder(Guid id, DateTime at) => new()
-    {
-        Id = id.ToString(), Timestamp = Utc(at), CreatedAt = Utc(at), RawText = "", FinalText = "", EngineUsed = "remote",
-        OriginSource = "other", ProcessingState = "importing", ContentUpdatedAt = DateTime.UnixEpoch
-    };
 
     private static TranscriptionRecord ApplyContent(TranscriptionRecord? current, HistorySyncContent content, Guid id)
     {
@@ -438,9 +516,9 @@ public static class HistoryFolderSync
         return baseRecord with
         {
             Timestamp = Utc(content.CreatedAt),
+            CreatedAt = AwaitsText(baseRecord) ? Utc(content.CreatedAt) : baseRecord.CreatedAt,
             RawText = content.RawTranscript ?? "",
-            // A rendered document is what macOS shows when present.
-            FinalText = content.RenderedDocument ?? content.FinalText ?? "",
+            FinalText = ShownText(content),
             DurationSeconds = double.IsFinite(content.DurationSeconds) ? Math.Max(0, content.DurationSeconds) : 0,
             EngineUsed = content.EngineDisplayName ?? "remote",
             ModelUsed = content.ModelDisplayName,
@@ -542,7 +620,7 @@ public sealed record HistorySyncOperation
     [JsonPropertyName("historyPayloadVersion")] public int? HistoryPayloadVersion { get; init; }
     /// <summary>Always <see cref="HistoryFolderSync.Generation"/>.</summary>
     [JsonPropertyName("historyGeneration")] public string? HistoryGeneration { get; init; }
-    /// <summary><c>content</c>, <c>inbox</c> or <c>audio</c> for upserts.</summary>
+    /// <summary><c>content</c>, <c>inbox</c> or <c>audio</c> for upserts; <c>transcript</c> is only read for its date.</summary>
     [JsonPropertyName("historyComponent")] public string? HistoryComponent { get; init; }
     /// <summary>The content payload.</summary>
     [JsonPropertyName("historyContent")] public HistorySyncContent? HistoryContent { get; init; }
@@ -591,6 +669,8 @@ public sealed record HistorySyncContent
     [JsonPropertyName("processingFailureCategory")] public string? ProcessingFailureCategory { get; init; }
     /// <summary>A failure message from the originating device.</summary>
     [JsonPropertyName("processingFailureMessage")] public string? ProcessingFailureMessage { get; init; }
+    /// <summary>Fields of newer app versions, kept as received.</summary>
+    [JsonExtensionData] public Dictionary<string, JsonElement>? OtherFields { get; init; }
 }
 
 /// <summary>History Inbox state, compatible with macOS.</summary>

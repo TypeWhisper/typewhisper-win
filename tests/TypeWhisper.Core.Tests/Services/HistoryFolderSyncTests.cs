@@ -374,7 +374,7 @@ public sealed class HistoryFolderSyncTests : IDisposable
         // Entries older than the moment audio sync was turned on keep their audio on this PC.
         var older = new HistorySyncAudioAccess(_ => wav, (_, _, _) => null, Now);
         var other = new HistorySyncState { Enabled = true, AudioEnabled = true };
-        Assert.Equal(2, HistoryFolderSync.Sync(_folder, "pc-two", other, [record], "PC", "1", Now, default, older).OperationsWritten);
+        Assert.Equal(2, HistoryFolderSync.Sync(Path.Combine(_folder, "second"), "pc-two", other, [record], "PC", "1", Now, default, older).OperationsWritten);
     }
 
     [Fact]

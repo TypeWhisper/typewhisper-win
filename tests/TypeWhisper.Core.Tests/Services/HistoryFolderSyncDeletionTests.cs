@@ -1,0 +1,686 @@
+using System.Text.Json.Nodes;
+using TypeWhisper.Core.Models;
+using TypeWhisper.Core.Services.Sync;
+using Xunit;
+
+namespace TypeWhisper.Core.Tests.Services;
+
+/// <summary>Deletions, later edits and incomplete deliveries of History entries between several devices.</summary>
+public sealed class HistoryFolderSyncDeletionTests : IDisposable
+{
+    private static readonly DateTime Start = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private readonly string _root = Path.Join(Path.GetTempPath(), "typewhisper-history-deletions-" + Guid.NewGuid().ToString("N"));
+    private readonly Dictionary<string, Device> _devices = [];
+
+    private sealed class Device
+    {
+        public HistorySyncState State = new() { Enabled = true };
+        public IReadOnlyList<TranscriptionRecord> Records = [];
+        public TranscriptionRecord Entry { get => Records.Single(); set => Records = [value]; }
+        public Guid Id => HistoryFolderSync.SyncId(Entry);
+        public bool HasRecording = true;
+        public bool AudioSync = true;
+    }
+
+    public HistoryFolderSyncDeletionTests()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllBytes(Recording, new byte[1044]);
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private string Folder => Path.Join(_root, "cloud");
+    private string Recording => Path.Join(_root, "recording.wav");
+    private Device this[string name] => _devices.TryGetValue(name, out var device) ? device : _devices[name] = new();
+    private string[] Files => Directory.Exists(Folder) ? Directory.GetFiles(Path.Join(Folder, "typewhisper-sync", "ops"), "*.json", SearchOption.AllDirectories) : [];
+
+    /// <summary>One pass, with progress saved and loaded as after a restart.</summary>
+    private HistorySyncResult Sync(string name, double minute, bool save = true, CancellationToken cancellationToken = default)
+    {
+        var device = this[name];
+        var state = Reload(device.State);
+        var audio = device.AudioSync
+            ? new HistorySyncAudioAccess(record => record.AudioFileName is not null && device.HasRecording ? Recording : null,
+                (path, _, _) => File.Exists(path) ? "received.wav" : null, Start.AddHours(-2))
+            : null;
+        var result = HistoryFolderSync.Sync(Folder, name, state, device.Records, name, "1", Start.AddMinutes(minute), cancellationToken, audio);
+        if (!save) return result;
+        device.State = Reload(state);
+        device.Records = result.Records ?? device.Records;
+        return result;
+    }
+
+    private static HistorySyncState Reload(HistorySyncState state) => CloudFolderSyncJson.Deserialize<HistorySyncState>(CloudFolderSyncJson.Serialize(state))!;
+
+    private static TranscriptionRecord Dictation(string text = "x") => new()
+    {
+        Id = Guid.NewGuid().ToString(), Timestamp = Start.AddHours(-1), CreatedAt = Start.AddHours(-1), RawText = text, FinalText = text, SourceKind = "dictation",
+        EngineUsed = "engine", DurationSeconds = 3, AudioFileName = "recording.wav", InboxState = "open", InboxKind = "watchRecording", InboxUpdatedAt = Start.AddMinutes(-30)
+    };
+
+    private void ShareOneEntry(params string[] names)
+    {
+        this[names[0]].Entry = Dictation();
+        for (var i = 0; i < names.Length; i++) Sync(names[i], i * 0.1);
+        Assert.All(names, name => Assert.Equal("x,open,audio", Show(name)));
+    }
+
+    private void Delete(string name, double minute)
+    {
+        this[name].State.ExplicitDeletions[this[name].Id.ToString()] = Start.AddMinutes(minute);
+        this[name].Records = [];
+    }
+
+    private void Edit(string name, double minute, string text = "edited") =>
+        this[name].Entry = this[name].Entry with { FinalText = text, ContentUpdatedAt = Start.AddMinutes(minute) };
+
+    private void SetInbox(string name, double minute, string state) =>
+        this[name].Entry = this[name].Entry with { InboxState = state, InboxUpdatedAt = Start.AddMinutes(minute) };
+
+    private string Show(string name) => this[name].Records.Count == 0 ? "missing" : string.Join(" + ", this[name].Records.Select(record =>
+        $"{(record.FinalText.Length == 0 ? "EMPTY" : record.FinalText)},{record.InboxState ?? "no inbox"},{(record.AudioFileName is null ? "no audio" : "audio")}"));
+
+    /// <summary>All devices agree after two rounds, and then nothing more is written or changed.</summary>
+    private void AssertEverywhere(string expected, params string[] names)
+    {
+        for (var round = 0; round < 3; round++)
+            foreach (var name in names) Sync(name, 10 + round);
+        Assert.Equal(string.Join(" | ", names.Select(name => $"{name}: {expected}")), string.Join(" | ", names.Select(name => $"{name}: {Show(name)}")));
+        var files = Files.Length;
+        foreach (var name in names.Concat(names))
+        {
+            var quiet = Sync(name, 14);
+            Assert.Equal((0, 0, true), (quiet.OperationsWritten, quiet.ChangesApplied, quiet.Records is null));
+        }
+        Assert.Equal(files, Files.Length);
+    }
+
+    private static bool Is(string file, string component) => JsonNode.Parse(File.ReadAllText(file)) is { } json &&
+        (component == "delete" ? json["kind"]!.GetValue<string>() == "delete" : json["historyComponent"]?.GetValue<string>() == component);
+
+    /// <summary>The cloud provider has not delivered these files yet.</summary>
+    private Action HoldBack(params string[] components)
+    {
+        var held = Files.Where(file => components.Any(component => Is(file, component))).ToArray();
+        Assert.NotEmpty(held);
+        foreach (var file in held) File.Move(file, file + ".later");
+        return () => { foreach (var file in held) File.Move(file + ".later", file); };
+    }
+
+    /// <summary>Adds a file as another app version writes it, from an existing one.</summary>
+    private void AddFile(string from, string component, Action<JsonObject> change)
+    {
+        var source = Files.First(file => Is(file, component));
+        var json = JsonNode.Parse(File.ReadAllText(source))!.AsObject();
+        var id = Guid.NewGuid().ToString().ToUpperInvariant();
+        (json["operationId"], json["deviceId"]) = (id, from);
+        change(json);
+        var directory = Path.Join(Folder, "typewhisper-sync", "ops", from);
+        Directory.CreateDirectory(directory);
+        File.WriteAllText(Path.Join(directory, $"1790000000000-{id}.json"), json.ToJsonString());
+    }
+
+    private static string Time(double minute) => Start.AddMinutes(minute).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(100 * 24 * 60)]
+    public void OlderChangeArrivingAfterTheDeletionDoesNotRestoreTheEntry(double arrivesAt)
+    {
+        ShareOneEntry("pc", "sender", "third");
+        Delete("pc", 2);
+        Sync("pc", 2);
+        Sync("third", 2.5);
+        // Made before the deletion, on a device that was offline.
+        Edit("sender", 1, "late");
+        Sync("sender", arrivesAt);
+        foreach (var name in new[] { "pc", "third", "sender", "new", "pc" }) Sync(name, arrivesAt + 1);
+        Assert.Equal(["missing", "missing", "missing", "missing"], new[] { "pc", "third", "sender", "new" }.Select(Show));
+    }
+
+    [Theory]
+    [InlineData(89)]
+    [InlineData(91)]
+    [InlineData(400)]
+    public void DeletionReachesDevicesThatWereAwayForMonths(int days)
+    {
+        ShareOneEntry("pc", "away");
+        Delete("pc", 1);
+        Sync("pc", 2);
+        for (var i = 0; i < 3; i++) Sync("pc", days * 24 * 60 + i);
+        foreach (var name in new[] { "away", "new", "pc" }) Sync(name, (days + 1) * 24 * 60);
+        Assert.Equal(["missing", "missing", "missing"], new[] { "away", "new", "pc" }.Select(Show));
+    }
+
+    [Theory]
+    [InlineData(89)]
+    [InlineData(400)]
+    public void DeletionIsStillSentWhenTheFolderWasUnavailableForMonths(int days)
+    {
+        ShareOneEntry("pc", "other");
+        Delete("pc", 1);
+        Sync("pc", days * 24 * 60);
+        Sync("other", days * 24 * 60 + 1);
+        Assert.Equal("missing", Show("other"));
+        // It is logged for 90 days and in the folder for good.
+        Assert.Equal(days > 90 ? 0 : 1, this["pc"].State.ExplicitDeletions.Count);
+        Assert.Equal(0, Sync("pc", days * 24 * 60 + 2).OperationsWritten);
+    }
+
+    [Theory]
+    [InlineData("origin", "other")]
+    [InlineData("other", "origin")]
+    [InlineData("origin", "third")]
+    public void TextEditedAfterTheDeletionBringsTheWholeEntryBack(string deletes, string edits)
+    {
+        ShareOneEntry("origin", "other", "third");
+        var bystander = new[] { "origin", "other", "third" }.Single(name => name != deletes && name != edits);
+        Delete(deletes, 1);
+        Sync(deletes, 1);
+        Sync(bystander, 2);
+        Assert.Equal("missing", Show(bystander));
+        Edit(edits, 3);
+        Sync(edits, 4);
+        AssertEverywhere("edited,open,audio", "origin", "other", "third", "new");
+    }
+
+    [Fact]
+    public void DeletionAndLaterEditInTheSamePassKeepTheEntry()
+    {
+        ShareOneEntry("origin", "other", "third");
+        Delete("origin", 1);
+        Sync("origin", 1);
+        Edit("other", 2);
+        Sync("other", 3);
+        AssertEverywhere("edited,open,audio", "third", "other", "origin");
+    }
+
+    [Fact]
+    public void PartsGetTheDateRightAfterTheDeletionSoLaterChangesWin()
+    {
+        ShareOneEntry("origin", "other", "third");
+        Delete("origin", 1);
+        Sync("origin", 1);
+        Edit("other", 3);
+        SetInbox("third", 2, "completed");
+        Sync("other", 4);
+        Assert.Equal(Start.AddMinutes(1).AddMilliseconds(1), this["other"].Entry.InboxUpdatedAt);
+        AssertEverywhere("edited,completed,audio", "origin", "other", "third");
+    }
+
+    [Fact]
+    public void NewerInboxFromTheFolderComesBeforeRaisingTheOldOne()
+    {
+        ShareOneEntry("origin", "other", "third");
+        SetInbox("third", 0.5, "completed");
+        Sync("third", 0.6);
+        Delete("origin", 1);
+        Sync("origin", 1);
+        Sync("third", 2);
+        // This device has seen neither the completion nor the deletion.
+        Edit("other", 3);
+        Sync("other", 4);
+        AssertEverywhere("edited,completed,audio", "origin", "other", "third");
+    }
+
+    [Fact]
+    public void TwoDevicesThatKeepTheSameEntryAgree()
+    {
+        ShareOneEntry("origin", "a", "b");
+        Delete("origin", 1);
+        Sync("origin", 1);
+        Edit("a", 2, "from a");
+        Edit("b", 3, "from b");
+        SetInbox("b", 0.5, "completed");
+        // Neither sees the other's files before it has sent its own.
+        var held = HoldBack("delete");
+        Sync("a", 3.5);
+        Sync("b", 3.6);
+        held();
+        AssertEverywhere("from b,completed,audio", "a", "b", "origin");
+    }
+
+    [Fact]
+    public void EditOnTheDeletingDeviceIsSent()
+    {
+        ShareOneEntry("pc", "other");
+        Delete("pc", 1);
+        Sync("pc", 1);
+        // An older version brought the entry back here.
+        this["pc"].Entry = this["other"].Entry with { FinalText = "came back" };
+        this["pc"].State.ExportedVersions[HistoryFolderSync.ItemId(this["pc"].Id) + "#content"] = "2025-12-31T23:00:00.000Z";
+        Assert.Equal(0, Sync("pc", 2).OperationsWritten);
+        Assert.Equal("came back,open,audio", Show("pc"));
+        Edit("pc", 3);
+        AssertEverywhere("edited,open,audio", "pc", "other");
+    }
+
+    [Fact]
+    public void EntryThatCameBackStaysUntilItIsDeletedAgain()
+    {
+        ShareOneEntry("pc", "other");
+        Delete("other", 1);
+        Sync("other", 1);
+        var entry = this["pc"].Entry;
+        Sync("pc", 2);
+        Assert.Equal("missing", Show("pc"));
+        this["pc"].Entry = entry;
+        for (var i = 3; i < 6; i++) Assert.Null(Sync("pc", i).Records);
+        Delete("pc", 6);
+        AssertEverywhere("missing", "pc", "other");
+    }
+
+    [Theory]
+    [InlineData("inbox")]
+    [InlineData("speakers")]
+    public void OnlyInboxOrSpeakersNewerDoNotKeepADeletedEntry(string component)
+    {
+        ShareOneEntry("origin", "other", "third");
+        Delete("origin", 1);
+        Sync("origin", 1);
+        if (component == "inbox") SetInbox("other", 2, "completed");
+        else AddFile("mac", "content", json =>
+        {
+            json.Remove("historyContent");
+            (json["historyComponent"], json["updatedAt"], json["historySpeakers"]) = ("speakers", Time(2), new JsonObject());
+        });
+        AssertEverywhere("missing", "third", "other", "origin", "new");
+    }
+
+    [Fact]
+    public void NewerTranscriptKeepsAnEntryButDoesNotAddOne()
+    {
+        ShareOneEntry("origin", "other");
+        AddFile("mac", "content", json =>
+        {
+            json.Remove("historyContent");
+            // Nothing about its content matters to this version.
+            (json["historyComponent"], json["updatedAt"], json["historyTranscript"]) = ("transcript", Time(2), new JsonArray(1, "unknown"));
+        });
+        Sync("new", 0.5);
+        this["new"] .Records = [];
+        Delete("origin", 1);
+        Sync("origin", 2.5);
+        Sync("new", 2.6);
+        Assert.Equal("missing", Show("new"));
+        // The device that still has the text sends it again, and with it the entry returns.
+        AssertEverywhere("x,open,audio", "other", "origin", "new");
+    }
+
+    [Fact]
+    public void FieldsOfNewerVersionsSurviveRaisingTheText()
+    {
+        this["pc"].AudioSync = false;
+        ShareText("origin", "pc", json => json["historyContent"]!["alignmentResetAt"] = "2025-12-31T23:30:00.000Z");
+        AddFile("mac", "content", json =>
+        {
+            json.Remove("historyContent");
+            (json["historyComponent"], json["updatedAt"]) = ("transcript", Time(3));
+        });
+        AddFile("mac", "content", json =>
+        {
+            json.Remove("historyContent");
+            json.Remove("historyComponent");
+            (json["kind"], json["updatedAt"], json["deletedAt"]) = ("delete", Time(1), Time(1));
+        });
+        Sync("pc", 4);
+        var raised = Files.Where(file => file.Contains($"{Path.DirectorySeparatorChar}pc{Path.DirectorySeparatorChar}") && Is(file, "content")).ToArray();
+        var content = JsonNode.Parse(File.ReadAllText(Assert.Single(raised)))!;
+        Assert.Equal(("2025-12-31T23:30:00.000Z", "2026-01-01T00:01:00.001Z"),
+            (content["historyContent"]!["alignmentResetAt"]!.GetValue<string>(), content["historyContent"]!["updatedAt"]!.GetValue<string>()));
+    }
+
+    private void ShareText(string from, string to, Action<JsonObject> change)
+    {
+        this[from].Entry = Dictation();
+        Sync(from, 0);
+        var original = Files.Single(file => Is(file, "content"));
+        AddFile("mac", "content", change);
+        File.Delete(original);
+        Sync(to, 0.1);
+        Assert.Equal("x", this[to].Entry.FinalText);
+    }
+
+    [Theory]
+    [InlineData("inbox")]
+    [InlineData("audio")]
+    [InlineData("inbox", "audio")]
+    [InlineData("content")]
+    [InlineData("content", "audio")]
+    [InlineData("delete")]
+    public void FilesArriveInAnyOrder(params string[] late)
+    {
+        ShareOneEntry("origin", "other");
+        Delete("other", 1);
+        Sync("other", 1);
+        Edit("origin", 2);
+        Sync("origin", 3);
+        var arrive = HoldBack(late);
+        Sync("new", 4);
+        Assert.DoesNotContain("EMPTY", Show("new"));
+        var saved = CloudFolderSyncJson.Serialize(this["new"].State with { LastSyncAt = null });
+        var waits = Sync("new", 5);
+        // Waiting is no change, neither to History nor to the saved progress.
+        Assert.Equal((0, 0, true), (waits.OperationsWritten, waits.ChangesApplied, waits.Records is null));
+        Assert.Equal(saved, CloudFolderSyncJson.Serialize(this["new"].State with { LastSyncAt = null }));
+        arrive();
+        AssertEverywhere("edited,open,audio", "new", "origin", "other");
+    }
+
+    [Fact]
+    public void EmptyEntryOfAnEarlierVersionGetsItsTextAndIsNeverSent()
+    {
+        this["origin"].Entry = Dictation();
+        Sync("origin", 0);
+        var arrive = HoldBack("content");
+        this["pc"].Entry = Placeholder(this["origin"].Entry.Id);
+        Assert.Equal(0, Sync("pc", 1).OperationsWritten);
+        arrive();
+        Sync("pc", 2);
+        Assert.Equal(("x", Start.AddHours(-1)), (this["pc"].Entry.FinalText, this["pc"].Entry.CreatedAt));
+        AssertEverywhere("x,open,audio", "pc", "origin");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EmptyEntryOfADeletedOneGoes(bool deletionWasRead)
+    {
+        ShareOneEntry("origin", "pc");
+        Delete("origin", 1);
+        Sync("origin", 1);
+        if (deletionWasRead) Sync("pc", 2);
+        this["pc"].Entry = Placeholder(HistoryFolderSync.SyncId(Files.Where(file => Is(file, "delete"))
+            .Select(file => JsonNode.Parse(File.ReadAllText(file))!["itemId"]!.GetValue<string>()["history:".Length..]).Single()).ToString());
+        AssertEverywhere("missing", "pc", "origin");
+    }
+
+    private static TranscriptionRecord Placeholder(string id) => new()
+    {
+        Id = id, Timestamp = Start.AddMinutes(-30), CreatedAt = Start.AddMinutes(-30), RawText = "", FinalText = "", EngineUsed = "remote", OriginSource = "other",
+        ProcessingState = "importing", ContentUpdatedAt = DateTime.UnixEpoch, InboxState = "open", InboxUpdatedAt = Start.AddMinutes(-30)
+    };
+
+    [Fact]
+    public void EmptyTextOfAnOldMacDoesNotReplaceTheRealOne()
+    {
+        ShareOneEntry("origin", "pc");
+        AddFile("oldmac", "content", json => MakeEmpty(json, 1));
+        AssertEverywhere("x,open,audio", "pc", "origin", "new");
+        // An earlier version already took it over.
+        this["pc"].Entry = this["pc"].Entry with { RawText = "", FinalText = "", EngineUsed = "remote", ProcessingState = "importing", ContentUpdatedAt = Start.AddMinutes(1) };
+        AssertEverywhere("x,open,audio", "pc", "origin");
+    }
+
+    [Fact]
+    public void EmptyTextOfAnOldMacAloneAddsNothingAndIsNoLaterEdit()
+    {
+        ShareOneEntry("origin", "pc");
+        AddFile("oldmac", "content", json => MakeEmpty(json, 2));
+        Delete("origin", 1.5);
+        AssertEverywhere("missing", "origin", "pc", "new");
+        // Another engine reports an entry without words like this, and that one counts.
+        this["origin"].Entry = Dictation("") with { AudioFileName = null };
+        AssertEverywhere("EMPTY,open,no audio", "origin", "pc");
+    }
+
+    private static void MakeEmpty(JsonObject json, double minute)
+    {
+        (json["updatedAt"], json["historyContent"]!["updatedAt"]) = (Time(minute), Time(minute));
+        (json["historyContent"]!["rawTranscript"], json["historyContent"]!["finalText"]) = ("", "");
+        (json["historyContent"]!["engineDisplayName"], json["historyContent"]!["processingState"]) = ("remote", "importing");
+    }
+
+    [Theory]
+    [InlineData("a", false)]
+    [InlineData("z", false)]
+    [InlineData("a", true)]
+    [InlineData("z", true)]
+    public void EveryDeviceTakesTheSameWinnerOfTwoChangesWithOneDate(string third, bool inbox)
+    {
+        ShareOneEntry("b", "m", third);
+        foreach (var name in new[] { "b", "m" })
+            if (inbox) SetInbox(name, 1, name == "m" ? "completed" : "open");
+            else Edit(name, 1, "from " + name);
+        Sync("b", 2);
+        // It takes over the change that loses before it sees the other one.
+        Sync(third, 3);
+        AssertEverywhere(inbox ? "x,completed,audio" : "from m,open,audio", third, "m", "b");
+    }
+
+    [Fact]
+    public void ChangeNotSentYetTakesPartInTheTie()
+    {
+        ShareOneEntry("b", "m");
+        Edit("m", 1, "from m");
+        Edit("b", 1, "from b");
+        Sync("b", 2);
+        // The winner is on this device and reaches the folder in the same pass.
+        Sync("m", 3);
+        Assert.Equal("from m,open,audio", Show("m"));
+        AssertEverywhere("from m,open,audio", "m", "b");
+    }
+
+    [Fact]
+    public void PassesThatEndBeforeTheirProgressIsSavedWriteEveryFileOnce()
+    {
+        this["pc"].Entry = Dictation();
+        this["pc"].State.ExplicitDeletions[Guid.NewGuid().ToString()] = Start.AddSeconds(-1.0005);
+        for (var i = 0; i < 3; i++) Sync("pc", i, save: false);
+        Assert.Equal(4, Files.Length);
+        Assert.Equal(0, Sync("pc", 4).OperationsWritten);
+
+        // The other device receives the entry and saves it, but not its progress.
+        var received = Sync("other", 5, save: false).Records!;
+        this["other"].Records = received;
+        Assert.Equal(0, Sync("other", 6).OperationsWritten);
+        Assert.Equal(4, Files.Length);
+    }
+
+    [Fact]
+    public void PassCanceledWhileSendingDoesNotRepeatFilesNorLoseTheDeletion()
+    {
+        ShareOneEntry("pc", "other");
+        Delete("pc", 1);
+        using var canceled = new CancellationTokenSource();
+        canceled.Cancel();
+        for (var i = 0; i < 3; i++) Assert.ThrowsAny<OperationCanceledException>(() => Sync("pc", 2, cancellationToken: canceled.Token));
+        AssertEverywhere("missing", "pc", "other");
+        Assert.Single(Files, file => Is(file, "delete"));
+    }
+
+    [Fact]
+    public void RaisedPartsOfAnUnsavedPassAreNotSentAgain()
+    {
+        ShareOneEntry("origin", "other");
+        Delete("origin", 1);
+        Sync("origin", 1);
+        Edit("other", 2);
+        Sync("other", 3, save: false);
+        var files = Files.Length;
+        AssertEverywhere("edited,open,audio", "other", "origin");
+        Assert.Equal(files, Files.Length);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EditMadeWhileAPassRunsIsSentAfterwards(bool otherPartArrives)
+    {
+        ShareOneEntry("pc", "other");
+        if (otherPartArrives) SetInbox("other", 1, "completed");
+        Sync("other", 1);
+        // As the app does it: a pass whose History changed meanwhile only keeps what it sent.
+        var before = this["pc"].State;
+        var result = Sync("pc", 2, save: false);
+        Edit("pc", 1.9);
+        foreach (var (key, version) in result.Published) before.ExportedVersions[key] = version;
+        AssertEverywhere(otherPartArrives ? "edited,completed,audio" : "edited,open,audio", "pc", "other");
+    }
+
+    [Fact]
+    public void TimesBetweenTwoMillisecondsChangeNothing()
+    {
+        this["pc"].Entry = Dictation() with { Timestamp = Start.AddHours(-1).AddTicks(6789), InboxUpdatedAt = Start.AddTicks(6789), ContentUpdatedAt = Start.AddTicks(6789) };
+        Assert.Null(Sync("pc", 1).Records);
+        AssertEverywhere("x,open,audio", "pc", "other");
+        Delete("pc", 1.00001);
+        AssertEverywhere("missing", "pc", "other");
+    }
+
+    [Fact]
+    public void EntriesCleanedUpHereStayAway()
+    {
+        ShareOneEntry("origin", "other", "third");
+        this["third"].Records = [];
+        this["origin"].Records = [];
+        AssertEverywhere("missing", "origin", "third");
+        SetInbox("other", 1, "completed");
+        Sync("other", 2);
+        AssertEverywhere("missing", "origin", "third");
+        Assert.Equal("x,completed,audio", Show("other"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RecordingTheFolderLostIsCopiedAgainFromThisDevice(bool hasRecording)
+    {
+        ShareOneEntry("origin", "other", "third");
+        this["other"].HasRecording = hasRecording;
+        Delete("origin", 1);
+        Sync("origin", 1);
+        Sync("third", 2);
+        Directory.Delete(Path.Join(Folder, "typewhisper-sync", "assets"), recursive: true);
+        var descriptions = Files.Count(file => Is(file, "audio"));
+        Edit("other", 3);
+        Sync("other", 4);
+        // Without the recording there is nothing to describe.
+        Assert.Equal(descriptions + (hasRecording ? 1 : 0), Files.Count(file => Is(file, "audio")));
+        AssertEverywhere(hasRecording ? "edited,open,audio" : "edited,open,no audio", "origin", "third");
+    }
+
+    [Fact]
+    public void AudioRememberedByAnEarlierVersionIsNotSentAgain()
+    {
+        ShareOneEntry("origin", "other");
+        foreach (var name in new[] { "origin", "other" })
+        {
+            var key = HistoryFolderSync.ItemId(this[name].Id) + "#audio";
+            this[name].State.ExportedVersions[key] = this[name].State.ExportedVersions[key].Split('@')[0];
+        }
+        AssertEverywhere("x,open,audio", "origin", "other");
+    }
+
+    [Fact]
+    public void RaisedAudioIsOnlyDescribedWhileAudioSyncIsOn()
+    {
+        ShareOneEntry("origin", "other", "third");
+        this["other"].AudioSync = false;
+        Delete("origin", 1);
+        Sync("origin", 1);
+        Edit("other", 2);
+        Sync("other", 3);
+        Assert.Single(Files, file => Is(file, "audio"));
+        this["other"].AudioSync = true;
+        AssertEverywhere("edited,open,audio", "other", "origin", "third");
+    }
+
+    [Fact]
+    public void InboxNobodyUsedIsNotRaisedOverARealState()
+    {
+        this["pc"].Entry = Dictation() with { InboxState = null, InboxKind = null, InboxUpdatedAt = null };
+        Sync("pc", 0);
+        Sync("other", 0.1);
+        Delete("other", 1);
+        Sync("other", 1);
+        Edit("pc", 2);
+        Sync("pc", 3);
+        Assert.Single(Files, file => Is(file, "inbox"));
+        AddFile("aa-phone", "inbox", json => (json["updatedAt"], json["historyInbox"]!["updatedAt"], json["historyInbox"]!["state"]) = (Time(1.0001), Time(1.0001), "open"));
+        AssertEverywhere("edited,open,audio", "pc", "other");
+    }
+
+    [Fact]
+    public void TextWithADateYearsAheadYieldsToACurrentChange()
+    {
+        ShareOneEntry("pc", "other");
+        this["pc"].Entry = this["pc"].Entry with { FinalText = "from a wrong clock", ContentUpdatedAt = new DateTime(2099, 1, 1, 0, 0, 0, DateTimeKind.Utc) };
+        Sync("pc", 1);
+        Edit("other", 2);
+        AssertEverywhere("edited,open,audio", "other", "pc");
+    }
+
+    // Clocks that run ahead --------------------------------------------------------------------------
+
+    // "sender" deleted the entry with a clock three minutes ahead. It came back on the PC, which knows the deletion.
+    private void ReturnAfterDeletionDatedAhead()
+    {
+        ShareOneEntry("pc", "sender", "third");
+        var returned = this["pc"].Entry;
+        Delete("sender", 4);
+        foreach (var name in new[] { "sender", "pc", "third" }) Sync(name, 1);
+        Assert.Equal(["missing", "missing", "missing"], new[] { "pc", "sender", "third" }.Select(Show));
+        this["pc"].Entry = returned;
+        Sync("pc", 1.5);
+        Assert.Equal("x,open,audio", Show("pc"));
+    }
+
+    [Fact]
+    public void EditOfAnEntryThatCameBackOutranksADeletionDatedAhead()
+    {
+        ReturnAfterDeletionDatedAhead();
+        Edit("pc", 2);
+        AssertEverywhere("edited,open,audio", "pc", "sender", "third", "new");
+    }
+
+    [Fact]
+    public void DeletionOfAnEntryThatCameBackOutranksADeletionDatedAhead()
+    {
+        ReturnAfterDeletionDatedAhead();
+        this["third"].Entry = this["pc"].Entry;
+        Delete("pc", 2);
+        AssertEverywhere("missing", "pc", "sender", "third", "new");
+        // One deletion each, although the date the user's deletion was recorded with is older than the first one.
+        Assert.Equal(2, Files.Count(file => Is(file, "delete")));
+    }
+
+    [Fact]
+    public void DeletionSentByAPassThatWasNotSavedIsSentOnce()
+    {
+        ReturnAfterDeletionDatedAhead();
+        Delete("pc", 2);
+        Sync("pc", 2, save: false);
+        AssertEverywhere("missing", "pc", "sender", "third");
+        Assert.Equal(2, Files.Count(file => Is(file, "delete")));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void EditAfterAPassThatWasNotSavedOutranksWhatThatPassSent(bool publishedKept, bool editedAgain)
+    {
+        ReturnAfterDeletionDatedAhead();
+        Edit("pc", 2);
+        var result = Sync("pc", 2, save: false);
+        if (publishedKept) foreach (var (key, version) in result.Published) this["pc"].State.ExportedVersions[key] = version;
+        var texts = Files.Count(file => Is(file, "content"));
+        if (editedAgain) Edit("pc", 2.5, "again");
+        AssertEverywhere(editedAgain ? "again,open,audio" : "edited,open,audio", "pc", "sender", "third");
+        Assert.Equal(texts + (editedAgain ? 1 : 0), Files.Count(file => Is(file, "content")));
+    }
+
+    // The deletion was made while this PC was off, so its edit is older and must not bring the entry back.
+    [Fact]
+    public void EditMadeBeforeTheDeletionWasReceivedDoesNotOutbidIt()
+    {
+        ShareOneEntry("pc", "sender", "third");
+        Delete("sender", 4);
+        Sync("sender", 1);
+        Edit("pc", 2);
+        AssertEverywhere("missing", "pc", "sender", "third");
+    }
+}
