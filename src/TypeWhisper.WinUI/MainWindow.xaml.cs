@@ -107,6 +107,7 @@ public sealed partial class MainWindow : Window
             // A dictation can start while the model loads below, so Esc and Enter must already be handled then.
             InitializeEscapeCancel();
             await _dictation.InitializeAsync();
+            DictationStarted();
             // A dictation captured while the model loaded is waiting to be adopted; the remaining
             // startup steps yield in between so they do not freeze it or its overlay in one block.
             await YieldToQueuedWorkAsync();
@@ -139,6 +140,7 @@ public sealed partial class MainWindow : Window
             // Settings stay usable after a failed start, so the managed license key still has to be applied.
             _ = EndCloudSyncWaitAfterAsync(WinUILicensing.ValidateAsync());
         }
+        DictationStarted();
         // Settings can open while startup runs; its page shows what startup has registered and loaded since.
         if (!_closing) _settingsWindow?.RefreshAfterStartup();
     }
@@ -409,6 +411,7 @@ public sealed partial class MainWindow : Window
         };
         WorkflowsView.Connect(_dictation);
         InitializeSettingsPages();
+        InitializeNavigationStatus();
         _dictation.ReviewRequested += ShowOutputReview;
         _dictation.OutputWarning += message => DispatcherQueue.TryEnqueue(() =>
         {
@@ -545,18 +548,20 @@ public sealed partial class MainWindow : Window
         SuppressStartupWhatsNewForNavigation();
         if (_settingsWindow is null)
         {
-            _settingsWindow = new SettingsWindow(OverlayPreferences, _settingsValues);
+            _settingsWindow = new SettingsWindow(OverlayPreferences, _settingsValues, () => _dictation.CurrentLevel);
             _settingsWindow.SetIntegrationsContent(_integrationSettingsHost!);
             _settingsWindow.NavigateIntegrationBack = NavigateIntegrationSettingsBack;
             _settingsWindow.CanLeaveIntegrationAsync = PluginsView.CanLeaveSettingsAsync;
             _settingsWindow.IntegrationRequested += ShowIntegrationPage;
             _settingsWindow.IntegrationDismissed += PluginsView.CloseSettingsPage;
-            _settingsWindow.UpdateIntegrationNavigation(PluginsView.SettingsNavigationItems);
+            _settingsWindow.ReadinessRequested += TakeMissingStep;
+            // Microphone access can change in the settings of Windows, which tell nobody.
+            _settingsWindow.Activated += (_, args) => { if (args.WindowActivationState != WindowActivationState.Deactivated) LookForMicrophone(); };
             _settingsWindow.SetLiveTranscriptionAvailability(_dictation.SupportsLiveTranscription);
-            _settingsWindow.CommitShortcut = ChangeGlobalShortcut;
-            _settingsWindow.CreateSetupWizard = exit => new SetupWizard(_settingsValues, exit,
+            _settingsWindow.CommitShortcut = (key, value) => { var error = ChangeGlobalShortcut(key, value); QueueNavigationStatus(); return error; };
+            _settingsWindow.CreateSetupWizard = (exit, step) => new SetupWizard(_settingsValues, exit,
                 value => _closing || _profileRestoreClosing ? Loc.T("The app is shutting down.") : ChangeDictationHotkeys(value),
-                _dictation, () => _ = _dictationInput?.SubmitAsync(TypeWhisper.Presentation.DictationInputAction.Toggle));
+                _dictation, () => _ = _dictationInput?.SubmitAsync(TypeWhisper.Presentation.DictationInputAction.Toggle), step);
             var dictationSettings = new LiveDictationSettings(_dictation, OpenProviderSettings);
             DictationRecoveryView? recoveryView = null;
             _settingsWindow.ConfigureLiveSettings = (category, content, pickers) =>
@@ -567,7 +572,12 @@ public sealed partial class MainWindow : Window
                 LiveThemeSettings.Configure(category, content, pickers, AppTheme.Store, RestartWhenIdleAsync);
                 LiveApplicationUpdateSettings.Configure(category, content, pickers, ApplicationUpdates,
                     _dictation.Packages.Updates, PluginAutoUpdates, () => _dictation.CanChangeProvider, RestartWhenIdleAsync);
-                if (category == "Account & about") content.Children.OfType<AccountView>().Single().OpenWhatsNew = OpenWhatsNew;
+                if (category == "Account & about")
+                {
+                    var account = content.Children.OfType<AccountView>().Single();
+                    account.OpenWhatsNew = OpenWhatsNew;
+                    account.OpenPremium = () => _settingsWindow?.ShowCategory("Premium");
+                }
                 if (category == "Advanced")
                 {
                     AdvancedSettingsPage.Render(content, pickers, _dictation, _httpApi);
@@ -634,6 +644,7 @@ public sealed partial class MainWindow : Window
                 else ShowWaveformOverlay();
             };
         }
+        ShowNavigationStatus();
         _settingsWindow.SetFloatingPlacement(_overlay?.FloatingPlacement);
         _settingsWindow.SetPreferences(OverlayPreferences);
         _settingsWindow.SetPreviewVisible(_overlay?.IsPreviewVisible == true, _overlay?.IsPaused == true);

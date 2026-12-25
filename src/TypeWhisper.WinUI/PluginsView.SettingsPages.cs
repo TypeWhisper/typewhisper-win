@@ -8,10 +8,6 @@ namespace TypeWhisper.WinUI;
 public sealed partial class PluginsView
 {
     private string? _selectedSettingsPlugin;
-    internal event Action? SettingsNavigationChanged;
-    internal IReadOnlyList<(string Id, string Title)> SettingsNavigationItems => _plugins
-        .OrderBy(p => p.Title, StringComparer.CurrentCultureIgnoreCase)
-        .Select(p => (Path.GetFileName(p.Id), p.Title)).ToArray();
     private readonly Dictionary<string, SettingsRow> _settingsRows = [];
     internal Task<bool> CanLeaveSettingsAsync() => _settingsRows.Values
         .Select(row => row.Settings.Content).OfType<LivePortablePluginSettings>().FirstOrDefault()?.CanLeaveAsync()
@@ -56,13 +52,7 @@ public sealed partial class PluginsView
                 PluginSummary.Text = plugin.Status;
                 PluginIcon.PluginId = id;
                 // The manifest's locality names where content is processed; an undeclared one shows no pill.
-                PluginKind.Text = plugin.Locality switch
-                {
-                    TypeWhisper.Core.Models.ContentLocality.Local => Loc.T("Local"),
-                    TypeWhisper.Core.Models.ContentLocality.Cloud => Loc.T("Cloud"),
-                    TypeWhisper.Core.Models.ContentLocality.Configurable => Loc.T("Configurable"),
-                    _ => ""
-                };
+                PluginKind.Text = LocalityName(plugin.Locality);
                 PluginKindPill.Visibility = plugin.Locality == TypeWhisper.Core.Models.ContentLocality.Unknown ? Visibility.Collapsed : Visibility.Visible;
                 PluginMeta.Text = string.Join(" · ", new[] { "v" + plugin.Version, plugin.Author }.Where(part => !string.IsNullOrWhiteSpace(part)));
                 PluginDescription.Text = plugin.Description;
@@ -76,12 +66,12 @@ public sealed partial class PluginsView
                 row.Settings.Content ??= CreatePluginSettings(plugin);
             }
         }
-        SettingsNavigationChanged?.Invoke();
+        RefreshInstalled();
         if (_selectedSettingsPlugin is not null && _inventoryLoaded && !_plugins.Any(p => Path.GetFileName(p.Id) == _selectedSettingsPlugin))
         {
             CloseSettingsPage();
             PluginPageTitle.Text = Loc.T("Plugin unavailable");
-            PluginSummary.Text = Loc.T("Choose another integration from the sidebar.");
+            PluginSummary.Text = Loc.T("It may have been removed. Go back to see your plugins.");
             PluginIconTile.Visibility = PluginKindPill.Visibility = PluginMeta.Visibility = PluginDescription.Visibility = Visibility.Collapsed;
         }
     }
@@ -102,7 +92,6 @@ public sealed partial class PluginsView
         PluginSummaryPill.Visibility = profile ? Visibility.Collapsed : Visibility.Visible;
         PluginContentScroll.VerticalScrollMode = profile ? ScrollMode.Disabled : ScrollMode.Auto;
         PluginContentScroll.VerticalScrollBarVisibility = profile ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-        ContextActionsFooter.Visibility = profile ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private SettingsRow CreateSettingsRow(Plugin plugin)
@@ -157,6 +146,7 @@ public sealed partial class PluginsView
     private void SelectSettingsPlugin(string pluginId)
     {
         _selectedSettingsPlugin = Path.GetFileName(pluginId);
+        ListPlugins(false);
         RefreshSettingsPages();
         PluginContentScroll.ChangeView(null, 0, null, true);
     }

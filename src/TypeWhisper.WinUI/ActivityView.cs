@@ -60,24 +60,33 @@ public sealed class ActivityView : UserControl
         if (_reader is null) return;
         if (_loading) { _refreshAgain = true; return; }
         _loading = true;
+        var changed = _records.Count == 0 || _loadError is not null;
         if (_records.Count == 0) Render();
         try
         {
             do
             {
                 _refreshAgain = false;
-                _records = await _reader.ReadAsync();
+                var records = await _reader.ReadAsync();
+                changed |= !records.SequenceEqual(_records);
+                _records = records;
                 _loadError = null;
             } while (_refreshAgain);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _loadError = Loc.T("Activity could not be loaded from local history. Try again.");
+            _loadError = Loc.T("Activity could not be loaded from local history. Try again."); changed = true;
         }
-        finally { _loading = false; Render(); }
+        // What is on the page stays while the history has nothing new.
+        finally { _loading = false; if (changed) Render(); }
     }
 
-    internal void Present() { Render(); _ = RefreshAsync(); }
+    internal void Present()
+    {
+        // Without entries the refresh draws right away that it is loading.
+        if (_records.Count > 0 || _reader is null) Render();
+        _ = RefreshAsync();
+    }
     internal bool CloseRangeIfOpen()
     {
         if (_rangePicker?.IsOpen != true) return false;

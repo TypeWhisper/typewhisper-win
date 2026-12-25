@@ -8,6 +8,11 @@ namespace TypeWhisper.WinUI;
 
 internal static class SettingsHelp
 {
+    private static readonly object HelpTag = new();
+
+    /// <summary>Whether the control only explains a setting. A jump to a setting focuses the setting itself.</summary>
+    internal static bool IsHelp(Control control) => ReferenceEquals(control.Tag, HelpTag);
+
     internal static StackPanel Label(string title, string help, double size = 14)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
@@ -25,7 +30,7 @@ internal static class SettingsHelp
     {
         var button = new HandCursorButton
         {
-            Content = new TypeWhisperGlyph { Kind = "info", Width = 16, Height = 16 },
+            Tag = HelpTag, Content = new TypeWhisperGlyph { Kind = "info", Width = 16, Height = 16 },
             Width = 28, Height = 28, MinWidth = 28, MinHeight = 28, Padding = new Thickness(6),
             Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
             BorderThickness = new Thickness(0), VerticalAlignment = VerticalAlignment.Center

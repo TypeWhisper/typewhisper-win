@@ -1,4 +1,3 @@
-using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -236,7 +235,7 @@ public sealed partial class RecorderView : UserControl
         SessionPanel.Visibility = Visibility.Visible;
         if (saved) { RecorderStatus.Text = Loc.T("Ready for a new recording"); RecorderDuration.Text = "00:00:00"; }
         RefreshLibraryActions();
-        if (_presented) SignalCanvas.Invalidate();
+        if (_presented) SignalLevel.ScaleX = state == RecorderState.Recording ? Math.Min(1, _capture?.Level ?? 0) : 0;
         var toggle = (active, _recorder is not null && !busy && (active || state != RecorderState.SaveFailed
             && (MicrophoneSource.IsChecked == true || SystemSource.IsChecked == true)));
         if (toggle != (IsRecording, CanToggleRecording))
@@ -321,11 +320,5 @@ public sealed partial class RecorderView : UserControl
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { AppDiagnostics.WriteFailure("recorder.pause.failed", ex); }
         finally { Refresh(); }
-    }
-    private void SignalCanvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
-    {
-        var level = _recorder?.State == RecorderState.Recording ? _capture?.Level ?? 0 : 0;
-        args.DrawingSession.FillRoundedRectangle(0, 20, Math.Max(0, (float)sender.ActualWidth) * level, 10, 3, 3,
-            global::Windows.UI.Color.FromArgb(255, 10, 132, 255));
     }
 }

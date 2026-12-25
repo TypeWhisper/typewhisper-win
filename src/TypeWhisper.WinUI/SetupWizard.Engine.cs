@@ -168,7 +168,7 @@ public sealed partial class SetupWizard
 
     private static string Size(SetupEngine engine) => Loc.T("about {0} MB", engine.SizeMegabytes);
 
-    private static string InstallationText(SetupInstallation installation)
+    internal static string InstallationText(SetupInstallation installation)
     {
         var part = installation.Progress;
         var size = installation.Engine.SizeMegabytes;
@@ -264,7 +264,7 @@ public sealed partial class SetupWizard
     private void PickEngine(string id)
     {
         if (_closing) return;
-        if (id == MorePlugins) { _exit("Integrations"); return; }
+        if (id == MorePlugins) { _exit(SettingsWindow.DiscoverCategory); return; }
         _error = null; _pickedForLanguage = false;
         _picked = id;
         Refresh();

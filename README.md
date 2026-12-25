@@ -25,7 +25,7 @@ release candidates, Stable and 1.3.x fixes come from the `release/1.3` branch.
   app/site matching, dedicated shortcuts and explicit plugin output actions.
 - Keep personal terms, corrections and snippets, and browse optional local History.
 - Install portable transcription, LLM, text-processing, speech, memory and action
-  plugins through Integrations. Provider configuration and model availability vary.
+  plugins on the Plugins page. Provider configuration and model availability vary.
 - Control the running app through its optional local [HTTP API](docs/WINUI-HTTP-API.md)
   and bundled [CLI](docs/WINDOWS-CLI.md).
 

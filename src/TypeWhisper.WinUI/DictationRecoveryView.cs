@@ -59,7 +59,7 @@ internal sealed class DictationRecoveryView : UserControl
     {
         if (_closing) return;
         _body.Children.Clear();
-        _body.Children.Add(SettingsCard.PageTitle(Loc.T("Dictation recovery")));
+        _body.Children.Add(SettingsCard.PageTitle(SettingsWindow.DisplayName("Files & recovery")));
         var enabled = AppToggleSwitch.Create(_preferences.Current.Enabled);
         AutomationProperties.SetName(enabled, Loc.T("Keep dictation audio for recovery"));
         var retention = new ChoicePicker();

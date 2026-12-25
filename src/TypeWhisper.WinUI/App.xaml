@@ -14,6 +14,9 @@
                     <SolidColorBrush x:Key="SurfaceBrush" Color="#FF2A2A2C" />
                     <SolidColorBrush x:Key="ElevatedBrush" Color="#FF333336" />
                     <SolidColorBrush x:Key="SidebarBrush" Color="#FF17191D" />
+                    <LinearGradientBrush x:Key="SidebarFadeBrush" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#0017191D" /><GradientStop Offset="1" Color="#FF17191D" /></LinearGradientBrush>
+                    <SolidColorBrush x:Key="NavigationSelectedBrush" Color="#FF2C3038" />
+                    <SolidColorBrush x:Key="OnNavigationSelectedBrush" Color="#FFF5F5F7" />
                     <SolidColorBrush x:Key="AccentBrush" Color="#FF54AEFF" />
                     <SolidColorBrush x:Key="FocusBrush" Color="#FF7CC1FF" />
                     <SolidColorBrush x:Key="TextBrush" Color="#FFF5F5F7" />
@@ -40,6 +43,9 @@
                     <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="ElevatedBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="SidebarBrush" Color="#FFE9EDF5" />
+                    <LinearGradientBrush x:Key="SidebarFadeBrush" StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00E9EDF5" /><GradientStop Offset="1" Color="#FFE9EDF5" /></LinearGradientBrush>
+                    <SolidColorBrush x:Key="NavigationSelectedBrush" Color="#FFD9E1ED" />
+                    <SolidColorBrush x:Key="OnNavigationSelectedBrush" Color="#FF1D1D1F" />
                     <SolidColorBrush x:Key="AccentBrush" Color="#FF006FC8" />
                     <SolidColorBrush x:Key="FocusBrush" Color="#FF0055AA" />
                     <SolidColorBrush x:Key="TextBrush" Color="#FF1D1D1F" />
@@ -58,7 +64,7 @@
                     <SolidColorBrush x:Key="TileBrush" Color="#FF0078D7" />
                     <SolidColorBrush x:Key="OnTileBrush" Color="#FFFFFFFF" />
                     <SolidColorBrush x:Key="RecordBrush" Color="#FFC83028" />
-                    <SolidColorBrush x:Key="DangerBrush" Color="#FFC83028" />
+                    <SolidColorBrush x:Key="DangerBrush" Color="#FFB42820" />
                     <SolidColorBrush x:Key="SuccessBrush" Color="#FF0B7A3B" />
                 </ResourceDictionary>
                 <!-- Windows contrast themes: only the colors the user chose. -->
@@ -67,6 +73,9 @@
                     <SolidColorBrush x:Key="SurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="ElevatedBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="SidebarBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                    <SolidColorBrush x:Key="SidebarFadeBrush" Color="Transparent" />
+                    <SolidColorBrush x:Key="NavigationSelectedBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="OnNavigationSelectedBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
                     <SolidColorBrush x:Key="AccentBrush" Color="{ThemeResource SystemColorHotlightColor}" />
                     <SolidColorBrush x:Key="FocusBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="TextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
@@ -74,7 +83,7 @@
                     <SolidColorBrush x:Key="HairlineBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="SelectionFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="OnSelectionBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
-                    <SolidColorBrush x:Key="SelectionSurfaceBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="SelectionSurfaceBrush" Color="{ThemeResource SystemColorWindowColor}" />
                     <SolidColorBrush x:Key="ControlFillBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
                     <SolidColorBrush x:Key="ControlBorderBrush" Color="{ThemeResource SystemColorButtonTextColor}" />
                     <SolidColorBrush x:Key="StateOverlayBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
@@ -352,19 +361,13 @@
             </Style>
 
             <Style x:Key="DestructiveButtonStyle" TargetType="Button"
-                   BasedOn="{StaticResource ButtonStyle}">
-                <Setter Property="Background" Value="#FF52212A" />
-                <Setter Property="BorderBrush" Value="#FFB94355" />
-                <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="Foreground" Value="#FFFFE4E6" />
-                <Setter Property="FocusVisualPrimaryBrush" Value="#FFFF99A6" />
+                   BasedOn="{StaticResource SecondaryButtonStyle}">
+                <Setter Property="Foreground" Value="{ThemeResource DangerBrush}" />
             </Style>
 
             <Style x:Key="DestructiveConfirmButtonStyle" TargetType="Button"
-                   BasedOn="{StaticResource DestructiveButtonStyle}">
-                <Setter Property="Background" Value="#FFB72840" />
-                <Setter Property="BorderBrush" Value="#FFD64D64" />
-                <Setter Property="Foreground" Value="White" />
+                   BasedOn="{StaticResource PrimaryButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource RecordBrush}" />
             </Style>
 
             <Style x:Key="IconButtonStyle" TargetType="Button"
