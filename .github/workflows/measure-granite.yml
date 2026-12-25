@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  update_only:
+  normal_minute:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -33,42 +33,11 @@ jobs:
           function marker { Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Force -Filter .setup-complete | ForEach-Object { "== marker $(Get-Content $_.FullName) $($_.LastWriteTime.ToString('HH:mm:ss'))" } }
           $p = 'com.typewhisper.granite-speech'; $m = 'granite-4.0-1b-speech'
           setup C:\fix $p $m
-          ./measure-start/engine.ps1 -App C:\fix -Label 'published package, Auto' -Engine granite-speech -Model $m -States show
-          marker
           use C:\fix $p C:\new.zip
-          ./measure-start/engine.ps1 -App C:\fix -Label 'updated to the new package, no new setup' -Engine granite-speech -Model $m -States show -Same
+          ./measure-start/engine.ps1 -App C:\fix -Label 'new package, Auto' -Engine granite-speech -Model $m -States show
           marker
+          Add-Type -AssemblyName System.Speech
+          $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $voice.SetOutputToWaveFile('C:\minute.wav', (New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, 'Sixteen', 'Mono')))
+          $voice.Speak((Get-Content measure-start/minute.txt -Raw)); $voice.Dispose()
           $ErrorActionPreference = 'Continue'; ./measure-start/granite-try.ps1 -States show
-  switch_to_cpu:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '11.0.x'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: app-fix
-          path: C:\fix\current
-          run-id: 51793452321
-          github-token: ${{ github.token }}
-      - run: dotnet build measure-start/prepare.csproj -c Release -v q
-      - run: dotnet build measure-hook/hook.csproj -c Release -v q
-      - shell: powershell
-        run: |
-          function prep { dotnet run --project measure-start/prepare.csproj -c Release --no-build -- @args }
-          function setup($app, $plugin, $model) { New-Item -ItemType File "$app\.portable" -Force | Out-Null; prep "$app\Data" 1 $plugin; prep --api "$app\Data"; prep --set "$app\Data" $plugin selectedModel $model }
-          function use($app, $plugin, $zip) { Remove-Item "$app\Data\PluginPackages" -Recurse -Force; prep --install "$app\Data" $plugin $zip }
-          function marker { Get-ChildItem C:\fix\Data\PluginData\com.typewhisper.granite-speech -Recurse -Force -Filter .setup-complete | ForEach-Object { "== marker $(Get-Content $_.FullName) $($_.LastWriteTime.ToString('HH:mm:ss'))" } }
-          $p = 'com.typewhisper.granite-speech'; $m = 'granite-4.0-1b-speech'
-          setup C:\fix $p $m
-          ./measure-start/engine.ps1 -App C:\fix -Label 'published package, Auto' -Engine granite-speech -Model $m -States show
-          marker
-          prep --set C:\fix\Data $p device Cpu
-          ./measure-start/engine.ps1 -App C:\fix -Label 'published package, switched to CPU' -Engine granite-speech -Model $m -States show
-          marker
-          ./measure-start/engine.ps1 -App C:\fix -Label 'published package, CPU, removed and set up again' -Engine granite-speech -Model $m -States show -Delete
-          marker
-          $ErrorActionPreference = 'Continue'
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000 } -MaxEvents 6 -ErrorAction SilentlyContinue | ForEach-Object { "== event $($_.TimeCreated) $(($_.Message -replace '\s+', ' ').Substring(0, 200))" }

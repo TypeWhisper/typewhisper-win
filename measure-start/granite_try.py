@@ -12,7 +12,7 @@ def watch():
         c = Counters(cb=ctypes.sizeof(Counters)); ctypes.windll.psapi.GetProcessMemoryInfo(wintypes.HANDLE(ctypes.windll.kernel32.GetCurrentProcess()), ctypes.byref(c), c.cb)
         m = Memory(cb=ctypes.sizeof(Memory)); ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
         print(f"==    memory: this process {c.commit / 2**30:.1f} GB (peak {c.peak_commit / 2**30:.1f}), PC {m.total / 2**30:.0f} GB, free {m.free / 2**30:.1f}, still to commit {m.commit_free / 2**30:.1f}", flush=True)
-        time.sleep(4)
+        time.sleep(15)
 threading.Thread(target=watch, daemon=True).start()
 scripts, data, wav = sys.argv[1:4]
 sys.path.insert(0, scripts)
@@ -24,12 +24,12 @@ def respond(answer):
     print(f"== so far: peak in RAM {c.peak_ws / 2**30:.1f} GB, peak reserved {c.peak_commit / 2**30:.1f} GB; now in RAM {c.ws / 2**30:.1f} GB, reserved {c.commit / 2**30:.1f} GB", flush=True)
     if sys.exc_info()[0]:
         for line in traceback.format_exc().splitlines(): print("==   ", line, flush=True)
-    print(f"== answer after {time.time() - start:.0f} s: {json.dumps(answer)[:600]}", flush=True)
+    print(f"== answer after {time.time() - start:.0f} s: {json.dumps(answer)[:1600]}", flush=True)
 server.respond = respond
 import soundfile
-samples, rate = soundfile.read(wav); minute = io.BytesIO(); import numpy
-soundfile.write(minute, numpy.tile(samples, int(60 / (len(samples) / rate)) + 1)[:60 * rate], rate, format="WAV")
-long_audio = base64.b64encode(minute.getvalue()).decode()
+samples, rate = soundfile.read(r"C:\minute.wav"); print(f"== long recording: {len(samples) / rate:.0f} s", flush=True)
+minute = open(r"C:\minute.wav", "rb")
+long_audio = base64.b64encode(minute.read()).decode()
 audio = base64.b64encode(open(wav, "rb").read()).decode()
 sys.stdin = io.StringIO("\n".join(json.dumps(c) for c in [
     {"cmd": "load", "req_id": 1}, {"cmd": "transcribe", "audio_base64": audio, "translate": False, "language": None, "req_id": 2},
