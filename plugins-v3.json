@@ -109,7 +109,7 @@
     {
       "id": "com.typewhisper.cohere",
       "name": "Cohere",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "minHostVersion": "1.3.0",
       "author": "TypeWhisper",
       "description": "Preserves Windows Command text processing and adds the cloud Cohere Transcribe capability present in the Mac plugin.",
@@ -118,9 +118,9 @@
         "llm"
       ],
       "locality": "cloud",
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-cohere-v1.2.0/com.typewhisper.cohere-1.2.0-win-x64.zip",
-      "sha256": "58dfd080cc4c50ed768a4afd0fc95992cb6d6d29be92da689b3c8f85eb2f41ef",
-      "size": 21879,
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-cohere-v1.2.1/com.typewhisper.cohere-1.2.1-win-x64.zip",
+      "sha256": "b124b5dd4580fc0117e7690255c05ce576664f3984775523b34e43c231c5a33f",
+      "size": 23224,
       "platforms": [
         "windows"
       ],
