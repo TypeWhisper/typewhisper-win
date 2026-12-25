@@ -3332,5 +3332,8 @@
   "Allow microphone": "允许使用麦克风",
   "Choose a microphone": "选择麦克风",
   "“I speak, and the text appears all by itself.”": "“我一说话，文字就自动出现。”",
-  "Installing · {0:0}%": "正在安装 · {0:0}%"
+  "Installing · {0:0}%": "正在安装 · {0:0}%",
+  "{0} · replaces the running download": "{0} · 将替换正在进行的下载",
+  "The speech model is still loading. You can start as soon as it is ready.": "语音模型还在加载。\n准备好后就可以开始。",
+  "Almost done…": "马上就好…"
 }

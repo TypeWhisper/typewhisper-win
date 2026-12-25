@@ -3332,5 +3332,8 @@
   "Allow microphone": "Mikrofon erlauben",
   "Choose a microphone": "Mikrofon auswählen",
   "“I speak, and the text appears all by itself.”": "„Ich spreche, und der Text erscheint wie von selbst.“",
-  "Installing · {0:0}%": "Wird installiert · {0:0} %"
+  "Installing · {0:0}%": "Wird installiert · {0:0} %",
+  "{0} · replaces the running download": "{0} · ersetzt den laufenden Download",
+  "The speech model is still loading. You can start as soon as it is ready.": "Das Sprachmodell lädt noch. Sobald es fertig ist, kannst du loslegen.",
+  "Almost done…": "Gleich fertig …"
 }

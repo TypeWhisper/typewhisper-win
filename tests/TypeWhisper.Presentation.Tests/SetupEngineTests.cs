@@ -32,6 +32,15 @@ public sealed class SetupEngineTests
             Assert.Contains(language, SetupEngine.For(language).Languages);
     }
 
+    [Theory]
+    [InlineData("auto", true)]
+    [InlineData("de", true)]
+    [InlineData("DE", true)]
+    [InlineData("ja", false)]
+    [InlineData("", false)]
+    public void RecognizesItsLanguagesAndDetectsThem(string language, bool expected) =>
+        Assert.Equal(expected, SetupEngine.Parakeet.Recognizes(language));
+
     // The facts repeat what the plugins say, because setup shows them before a plugin is installed.
     [Theory]
     [InlineData("TypeWhisper.Plugin.SherpaOnnx", "SherpaOnnxPlugin.cs", 0)]

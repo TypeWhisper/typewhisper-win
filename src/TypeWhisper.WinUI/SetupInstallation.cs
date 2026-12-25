@@ -17,16 +17,18 @@ internal sealed class SetupInstallation
 
     private readonly LocalDictationSession _session;
     private readonly CancellationTokenSource _cancellation = new();
-    private readonly string _language;
+    private Task _run = Task.CompletedTask;
     // How much of the plugin is there in percent, or -1 while that is unknown.
     private volatile int _installed = -1;
 
     private SetupInstallation(LocalDictationSession session, SetupEngine engine, string language)
     {
-        _session = session; Engine = engine; _language = language;
+        _session = session; Engine = engine; Language = language;
     }
 
     internal SetupEngine Engine { get; }
+    /// <summary>The spoken language that is set once the model is ready.</summary>
+    internal string Language { get; set; }
     internal Stage State { get; private set; } = Stage.Installing;
     /// <summary>Why it failed, in words for the user.</summary>
     internal string? Error { get; private set; }
@@ -35,20 +37,25 @@ internal sealed class SetupInstallation
     internal double? Progress => State switch
     {
         Stage.Installing => _installed < 0 ? null : _installed / 100.0,
-        Stage.Downloading => Local ? _session.Models.Progress : _session.RegistryModelDownload.State.Progress ?? 0,
+        // The last part goes to checking and unpacking the files, which reports nothing and can take a while.
+        Stage.Downloading => Downloaded < 0.97 ? Downloaded : null,
         _ => null
     };
+    private double Downloaded => Local ? _session.Models.Progress : _session.RegistryModelDownload.State.Progress ?? 0;
     /// <summary>Raised when the stage or the plugin's progress changes, on any thread. The model's download reports
     /// through the session's own events.</summary>
     internal event Action? Changed;
     private bool Local => Engine.PluginId == LocalTranscriptionPlugin.PluginId;
 
+    /// <summary>Starts to set up the engine. It takes the place of another one that is still being set up.</summary>
     internal static SetupInstallation Start(LocalDictationSession session, SetupEngine engine, string language)
     {
-        if (Latest is { Running: true } running) return running;
+        var running = Latest is { Running: true } latest ? latest : null;
+        if (running?.Engine == engine) { running.Language = language; return running; }
+        running?.Cancel();
         var installation = new SetupInstallation(session, engine, language);
         Latest = installation;
-        _ = installation.RunAsync();
+        installation._run = installation.RunAsync(running?._run ?? Task.CompletedTask);
         return installation;
     }
 
@@ -59,10 +66,13 @@ internal sealed class SetupInstallation
         if (!Local && State == Stage.Downloading) _ = _session.CancelRegistryModelDownloadAsync();
     }
 
-    private async Task RunAsync()
+    private async Task RunAsync(Task before)
     {
+        // The session takes one plugin or model at a time.
+        await before;
         try
         {
+            _cancellation.Token.ThrowIfCancellationRequested();
             var error = Local ? await SetUpLocalAsync(_cancellation.Token) : await SetUpPluginAsync(_cancellation.Token);
             // A cancellation is not a failure, whatever text the operation returned for it.
             if (error is not null && _cancellation.IsCancellationRequested) { Move(Stage.Canceled); return; }
@@ -180,8 +190,8 @@ internal sealed class SetupInstallation
     // The language chosen before there was a model. One the model cannot take leaves its own detection in place.
     private void SelectLanguage()
     {
-        IReadOnlyList<string> languages = _language == "auto" ? [] : [_language];
-        if (languages.Count == 0 ? !_session.DetectsLanguage : !_session.SelectableLanguages.Contains(_language)) return;
+        IReadOnlyList<string> languages = Language == "auto" ? [] : [Language];
+        if (languages.Count == 0 ? !_session.DetectsLanguage : !_session.SelectableLanguages.Contains(Language)) return;
         if (_session.SelectLanguages(languages) is not null) AppDiagnostics.Write("setup.language.not-saved");
     }
 }

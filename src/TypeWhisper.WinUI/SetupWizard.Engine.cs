@@ -11,6 +11,7 @@ public sealed partial class SetupWizard
     private const string EnginePrefix = "engine:", ProviderPrefix = "provider:", MorePlugins = "plugins";
     // What the user picked under "Use other speech recognition"; without a pick the language decides.
     private string? _picked;
+    private bool _pickedForLanguage;
     private string _language;
     private SettingsRow? _engineRow;
     private ChoicePicker? _enginePicker, _languagePicker;
@@ -20,6 +21,8 @@ public sealed partial class SetupWizard
     private ContentControl? _providerSettings;
     private string? _renderedProvider;
     private bool _switching;
+    // The plugin whose state the page shows; a download of another one goes on meanwhile.
+    private string? _shownPlugin;
     private SetupInstallation? _watched;
 
     // Either one of the recommended engines, or a provider that is already installed.
@@ -52,8 +55,8 @@ public sealed partial class SetupWizard
     private EngineOption CurrentEngine(IReadOnlyList<DictationProviderOption> providers)
     {
         if (LocalDictationSession.TranscriptionSelectionLocked && ActivePluginId is { } required) return EngineFor(required, providers);
-        if (SetupInstallation.Latest is { Running: true } running) return EngineFor(running.Engine.PluginId, providers);
         if (_picked is not null) return EngineFor(_picked, providers);
+        if (SetupInstallation.Latest is { Running: true } running) return EngineFor(running.Engine.PluginId, providers);
         return EngineFor(Ready && ActivePluginId is { } active ? active : SetupEngine.For(_language).PluginId, providers);
     }
 
@@ -93,13 +96,18 @@ public sealed partial class SetupWizard
         var providers = _session.DictationProviders;
         var option = CurrentEngine(providers);
         var locked = LocalDictationSession.TranscriptionSelectionLocked;
+        // Policy may require a model that is not on this PC yet. Setup downloads that one.
+        var required = locked ? _session.EnforcedModelId : null;
+        if (required is not null && option.Engine is { } known) option = option with { Engine = Required(known, required, option.Provider) };
+        _shownPlugin = option.PluginId;
         var latest = SetupInstallation.Latest is { } ended && ended.Engine.PluginId == option.PluginId ? ended : null;
+        var replaces = SetupInstallation.Latest is { Running: true } && latest is null;
         var running = latest is { Running: true };
         var active = Ready && ActivePluginId == option.PluginId;
         var loading = !running && !active && ActivePluginId == option.PluginId && _session.OverlayState.Phase == DictationPhase.LoadingModel;
         var downloaded = Downloaded(option);
         // Policy may refuse the download or the provider; the reason stands where the size would.
-        var refusal = locked && !active ? _session.SelectionLockReason() ?? Loc.T("Managed by your organization")
+        var refusal = locked && !active && (required is null || option.Engine is null) ? _session.SelectionLockReason() ?? Loc.T("Managed by your organization")
             : option.Provider?.Refusal ?? (!active && !downloaded && option.Engine is not null ? LocalDictationSession.ModelDownloadRefusal() : null);
 
         Stage(Loc.T("Speech recognition"), option.Cloud ? Loc.T("{0} turns your recordings into text on its servers.", option.Name)
@@ -109,7 +117,9 @@ public sealed partial class SetupWizard
         _engineRow.Description = running ? InstallationText(latest!) : active ? Loc.T("Ready") : loading ? Loc.T("Getting ready…")
             : refusal ?? (option.Engine is not { } engine ? option.Provider!.Status
                 : downloaded ? Loc.T("Already on this PC")
-                : _picked is null ? Loc.T("Recommended · {0}", Size(engine)) : Size(engine));
+                : replaces ? Loc.T("{0} · replaces the running download", Size(engine))
+                : locked ? Loc.T("Managed by your organization")
+                : _picked is null || _pickedForLanguage ? Loc.T("Recommended · {0}", Size(engine)) : Size(engine));
         _engineRow.Status = latest?.State == SetupInstallation.Stage.Failed && !active ? latest.Error ?? "" : "";
         _cancelInstallation!.Visibility = running && latest!.State != SetupInstallation.Stage.Loading ? Visibility.Visible : Visibility.Collapsed;
         _engineReady!.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
@@ -117,8 +127,8 @@ public sealed partial class SetupWizard
         _engineProgress.IsIndeterminate = running && latest!.Progress is null;
         if (latest?.Progress is { } progress) _engineProgress.Value = progress;
 
-        ShowLanguages(running);
-        ShowEngines(providers, option, running || locked || _switching);
+        ShowLanguages();
+        ShowEngines(providers, option, locked || _switching);
         ShowProviderSettings(option, active);
 
         if (active || running || loading) Main(Loc.T("Continue"), () => Move(SetupState.Shortcut));
@@ -133,16 +143,30 @@ public sealed partial class SetupWizard
     private bool Downloaded(EngineOption option) => option.Engine is { } engine
         && option.Provider?.Models.Any(model => model.Id == engine.ModelId && model.Ready) == true;
 
+    private static SetupEngine Required(SetupEngine known, string modelId, DictationProviderOption? provider)
+    {
+        var model = provider?.Models.FirstOrDefault(item => item.Id.Equals(modelId, StringComparison.OrdinalIgnoreCase));
+        // The size is only known for the model setup recommends.
+        return known.ModelId.Equals(modelId, StringComparison.OrdinalIgnoreCase) ? known
+            : known with { ModelId = model?.Id ?? modelId, Name = model?.Name ?? modelId, SizeMegabytes = 0 };
+    }
+
     private static string Size(SetupEngine engine) => Loc.T("about {0} MB", engine.SizeMegabytes);
 
-    private static string InstallationText(SetupInstallation installation) => installation.State switch
+    private static string InstallationText(SetupInstallation installation)
     {
-        SetupInstallation.Stage.Installing => installation.Progress is { } part ? Loc.T("Installing · {0:0}%", part * 100) : Loc.T("Installing…"),
-        SetupInstallation.Stage.Downloading => Loc.T("Downloading · {0} of {1} MB",
-            Math.Round((installation.Progress ?? 0) * installation.Engine.SizeMegabytes), installation.Engine.SizeMegabytes),
-        SetupInstallation.Stage.Loading => Loc.T("Getting ready…"),
-        _ => ""
-    };
+        var part = installation.Progress;
+        var size = installation.Engine.SizeMegabytes;
+        return installation.State switch
+        {
+            SetupInstallation.Stage.Installing => part is null ? Loc.T("Installing…") : Loc.T("Installing · {0:0}%", part * 100),
+            SetupInstallation.Stage.Downloading when part is null => Loc.T("Almost done…"),
+            SetupInstallation.Stage.Downloading => size == 0 ? Loc.T("Downloading · {0:0}%", part * 100)
+                : Loc.T("Downloading · {0} of {1} MB", Math.Round(part.Value * size), size),
+            SetupInstallation.Stage.Loading => Loc.T("Getting ready…"),
+            _ => ""
+        };
+    }
 
     private void Install(SetupEngine engine)
     {
@@ -161,11 +185,11 @@ public sealed partial class SetupWizard
         finally { _switching = false; if (!_closing) Refresh(); }
     }
 
-    private void ShowLanguages(bool busy)
+    private void ShowLanguages()
     {
         var several = Ready && _session.SelectedLanguages is { Count: > 1 } selected ? string.Join(", ", selected.Select(SpokenLanguageEditor.LanguageName)) : null;
         var likely = global::Windows.System.UserProfile.GlobalizationPreferences.Languages.Select(tag => tag.Split('-')[0])
-            .Append(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName).Append("en").ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .Append(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName).Concat(["en", "es", "fr", "de", "pt"]).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var choices = SetupEngine.AllLanguages.Select(code => (Code: code, Name: SpokenLanguageEditor.LanguageName(code)))
             // Windows gives a language it does not know the code as its name.
             .Where(item => !item.Name.Equals(item.Code, StringComparison.OrdinalIgnoreCase))
@@ -173,19 +197,28 @@ public sealed partial class SetupWizard
             .Select(item => new Choice(item.Code, item.Name, "") { Likely = likely.Contains(item.Code) })
             .Prepend(new("auto", Loc.T("Automatic"), Loc.T("Recognizes the language while you speak")) { Likely = true }).ToArray();
         _languagePicker!.SetOptions(choices, several is null ? _language : "", several);
-        _languagePicker.IsEnabled = !busy && !_switching;
+        _languagePicker.IsEnabled = !_switching;
     }
 
     private void SelectLanguage(string language)
     {
         if (_closing) return;
         _language = language; _error = null;
-        var takes = !Ready || (language == "auto" ? _session.DetectsLanguage : _session.SelectableLanguages.Contains(language));
-        if (Ready && takes) _error = _session.SelectLanguages(language == "auto" ? [] : [language]);
-        // The active model does not know the language, so setup recommends one that does.
-        if (!takes || _picked is not null && !Ready) _picked = takes ? null : SetupEngine.For(language).PluginId;
+        // A model that is on its way takes the language once it is ready.
+        var coming = SetupInstallation.Latest is { Running: true } running ? running : null;
+        var takes = coming is not null ? coming.Engine.Recognizes(language) : !Ready || Recognizes(language);
+        if (takes && coming is not null) coming.Language = language;
+        else if (takes && Ready) _error = _session.SelectLanguages(language == "auto" ? [] : [language]);
+        // The model does not know the language, so setup recommends one that does.
+        if (!takes) { _picked = SetupEngine.For(language).PluginId; _pickedForLanguage = true; }
+        else if (_pickedForLanguage || !Ready || coming is not null) { _picked = null; _pickedForLanguage = false; }
         Refresh();
     }
+
+    // Whether the active engine recognizes the language. The session also lists languages an engine only formats, so
+    // for its own engines setup goes by what it knows about them.
+    private bool Recognizes(string language) => language == "auto" ? _session.DetectsLanguage
+        : SetupEngine.All.FirstOrDefault(engine => engine.PluginId == ActivePluginId)?.Recognizes(language) ?? _session.SelectableLanguages.Contains(language);
 
     private void ShowEngines(IReadOnlyList<DictationProviderOption> providers, EngineOption current, bool busy)
     {
@@ -204,7 +237,7 @@ public sealed partial class SetupWizard
     {
         if (_closing) return;
         if (id == MorePlugins) { _exit("Integrations"); return; }
-        _error = null;
+        _error = null; _pickedForLanguage = false;
         _picked = id.StartsWith(EnginePrefix, StringComparison.Ordinal) ? id[EnginePrefix.Length..]
             : _session.DictationProviders.FirstOrDefault(provider => ProviderPrefix + provider.Id == id)?.PluginId;
         Refresh();

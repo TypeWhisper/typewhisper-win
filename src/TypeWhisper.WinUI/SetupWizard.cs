@@ -201,9 +201,13 @@ public sealed partial class SetupWizard : UserControl
             case SetupState.Dictation: RefreshDictation(); break;
         }
         RefreshBars();
-        _message.Text = _error ?? "";
-        _message.Visibility = _error is null ? Visibility.Collapsed : Visibility.Visible;
-        if (_error is not null && _error != _reported) Look.Announce(_message);
+        // The welcome page has no sheet, so it shows its own message.
+        foreach (var message in new[] { _message, _welcomeMessage })
+        {
+            message.Text = _error ?? "";
+            message.Visibility = _error is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        if (_error is not null && _error != _reported) Look.Announce(_state.Step == SetupState.Welcome ? _welcomeMessage : _message);
         _reported = _error;
     }
 
@@ -227,6 +231,7 @@ public sealed partial class SetupWizard : UserControl
     private void RefreshBars()
     {
         var installation = SetupInstallation.Latest is { Running: true } running ? running : null;
+        if (_state.Step == SetupState.Engine && installation?.Engine.PluginId != _shownPlugin) installation = null;
         var processing = _state.Step == SetupState.Dictation && _session.OverlayState.Phase == DictationPhase.Processing;
         _bars.Progress = installation?.Progress;
         _bars.Working = processing || installation is { Progress: null };

@@ -11,6 +11,9 @@ namespace TypeWhisper.Presentation;
 /// <param name="Languages">The languages it recognizes, as two- or three-letter codes.</param>
 public sealed record SetupEngine(string PluginId, string ModelId, string Name, int SizeMegabytes, IReadOnlyList<string> Languages)
 {
+    /// <summary>Whether it recognizes the language, or detects one by itself for "auto".</summary>
+    public bool Recognizes(string language) => language == "auto" || Languages.Contains(language, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Parakeet: the best choice for European languages.</summary>
     public static SetupEngine Parakeet { get; } = new("com.typewhisper.sherpa-onnx", "parakeet-ultra-0.6b", "Parakeet Ultra 0.6B", 900,
         ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"]);
@@ -36,7 +39,7 @@ public sealed record SetupEngine(string PluginId, string ModelId, string Name, i
 
     /// <summary>The recommended engine for a spoken language, or for automatic detection.</summary>
     public static SetupEngine For(string language) => language == "auto" ? Parakeet
-        : All.FirstOrDefault(engine => engine.Languages.Contains(language, StringComparer.OrdinalIgnoreCase)) ?? Whisper;
+        : All.FirstOrDefault(engine => engine.Recognizes(language)) ?? Whisper;
 
     /// <summary>
     /// The spoken language setup starts with. Automatic detection covers the European languages, so only someone whose

@@ -22,9 +22,12 @@ public sealed partial class SetupWizard
     private bool _testSucceeded;
     private DispatcherQueueTimer? _levelTimer;
 
-    /// <summary>Whether the user tries out the shortcut on its setup page right now.</summary>
-    internal static bool PracticingShortcut => _practicing?.TryGetTarget(out var setup) == true && !setup._closing
-        && setup._state.Step == SetupState.Shortcut && setup._keys is { InFront: true };
+    /// <summary>Whether the shortcut only lights up its keys on the page: while the user tries it out, and on the last
+    /// step as long as the model still loads.</summary>
+    internal static bool PracticingShortcut => _practicing?.TryGetTarget(out var setup) == true && !setup._closing && setup._keys is { InFront: true }
+        && (setup._state.Step == SetupState.Shortcut || setup._state.Step == SetupState.Dictation && setup.StillLoading);
+
+    private bool StillLoading => !Ready && SetupInstallation.Latest is { Running: true };
 
     private void RenderShortcut()
     {
@@ -85,7 +88,9 @@ public sealed partial class SetupWizard
     {
         var sample = Look.Text(Loc.T("“I speak, and the text appears all by itself.”"), 20);
         sample.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        var keys = new KeyCaps(38) { HorizontalAlignment = HorizontalAlignment.Left, Listening = true };
+        _practicing = new(this);
+        var keys = _keys = new KeyCaps(38) { HorizontalAlignment = HorizontalAlignment.Left, Listening = true };
+        keys.Pressed += () => { if (StillLoading) Look.Announce(_progress); };
         keys.Show(_session.Shortcut);
         var say = new StackPanel { Spacing = 14 };
         say.Children.Add(keys); say.Children.Add(sample);
@@ -116,7 +121,8 @@ public sealed partial class SetupWizard
         var installation = SetupInstallation.Latest;
         Stage(_testSucceeded && !recording ? Loc.T("It works") : Loc.T("Your first dictation"),
             _testSucceeded && !recording ? Loc.T("Use the shortcut in any app. TypeWhisper waits in the taskbar corner.")
-            : recording ? Loc.T("Speak now.") : phase == DictationPhase.Processing ? Loc.T("Writing…") : Loc.T("Use your shortcut and read the sentence aloud."));
+            : recording ? Loc.T("Speak now.") : phase == DictationPhase.Processing ? Loc.T("Writing…")
+            : StillLoading ? Loc.T("The speech model is still loading. You can start as soon as it is ready.") : Loc.T("Use your shortcut and read the sentence aloud."));
         var devices = _session.GetMicrophones();
         _microphonePicker.SetOptions(devices.Select(device => new Choice(device.Id, device.Name, "")).Prepend(new("default", Loc.T("System default"), "")).ToArray(),
             _session.SelectedMicrophoneId, _session.SelectedMicrophoneName);
@@ -129,7 +135,8 @@ public sealed partial class SetupWizard
             var failed = installation?.State is SetupInstallation.Stage.Failed or SetupInstallation.Stage.Canceled;
             if (failed && installation!.Error is { } reason) _error ??= reason;
             if (failed || installation is null) Main(Loc.T("Back to speech recognition"), () => { _error = null; Move(SetupState.Engine); });
-            else Main(InstallationText(installation) is { Length: > 0 } text ? text : Loc.T("Getting ready…"), null);
+            // The stage says how far it is. The button keeps its words, so it does not change its width with every megabyte.
+            else Main(Loc.T("Start speaking"), null, InstallationText(installation));
             return;
         }
         if (recording) Main(Loc.T("Stop"), ToggleTest);

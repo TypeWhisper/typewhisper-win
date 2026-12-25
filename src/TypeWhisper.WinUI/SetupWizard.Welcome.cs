@@ -13,6 +13,7 @@ public sealed partial class SetupWizard
     private readonly Grid _welcomePage = new();
     private readonly LogoBars _logo = new(150, Look.Color("OnStageBrush"));
     private readonly TextBlock _microphone = Look.Text("", 14, "OnStageBrush");
+    private readonly TextBlock _welcomeMessage = Look.Text("", 14, "OnStageBrush");
     private HandCursorButton _start = null!, _startAnyway = null!;
     private DispatcherQueueTimer? _microphoneCheck;
     private Action? _startAction;
@@ -31,7 +32,9 @@ public sealed partial class SetupWizard
         var subtitle = Look.Text(Loc.T("Speak instead of typing, in every app."), 16, "OnStageBrush"); subtitle.TextAlignment = TextAlignment.Center;
         _microphone.TextAlignment = TextAlignment.Center; _microphone.Margin = new Thickness(0, 10, 0, 0);
         AutomationProperties.SetLiveSetting(_microphone, AutomationLiveSetting.Polite);
-        words.Children.Add(title); words.Children.Add(subtitle); words.Children.Add(_microphone);
+        _welcomeMessage.TextAlignment = TextAlignment.Center; _welcomeMessage.Margin = new Thickness(0, 10, 0, 0);
+        AutomationProperties.SetLiveSetting(_welcomeMessage, AutomationLiveSetting.Polite);
+        words.Children.Add(title); words.Children.Add(subtitle); words.Children.Add(_microphone); words.Children.Add(_welcomeMessage);
         lower.Children.Add(words);
 
         var actions = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
