@@ -85,8 +85,10 @@ public sealed partial class PortablePluginRuntimeRegistry
         {
             using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, lifetime);
             request.CancelAfter(ConnectionPreparationLimit);
-            // The caller is the UI thread at the start of a recording; none of the plugin's code runs there.
-            await Task.Run(() => role.Engine.PrepareConnectionAsync(request.Token), request.Token).ConfigureAwait(false);
+            // The caller is the UI thread at the start of a recording; none of the plugin's code runs there. Policy may
+            // also refuse the selected model, which only the engine knows.
+            await Task.Run(() => TranscriptionRefusal(selectionId, role.Engine.SelectedModelId) is null
+                ? role.Engine.PrepareConnectionAsync(request.Token) : Task.CompletedTask, request.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { }
         finally { ExitDictationTarget(role.Owner); }

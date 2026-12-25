@@ -15,8 +15,9 @@ public sealed partial class PortablePluginRuntimeRegistryTests
 
         using var cancel = new CancellationTokenSource();
         var preparing = registry.PrepareTranscriptionConnectionAsync(Id, cancel.Token);
-        await Host(Id).Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        release.SetResult();
+        // A held queue would also block the registry's disposal after a failed wait.
+        try { await Host(Id).Started.Task.WaitAsync(TimeSpan.FromSeconds(5)); }
+        finally { release.SetResult(); }
         Assert.True(await holding);
 
         // The connection still opens; the transcription goes ahead on its own.
@@ -71,7 +72,15 @@ public sealed partial class PortablePluginRuntimeRegistryTests
 
         policy = Policy(cloudTranscription: false);
         await registry.PrepareTranscriptionConnectionAsync(Id);
-
         Assert.Equal(1, Host(Id).GetSetting<int>("connections"));
+
+        // The provider is allowed, but not with the model selected in it.
+        policy = Policy(transcription: new(Id, "another-model"));
+        await registry.PrepareTranscriptionConnectionAsync(Id);
+        Assert.Equal(1, Host(Id).GetSetting<int>("connections"));
+
+        policy = Policy(transcription: new(Id, "transcription"));
+        await registry.PrepareTranscriptionConnectionAsync(Id);
+        Assert.Equal(2, Host(Id).GetSetting<int>("connections"));
     }
 }

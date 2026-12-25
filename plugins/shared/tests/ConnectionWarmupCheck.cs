@@ -17,7 +17,7 @@ internal static class ConnectionWarmupCheck
         Func<TPlugin, Task>? configure = null) where TPlugin : ITranscriptionEnginePlugin
     {
         const string key = "connection-warmup-test-key";
-        var root = Path.Combine(Path.GetTempPath(), "connection-warmup-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Join(Path.GetTempPath(), "connection-warmup-" + Guid.NewGuid().ToString("N"));
         var requests = new List<HttpRequestMessage>();
         var recording = false;
         var offline = false;
