@@ -279,7 +279,7 @@ public sealed class QwenTests : IDisposable
         Assert.Empty(Directory.GetDirectories(Path.GetDirectoryName(_root)!, Path.GetFileName(_root) + ".download-*"));
         await assets.DownloadAsync(_root, null, default);
         Assert.True(assets.IsReady(_root));
-        Assert.Equal(encoder, File.ReadAllBytes(Path.Combine(_root, "encoder.int8.onnx")));
+        Assert.Equal(encoder, File.ReadAllBytes(Path.Join(_root, "encoder.int8.onnx")));
     }
 
     [Fact]
