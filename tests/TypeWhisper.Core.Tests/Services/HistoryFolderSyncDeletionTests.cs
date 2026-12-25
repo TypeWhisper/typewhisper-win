@@ -402,34 +402,187 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         ProcessingState = "importing", ContentUpdatedAt = DateTime.UnixEpoch, InboxState = "open", InboxUpdatedAt = Start.AddMinutes(-30)
     };
 
-    [Fact]
-    public void EmptyTextOfAnOldMacDoesNotReplaceTheRealOne()
+    // Files without a text ------------------------------------------------------------------------------
+
+    /// <summary>A failed recording, the place an earlier Mac version kept for a text, and a recording an iPhone still transcribes.</summary>
+    public static TheoryData<string?, string> EmptyTexts => new() { { "engine", "failed" }, { null, "failed" }, { "remote", "failed" }, { "remote", "importing" }, { "engine", "transcribing" } };
+
+    [Theory]
+    [MemberData(nameof(EmptyTexts))]
+    public void NewerEmptyTextDoesNotReplaceTheText(string? engine, string processing)
     {
         ShareOneEntry("origin", "pc");
-        AddFile("oldmac", "content", json => MakeEmpty(json, 1));
+        AddEmptyText("phone", 1, engine, processing);
         AssertEverywhere("x,open,audio", "pc", "origin", "new");
+        // Earlier versions show the newest file, so the text is dated after the empty one. Every device sends it once at most.
+        Assert.All(["pc", "origin", "new"], name => Assert.Equal(Start.AddMinutes(1).AddMilliseconds(1), this[name].Entry.ContentUpdatedAt));
+        Assert.InRange(Files.Count(file => Is(file, "content")), 3, 5);
         // An earlier version already took it over.
-        this["pc"].Entry = this["pc"].Entry with { RawText = "", FinalText = "", EngineUsed = "remote", ProcessingState = "importing", ContentUpdatedAt = Start.AddMinutes(1) };
+        this["pc"].Entry = this["pc"].Entry with { RawText = "", FinalText = "", EngineUsed = engine ?? "", ProcessingState = processing, ContentUpdatedAt = Start.AddMinutes(1) };
         AssertEverywhere("x,open,audio", "pc", "origin");
     }
 
-    [Fact]
-    public void EmptyTextOfAnOldMacAloneAddsNothingAndIsNoLaterEdit()
+    // Earlier versions decide by the device ID then.
+    [Theory]
+    [InlineData("a")]
+    [InlineData("z")]
+    public void EmptyTextWithTheDateOfTheTextDoesNotReplaceItEither(string emptyFrom)
     {
-        ShareOneEntry("origin", "pc");
-        AddFile("oldmac", "content", json => MakeEmpty(json, 2));
-        Delete("origin", 1.5);
-        AssertEverywhere("missing", "origin", "pc", "new");
-        // Another engine reports an entry without words like this, and that one counts.
-        this["origin"].Entry = Dictation("") with { AudioFileName = null };
-        AssertEverywhere("EMPTY,open,no audio", "origin", "pc");
+        ShareOneEntry("m", "n");
+        Edit("m", 1);
+        Sync("m", 1);
+        AddEmptyText(emptyFrom, 1, "engine", "failed");
+        foreach (var name in new[] { "n", "m", "new" }) Sync(name, 2);
+        AssertEverywhere("edited,open,audio", "m", "n", "new");
+        Assert.All(["m", "n", "new"], name => Assert.Equal(Start.AddMinutes(1).AddMilliseconds(1), this[name].Entry.ContentUpdatedAt));
+        var files = Files.Length;
+        foreach (var name in new[] { "m", "n", "new", "m", "n", "new" }) Assert.Equal(0, Sync(name, 3).OperationsWritten);
+        Assert.Equal(files, Files.Length);
     }
 
-    private static void MakeEmpty(JsonObject json, double minute)
+    [Fact]
+    public void TextThatArrivesAfterANewerFailedRecordingReplacesIt()
     {
-        (json["updatedAt"], json["historyContent"]!["updatedAt"]) = (Time(minute), Time(minute));
-        (json["historyContent"]!["rawTranscript"], json["historyContent"]!["finalText"]) = ("", "");
-        (json["historyContent"]!["engineDisplayName"], json["historyContent"]!["processingState"]) = ("remote", "importing");
+        ShareOneEntry("origin", "other");
+        AddEmptyText("phone", 1, "engine", "failed");
+        var deliver = HoldBackTexts();
+        Sync("pc", 2);
+        Assert.Equal("EMPTY,open,audio", Show("pc"));
+        deliver();
+        AssertEverywhere("x,open,audio", "pc", "origin", "other", "new");
+    }
+
+    [Fact]
+    public void EntryIsAddedAlsoAfterAPassThatWasNotSaved()
+    {
+        ShareOneEntry("a", "b");
+        AddEmptyText("phone", 1, "engine", "failed");
+        // Nobody has dated the text after the empty one yet, and this device has the greatest ID.
+        Sync("new", 2, save: false);
+        AssertEverywhere("x,open,audio", "new", "a", "b");
+    }
+
+    [Theory]
+    [InlineData("a", "b")]
+    [InlineData("b", "a")]
+    public void DeletionAfterAPassThatWasNotSavedOutranksWhatThatPassSent(string deletes, string other)
+    {
+        ShareOneEntry(deletes, other);
+        AddEmptyText("phone", 4, "engine", "failed");
+        Sync(deletes, 1, save: false);
+        Delete(deletes, 2);
+        AssertEverywhere("missing", other, deletes, "new");
+        Assert.Single(Files, file => Is(file, "delete"));
+    }
+
+    [Fact]
+    public void OnlyAFailedRecordingAddsAnEntryWithoutText()
+    {
+        this["phone"].Entry = Dictation("") with { ProcessingState = "transcribing" };
+        Sync("phone", 0);
+        Assert.Empty(Files);
+        this["phone"].Entry = this["phone"].Entry with { ProcessingState = "failed", Status = TranscriptionRecordStatus.WorkflowPostProcessingFailed };
+        AssertEverywhere("EMPTY,open,audio", "phone", "pc");
+        Assert.Equal(TranscriptionRecordStatus.WorkflowPostProcessingFailed, this["pc"].Entry.Status);
+        // Transcribed on another device afterwards.
+        Edit("pc", 1);
+        AssertEverywhere("edited,open,audio", "phone", "pc", "new");
+    }
+
+    [Theory]
+    [MemberData(nameof(EmptyTexts))]
+    public void OnlyAnEmptyTextAddsAnEntryIfTheRecordingFailed(string? engine, string processing)
+    {
+        this["phone"].Entry = Dictation();
+        Sync("phone", 0);
+        var text = Files.Single(file => Is(file, "content"));
+        AddEmptyText("phone", 0.1, engine, processing);
+        File.Delete(text);
+        var adds = processing == "failed" && engine != "remote";
+        foreach (var name in new[] { "pc", "other", "pc" }) Sync(name, 1);
+        Assert.Equal(adds ? ["EMPTY,open,audio", "EMPTY,open,audio"] : ["missing", "missing"], new[] { "pc", "other" }.Select(Show));
+        if (adds) Assert.Equal((engine ?? "", "failed"), (this["pc"].Entry.EngineUsed, this["pc"].Entry.ProcessingState));
+    }
+
+    // The name this PC shows instead of a missing one must not turn the recording into the place of a missing text.
+    [Fact]
+    public void FailedRecordingWithoutAnEngineNameSurvivesTheWayBack()
+    {
+        ShareOneEntry("phone", "other");
+        var text = Files.Single(file => Is(file, "content"));
+        AddEmptyText("phone", -60, null, "failed");
+        File.Delete(text);
+        this["phone"].Entry = this["phone"].Entry with { RawText = "", FinalText = "", EngineUsed = "", ProcessingState = "failed" };
+        Sync("pc", 0.1);
+        // The user corrects something else on the PC, so it sends the entry itself.
+        this["pc"].Entry = this["pc"].Entry with { DurationSeconds = 4, ContentUpdatedAt = Start.AddMinutes(1) };
+        Sync("pc", 1);
+        Assert.Equal("", JsonNode.Parse(File.ReadAllText(Files.Single(file => Is(file, "content") && Path.GetFileName(Path.GetDirectoryName(file)) == "pc")))!["historyContent"]!["engineDisplayName"]!.GetValue<string>());
+        AssertEverywhere("EMPTY,open,audio", "phone", "pc", "new");
+        Assert.Equal(("", 4d), (this["phone"].Entry.EngineUsed, this["phone"].Entry.DurationSeconds));
+    }
+
+    [Fact]
+    public void RenderedDocumentCountsAsText()
+    {
+        ShareOneEntry("origin", "pc");
+        AddFile("mac", "content", json =>
+        {
+            var content = json["historyContent"]!;
+            (json["updatedAt"], content["updatedAt"]) = (Time(1), Time(1));
+            (content["rawTranscript"], content["finalText"], content["renderedDocument"]) = ("", "", "# Notes");
+        });
+        AssertEverywhere("# Notes,open,audio", "pc", "origin", "new");
+        Assert.Equal(2, Files.Count(file => Is(file, "content")));
+    }
+
+    [Theory]
+    [MemberData(nameof(EmptyTexts))]
+    public void EmptyTextNewerThanTheDeletionKeepsNoEntry(string? engine, string processing)
+    {
+        ShareOneEntry("origin", "pc");
+        AddEmptyText("phone", 2, engine, processing);
+        Delete("origin", 1);
+        Sync("origin", 1);
+        AssertEverywhere("missing", "pc", "origin", "new");
+        Assert.Single(Files, file => Is(file, "content") && JsonNode.Parse(File.ReadAllText(file))!["historyContent"]!["finalText"]!.GetValue<string>() == "x");
+    }
+
+    [Fact]
+    public void FailedRecordingDeletedElsewhereIsRemovedAlsoWhereItFailed()
+    {
+        this["phone"].Entry = Dictation("") with { ProcessingState = "failed", ContentUpdatedAt = Start.AddMinutes(2) };
+        Sync("phone", 0);
+        Sync("pc", 0.1);
+        Delete("pc", 1);
+        AssertEverywhere("missing", "pc", "phone", "new");
+    }
+
+    [Fact]
+    public void EmptyTextDatedAheadWaitsLikeEveryChange()
+    {
+        ShareOneEntry("origin", "pc");
+        AddEmptyText("phone", 60, "engine", "failed");
+        AssertEverywhere("x,open,audio", "pc", "origin");
+        Assert.False(this["pc"].Entry.ContentUpdatedAt > Start);
+        Sync("pc", 61);
+        Assert.Equal(("x,open,audio", Start.AddMinutes(60).AddMilliseconds(1)), (Show("pc"), this["pc"].Entry.ContentUpdatedAt));
+    }
+
+    private void AddEmptyText(string from, double minute, string? engine, string processing) => AddFile(from, "content", json =>
+    {
+        var content = json["historyContent"]!;
+        (json["updatedAt"], content["updatedAt"]) = (Time(minute), Time(minute));
+        (content["rawTranscript"], content["finalText"], content["engineDisplayName"], content["processingState"]) = ("", "", engine, processing);
+    });
+
+    /// <summary>The cloud provider has delivered only the files without a text so far.</summary>
+    private Action HoldBackTexts()
+    {
+        var held = Files.Where(file => Is(file, "content") && JsonNode.Parse(File.ReadAllText(file))!["historyContent"]!["finalText"]!.GetValue<string>().Length > 0).ToArray();
+        Assert.NotEmpty(held);
+        foreach (var file in held) File.Move(file, file + ".later");
+        return () => { foreach (var file in held) File.Move(file + ".later", file); };
     }
 
     [Theory]
@@ -566,7 +719,7 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void RecordingTheFolderLostIsCopiedAgainFromThisDevice(bool hasRecording)
+    public void RecordingTheFolderLostIsDescribedAgainAndCopiedIfThisDeviceHasIt(bool hasRecording)
     {
         ShareOneEntry("origin", "other", "third");
         this["other"].HasRecording = hasRecording;
@@ -577,8 +730,7 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         var descriptions = Files.Count(file => Is(file, "audio"));
         Edit("other", 3);
         Sync("other", 4);
-        // Without the recording there is nothing to describe.
-        Assert.Equal(descriptions + (hasRecording ? 1 : 0), Files.Count(file => Is(file, "audio")));
+        Assert.Equal(descriptions + 1, Files.Count(file => Is(file, "audio")));
         AssertEverywhere(hasRecording ? "edited,open,audio" : "edited,open,no audio", "origin", "third");
     }
 
@@ -595,7 +747,7 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
     }
 
     [Fact]
-    public void RaisedAudioIsOnlyDescribedWhileAudioSyncIsOn()
+    public void RaisedAudioIsDescribedAlsoWhileAudioSyncIsOff()
     {
         ShareOneEntry("origin", "other", "third");
         this["other"].AudioSync = false;
@@ -603,9 +755,36 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         Sync("origin", 1);
         Edit("other", 2);
         Sync("other", 3);
-        Assert.Single(Files, file => Is(file, "audio"));
-        this["other"].AudioSync = true;
+        Assert.Equal(2, Files.Count(file => Is(file, "audio")));
         AssertEverywhere("edited,open,audio", "other", "origin", "third");
+    }
+
+    // Both devices describe the audio, and either description can win.
+    [Theory]
+    [InlineData("a", "z")]
+    [InlineData("z", "a")]
+    public void DeviceThatDescribesAudioItIsWaitingForStillReceivesIt(string edits, string waits)
+    {
+        this["origin"].Entry = Dictation();
+        Sync("origin", 0);
+        Sync(edits, 0.1);
+        var deliver = HoldBackAudioFile();
+        Sync(waits, 0.2);
+        Delete("origin", 1);
+        Sync("origin", 1);
+        this[edits].HasRecording = false;
+        Edit(edits, 2);
+        foreach (var name in new[] { waits, edits, waits }) Sync(name, 3);
+        Assert.Equal("edited,open,no audio", Show(waits));
+        deliver();
+        AssertEverywhere("edited,open,audio", waits, edits, "origin");
+    }
+
+    private Action HoldBackAudioFile()
+    {
+        var file = Directory.GetFiles(Path.Join(Folder, "typewhisper-sync", "assets"), "*.wav", SearchOption.AllDirectories).Single();
+        File.Move(file, file + ".later");
+        return () => File.Move(file + ".later", file);
     }
 
     [Fact]

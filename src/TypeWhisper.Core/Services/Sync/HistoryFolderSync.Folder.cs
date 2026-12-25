@@ -9,6 +9,9 @@ public static partial class HistoryFolderSync
     {
         public HistorySyncOperation? Content, Inbox, Audio, Transcript, Delete;
 
+        /// <summary>The date of the newest text file without a text. Earlier versions show it instead of an older text.</summary>
+        public DateTime? EmptyAt;
+
         public ref HistorySyncOperation? Part(HistorySyncOperation operation)
         {
             if (operation.Kind == "delete") return ref Delete;
@@ -24,8 +27,9 @@ public static partial class HistoryFolderSync
         /// <summary>Whether an edit made after the deletion is in the folder. Only text and transcript count as one.</summary>
         public bool IsEditedAfterDeletion => Outlives(Content) || Outlives(Transcript);
 
-        /// <summary>Whether a part is in the folder and wins against the deletion, if there is one.</summary>
-        public bool Outlives(HistorySyncOperation? part) => part is not null && (Delete is null || !Prefers(Delete, part));
+        /// <summary>Whether a part is in the folder and wins against the deletion, if there is one. Only a text can.</summary>
+        public bool Outlives(HistorySyncOperation? part) =>
+            part is not null && (Delete is null || !(part.HistoryContent is { } content && IsEmpty(content)) && !Prefers(Delete, part));
     }
 
     /// <summary>The History files of the sync folder, including those this pass writes.</summary>
@@ -58,6 +62,11 @@ public static partial class HistoryFolderSync
             if (operation.HistoryInbox?.State == "none" && operation.DeviceId == _ownDeviceId) return;
             var id = RecordUuid(operation.ItemId)!.Value;
             if (!_entries.TryGetValue(id, out var entry)) _entries[id] = entry = new FolderEntry();
+            if (operation.HistoryContent is { } content && IsEmpty(content))
+            {
+                if (entry.EmptyAt is not { } emptyAt || operation.UpdatedAt > emptyAt) entry.EmptyAt = operation.UpdatedAt;
+                if (!IsFailedRecording(content.ProcessingState, content.EngineDisplayName)) return;
+            }
             ref var winner = ref entry.Part(operation);
             if (winner is null || Prefers(operation, winner)) winner = operation;
         }
@@ -118,7 +127,7 @@ public static partial class HistoryFolderSync
         public void Send(Guid id, HistorySyncAudio audio) =>
             Send(Upsert(id, "audio", audio.UpdatedAt) with { HistoryAudio = audio }, "#audio", AudioVersion(audio));
 
-        public void SendDeletion(Guid id, DateTime deletedAt)
+        public void SendDeletion(Guid id, DateTime deletedAt, bool isGone)
         {
             // Saving the state rounds this time; the version must be the same before and after.
             deletedAt = CloudFolderSyncTime.Round(Utc(deletedAt));
@@ -127,6 +136,8 @@ public static partial class HistoryFolderSync
             // is not remembered comes from a pass that ended early.
             if (folder.KnownDeletion(id, state) is { } known)
                 deletedAt = known.DeviceId == deviceId && known.UpdatedAt >= deletedAt ? known.UpdatedAt : ChangeDate.Next(deletedAt, known.UpdatedAt);
+            // A pass that ended early can also have sent the text with a later date than the entry here shows.
+            if (isGone && folder.NewestOwnText(id) is { } sent) deletedAt = ChangeDate.Next(deletedAt, sent.UpdatedAt);
             Send(New(id, deletedAt) with { Kind = "delete", DeletedAt = deletedAt }, "#delete", HistoryFolderSync.Version(deletedAt));
         }
 
@@ -156,7 +167,7 @@ public static partial class HistoryFolderSync
 
     private static bool SaysTheSame(HistorySyncOperation first, HistorySyncOperation second) => first.Kind == second.Kind && (first, second) switch
     {
-        ({ HistoryContent: { } a }, { HistoryContent: { } b }) => a.RawTranscript == b.RawTranscript && ShownText(a) == ShownText(b),
+        ({ HistoryContent: { } a }, { HistoryContent: { } b }) => SpokenText(a) == SpokenText(b) && ShownText(a) == ShownText(b),
         ({ HistoryInbox: { } a }, { HistoryInbox: { } b }) => SameInbox(a, b),
         ({ HistoryAudio: { } a }, { HistoryAudio: { } b }) => a.Sha256 == b.Sha256,
         _ => first.Kind == "delete"
@@ -171,7 +182,9 @@ public static partial class HistoryFolderSync
         };
 
     // A rendered document is what macOS shows when present.
-    private static string ShownText(HistorySyncContent content) => content.RenderedDocument ?? content.FinalText ?? "";
+    private static string ShownText(HistorySyncContent content) =>
+        !string.IsNullOrEmpty(content.RenderedDocument) ? content.RenderedDocument : content.FinalText ?? "";
+    private static string SpokenText(HistorySyncContent content) => content.RawTranscript ?? "";
 
     // The remembered version of the audio: earlier versions kept only the hash.
     private static string AudioVersion(HistorySyncAudio audio) => audio.Sha256 + "@" + Version(audio.UpdatedAt);

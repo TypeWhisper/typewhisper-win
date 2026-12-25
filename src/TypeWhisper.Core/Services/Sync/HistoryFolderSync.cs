@@ -142,7 +142,7 @@ public static partial class HistoryFolderSync
             // An earlier pass can have sent the edit and ended before it was saved here with its new date.
             var sent = folder.NewestOwnText(SyncId(record));
             if ((sent?.UpdatedAt > deletion?.UpdatedAt ? sent : deletion ?? sent) is not { } newest || TextDate(record) > newest.UpdatedAt) continue;
-            var isSent = newest.HistoryContent is { } content && content.RawTranscript == record.RawText && ShownText(content) == record.FinalText;
+            var isSent = newest.HistoryContent is { } content && SpokenText(content) == record.RawText && ShownText(content) == record.FinalText;
             dated ??= [.. records];
             dated[i] = record with { ContentUpdatedAt = isSent ? newest.UpdatedAt : newest.UpdatedAt.AddMilliseconds(1) };
         }
@@ -156,22 +156,24 @@ public static partial class HistoryFolderSync
             // Entries without their text wait for it and send nothing.
             if (AwaitsText(record)) continue;
             var id = SyncId(record);
-            if (!IsEmpty(record.RawText, record.FinalText, record.EngineUsed)) outbox.Send(id, Content(record, id, state.HistoryDeviceId));
+            outbox.Send(id, Content(record, id, state.HistoryDeviceId));
             // The originating device owns the Inbox state of its entries until someone here changes it.
             var local = record.OriginDeviceId is null || record.OriginDeviceId == state.HistoryDeviceId;
             if (!local && record.InboxUpdatedAt is null) continue;
             outbox.Send(id, Inbox(record, id));
         }
         if (audio is not null)
-            foreach (var record in records.Where(record => record.AudioFileName is not null && Utc(record.Timestamp) >= Utc(audio.Since)
+            foreach (var record in records.Where(record => record.AudioFileName is not null && !AwaitsText(record) && Utc(record.Timestamp) >= Utc(audio.Since)
                          && (record.OriginDeviceId is null || record.OriginDeviceId == state.HistoryDeviceId)))
             {
                 var id = SyncId(record);
                 if (state.ExportedVersions.ContainsKey(ItemId(id) + "#audio")) continue;
                 if (PublishAsset(package, id, record, audio) is { } payload) outbox.Send(id, payload);
             }
+        if (state.ExplicitDeletions.Count == 0) return;
+        var present = records.Select(SyncId).ToHashSet();
         foreach (var (uuid, deletedAt) in state.ExplicitDeletions.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-            if (Guid.TryParse(uuid, out var id)) outbox.SendDeletion(id, deletedAt);
+            if (Guid.TryParse(uuid, out var id)) outbox.SendDeletion(id, deletedAt, isGone: !present.Contains(id));
     }
 
     /// <summary>The date of the last deletion this PC sent for an entry, which later ones have to exceed.</summary>
@@ -188,10 +190,11 @@ public static partial class HistoryFolderSync
         OriginPlatform = record.OriginPlatform ?? "Windows",
         // File transcriptions use the source macOS lists as Imported Files; dictation and recordings are Windows-specific.
         Source = record.OriginSource ?? record.SourceKind switch { "file" => "importedFile", "recording" => "recorder", _ => "windows" },
-        ProcessingState = record.ProcessingState ?? (record.Status == TranscriptionRecordStatus.Succeeded ? "ready" : "failed"),
+        ProcessingState = StateOf(record),
         RawTranscript = record.RawText,
         FinalText = record.FinalText,
         DurationSeconds = double.IsFinite(record.DurationSeconds) ? Math.Max(0, record.DurationSeconds) : 0,
+        // macOS cannot read an entry without this field, so an unknown engine is sent as an empty name.
         EngineDisplayName = record.EngineUsed,
         ModelDisplayName = Blank(record.ModelUsed),
         AppDisplayName = Blank(record.AppName),
@@ -300,9 +303,7 @@ public static partial class HistoryFolderSync
             "delete" => operation.DeletedAt is not null,
             "upsert" => operation.HistoryComponent switch
             {
-                // Earlier macOS versions could send the empty entry they kept for a text that had not arrived yet.
-                "content" => operation.HistoryContent is { } c && Same(c.RecordId, id) && c.RawTranscript is not null && c.FinalText is not null
-                    && !(IsEmpty(c.RawTranscript, c.FinalText, c.EngineDisplayName) && string.IsNullOrEmpty(c.RenderedDocument)),
+                "content" => operation.HistoryContent is { } c && Same(c.RecordId, id),
                 "inbox" => operation.HistoryInbox is { } i && Same(i.RecordId, id) && !string.IsNullOrWhiteSpace(i.State),
                 "audio" => operation.HistoryAudio is { } a && Same(a.RecordId, id) && a.IsValid,
                 // Only its date matters here: it says that the entry was edited.
@@ -341,7 +342,7 @@ public static partial class HistoryFolderSync
             var isNewHere = false;
             // An entry from a backup keeps its old date, but was restored after every deletion handled here before.
             var isAlive = entry.Delete is not { } deletion || entry.IsEditedAfterDeletion
-                || current is not null && !AwaitsText(current) && (Trusted(TextDate(current)) > deletion.UpdatedAt
+                || current is not null && !AwaitsText(current) && (!IsEmpty(current) && Trusted(TextDate(current)) > deletion.UpdatedAt
                     || current.RestoredAt is { } restoredAt && (Trusted(CloudFolderSyncTime.Round(Utc(restoredAt))) >= deletion.UpdatedAt
                         || !IsForeign(deletion) || !IsNew(deletion)));
             // A deletion made or handled here before removes nothing a second time: an entry that came back stays until
@@ -356,6 +357,7 @@ public static partial class HistoryFolderSync
 
             if (entry.Content is { } content)
             {
+                var hasText = !IsEmpty(content.HistoryContent!);
                 if (current is null)
                 {
                     // Only the text adds an entry, and not one that was cleaned up here.
@@ -365,8 +367,9 @@ public static partial class HistoryFolderSync
                         isNewHere = true;
                     }
                 }
-                else if ((isAlive || entry.Outlives(content)) && (AwaitsText(current) && ShownText(content.HistoryContent!).Length > 0
-                    || Replaces(content, TextDate(current)) && !HasText(current, content)))
+                // Nothing replaces a text with an empty one, and an entry without a text takes even an older one.
+                else if ((isAlive || entry.Outlives(content)) && (hasText && IsEmpty(current)
+                    || (hasText || IsEmpty(current)) && Replaces(content, TextDate(current)) && !HasText(current, content)))
                     current = ApplyContent(current, content.HistoryContent!, id);
                 if (current is not null && (index < 0 || !ReferenceEquals(current, records[index])))
                     Received("#content", Version(content.UpdatedAt));
@@ -390,25 +393,26 @@ public static partial class HistoryFolderSync
                 current = ApplyInbox(current, inbox.HistoryInbox!);
                 Received("#inbox", Version(inbox.UpdatedAt));
             }
-            if (entry.Audio is { } sound && Counts(sound) && audio is not null && current.AudioFileName is null && (isNewHere || IsForeign(sound) && IsNew(sound)))
+            // As on macOS, audio of entries created before audio sync was turned on stays on its device.
+            var wantsAudio = audio is not null && current.AudioFileName is null && entry.Audio is { HistoryAudio: { } described }
+                && (isNewHere || IsNew(entry.Audio)) && Utc(described.CreatedAt) >= Utc(audio.Since).AddMinutes(-5);
+            if (wantsAudio && Counts(entry.Audio!) && ReceiveAudio(package, entry.Audio!.HistoryAudio!, audio!) is { } name)
             {
-                if (ReceiveAudio(package, sound.HistoryAudio!, audio) is { } name)
-                {
-                    current = current with { AudioFileName = name };
-                    Received("#audio", AudioVersion(sound.HistoryAudio!));
-                }
-                // Not downloaded yet, or not for this PC: keep it for a later pass unless it is too old.
-                else if (Utc(sound.HistoryAudio!.CreatedAt) >= Utc(audio.Since).AddMinutes(-5))
-                {
-                    waiting.Add(sound.OperationId);
-                    state.AppliedOperationIds.Remove(sound.OperationId);
-                }
+                current = current with { AudioFileName = name };
+                Received("#audio", AudioVersion(entry.Audio.HistoryAudio!));
             }
-            if (entry.Delete is { } outlived && isAlive && Raise(package, id, current, entry, outlived.UpdatedAt.AddMilliseconds(1), outbox, state, audio) is var raised
-                && !ReferenceEquals(raised, records[index]))
+            // An entry that was just added sends nothing yet. If this pass ended before it is saved, the next one would take
+            // the files for proof that this PC had the entry, and not add it.
+            if (isAlive && !isNewHere && Raise(package, id, current, entry, outbox, state, audio) is var raised && !ReferenceEquals(raised, records[index]))
             {
                 records[index] = raised;
                 changed = true;
+            }
+            // Not downloaded yet, or not for this PC: keep it for a later pass, also when this PC just described it again.
+            if (wantsAudio && current.AudioFileName is null)
+            {
+                waiting.Add(entry.Audio!.OperationId);
+                state.AppliedOperationIds.Remove(entry.Audio.OperationId);
             }
 
             bool Replaces(HistorySyncOperation operation, DateTime at)
@@ -438,35 +442,49 @@ public static partial class HistoryFolderSync
 
     /// <summary>
     /// Sends the parts of an entry again that are not newer than its deletion, because the entry was edited afterwards.
-    /// They would lose against the deletion on every device that applied it. All devices use the same date right after
-    /// the deletion, so a change made later still wins.
+    /// They would lose against the deletion on every device that applied it. A text older than an empty one is sent again
+    /// too, because earlier versions show the empty one. All devices use the same date right after the deletion or the
+    /// empty text, so a change made later still wins.
     /// </summary>
-    private static TranscriptionRecord Raise(string package, Guid id, TranscriptionRecord record, FolderEntry entry, DateTime at,
+    private static TranscriptionRecord Raise(string package, Guid id, TranscriptionRecord record, FolderEntry entry,
         Outbox outbox, HistorySyncState state, HistorySyncAudioAccess? audio)
     {
-        if (AwaitsText(record) || IsEmpty(record.RawText, record.FinalText, record.EngineUsed)) return record;
-        if (TextDate(record) is var textAt && textAt < at)
+        if (entry.Delete is null && entry.EmptyAt is null || AwaitsText(record) || IsEmpty(record)) return record;
+        var textAt = TextDate(record);
+        var raisedAt = entry.Delete is { } deleted && deleted.UpdatedAt >= textAt ? deleted.UpdatedAt.AddMilliseconds(1) : textAt;
+        // Not with a text that is itself outdated.
+        if (entry.EmptyAt is { } emptyAt && emptyAt >= raisedAt && !(entry.Content is { } newest && newest.UpdatedAt >= textAt
+                && !IsEmpty(newest.HistoryContent!) && !HasText(record, newest)))
+            raisedAt = emptyAt.AddMilliseconds(1);
+        if (raisedAt > textAt)
         {
             // The file in the folder can hold fields this version does not know.
             var content = entry.Content is { } sent && HasText(record, sent) ? sent.HistoryContent! : Content(record, id, state.HistoryDeviceId);
-            outbox.Send(id, content with { UpdatedAt = at });
-            record = record with { ContentUpdatedAt = at };
+            outbox.Send(id, content with { UpdatedAt = raisedAt });
+            record = record with { ContentUpdatedAt = raisedAt };
         }
+        if (entry.Delete is not { } deletion) return record;
+        var at = deletion.UpdatedAt.AddMilliseconds(1);
         // Without a state there is nothing to send, and it could win against a real one.
         if (record.InboxState is not null && record.InboxUpdatedAt is { } inboxAt && CloudFolderSyncTime.Round(Utc(inboxAt)) < at)
         {
             record = record with { InboxUpdatedAt = at };
             outbox.Send(id, Inbox(record, id));
         }
-        if (audio is not null && record.AudioFileName is not null && (entry.Audio is not null || Utc(record.Timestamp) >= Utc(audio.Since))
-            && !(entry.Audio?.UpdatedAt >= at) && !WasSent(ItemId(id) + "#audio"))
-        {
-            // The recording itself is only copied again when the folder lost it.
-            var payload = entry.Audio?.HistoryAudio is { } described && AssetPath(package, described.RelativeAssetPath) is { } path
-                && new FileInfo(path) is { Exists: true } file && file.Length == described.ByteCount ? described : PublishAsset(package, id, record, audio);
-            if (payload is not null) outbox.Send(id, payload with { UpdatedAt = at });
-        }
+        if (!(entry.Audio?.UpdatedAt >= at) && !WasSent(ItemId(id) + "#audio") && Describe() is { } payload)
+            outbox.Send(id, payload with { UpdatedAt = at });
         return record;
+
+        // The recording is copied again when the folder lost it. If that is not possible here, its description still has to
+        // reach the devices that have the recording.
+        HistorySyncAudio? Describe()
+        {
+            var described = entry.Audio?.HistoryAudio;
+            var isInFolder = described is not null && AssetPath(package, described.RelativeAssetPath) is { } path
+                && new FileInfo(path) is { Exists: true } file && file.Length == described.ByteCount;
+            var canCopy = audio is not null && record.AudioFileName is not null && (described is not null || Utc(record.Timestamp) >= Utc(audio.Since));
+            return !isInFolder && canCopy ? PublishAsset(package, id, record, audio!) ?? described : described;
+        }
 
         bool WasSent(string key) => state.ExportedVersions.TryGetValue(key, out var version) && version.IndexOf('@') is var date and >= 0
             && string.CompareOrdinal(version[(date + 1)..], Version(at)) >= 0;
@@ -475,8 +493,6 @@ public static partial class HistoryFolderSync
     // Installs remote audio only once the file is complete and matches its size and hash.
     private static string? ReceiveAudio(string package, HistorySyncAudio payload, HistorySyncAudioAccess audio)
     {
-        // As on macOS, audio of entries created before audio sync was turned on stays on its device.
-        if (Utc(payload.CreatedAt) < Utc(audio.Since).AddMinutes(-5)) return null;
         if (AssetPath(package, payload.RelativeAssetPath) is not { } path || CloudFolderSyncFiles.HasLinkedFolder(package, path)) return null;
         try
         {
@@ -495,17 +511,27 @@ public static partial class HistoryFolderSync
     private static DateTime TextDate(TranscriptionRecord record) => CloudFolderSyncTime.Round(Utc(record.ContentUpdatedAt ?? record.Timestamp));
 
     private static bool HasText(TranscriptionRecord record, HistorySyncOperation file) =>
-        file.UpdatedAt == TextDate(record) && file.HistoryContent!.RawTranscript == record.RawText && ShownText(file.HistoryContent) == record.FinalText;
+        file.UpdatedAt == TextDate(record) && SpokenText(file.HistoryContent!) == record.RawText && ShownText(file.HistoryContent!) == record.FinalText;
 
     // Earlier versions added an empty entry for an Inbox state that arrived before its text, or took over the empty text
-    // of such an entry on a Mac.
+    // of an entry whose text was still on its way.
     private static bool AwaitsText(TranscriptionRecord record) =>
-        record.ContentUpdatedAt == DateTime.UnixEpoch || record.ProcessingState != "failed" && IsEmpty(record.RawText, record.FinalText, record.EngineUsed);
+        record.ContentUpdatedAt == DateTime.UnixEpoch || IsEmpty(record) && !IsFailedRecording(StateOf(record), record.EngineUsed);
 
-    private static bool IsEmpty(string rawText, string finalText, string? engine) => engine == "remote" && rawText.Length == 0 && finalText.Length == 0;
+    private static string StateOf(TranscriptionRecord record) =>
+        record.ProcessingState ?? (record.Status == TranscriptionRecordStatus.Succeeded ? "ready" : "failed");
+
+    // An entry here keeps the shown text only.
+    private static bool IsEmpty(TranscriptionRecord record) => record.RawText.Length == 0 && record.FinalText.Length == 0;
+    private static bool IsEmpty(HistorySyncContent content) => SpokenText(content).Length == 0 && ShownText(content).Length == 0;
+
+    // The same on all platforms: without a text, only a recording that could not be transcribed is an entry. Everything
+    // else is still being processed, or keeps the place of a text that has not arrived ("remote").
+    private static bool IsFailedRecording(string? processingState, string? engine) => processingState == "failed" && engine != "remote";
 
     private static bool Prefers(HistorySyncOperation candidate, HistorySyncOperation existing)
     {
+        if (candidate.HistoryContent is { } text && existing.HistoryContent is { } other && IsEmpty(text) != IsEmpty(other)) return IsEmpty(other);
         if (candidate.UpdatedAt != existing.UpdatedAt) return candidate.UpdatedAt > existing.UpdatedAt;
         var device = string.CompareOrdinal(candidate.DeviceId, existing.DeviceId);
         return device != 0 ? device > 0 : string.CompareOrdinal(candidate.OperationId, existing.OperationId) > 0;
@@ -522,10 +548,11 @@ public static partial class HistoryFolderSync
         {
             Timestamp = Utc(content.CreatedAt),
             CreatedAt = AwaitsText(baseRecord) ? Utc(content.CreatedAt) : baseRecord.CreatedAt,
-            RawText = content.RawTranscript ?? "",
+            RawText = SpokenText(content),
             FinalText = ShownText(content),
             DurationSeconds = double.IsFinite(content.DurationSeconds) ? Math.Max(0, content.DurationSeconds) : 0,
-            EngineUsed = content.EngineDisplayName ?? "remote",
+            // Without a name the entry must not look like the place of a text that has not arrived.
+            EngineUsed = content.EngineDisplayName ?? "",
             ModelUsed = content.ModelDisplayName,
             AppName = content.AppDisplayName,
             Language = content.DetectedLanguage,
