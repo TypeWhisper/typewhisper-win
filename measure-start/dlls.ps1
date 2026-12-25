@@ -9,6 +9,6 @@ function Probe { $files | ForEach-Object -ThrottleLimit 4 -Parallel { [pscustomo
 foreach ($file in $files) {
   $a = ($with | Where-Object File -eq $file.FullName).Result; $b = ($without | Where-Object File -eq $file.FullName).Result
   $short = $file.FullName -replace '^.*\\packages\\[^\\]+\\', '' -replace '^C:\\', ''
-  $package = if ($file.FullName -match 'packages\\([^\\]+)\\') { (Get-Content "C:\profile\PluginPackages\packages\$($matches[1])\manifest.json" -Raw | ConvertFrom-Json).id } else { 'download' }
+  $package = if ($file.FullName -match '\\packages\\([^\\]+)\\') { (Get-Content "C:\profile\PluginPackages\packages\$($matches[1])\manifest.json" -Raw | ConvertFrom-Json).id } else { 'download' }
   "{0} | {1} | with: {2} | without: {3}" -f $package, $short, $a, $b
 }

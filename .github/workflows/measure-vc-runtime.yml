@@ -1,7 +1,7 @@
 name: Check the Visual C++ runtime of the plugins (temporary)
 on:
   push:
-    branches: [seofood/measure-vc-runtime]
+    branches: [seofood/measure-vc-dlls]
 permissions:
   contents: read
   actions: read
@@ -13,12 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { engine: whisper-cpp, model: tiny, plugin: com.typewhisper.whisper-cpp }
-          - { engine: whisper-cpp-cpu, model: tiny, plugin: com.typewhisper.whisper-cpp }
-          - { engine: gigaam, model: gigaam-v3-e2e-rnnt, plugin: com.typewhisper.gigaam }
-          - { engine: qwen3-local, model: qwen3-asr-0.6b-int8, plugin: com.typewhisper.qwen3-local }
-          - { engine: cohere-transcribe, model: cohere-transcribe-2-nano-q8_0, plugin: com.typewhisper.cohere-transcribe }
-          - { engine: voxtral-local, model: voxtral-mini-4b-realtime-q4, plugin: com.typewhisper.voxtral-local }
+          - { engine: dlls }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
