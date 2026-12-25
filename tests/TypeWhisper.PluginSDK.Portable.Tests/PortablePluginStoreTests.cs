@@ -577,6 +577,47 @@ public sealed class PortablePluginStoreTests : IDisposable
         Assert.False(store.IsInstalled(Id));
     }
 
+    // The app can be closed or crash during a download, which then leaves its file behind.
+    [Fact]
+    public async Task TheStartRemovesOnlyDownloadsThatWereInterrupted()
+    {
+        var entry = Entry();
+        using var http = new HttpClient(new SilentHandler(_download[..10]));
+        var closed = new PortablePluginStore(Path.Combine(_root, "closed"), new(1, 1, 0), http);
+        await closed.InitializeAsync();
+        using var cancel = new CancellationTokenSource();
+        string? name = null;
+        var progress = new ImmediateProgress(value =>
+        {
+            if (value.Fraction is not > 0) return;
+            name = Path.GetFileName(Assert.Single(Directory.GetFiles(closed.Root, "*.zip")));
+            cancel.Cancel();
+        });
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => closed.InstallAsync(entry, progress, cancel.Token));
+
+        var store = Store();
+        string Put(string file) { var path = Path.Combine(store.Root, file); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, "part"); return path; }
+        var hex = Guid.NewGuid().ToString("N");
+        string[] interrupted = [Put(name!), Put(hex + ".zip")];
+        string[] others = [Put("my-backup.zip"), Put(Guid.NewGuid() + ".zip"), Put(hex + ".zip.bak"), Put(hex + "0.zip"), Put("z" + hex[1..] + ".zip"), Put(Path.Combine("mine", hex + ".zip"))];
+        await store.InitializeAsync();
+        Assert.All(interrupted, path => Assert.False(File.Exists(path)));
+        Assert.All(others, path => Assert.True(File.Exists(path)));
+        Assert.False(await store.InstallAsync(Entry()));
+        Assert.True(store.IsInstalled(Id));
+    }
+
+    [Fact]
+    public async Task AnInterruptedDownloadThatIsInUseDoesNotStopTheStart()
+    {
+        var store = Store(); Directory.CreateDirectory(store.Root);
+        var path = Path.Combine(store.Root, Guid.NewGuid().ToString("N") + ".zip");
+        using (File.Create(path)) await store.InitializeAsync();
+        Assert.True(store.Initialized);
+        // Only Windows keeps a file that is in use.
+        Assert.Equal(OperatingSystem.IsWindows(), File.Exists(path));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

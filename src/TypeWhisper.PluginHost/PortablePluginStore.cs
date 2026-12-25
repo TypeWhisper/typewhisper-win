@@ -175,6 +175,7 @@ public sealed class PortablePluginStore
             var keep = next.Values.SelectMany(r => new[] { r.Directory, r.PendingDirectory }).OfType<string>().ToHashSet(StringComparer.Ordinal);
             foreach (var dir in Directory.GetDirectories(Path.Combine(Root, "packages")))
                 if (!keep.Contains(Path.GetFileName(dir))) TryDelete(dir);
+            DeleteInterruptedDownloads();
         }
         catch (Exception ex) when (!_initialized && ex is not (OutOfMemoryException or OperationCanceledException))
         {
@@ -474,6 +475,23 @@ public sealed class PortablePluginStore
                 entry.ExtractToFile(path, overwrite: false);
             }
         }
+    }
+    // InstallAsync deletes its download when it ends, unless the app was closed or crashed during it.
+    private void DeleteInterruptedDownloads()
+    {
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(Root, "*.zip"))
+            {
+                // Only the names InstallAsync gives its downloads: 32 hex digits and ".zip".
+                var name = Path.GetFileName(file);
+                if (name.Length != 36 || !name.EndsWith(".zip", StringComparison.Ordinal) || !Guid.TryParseExact(name[..32], "N", out _)) continue;
+                // A file in use stays until the next start.
+                try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
     private void TryDelete(string path)
     {
