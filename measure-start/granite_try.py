@@ -1,5 +1,19 @@
 # Drives the plugin's own server and shows the whole traceback of a failed request.
-import base64, io, json, os, sys, time, traceback
+import base64, ctypes, faulthandler, io, json, os, sys, threading, time, traceback
+from ctypes import wintypes
+faulthandler.enable(file=sys.stdout)
+class Counters(ctypes.Structure):
+    _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD)] + [(n, ctypes.c_size_t) for n in ("peak_ws", "ws", "a", "b", "c", "d", "commit", "peak_commit")]
+class Memory(ctypes.Structure):
+    _fields_ = [("cb", wintypes.DWORD), ("load", wintypes.DWORD)] + [(n, ctypes.c_uint64) for n in ("total", "free", "limit", "commit_free", "e", "f", "g")]
+ctypes.windll.kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+def watch():
+    while True:
+        c = Counters(cb=ctypes.sizeof(Counters)); ctypes.windll.psapi.GetProcessMemoryInfo(wintypes.HANDLE(ctypes.windll.kernel32.GetCurrentProcess()), ctypes.byref(c), c.cb)
+        m = Memory(cb=ctypes.sizeof(Memory)); ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+        print(f"==    memory: this process {c.commit / 2**30:.1f} GB (peak {c.peak_commit / 2**30:.1f}), PC {m.total / 2**30:.0f} GB, free {m.free / 2**30:.1f}, still to commit {m.commit_free / 2**30:.1f}", flush=True)
+        time.sleep(4)
+threading.Thread(target=watch, daemon=True).start()
 scripts, data, wav = sys.argv[1:4]
 sys.path.insert(0, scripts)
 os.environ.update(HF_HOME=os.path.join(data, "hf"), TYPEWHISPER_MODEL_DIR=os.path.join(data, "model"), TYPEWHISPER_DEVICE="Cpu")
