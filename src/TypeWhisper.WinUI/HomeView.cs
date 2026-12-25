@@ -9,40 +9,60 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-// The settings start page, following the macOS dashboard: activity totals and recent transcriptions.
+/// <summary>
+/// The start page: the blue stage where a dictation starts, and below it on a sheet the text spoken here, the latest
+/// transcriptions and the totals.
+/// </summary>
 public sealed class HomeView : UserControl
 {
     // macOS estimates saved time against typing at 45 words per minute.
     private const double TypingWordsPerMinute = 45;
-    private readonly StackPanel _body = new() { Spacing = 20, Padding = new Thickness(12, 0, 12, 24) };
+    private const double NarrowBelowWidth = 560;
+    private readonly HomeStage _stage;
+    private readonly StackPanel _body = new() { Spacing = 24, MaxWidth = 880, Margin = new Thickness(32, 24, 32, 28) };
     private HistoryReader? _reader;
-    private Func<string> _shortcut = () => "";
     private IReadOnlyList<TranscriptionRecord> _records = [];
     private bool _loading;
     private bool _refreshAgain;
     private DictationPageOutput? _dictated;
     private string? _announced;
     private string? _loadError;
+    private bool _narrow;
     internal event Action<string>? NavigateRequested;
+    // The button on the stage; the state says what it stands for.
+    internal event Action<DictationReadiness>? ActionRequested;
     // Asks to open one transcription in History; carries its record id.
     internal event Action<string>? OpenRecordRequested;
     // Reports the outcome of copying from the recent list; kept across re-renders.
     private readonly TextBlock _notice = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _noticeTimer;
 
-    public HomeView()
+    /// <param name="level">How loud the microphone is while a dictation records.</param>
+    internal HomeView(Func<float> level)
     {
+        _stage = new HomeStage(level);
+        _stage.Requested += state => ActionRequested?.Invoke(state);
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition());
-        var title = Look.Title(Loc.T("Home"));
-        title.Margin = new Thickness(12, 0, 12, 16);
-        root.Children.Add(title);
-        var scroll = new ScrollViewer { Content = _body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Grid.SetRow(scroll, 1);
-        root.Children.Add(scroll);
+        root.Children.Add(_stage);
+        // A scroll viewer places content with a maximum width beside the middle after a resize, a grid does not.
+        var scroll = new ScrollViewer { Content = new Grid { Children = { _body } }, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        // A contrast theme has no blue stage, so a line shows where the sheet begins.
+        var sheet = new Border { Child = scroll, Background = Brush("InkBrush"), CornerRadius = Look.SheetRadius,
+            BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(0, Look.HighContrast ? 1 : 0, 0, 0) };
+        Grid.SetRow(sheet, 1);
+        root.Children.Add(sheet);
         Content = root;
+        SizeChanged += (_, e) =>
+        {
+            _stage.Arrange(e.NewSize);
+            var narrow = e.NewSize.Width < NarrowBelowWidth;
+            if (_narrow == narrow) return;
+            _narrow = narrow;
+            Render();
+        };
         _notice.Foreground = Brush("MutedBrush");
         AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite);
         _noticeTimer = DispatcherQueue.CreateTimer();
@@ -51,13 +71,14 @@ public sealed class HomeView : UserControl
         _noticeTimer.Tick += (_, _) => ShowNotice("");
     }
 
-    internal void Connect(HistoryReader reader, Func<string> dictationShortcut, DictationPageOutput dictated)
+    internal void Connect(HistoryReader reader, DictationPageOutput dictated)
     {
         _reader = reader;
-        _shortcut = dictationShortcut;
         _dictated = dictated;
         dictated.Changed += () => DispatcherQueue.TryEnqueue(() => { if (IsLoaded) Render(); });
     }
+
+    internal void ShowReadiness(ReadinessView view) => _stage.Show(view);
 
     internal void Present()
     {
@@ -110,8 +131,8 @@ public sealed class HomeView : UserControl
             _body.Children.Add(Button(Loc.T("Retry"), () => _ = RefreshAsync()));
             return;
         }
-        _body.Children.Add(_records.Count == 0 && !_loading ? GettingStarted() : Activity());
-        _body.Children.Add(Recent());
+        if (Recent() is { } recent) _body.Children.Add(Section(Loc.T("Recent transcriptions"), recent, Loc.T("View all history"), "History"));
+        if (_records.Count > 0) _body.Children.Add(Section(Loc.T("Your activity"), Activity(), Loc.T("View all statistics"), "Statistics"));
         if (_notice.Parent is Panel parent) parent.Children.Remove(_notice);
         _body.Children.Add(_notice);
     }
@@ -145,13 +166,10 @@ public sealed class HomeView : UserControl
     }
 
     // The dictation that was spoken on this page, in full. History can be off, then this is the only place it is.
-    private Border Dictated(TranscriptionRecord record, bool saved)
+    private StackPanel Dictated(TranscriptionRecord record, bool saved)
     {
-        var panel = new StackPanel { Spacing = 12 };
-        var heading = Text(Loc.T("Your dictation"), 15); heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
-        panel.Children.Add(heading);
-        var text = Text(record.DisplayText, 15);
+        var panel = new StackPanel { Spacing = 14, Padding = new Thickness(0, 14, 0, 16) };
+        var text = Text(record.DisplayText, 16);
         text.IsTextSelectionEnabled = true;
         AutomationProperties.SetLiveSetting(text, AutomationLiveSetting.Polite);
         if (_announced != record.Id) { _announced = record.Id; text.Loaded += (_, _) => Look.Announce(text); }
@@ -161,144 +179,82 @@ public sealed class HomeView : UserControl
         if (saved) actions.Children.Add(Button(Loc.T("Open in History"), () => OpenRecordRequested?.Invoke(record.Id)));
         else actions.Children.Add(Button(Loc.T("Remove"), () => _dictated?.Clear()));
         panel.Children.Add(actions);
-        return Card(panel);
+        var card = new SettingsCard();
+        card.Children.Add(panel);
+        return Section(Loc.T("Your dictation"), card);
     }
 
-    private Border GettingStarted()
-    {
-        var panel = new StackPanel { Spacing = 12, Padding = new Thickness(8, 12, 8, 12), HorizontalAlignment = HorizontalAlignment.Center };
-        panel.Children.Add(new TypeWhisperGlyph { Kind = "microphone", Width = 36, Height = 36, HorizontalAlignment = HorizontalAlignment.Center });
-        var heading = Text(Loc.T("Ready to start dictating?"), 16);
-        heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; heading.TextAlignment = TextAlignment.Center;
-        panel.Children.Add(heading);
-        var shortcut = _shortcut();
-        if (string.IsNullOrWhiteSpace(shortcut) || shortcut == "No shortcut assigned" || shortcut == Loc.T("No shortcut assigned"))
-        {
-            var hint = Text(Loc.T("Assign a dictation shortcut in Shortcuts to begin."), 13, true);
-            hint.TextAlignment = TextAlignment.Center;
-            panel.Children.Add(hint);
-        }
-        else
-        {
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
-            // A translation places the shortcut wherever its sentence needs it.
-            var parts = Loc.T("Press {0} in any app to begin.").Split("{0}");
-            if (parts[0].Trim().Length > 0) line.Children.Add(Centered(Text(parts[0].Trim(), 13, true)));
-            line.Children.Add(new Border { Child = Text(shortcut, 13), Padding = new Thickness(8, 3, 8, 3), CornerRadius = new CornerRadius(5),
-                Background = Brush("ElevatedBrush") });
-            if (parts.Length > 1 && parts[1].Trim().Length > 0) line.Children.Add(Centered(Text(parts[1].Trim(), 13, true)));
-            panel.Children.Add(line);
-        }
-        var setup = Button(Loc.T("Open setup wizard"), () => NavigateRequested?.Invoke("Setup"));
-        setup.HorizontalAlignment = HorizontalAlignment.Center;
-        setup.Margin = new Thickness(0, 4, 0, 0);
-        panel.Children.Add(setup);
-        return Card(panel);
-    }
-
-    private Border Activity()
+    // The four totals in one card, two by two in a narrow window.
+    private SettingsCard Activity()
     {
         var summary = new UsageData(_records).Summarize(UsagePeriod.AllTime);
-        var panel = new StackPanel { Spacing = 14 };
-        panel.Children.Add(Header("stats", Loc.T("Your activity"), Loc.T("View all statistics"), "Statistics"));
         var wpm = summary.Minutes > 0 && summary.Words > 0 ? ((int)(summary.Words / summary.Minutes)).ToString() : "—";
         var saved = summary.Words / TypingWordsPerMinute - summary.Minutes;
-        (string Label, string Value, string Icon)[] metrics =
+        (string Label, string Value)[] totals =
         [
-            (Loc.T("Words"), summary.Words.ToString("N0"), "text"), (Loc.T("Avg. WPM"), wpm, "speed"),
-            (Loc.T("Apps used"), summary.KnownApps.ToString(), "desktop"), (Loc.T("Time saved"), SavedTime(saved), "history")
+            (Loc.T("Words"), summary.Words.ToString("N0")), (Loc.T("Avg. WPM"), wpm), (Loc.T("Apps used"), summary.KnownApps.ToString()), (Loc.T("Time saved"), SavedTime(saved))
         ];
-        var grid = new Grid { ColumnSpacing = 12 };
-        foreach (var (label, value, icon) in metrics)
+        var columns = _narrow ? 2 : 4;
+        var grid = new Grid { ColumnSpacing = 16, RowSpacing = 14, Padding = new Thickness(0, 14, 0, 16) };
+        for (var i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new());
+        for (var i = 0; i < totals.Length; i++)
         {
-            grid.ColumnDefinitions.Add(new ColumnDefinition());
-            var tile = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(4, 14, 4, 14) };
-            tile.Children.Add(new TypeWhisperGlyph { Kind = icon, Width = 22, Height = 22, HorizontalAlignment = HorizontalAlignment.Center });
-            var number = Text(value, 26); number.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; number.TextAlignment = TextAlignment.Center;
-            tile.Children.Add(number);
-            var caption = Text(label, 12, true); caption.TextAlignment = TextAlignment.Center;
-            tile.Children.Add(caption);
-            var button = new HandCursorButton
-            {
-                Content = tile, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                Padding = new Thickness(0), Background = Brush("InkBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(10), Style = (Style)Application.Current.Resources["MenuButtonStyle"]
-            };
-            button.Click += (_, _) => NavigateRequested?.Invoke("Statistics");
-            AutomationProperties.SetName(button, Loc.T("{0}: {1}. View statistics", label, value));
-            Grid.SetColumn(button, grid.Children.Count);
-            grid.Children.Add(button);
+            if (i % columns == 0) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            var total = new StackPanel { Spacing = 2 };
+            total.Children.Add(Look.Title(totals[i].Value, 24));
+            total.Children.Add(Text(totals[i].Label, 12, true));
+            // Read as one: the number with what it counts.
+            AutomationProperties.SetHeadingLevel(total.Children[0], AutomationHeadingLevel.None);
+            Grid.SetColumn(total, i % columns); Grid.SetRow(total, i / columns);
+            grid.Children.Add(total);
         }
-        panel.Children.Add(grid);
-        return Card(panel);
+        var card = new SettingsCard();
+        card.Children.Add(grid);
+        return card;
     }
 
-    private Border Recent()
+    private SettingsCard? Recent()
     {
-        var panel = new StackPanel { Spacing = 8 };
-        panel.Children.Add(Header("history", Loc.T("Recent transcriptions"), Loc.T("View all history"), "History"));
-        if (_records.Count == 0)
+        // The one spoken here is already on the page, in full.
+        var above = _dictated is { Latest: { } latest, Saved: true } ? latest.Id : null;
+        var recent = _records.Where(record => record.Id != above).Take(5).ToArray();
+        if (recent.Length == 0 && _records.Count > 0) return null;
+        var card = new SettingsCard();
+        if (recent.Length == 0)
         {
-            var shortcut = _shortcut();
-            var empty = Text(_loading ? Loc.T("Loading local history…") : string.IsNullOrWhiteSpace(shortcut) || shortcut == "No shortcut assigned" || shortcut == Loc.T("No shortcut assigned")
-                ? Loc.T("Your transcriptions appear here after your first dictation.") : Loc.T("Press {0} in any app to get started.", shortcut), 13, true);
-            empty.TextAlignment = TextAlignment.Center;
-            empty.Margin = new Thickness(0, 14, 0, 14);
-            panel.Children.Add(empty);
-            return Card(panel);
+            var empty = Text(_loading ? Loc.T("Loading local history…") : Loc.T("Your transcriptions appear here after your first dictation."), 13, true);
+            empty.Margin = new Thickness(0, 16, 0, 18);
+            card.Children.Add(empty);
+            return card;
         }
-        // Rows span the card from edge to edge, so their hover is as wide and as square as the card.
-        var rows = new StackPanel { Margin = new Thickness(-18, 4, -18, -16) };
-        var recent = _records.Take(5).ToArray();
         foreach (var record in recent)
         {
-            rows.Children.Add(new Border { Height = 1, Background = Brush("HairlineBrush") });
-            var content = new Grid { ColumnSpacing = 12 };
-            content.ColumnDefinitions.Add(new ColumnDefinition());
-            content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            var copy = new StackPanel { Spacing = 3 };
-            var text = Text(record.DisplayText.ReplaceLineEndings(" "), 14);
-            text.TextWrapping = TextWrapping.NoWrap; text.TextTrimming = TextTrimming.CharacterEllipsis;
-            copy.Children.Add(text);
-            var meta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            meta.Children.Add(Text(Relative(record.Timestamp), 12, true));
-            if (!string.IsNullOrWhiteSpace(record.AppName)) meta.Children.Add(Text("· " + record.AppName, 12, true));
-            copy.Children.Add(meta);
-            content.Children.Add(copy);
-            var chevron = Centered(Text("›", 18, true));
-            Grid.SetColumn(chevron, 1);
-            content.Children.Add(chevron);
-            var button = new HandCursorButton { Content = content, HorizontalAlignment = HorizontalAlignment.Stretch,
-                HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(18, 10, 18, 10),
-                Style = (Style)Application.Current.Resources["MenuButtonStyle"] };
-            // The last row follows the card's lower corners.
-            var corner = ReferenceEquals(record, recent[^1]) ? 11 : 0;
-            button.CornerRadius = new CornerRadius(0, 0, corner, corner);
-            button.Click += (_, _) => OpenRecordRequested?.Invoke(record.Id);
-            button.ContextFlyout = RecordMenu(record);
-            AutomationProperties.SetName(button, Loc.T("Open in History: {0}", text.Text));
-            rows.Children.Add(button);
+            var text = record.DisplayText.ReplaceLineEndings(" ");
+            var row = new LinkRow(null, text) { TitleLines = 2, ContextFlyout = RecordMenu(record) };
+            row.State(string.IsNullOrWhiteSpace(record.AppName) ? Relative(record.Timestamp) : Relative(record.Timestamp) + " · " + record.AppName);
+            row.Click += (_, _) => OpenRecordRequested?.Invoke(record.Id);
+            AutomationProperties.SetName(row, Loc.T("Open in History: {0}", text));
+            card.Add(row);
         }
-        panel.Children.Add(rows);
-        return Card(panel);
+        return card;
     }
 
-    private Grid Header(string icon, string title, string link, string destination)
+    // A heading above its card, with the way to the whole page at the end of the line.
+    private StackPanel Section(string title, FrameworkElement card, string? link = null, string destination = "")
     {
-        var header = new Grid { ColumnSpacing = 8 };
-        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var header = new Grid { ColumnSpacing = 8, MinHeight = 30, Padding = new Thickness(18, 0, 10, 0) };
         header.ColumnDefinitions.Add(new ColumnDefinition());
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        header.Children.Add(new TypeWhisperGlyph { Kind = icon, Width = 17, Height = 17, VerticalAlignment = VerticalAlignment.Center });
         var heading = Text(title, 15); heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; heading.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
-        Grid.SetColumn(heading, 1); header.Children.Add(heading);
-        var label = Text(link + "  ›", 12, true);
-        var open = new HandCursorButton { Content = label, Padding = new Thickness(6, 4, 6, 4), Style = (Style)Application.Current.Resources["MenuButtonStyle"] };
-        open.Click += (_, _) => NavigateRequested?.Invoke(destination);
-        AutomationProperties.SetName(open, link);
-        Grid.SetColumn(open, 2); header.Children.Add(open);
-        return header;
+        header.Children.Add(heading);
+        if (link is not null)
+        {
+            var open = Look.Button(link, "QuietButtonStyle", () => NavigateRequested?.Invoke(destination));
+            open.FontSize = 13; open.MinHeight = 28; open.Padding = new Thickness(8, 3, 8, 4);
+            Grid.SetColumn(open, 1); header.Children.Add(open);
+        }
+        return new StackPanel { Spacing = 6, Children = { header, card } };
     }
 
     private static string SavedTime(double minutes)
@@ -319,12 +275,6 @@ public sealed class HomeView : UserControl
         return local.ToString("d");
     }
 
-    private static FrameworkElement Centered(FrameworkElement element) { element.VerticalAlignment = VerticalAlignment.Center; return element; }
-    private static Border Card(UIElement child) => new()
-    {
-        Child = child, Padding = new Thickness(18, 16, 18, 16), Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"),
-        BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12)
-    };
     private static HandCursorButton Button(string label, Action click)
     {
         var button = new HandCursorButton { Content = label, Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };

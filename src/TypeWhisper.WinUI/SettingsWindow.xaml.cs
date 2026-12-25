@@ -470,6 +470,7 @@ public sealed partial class SettingsWindow : Window
         if (!integration) IntegrationDismissed?.Invoke();
         IntegrationsHost.Visibility = integration ? Visibility.Visible : Visibility.Collapsed;
         var workspace = WorkspaceCategories.Contains(category);
+        ShowStage(category == "Home");
         WorkspaceHost.Child = workspace ? WorkspacePage?.Invoke(category) : null;
         WorkspaceHost.Visibility = workspace ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceChanged?.Invoke(workspace ? category : null);
@@ -659,6 +660,7 @@ public sealed partial class SettingsWindow : Window
         IntegrationsHost.Visibility = Visibility.Collapsed;
         WorkspaceHost.Child = null;
         WorkspaceHost.Visibility = Visibility.Collapsed;
+        ShowStage(false);
         WorkspaceChanged?.Invoke(null);
         SettingsScroll.Visibility = EditorScroll.Visibility = EditorPreviewButton.Visibility = Visibility.Collapsed;
         CatalogScroll.Visibility = Visibility.Visible;

@@ -73,12 +73,17 @@ public sealed partial class MainWindow
             case "Home":
                 if (_home is null)
                 {
-                    _home = new HomeView();
-                    _home.Connect(_dictation.HistoryReader, () => _dictation.Shortcut, _homeDictation);
+                    _home = new HomeView(() => _dictation.CurrentLevel);
+                    _home.Connect(_dictation.HistoryReader, _homeDictation);
+                    _home.ActionRequested += PressHomeButton;
                     _home.NavigateRequested += NavigateFromSettingsPage;
                     _home.OpenRecordRequested += id => OpenHistory(id);
                 }
-                if (entering) _home.Present();
+                if (entering)
+                {
+                    if (_readiness is { } readiness) _home.ShowReadiness(readiness);
+                    _home.Present();
+                }
                 return _home;
             case "Workflows":
                 if (entering && !WorkflowsView.IsDetail) _workflowSearch!.Text = "";
