@@ -70,7 +70,7 @@ internal sealed class FlyoutStage : UserControl
         _stop.Visibility = recording ? Visibility.Visible : Visibility.Collapsed;
         // For a moment nothing can start, and the title says why. A disabled button would give the focus away.
         _round.Opacity = ready || recording ? 1 : 0.55;
-        var name = recording ? Loc.T("Stop") : Loc.T("Start dictation");
+        var name = recording ? Loc.T("Finish dictation") : Loc.T("Start dictation");
         AutomationProperties.SetName(_round, name);
         AutomationProperties.SetHelpText(_round, _keys.Text.Length > 0 ? _keys.Text : _title.Text);
         ToolTipService.SetToolTip(_round, name);
