@@ -39,6 +39,12 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
     internal static Func<string?>? ModelDownloadRefusal { get; set; }
     // Whether the load that runs now may fetch the files; the plugin does that inside its activation.
     private volatile bool _loadMayDownload;
+    // Completes once the load that runs now downloads files. The plugin alone knows that its files are missing or
+    // damaged, and says so with this message before it asks for the first one.
+    private const string DownloadMessage = "Downloading ";
+    private readonly object _downloadLock = new();
+    private TaskCompletionSource _download = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool _loading;
     private readonly InstalledBoostingFiles _installedFiles = new();
     // Raised off the UI thread when a released model could not load again for a rescoring.
     internal event Action<Exception>? LoadFailed;
@@ -51,6 +57,7 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
         _host = new(dataDirectory, message =>
         {
             _diagnostics.Write(message);
+            lock (_downloadLock) if (_loading && message.StartsWith(DownloadMessage, StringComparison.Ordinal)) _download.TrySetResult();
             if (!Busy) return;
             void Publish() { if (!Busy) return; Status = message; Changed?.Invoke(); }
             if (_uiContext is not null) _uiContext.Post(_ => Publish(), null);
@@ -85,6 +92,7 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
     {
         // Set before the rule is read, so a refusal that arrives in between still stops this load.
         _loadMayDownload = true;
+        lock (_downloadLock) _loading = true;
         try
         {
             if (ModelDownloadRefusal?.Invoke() is not { } refused || _host.GetSetting<string>(ModelDirectorySetting) is not null) return await load(_host);
@@ -94,7 +102,40 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
                 throw new ManagedPolicyDeniedException("model-download", refused);
             return await load(new InstalledFilesHost(_host, installed));
         }
-        finally { _loadMayDownload = false; }
+        finally
+        {
+            _loadMayDownload = false;
+            lock (_downloadLock)
+            {
+                _loading = false;
+                if (_download.Task.IsCompleted) _download = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
+        }
+    }
+
+    // Waits for the released model, but not for a download. The load runs on its own, so a dictation that goes on
+    // without boosting leaves it running for the next one.
+    private async Task<VocabularyOutcome?> SkipWhileDownloadingAsync(Guid recording, string text, CancellationToken ct)
+    {
+        Task download;
+        lock (_downloadLock) download = _download.Task;
+        Exception? failure = null;
+        void Failed(Exception ex) => failure = ex;
+        _session.LoadFailed += Failed;
+        try
+        {
+            var load = Task.Run(() => _session.PrepareAsync(), CancellationToken.None);
+            await Task.WhenAny(load, download).WaitAsync(ct);
+            if (!load.IsCompleted)
+            {
+                Trace($"{recording} host-skipped reason=downloading");
+                return new(text, false);
+            }
+            await load;
+            // This load was the second try, as before.
+            return !Loaded && failure is not null ? new(text, false, "Vocabulary model load failed: " + failure.GetType().Name) : null;
+        }
+        finally { _session.LoadFailed -= Failed; }
     }
 
     /// <summary>
@@ -195,8 +236,13 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
         finally { _session.LoadFailed -= Failed; _settingsGate.Release(); Busy = false; Status = null; Changed?.Invoke(); }
     }
 
+    /// <summary>
+    /// Rescores a transcript against the dictionary. While missing or damaged files are being downloaded, the transcript
+    /// comes back unchanged at once, unless <paramref name="waitForDownload"/> is set.
+    /// </summary>
     internal async Task<VocabularyOutcome> RefineAsync(Guid recording, string text, float[] audio,
-        IReadOnlyList<VocabularyTokenTiming> timings, IReadOnlyList<TypeWhisper.Core.Models.DictionaryEntry> terms, CancellationToken ct = default)
+        IReadOnlyList<VocabularyTokenTiming> timings, IReadOnlyList<TypeWhisper.Core.Models.DictionaryEntry> terms, CancellationToken ct = default,
+        bool waitForDownload = false)
     {
         timings = FitTimingsToAudio(timings, audio.Length / 16000d);
         Trace($"{recording} host-start enabled={Enabled} samples={audio.Length} timings={timings.Count} terms={terms.Count}");
@@ -204,6 +250,8 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
             Trace($"{recording} pipeline-skipped reason={(timings.Count == 0 ? "no-token-timings" : terms.Count == 0 ? "no-terms" : "no-audio")}");
         try
         {
+            if (!waitForDownload && Enabled && !Loaded && timings.Count > 0 && terms.Count > 0 && audio.Length > 0
+                && await SkipWhileDownloadingAsync(recording, text, ct) is { } skipped) return skipped;
             var result = await _session.RefineAsync(recording, text, audio, 16000, timings, terms.Select(t => new VocabularyTermHint(t.Original, t.CtcMinSimilarity)).ToArray(), ct);
             Trace($"{recording} host-finish modified={result.Modified} error={result.Error ?? "none"}");
             return result;

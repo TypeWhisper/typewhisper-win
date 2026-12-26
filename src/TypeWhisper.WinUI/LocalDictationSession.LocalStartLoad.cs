@@ -28,6 +28,15 @@ internal sealed partial class LocalDictationSession
         await Models.StartLoad;
     }
 
+    // Dictionary boosting follows the local plugin. Its model loads beside dictation, and so does the download of files
+    // that are missing: the caller holds the gate, and nothing could be dictated until they were there.
+    private async Task<string?> ApplyCtcEnablementAsync(bool enabled)
+    {
+        var error = await CtcVocabulary.SetEnabledAsync(enabled, CancellationToken.None, load: false);
+        if (enabled) _ = CtcVocabulary.LoadReleasedAsync();
+        return error;
+    }
+
     // Without dictionary terms, or with a model that is not rescored, the rescoring model stays released; the next
     // dictation that needs it loads it while the user speaks (PrepareTranscriptionModel), as after an idle release.
     private async Task LoadCtcAtStartAsync()

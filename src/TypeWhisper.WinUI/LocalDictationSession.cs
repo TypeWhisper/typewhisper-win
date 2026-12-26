@@ -264,7 +264,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             await _livePreview.StopAsync();
             await _transcriptionPlugin.SetEnabledAsync(enabled);
             if (_disposed) return Loc.T("The application is shutting down.");
-            var vocabularyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed);
+            var vocabularyError = await ApplyCtcEnablementAsync(Models.Enabled && CtcAllowed);
             LocalPluginError = Models.Error ?? vocabularyError;
             SetStatus(enabled ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under All models.") : Loc.T("Local transcription plugin disabled"), DictationPhase.Idle);
             return LocalPluginError;

@@ -100,7 +100,7 @@ internal sealed partial class LocalDictationSession
             {
                 Report(Loc.T("Checking vocabulary with CTC…"));
                 var refined = await CtcVocabulary.RefineAsync(Guid.NewGuid(), decoded.Text, samples,
-                    decoded.TokenTimings, dictionary.EnabledCtcEntries, ct);
+                    decoded.TokenTimings, dictionary.EnabledCtcEntries, ct, waitForDownload: true);
                 refinedText = refined.Text;
                 if (refined.Error is not null) ctcWarnings.Add(Loc.T("Acoustic vocabulary checking was unavailable. The decoded transcript was retained."));
             }

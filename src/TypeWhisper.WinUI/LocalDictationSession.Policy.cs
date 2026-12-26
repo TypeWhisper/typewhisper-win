@@ -119,7 +119,7 @@ internal sealed partial class LocalDictationSession
                     // The dependency follows its own allowlist entry even when the engine's state did not change.
                     if (CtcVocabulary.Enabled != (Models.Enabled && CtcAllowed))
                     {
-                        var dependencyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed);
+                        var dependencyError = await ApplyCtcEnablementAsync(Models.Enabled && CtcAllowed);
                         LocalPluginError = Models.Error ?? dependencyError ?? LocalPluginError;
                     }
                     // A refusal that cleared without a state change must not linger: the current errors apply.
@@ -127,7 +127,7 @@ internal sealed partial class LocalDictationSession
                     if (LocalPluginError != previousError) Changed?.Invoke();
                     return;
                 }
-                var vocabularyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed);
+                var vocabularyError = await ApplyCtcEnablementAsync(Models.Enabled && CtcAllowed);
                 LocalPluginError = Models.Error ?? vocabularyError;
                 SetStatus(Models.Enabled
                     ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under All models.")

@@ -40,6 +40,29 @@ public sealed class CtcModelAssetsTests : IDisposable
         new("https://fixture.invalid/" + path, Convert.ToHexString(SHA256.HashData(bytes)), maximum);
     private static CtcModelAssets Create(HttpClient client, byte[] archive) => new(client, Source("model", archive), Source("tokenizer", Tokenizer));
 
+    // The host goes on without boosting once it reads this (LocalCtcVocabulary.DownloadMessage). Files that are complete
+    // must not say it, or no dictation would wait for its model any more.
+    [Fact]
+    public async Task ADownloadIsAnnouncedBeforeTheFirstRequestAndOnlyThen()
+    {
+        var archive = ValidArchive();
+        var events = new List<string>();
+        using var client = new HttpClient(new Handler((request, _) =>
+        {
+            events.Add("request");
+            return Task.FromResult(Response(request.RequestUri!.AbsolutePath == "/model" ? archive : Tokenizer));
+        }));
+        await Create(client, archive).EnsureAsync(Model, CancellationToken.None, events.Add);
+        Assert.StartsWith("Downloading ", events[0]);
+        Assert.Equal("request", events[1]);
+        events.Clear();
+        await Create(client, archive).EnsureAsync(Model, CancellationToken.None, events.Add);
+        Assert.Empty(events);
+        File.WriteAllText(Path.Combine(Model, "tokens.txt"), "damaged");
+        await Create(client, archive).EnsureAsync(Model, CancellationToken.None, events.Add);
+        Assert.StartsWith("Downloading ", events[0]);
+    }
+
     [Fact]
     public async Task VerifiedBZip2TarAssetsPublishTogetherAndRestartMakesNoRequest()
     {

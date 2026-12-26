@@ -67,6 +67,170 @@ public sealed class LocalCtcStateTests : IDisposable
         Assert.Null(runtime.Error);
     }
 
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
+    private static Task<VocabularyOutcome> RescoreAsync(LocalCtcVocabulary runtime, bool waitForDownload = false, CancellationToken ct = default) =>
+        runtime.RefineAsync(Guid.NewGuid(), "type whisper", new float[16000], [new("type whisper", 0.1, 0.8)],
+            [new() { Id = "term", EntryType = TypeWhisper.Core.Models.DictionaryEntryType.Term, Original = "TypeWhisper" }], ct, waitForDownload);
+    private static IVocabularyPluginLease Boosting()
+    {
+        var plugin = new Mock<IVocabularyRescorerPlugin>();
+        plugin.SetupGet(item => item.IsReady).Returns(true);
+        plugin.Setup(item => item.RescoreAsync(It.IsAny<VocabularyRescoreRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((VocabularyRescoreRequest request, CancellationToken _) =>
+                new VocabularyRescoreResult(request.RecordingId, [new(0, 12, "TypeWhisper", 1)]));
+        return Mock.Of<IVocabularyPluginLease>(lease => lease.Plugin == plugin.Object);
+    }
+
+    // Which load downloads: the one that runs since the start, one that the recording began, or one that only this
+    // dictation needs.
+    [Theory]
+    [InlineData("start")]
+    [InlineData("recording")]
+    [InlineData("dictation")]
+    public async Task ADictationDoesNotWaitForADownloadAndTheNextOneIsBoosted(string source)
+    {
+        var files = new TaskCompletionSource<IVocabularyPluginLease>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loads = 0;
+        await using var runtime = new LocalCtcVocabulary(_root, host =>
+        {
+            Interlocked.Increment(ref loads);
+            host.Log(PluginLogLevel.Info, "Downloading NVIDIA dictionary boosting model…");
+            return files.Task;
+        });
+        Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
+        Task started = Task.CompletedTask;
+        try
+        {
+            if (source == "start") started = runtime.LoadReleasedAsync();
+            if (source == "recording") runtime.PrepareForDictation();
+            for (var dictation = 0; dictation < 2; dictation++)
+            {
+                var outcome = await RescoreAsync(runtime).WaitAsync(Limit);
+                Assert.Equal("type whisper", outcome.Text);
+                Assert.Null(outcome.Error);
+            }
+            // The download goes on without the dictations that did not wait for it.
+            Assert.False(runtime.Loaded);
+            Assert.True(runtime.Enabled);
+        }
+        finally { files.TrySetResult(Boosting()); }
+        await started.WaitAsync(Limit);
+        await ManualTimeProvider.WaitUntilAsync(() => runtime.Loaded);
+        Assert.Equal("TypeWhisper", (await RescoreAsync(runtime).WaitAsync(Limit)).Text);
+        Assert.Equal(1, loads);
+    }
+
+    [Fact]
+    public async Task ADictationThatAlreadyWaitsGoesOnOnceTheDownloadBegins()
+    {
+        IPluginHostServices? services = null;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var files = new TaskCompletionSource<IVocabularyPluginLease>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var runtime = new LocalCtcVocabulary(_root, host => { services = host; entered.SetResult(); return files.Task; });
+        Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
+        try
+        {
+            var dictation = RescoreAsync(runtime);
+            await entered.Task.WaitAsync(Limit);
+            // Nothing says that files are missing yet, so the dictation keeps waiting for its model.
+            services!.Log(PluginLogLevel.Info, "Checking the files");
+            await Assert.ThrowsAsync<TimeoutException>(() => dictation.WaitAsync(TimeSpan.FromMilliseconds(200)));
+            services!.Log(PluginLogLevel.Info, "Downloading NVIDIA dictionary boosting model…");
+            Assert.Equal("type whisper", (await dictation.WaitAsync(Limit)).Text);
+        }
+        finally { files.TrySetResult(Boosting()); }
+    }
+
+    [Fact]
+    public async Task AFileWaitsForTheDownloadAndIsBoosted()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var files = new TaskCompletionSource<IVocabularyPluginLease>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var runtime = new LocalCtcVocabulary(_root, host =>
+        {
+            host.Log(PluginLogLevel.Info, "Downloading NVIDIA dictionary boosting model…");
+            entered.SetResult();
+            return files.Task;
+        });
+        Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
+        Task<VocabularyOutcome> file;
+        try
+        {
+            file = RescoreAsync(runtime, waitForDownload: true);
+            await entered.Task.WaitAsync(Limit);
+            Assert.False(file.IsCompleted);
+        }
+        finally { files.TrySetResult(Boosting()); }
+        Assert.Equal("TypeWhisper", (await file.WaitAsync(Limit)).Text);
+    }
+
+    // A download that is over says nothing about the next load: a model released since then is loaded and waited for.
+    [Fact]
+    public async Task AnEarlierDownloadDoesNotSkipALaterLoad()
+    {
+        var time = new ManualTimeProvider();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var second = new TaskCompletionSource<IVocabularyPluginLease>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loads = 0;
+        await using var runtime = new LocalCtcVocabulary(_root, host =>
+        {
+            if (Interlocked.Increment(ref loads) > 1) { entered.SetResult(); return second.Task; }
+            host.Log(PluginLogLevel.Info, "Downloading NVIDIA dictionary boosting model…");
+            return Task.FromResult(Boosting());
+        }, idlePolicy: new ModelIdleUnloadPolicy(60, time));
+        Assert.Null(await runtime.SetEnabledAsync(true));
+        time.Advance(TimeSpan.FromSeconds(60));
+        Assert.False(runtime.Loaded);
+        Task<VocabularyOutcome> dictation;
+        try
+        {
+            dictation = RescoreAsync(runtime);
+            await entered.Task.WaitAsync(Limit);
+            Assert.False(dictation.IsCompleted);
+        }
+        finally { second.TrySetResult(Boosting()); }
+        Assert.Equal("TypeWhisper", (await dictation.WaitAsync(Limit)).Text);
+    }
+
+    // No internet: the text comes back with the reason, and one dictation does not try more often than before.
+    [Fact]
+    public async Task ADownloadThatFailsKeepsTheTextAndTheNextDictationTriesAgain()
+    {
+        var loads = 0;
+        var offline = true;
+        await using var runtime = new LocalCtcVocabulary(_root, _ =>
+        {
+            Interlocked.Increment(ref loads);
+            return offline ? throw new IOException("offline") : Task.FromResult(Boosting());
+        });
+        Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
+        var failed = await RescoreAsync(runtime).WaitAsync(Limit);
+        Assert.Equal("type whisper", failed.Text);
+        Assert.Equal("Vocabulary model load failed: IOException", failed.Error);
+        Assert.Equal(1, loads);
+        offline = false;
+        Assert.Equal("TypeWhisper", (await RescoreAsync(runtime).WaitAsync(Limit)).Text);
+    }
+
+    [Fact]
+    public async Task ACanceledDictationStopsWaitingAndLeavesTheLoadRunning()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var files = new TaskCompletionSource<IVocabularyPluginLease>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var runtime = new LocalCtcVocabulary(_root, _ => { entered.SetResult(); return files.Task; });
+        Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
+        using var cancel = new CancellationTokenSource();
+        try
+        {
+            var dictation = RescoreAsync(runtime, ct: cancel.Token);
+            await entered.Task.WaitAsync(Limit);
+            cancel.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => dictation.WaitAsync(Limit));
+        }
+        finally { files.TrySetResult(Boosting()); }
+        await ManualTimeProvider.WaitUntilAsync(() => runtime.Loaded);
+    }
+
     [Fact]
     public async Task AReleasedModelThatCannotLoadTurnsTheAddOnOffAndOffersARetry()
     {
