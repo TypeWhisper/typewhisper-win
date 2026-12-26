@@ -197,7 +197,9 @@ public sealed class HistoryService : IHistoryAudioService
             var replacement = merged.OrderByDescending(record => record.Timestamp).ToList();
             var before = AudioReferences();
             var after = AudioReferences(replacement);
-            if (_audioStore?.Holds(after.Except(before, StringComparer.OrdinalIgnoreCase)) == false) return false;
+            var received = after.Except(before, StringComparer.OrdinalIgnoreCase).ToArray();
+            // Without new audio, text is saved even while the audio index cannot be read.
+            if (received.Length > 0 && _audioStore?.Holds(received) == false) return false;
             var dropped = before.Except(after, StringComparer.OrdinalIgnoreCase).ToArray();
             if (dropped.Length > 0 && _audioStore?.MarkDeletion(dropped) == false) return false;
             if (!SaveToDisk(replacement)) return false;

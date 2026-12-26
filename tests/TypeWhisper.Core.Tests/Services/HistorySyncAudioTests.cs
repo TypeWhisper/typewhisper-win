@@ -180,8 +180,7 @@ public sealed class HistorySyncAudioTests : IDisposable
         Assert.True(sender.Pass(Now.AddMinutes(1)));
         sender.Dictate(New, Now.AddMinutes(2), seed: 2);
         Assert.True(sender.Pass(Now.AddMinutes(2)));
-        sender.History.UpdateRecord(New, "edited");
-        Assert.True(sender.History.TryReplaceRecord(sender.History.Records.Single() with { ContentUpdatedAt = Now.AddMinutes(3) }));
+        sender.Change(New, record => record with { FinalText = "edited", ContentUpdatedAt = Now.AddMinutes(3) });
         Assert.True(sender.Pass(Now.AddMinutes(3)));
         receiver.Dictate(Local, Now.AddMinutes(4), seed: 3);
 
@@ -194,6 +193,73 @@ public sealed class HistorySyncAudioTests : IDisposable
         Assert.True(sender.Pass(Now.AddMinutes(6)));
         Assert.Equal([Local, New], sender.Ids);
         Assert.NotNull(sender.AudioPath(Local));
+    }
+
+    [Fact]
+    public void TextAndInboxAreTakenOverWhileTheAudioIndexCannotBeRead()
+    {
+        var (sender, receiver) = SharedEntry();
+        Assert.True(sender.History.TryAddRecord(Entry(New, Now.AddMinutes(1))));
+        sender.Change(Old, record => record with { InboxState = "open", InboxUpdatedAt = Now.AddMinutes(1) });
+        Assert.True(sender.Pass(Now.AddMinutes(1)));
+        var audio = receiver.History.Records.Single().AudioFileName;
+        receiver.BreakAudioIndex();
+
+        Assert.True(receiver.Pass(Now.AddMinutes(2)));
+
+        Assert.Equal([New, Old], receiver.Ids);
+        Assert.Equal("open", receiver.History.Records[1].InboxState);
+        Assert.Equal(audio, receiver.History.Records[1].AudioFileName);
+        Assert.Single(receiver.AudioFiles);
+    }
+
+    [Fact]
+    public void DeletionOfAnEntryWithAudioWaitsWhileTheAudioIndexCannotBeRead()
+    {
+        var (sender, receiver) = SharedEntry();
+        sender.Delete(Old, Now.AddMinutes(1));
+        Assert.True(sender.History.TryAddRecord(Entry(New, Now.AddMinutes(1))));
+        Assert.True(sender.Pass(Now.AddMinutes(1)));
+        var repair = receiver.BreakAudioIndex();
+
+        Assert.False(receiver.Pass(Now.AddMinutes(2)));
+        Assert.Equal([Old], receiver.Ids);
+        Assert.Single(receiver.AudioFiles);
+
+        repair();
+        Assert.True(receiver.Pass(Now.AddMinutes(3)));
+        Assert.Equal([New], receiver.Ids);
+        Assert.Empty(receiver.AudioFiles);
+    }
+
+    [Fact]
+    public void SyncedChangesAreSavedWithoutAnAudioStore()
+    {
+        var directory = Path.Join(_root, "legacy");
+        Directory.CreateDirectory(directory);
+        foreach (var name in new[] { "removed.wav", "shared.wav" }) File.WriteAllText(Path.Join(directory, name), name);
+        var history = new HistoryService(Path.Join(_root, "legacy.json"), directory);
+        Assert.True(history.TryAddRecord(Entry(Old, Now) with { AudioFileName = "removed.wav" }));
+        Assert.True(history.TryAddRecord(Entry(Local, Now) with { AudioFileName = "shared.wav" }));
+
+        // The entry that stays may spell its file differently.
+        Assert.True(history.TryApplySync(history.Records, [Entry(New, Now), Entry(Local, Now) with { AudioFileName = "Shared.wav" }]));
+
+        Assert.Equal([New, Local], history.Records.Select(record => record.Id));
+        Assert.Equal(["shared.wav"], Directory.GetFiles(directory).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void AudioNameInAnotherSpellingIsNeitherNewNorRemoved()
+    {
+        var (_, receiver) = SharedEntry();
+        var snapshot = receiver.History.Records;
+        var name = snapshot[0].AudioFileName!;
+
+        Assert.True(receiver.History.TryApplySync(snapshot, [snapshot[0] with { AudioFileName = "history-" + name[8..40].ToUpperInvariant() + ".wav" }]));
+
+        Assert.Single(receiver.AudioFiles);
+        Assert.NotNull(receiver.History.ResolveAudioPath(name));
     }
 
     // The sender and the receiver both hold one entry with its audio.
@@ -254,6 +320,18 @@ public sealed class HistorySyncAudioTests : IDisposable
 
         public void Dictate(string id, DateTime at, int seed) => Assert.True(
             History.TryAddRecordWithAudio(Entry(id, at), [0, 0.01f * seed, -0.01f * seed], 16000, () => true) is { Saved: true, Warning: null });
+
+        public void Change(string id, Func<TranscriptionRecord, TranscriptionRecord> change) =>
+            Assert.True(History.TryReplaceRecord(change(History.Records.Single(record => record.Id == id))));
+
+        // Returns how to repair it.
+        public Action BreakAudioIndex()
+        {
+            var path = Path.Join(Directory, "audio", "index.json");
+            var index = File.ReadAllText(path);
+            File.WriteAllText(path, "broken");
+            return () => File.WriteAllText(path, index);
+        }
 
         // Leaves the entry as History sync did up to 1.3.1: its audio is neither on disk nor in the ownership index.
         public void LoseAudio(string id)
