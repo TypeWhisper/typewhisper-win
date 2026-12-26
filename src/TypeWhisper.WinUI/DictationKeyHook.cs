@@ -70,7 +70,11 @@ internal sealed class DictationKeyHook : IDisposable
     {
         if (_hook == IntPtr.Zero) return true;
         var now = unchecked((uint)InputEventTiming.Now);
-        if (_escape.Holds(now) || _enter.Holds(now)) return false;
+        // With FilterKeys a held key can repeat late or never. Windows does not know the state of a key the hook took,
+        // so a key that never repeats keeps the hook until its release, or for this time if the release got lost.
+        var quiet = Math.Min(HybridHotkeyState.LostReleaseAfter(KeyboardRepeatTiming.LongestGapMilliseconds),
+            RepeatedShortcut.LongestWithoutRepeatsMilliseconds);
+        if (_escape.Holds(now, quiet) || _enter.Holds(now, quiet)) return false;
         NativeMethods.UnhookWindowsHookEx(_hook);
         _hook = IntPtr.Zero;
         return true;

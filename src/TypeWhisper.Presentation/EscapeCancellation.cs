@@ -125,9 +125,9 @@ public sealed class EscapeKeyFilter
 
     /// <summary>
     /// Whether a handled press is still held at <paramref name="now"/>, so its repeats and release are still to come.
-    /// Without repeats for the lost-release time it no longer counts.
+    /// Without an event for <paramref name="quietMilliseconds"/> its release counts as lost.
     /// </summary>
-    public bool Holds(uint now) => _owned && unchecked(now - _lastDown) <= LostReleaseMilliseconds;
+    public bool Holds(uint now, long quietMilliseconds = LostReleaseMilliseconds) => _owned && unchecked(now - _lastDown) <= quietMilliseconds;
 
     /// <summary>Forgets the key state, e.g. after the hook was reinstalled.</summary>
     public void Reset() { _down = false; _owned = false; }

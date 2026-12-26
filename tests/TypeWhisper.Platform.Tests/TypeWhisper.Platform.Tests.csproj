@@ -29,6 +29,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/NativeMethods.Input.cs" Link="NativeMethods.Input.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/OwnKeyboardInput.cs" Link="OwnKeyboardInput.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/SyntheticKeys.cs" Link="SyntheticKeys.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/InputEventTiming.cs" Link="InputEventTiming.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/LicenseText.cs" Link="LicenseText.cs" />
     <EmbeddedResource Include="../../src/TypeWhisper.WinUI/Resources/LicenseStrings.json" LogicalName="TypeWhisper.LicenseStrings.json" />
     <EmbeddedResource Include="../../src/TypeWhisper.Windows.StorePackage/StoreProducts.json" LogicalName="TypeWhisper.StoreProducts.json" />

@@ -144,6 +144,11 @@ public sealed class EscapeCancellationTests : IDisposable
         // A lost release must not keep the hook.
         filter.Key(true, 1000, true, false);
         Assert.False(filter.Holds(9000));
+        // Unless the key may stay quiet that long, e.g. with FilterKeys and no repeats.
+        Assert.True(filter.Holds(9000, 60_000));
+        Assert.False(filter.Holds(61_001, 60_000));
+        filter.Key(false, 9500, false, false);
+        Assert.False(filter.Holds(9500, 60_000));
         // A press that belongs to the focused app does not keep it either.
         filter.Key(true, 20000, false, false);
         Assert.False(filter.Holds(20010));
