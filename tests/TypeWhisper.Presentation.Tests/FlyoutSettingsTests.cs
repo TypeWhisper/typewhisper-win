@@ -87,6 +87,19 @@ public sealed class FlyoutSettingsTests : IDisposable
     }
 
     [Fact]
+    public void ADownloadedModelIsOfferedBeforeItWasEverChosen()
+    {
+        // Voxtral (Local) and GigaAM count as set up only once their model was chosen. The page with the models calls it ready before that.
+        var voxtral = Provider("Voxtral (Local)", false, null, new("voxtral", "Voxtral Mini 3B", true), new("other", "Not downloaded", false)) with { Configured = false };
+        var groq = Provider("Groq", true, null, new DictationModelOption("turbo", "Whisper Turbo", true)) with { Configured = false };
+        var choice = Assert.Single(Models(("Local", "parakeet"), voxtral, groq));
+        Assert.Equal(("Voxtral Mini 3B", false), (choice.Title, choice.Current));
+        Assert.Equal(("Voxtral (Local)", "voxtral"), FlyoutSettings.ModelOf(choice.Id));
+        // Turned off or not allowed, it cannot be used.
+        Assert.Empty(Models(null, voxtral with { Enabled = false }, voxtral with { Refusal = "Your organization does not allow this." }));
+    }
+
+    [Fact]
     public void TheModelInUseIsMarkedWhateverItWasCalledBefore()
     {
         var groq = Provider("Groq", true, "turbo", new DictationModelOption("turbo", "Whisper Turbo", true));
@@ -153,6 +166,49 @@ public sealed class FlyoutSettingsTests : IDisposable
         // A choice that was not recorded can still be made again.
         var notRecorded = FlyoutSettings.Autostart(new(new(true, true, null), false, null, "Not saved."));
         Assert.Equal((2, "Not saved."), (notRecorded.Choices.Count, notRecorded.Note));
+    }
+
+    [Fact]
+    public async Task AutostartCanBeChosenAgainUntilTheChoiceIsSaved()
+    {
+        var folder = Directory.CreateTempSubdirectory("typewhisper-flyout-");
+        try
+        {
+            // A file is where the folder has to be, so nothing can be saved there.
+            var blocked = Path.Join(folder.FullName, "state");
+            await File.WriteAllTextAsync(blocked, "");
+            var store = new StartupPolicyStore(Path.Join(blocked, "startup-policy.json"));
+            var startup = new StartupPolicyReconciler(new NoRegistration(), store);
+            FlyoutSettingView Read() => FlyoutSettings.Autostart(new(new(true, true, null), false, null), store.Error is not null);
+            Assert.False(startup.RecordUserChoice(true));
+
+            // Windows already starts TypeWhisper, but the choice can be made again.
+            var failed = Read();
+            Assert.Equal([true, true], failed.Choices.Select(failed.Applies));
+            Assert.Equal([true, false], failed.Choices.Select(choice => choice.Current));
+
+            File.Delete(blocked);
+            Assert.True(startup.RecordUserChoice(true));
+            Assert.True(store.Current.UserChoice);
+            var saved = Read();
+            Assert.Equal([false, true], saved.Choices.Select(saved.Applies));
+            // The window draws a setting again only when its view changed.
+            Assert.NotEqual(failed, saved);
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public void NothingIsChosenAgainWhereTheOrganizationDecides()
+    {
+        var managed = FlyoutSettings.Autostart(new(new(true, true, null), true, "Managed by your organization"), unsaved: true);
+        Assert.False(managed.Applies(Assert.Single(managed.Choices)));
+    }
+
+    private sealed class NoRegistration : IStartupRegistration
+    {
+        public Task<StartupRegistrationState> ReadAsync() => throw new NotSupportedException();
+        public Task<StartupRegistrationState> SetEnabledAsync(bool enabled) => throw new NotSupportedException();
     }
 
     [Fact]

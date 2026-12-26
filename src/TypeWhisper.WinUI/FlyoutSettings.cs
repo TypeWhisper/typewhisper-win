@@ -16,11 +16,17 @@ internal sealed record FlyoutChoice(string Id, string Title, string Detail, stri
 /// <param name="Note">Why it cannot be changed, or what else the user should know. Empty for nothing.</param>
 internal sealed record FlyoutSettingView(string Value, IReadOnlyList<FlyoutChoice> Choices, string Note = "")
 {
-    public bool Equals(FlyoutSettingView? other) => other is not null && Value == other.Value && Note == other.Note && Choices.SequenceEqual(other.Choices);
+    /// <summary>Whether the choice it stands at could not be saved, so the user can make it again.</summary>
+    internal bool Unsaved { get; init; }
+
+    /// <summary>Whether choosing this does something. Otherwise the setting stands there already.</summary>
+    internal bool Applies(FlyoutChoice choice) => !choice.Current || Unsaved;
+
+    public bool Equals(FlyoutSettingView? other) => other is not null && Value == other.Value && Note == other.Note && Unsaved == other.Unsaved && Choices.SequenceEqual(other.Choices);
     public override int GetHashCode() => HashCode.Combine(Value, Note, Choices.Count);
 
     /// <summary>The same view for a setting the user cannot change: it says why and keeps only the value it has.</summary>
-    internal FlyoutSettingView Locked(string reason) => this with { Note = reason, Choices = [.. Choices.Where(choice => choice.Current)] };
+    internal FlyoutSettingView Locked(string reason) => this with { Note = reason, Unsaved = false, Choices = [.. Choices.Where(choice => choice.Current)] };
 }
 
 /// <summary>What the settings of the small window say and offer.</summary>
@@ -58,12 +64,13 @@ internal static class FlyoutSettings
         Func<DictationProviderOption, DictationModelOption, string> name, (string Provider, string Model)? active)
     {
         List<(FlyoutChoice Choice, bool Local, string Provider)> found = [];
-        foreach (var provider in providers.Where(provider => provider is { Ready: true, Refusal: null }))
+        foreach (var provider in providers.Where(provider => provider is { Enabled: true, Refusal: null }))
         {
             var place = locality(provider);
             var service = PluginTexts.Name(provider.PluginId, provider.Name);
             var detail = ModelTexts.Detail(new(true, place));
             var used = provider.Id == active?.Provider ? active?.Model : null;
+            // A plugin can count as set up only once one of its models was chosen. A downloaded one works before that.
             if (place == ContentLocality.Local)
                 found.AddRange(provider.Models.Where(model => model.Ready).Select(model =>
                     (new FlyoutChoice(Id(provider.Id, model.Id), name(provider, model), detail, "desktop", used is not null && model.IsNamed(used)), true, service)));
@@ -102,7 +109,8 @@ internal static class FlyoutSettings
 
     /// <summary>Whether TypeWhisper starts with Windows.</summary>
     /// <param name="outcome">What Windows and the policy said, or null while they were not asked.</param>
-    internal static FlyoutSettingView Autostart(StartupPolicyOutcome? outcome)
+    /// <param name="unsaved">Whether the last attempt to remember what the user chose failed.</param>
+    internal static FlyoutSettingView Autostart(StartupPolicyOutcome? outcome, bool unsaved = false)
     {
         if (outcome is null) return new("", []);
         // Windows may still start it, so neither value would be true.
@@ -110,7 +118,7 @@ internal static class FlyoutSettings
         var on = outcome.State.IsEnabled;
         var view = new FlyoutSettingView(on ? Loc.T("On") : Loc.T("Off"),
             [new(On, Loc.T("On"), Loc.T("Open TypeWhisper when you sign in to Windows."), "", on), new("off", Loc.T("Off"), "", "", !on)],
-            AutostartNote(outcome) ?? "");
+            AutostartNote(outcome) ?? "") { Unsaved = unsaved };
         return outcome.Locked || !outcome.State.CanChange ? view.Locked(view.Note) : view;
     }
 
