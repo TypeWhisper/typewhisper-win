@@ -97,20 +97,29 @@ public sealed class LegacyWindowsProfileMigrationTests : IDisposable
         Assert.Equal(16, overlay.LiveTranscriptionFontSize);
         Assert.Equal(3000, overlay.PreviewBubbleAutoHideMilliseconds);
         Assert.Equal(OverlayAnchor.TopCenter, overlay.Anchor);
-        Assert.Equal(OverlayMode.Compact, overlay.Mode);
+        Assert.Equal(OverlayMode.Overlay, overlay.Mode);
         Assert.Equal(TypeWhisper.WinUI.OverlayWidget.Timer, overlay.Left);
         Assert.Equal(TypeWhisper.WinUI.OverlayWidget.Waveform, overlay.Right);
     }
-    [Theory]
-    [InlineData(OverlayPosition.Bottom, true)]
-    [InlineData(OverlayPosition.Top, false)]
-    public async Task OnlyAnUntouchedIndicatorBecomesTheDictationView(OverlayPosition position, bool dictationView)
+    [Fact]
+    public async Task AnUntouchedIndicatorBecomesTheOverlayOfANewUser() =>
+        Assert.Equal(OverlayPreferences.Default, await ImportedOverlay(new AppSettings()));
+    [Fact]
+    public async Task AChangedIndicatorKeepsItsPlacesLeftAndRight()
+    {
+        var overlay = await ImportedOverlay(new AppSettings { OverlayPosition = OverlayPosition.Top });
+        Assert.Equal((OverlayMode.Overlay, OverlayAnchor.TopCenter), (overlay.Mode, overlay.Anchor));
+        Assert.Equal((TypeWhisper.WinUI.OverlayWidget.Waveform, TypeWhisper.WinUI.OverlayWidget.Timer), (overlay.Left, overlay.Right));
+    }
+    [Fact]
+    public async Task TheEdgeIndicatorStaysMinimal() =>
+        Assert.Equal(OverlayMode.Minimal, (await ImportedOverlay(new AppSettings { IndicatorStyle = IndicatorStyle.EdgeDock })).Mode);
+    private async Task<OverlayPreferences> ImportedOverlay(AppSettings settings)
     {
         Directory.CreateDirectory(Source);
-        File.WriteAllText(Path.Combine(Source, "settings.json"), JsonSerializer.Serialize(new AppSettings { OverlayPosition = position },
-            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        File.WriteAllText(Path.Combine(Source, "settings.json"), JsonSerializer.Serialize(settings, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
         Assert.True(await Import());
-        Assert.Equal(dictationView ? OverlayMode.Stage : OverlayMode.Standard, OverlayPreferencesStore.Read(Path.Combine(Destination, "overlay.json")).Mode);
+        return OverlayPreferencesStore.Read(Path.Combine(Destination, "overlay.json"));
     }
     [Fact]
     public async Task FailedPluginDownloadStillPublishesProfileWithReportNote()

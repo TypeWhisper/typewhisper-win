@@ -1,0 +1,76 @@
+using TypeWhisper.Presentation;
+
+namespace TypeWhisper.WinUI;
+
+// What the start page of the large window shows and does, and what the search finds beside the settings.
+public sealed partial class MainWindow
+{
+    private int _startCounts;
+
+    private StartPage CreateStartPage() => new(new(_dictation, _settingsValues, value =>
+        {
+            var error = ChangeGlobalShortcut(GlobalShortcuts.MainDictation, value);
+            QueueNavigationStatus();
+            return error;
+        }, TakeMissingStep, mode => _settingsWindow?.ChooseDisplay(mode), ChangeStartupFromUserAsync, ApplyStartupPolicyAsync, CountForStart));
+
+    // Reads the files in the background. The page is there before, with room for the numbers.
+    private void CountForStart()
+    {
+        var generation = ++_startCounts;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var saves = _dictation.OutputPreferences.Current.SaveToHistory;
+                var workflows = ReadWorkflows();
+                var counts = new Dictionary<string, string>
+                {
+                    ["Home"] = StartPageCounts.History(saves ? _historyService.TotalRecords : 0, saves),
+                    ["Workflows"] = StartPageCounts.Workflows(workflows.Count, workflows.Count(workflow => workflow.IsEnabled)),
+                    ["Dictionary"] = StartPageCounts.Words(new Lexicon(DictationDictionarySnapshot.StoragePath, DictationSnippetSnapshot.StoragePath).Entries.Count)
+                };
+                DispatcherQueue.TryEnqueue(() => { if (generation == _startCounts && !_closing) _settingsWindow?.ShowCounts(counts); });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("start.counts.failed", ex); }
+        });
+    }
+
+    // The pages of the installed plugins, and the sections that a module adds to a page.
+    private IEnumerable<SettingSearchEntry> InstalledSearchEntries()
+    {
+        foreach (var (id, title) in PluginsView.Installed)
+            yield return new("plugin:" + id, "", title, Loc.T("Plugin settings"), "plugin", "API key account login");
+        foreach (var section in ModuleCatalog.SettingsSections.Where(section => !string.IsNullOrWhiteSpace(section.Title)))
+            yield return new(ModuleContributionCatalog.SettingsCategory(section.Page), ModuleContributionCatalog.SettingsSectionKey(section.Id), section.Title, "", "plugin");
+    }
+
+    // Shortcuts from the profile that could not be used, by their key, and why. A new choice that is refused does not
+    // count, because the one before it still works.
+    private readonly Dictionary<string, string> _shortcutErrors = [];
+
+    private void ShortcutLoaded(string key, string? error)
+    {
+        if (error is null) _shortcutErrors.Remove(key); else _shortcutErrors[key] = error;
+    }
+
+    // Everything on the pages behind "Advanced" that the user should know about before opening them.
+    private List<PlaceNotice> Notices()
+    {
+        var notices = new List<PlaceNotice>();
+        var broken = _dictation.PluginRuntime.Snapshot().Where(plugin => plugin.Enabled && !string.IsNullOrEmpty(plugin.Error)).ToArray();
+        // The CTC package is an internal part of another plugin and not in the list.
+        var name = broken.Length == 1 ? PluginsView.Installed.FirstOrDefault(plugin => plugin.Id == broken[0].PluginId).Title : null;
+        if (name is not null) notices.Add(new("Integrations", Loc.T("{0} does not work", name), NoticeMood.Problem));
+        else if (broken.Length == 1) notices.Add(new("Integrations", Loc.T("A plugin does not work"), NoticeMood.Problem));
+        else if (broken.Length > 1) notices.Add(new("Integrations", Loc.T("{0} plugins do not work", broken.Length), NoticeMood.Problem));
+        if (_shortcutErrors.Count > 0) notices.Add(new("Shortcuts", Loc.T("A shortcut does not work"), NoticeMood.Problem));
+        var updates = _dictation.Packages.Updates;
+        if (updates.RestartRequired) notices.Add(new("Integrations", Loc.T("Plugin updates are ready. Restart to use them."), NoticeMood.News));
+        else if (updates.Available.Count is > 0 and var count)
+            notices.Add(new("Integrations", count == 1 ? Loc.T("{0} plugin update", count) : Loc.T("{0} plugin updates", count), NoticeMood.News));
+        if (ApplicationUpdates.Offer is { IsDowngrade: false } offer) notices.Add(new("Account & about", Loc.T("TypeWhisper {0} is ready", offer.Version), NoticeMood.News));
+        if (PremiumView.Access.Current.Any) notices.Add(new("Premium", Loc.T("Premium is active"), NoticeMood.Plain));
+        return notices;
+    }
+}

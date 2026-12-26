@@ -38,8 +38,6 @@ internal sealed class FlyoutServices
     internal required Action Returned { get; init; }
     /// <summary>The window closed because something else got the focus.</summary>
     internal required Action LostFocus { get; init; }
-    /// <summary>The window closed for any reason.</summary>
-    internal required Action Closed { get; init; }
 }
 
 /// <summary>
@@ -49,7 +47,7 @@ internal sealed class FlyoutServices
 internal sealed partial class FlyoutWindow : Window
 {
     internal const double LogicalWidth = 456, LogicalHeight = 668;
-    private const int ShownDictations = 20, FoundDictations = 12, FoundSettings = 6;
+    private const int ShownDictations = 20, FoundDictations = 12;
     private readonly FlyoutServices _services;
     private readonly Grid _root = new();
     private readonly TextBox _search = new() { IsSpellCheckEnabled = false };
@@ -233,7 +231,6 @@ internal sealed partial class FlyoutWindow : Window
         _records = [];
         Clear(); _steps.Reset();
         _stage.Rest();
-        _services.Closed();
     }
 
     /// <summary>The window stays while a text is on its way to another app, although that app gets the focus.</summary>
@@ -301,14 +298,14 @@ internal sealed partial class FlyoutWindow : Window
         }
         else
         {
-            var commands = FlyoutContents.Commands(_services.Commands(), query);
-            if (commands.Count > 0) Heading(Loc.T("Commands"));
-            foreach (var command in commands) Add(new FlyoutRow(command.Icon, command.Title, "", () => { Hide(); command.Run(); }));
+            var settings = _services.FindSettings(query);
+            var (above, below) = FlyoutContents.Places(FlyoutContents.Commands(_services.Commands(), query), query, settings);
+            AddCommands(above);
             if (records.Count > 0) Heading(Loc.T("Dictations"));
             foreach (var record in records) Add(DictationRow(record, now));
-            var settings = _services.FindSettings(query).Take(FoundSettings).ToArray();
-            if (settings.Length > 0) Heading(Loc.T("Settings"));
+            if (settings.Count > 0) Heading(Loc.T("Settings"));
             foreach (var entry in settings) Add(SettingRow(entry));
+            AddCommands(below);
         }
         if (_items.Count == 0)
         {
@@ -321,6 +318,12 @@ internal sealed partial class FlyoutWindow : Window
         }
         Number();
         Select(0, announce: query.Length > 0);
+    }
+
+    private void AddCommands(IReadOnlyList<FlyoutCommand> commands)
+    {
+        if (commands.Count > 0) Heading(Loc.T("Commands"));
+        foreach (var command in commands) Add(new FlyoutRow(command.Icon, command.Title, "", () => { Hide(); command.Run(); }));
     }
 
     private void Number()

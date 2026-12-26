@@ -30,6 +30,7 @@ internal sealed record NoticeAction(string Label, Action Run, bool Primary = fal
 internal sealed class NoticeWindow : Window
 {
     private const int CardWidth = 420;
+    internal const int EdgeMargin = 38;
     private static readonly global::Windows.UI.Color ErrorColor = Microsoft.UI.ColorHelper.FromArgb(255, 255, 159, 10);
     private readonly Border _card;
     private readonly TextBlock _title = new() { FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
@@ -185,7 +186,7 @@ internal sealed class NoticeWindow : Window
         var width = Math.Min((int)Math.Round(CardWidth * scale), work.Width - (int)(32 * scale));
         var height = (int)Math.Ceiling(Math.Max(contentHeight, 56) * scale);
         var side = (int)Math.Round(24 * scale);
-        var edge = (int)Math.Round((38 + _offset) * scale);
+        var edge = (int)Math.Round((EdgeMargin + _offset) * scale);
         var x = layout.HorizontalIndex switch { 0 => work.X + side, 2 => work.X + work.Width - width - side, _ => work.X + (work.Width - width) / 2 };
         var y = layout.AtTop ? work.Y + edge : work.Y + work.Height - height - edge;
         AppWindow.MoveAndResize(new RectInt32(x, y, width, height));

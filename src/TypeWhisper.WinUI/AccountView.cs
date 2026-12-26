@@ -7,7 +7,7 @@ namespace TypeWhisper.WinUI;
 // About information reflects this build; Premium owns access state.
 internal sealed class AccountView : UserControl
 {
-    internal const string WhatsNewSettingKey = "WhatsNew";
+    internal const string WhatsNewSettingKey = SettingsCatalog.WhatsNewKey;
     internal Func<string?>? OpenWhatsNew { get; set; }
     internal Action? OpenPremium { get; set; }
     // LiveApplicationUpdateSettings fills this with the update cards.
@@ -40,7 +40,7 @@ internal sealed class AccountView : UserControl
         body.Children.Add(identity);
 
         var licenses = new SettingsCard();
-        var premium = new LinkRow(new IconTile("crown"), Loc.T("Premium and licenses"));
+        var premium = new LinkRow(new IconTile("diamond"), Loc.T("Premium and licenses"));
         premium.State(Loc.T("Activate and manage your license"));
         premium.Click += (_, _) => OpenPremium?.Invoke();
         licenses.Add(premium);

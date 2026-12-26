@@ -21,7 +21,7 @@ public static class WorkflowTranscriptionTask
             _ => throw new InvalidOperationException(Loc.T("This workflow has an unsupported transcription task."))
         };
         if (task == TranscriptionTask.Translate && !supportsTranslation)
-            throw new NotSupportedException(Loc.T("This model cannot translate to English. Choose a translation-capable model under Speech recognition, or change the transcription task to Transcribe."));
+            throw new NotSupportedException(Loc.T("This model cannot translate to English. Choose a translation-capable model under All models, or change the transcription task to Transcribe."));
         return task;
     }
 

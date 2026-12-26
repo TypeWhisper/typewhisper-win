@@ -5,7 +5,8 @@ using TypeWhisper.Presentation;
 namespace TypeWhisper.WinUI;
 
 /// <summary>Something the small window can do, found by its search.</summary>
-internal sealed record FlyoutCommand(string Title, string Icon, Action Run, string Keywords = "");
+/// <param name="AfterSettings">Whether it goes below the settings when one of them can be changed here. It would otherwise be selected for someone who looks for that setting. It stays on top for its own name, unless a setting starts the same.</param>
+internal sealed record FlyoutCommand(string Title, string Icon, Action Run, string Keywords = "", bool AfterSettings = false);
 
 /// <summary>The dictations under one heading.</summary>
 internal sealed record FlyoutSection(HistoryDateGroup Group, IReadOnlyList<TranscriptionRecord> Records);
@@ -80,6 +81,18 @@ internal static class FlyoutContents
         if (terms.Length == 0) return [];
         return [.. commands.Where(command => terms.All(term => Has(command.Title, term) || Has(command.Keywords, term)))
             .OrderByDescending(command => command.Title.StartsWith(query.Trim(), StringComparison.CurrentCultureIgnoreCase))];
+    }
+
+    /// <summary>The found commands in the two places they are shown: above everything else, and below the settings.</summary>
+    /// <param name="found">What <see cref="Commands"/> found for the query.</param>
+    /// <param name="settings">The settings found for the same query.</param>
+    internal static (IReadOnlyList<FlyoutCommand> Above, IReadOnlyList<FlyoutCommand> Below) Places(IReadOnlyList<FlyoutCommand> found, string query, IEnumerable<SettingSearchEntry> settings)
+    {
+        var typed = query.Trim();
+        var changes = settings.Where(FlyoutSettings.ChangesHere).ToArray();
+        bool Starts(string name) => name.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase);
+        var places = found.ToLookup(command => command.AfterSettings && (Starts(command.Title) ? changes.Any(entry => Starts(entry.Label)) : changes.Length > 0));
+        return ([.. places[false]], [.. places[true]]);
     }
 
     /// <summary>The time for an entry of today or yesterday, the day for older ones.</summary>

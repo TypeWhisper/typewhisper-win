@@ -168,7 +168,7 @@ public sealed partial class SetupWizard
         if (_levelTimer is null)
         {
             _levelTimer = DispatcherQueue.CreateTimer();
-            _levelTimer.Interval = TimeSpan.FromMilliseconds(60);
+            _levelTimer.Interval = TimeSpan.FromMilliseconds(30);
             _levelTimer.Tick += (_, _) => { if (_session.IsRecording) _bars.Level(LogoBars.Loudness(_session.CurrentLevel)); else Listen(false); };
         }
         _levelTimer.Start();

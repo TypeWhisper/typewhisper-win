@@ -8,7 +8,7 @@ internal readonly record struct ScreenRect(int X, int Y, int Width, int Height)
     internal bool Contains(int x, int y) => x >= X && x < Right && y >= Y && y < Bottom;
 }
 
-/// <summary>Where the small window and the dictation view open: in the corner of the work area next to the tray icon.</summary>
+/// <summary>Where the small window opens: in the corner of the work area next to the tray icon.</summary>
 internal static class FlyoutPlacement
 {
     /// <summary>The distance to the edges of the work area, in device-independent pixels.</summary>

@@ -12,7 +12,7 @@ internal sealed class DictationButton : UserControl
     private readonly HandCursorButton _button = Look.Button("", "PrimaryButtonStyle");
     private readonly TypeWhisperGlyph _microphone = new() { Kind = "microphone", Width = 15, Height = 15, Foreground = Look.Brush("OnSelectionBrush") };
     private readonly Border _stop = new() { Width = 11, Height = 11, CornerRadius = new CornerRadius(2), Background = Look.Brush(Look.HighContrast ? "TextBrush" : "RecordBrush") };
-    // Says the state to a screen reader. It has no width, because the bar at the left and the dictation view show it.
+    // Says the state to a screen reader. It has no width, because the bar at the left and the overlay show it.
     private readonly TextBlock _spoken = new() { Width = 0, Height = 0, IsHitTestVisible = false };
     private ReadinessView? _shown;
 

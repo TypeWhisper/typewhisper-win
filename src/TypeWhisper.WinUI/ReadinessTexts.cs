@@ -25,6 +25,15 @@ internal static class ReadinessTexts
         _ => Loc.T("Ready to dictate")
     };
 
+    /// <summary>What the overlay says while it waits for a dictation. Ready only when one would start.</summary>
+    /// <param name="loadingModel">Whether the app loads a model, which says more than that it gets ready.</param>
+    internal static string Waiting(DictationReadiness state, bool loadingModel) => state switch
+    {
+        DictationReadiness.Ready => Loc.T("Ready"),
+        DictationReadiness.Starting when loadingModel => Loc.T("Loading model…"),
+        _ => Title(state)
+    };
+
     /// <summary>The button for the step that is missing, or null when none is.</summary>
     internal static string? Action(DictationReadiness state) => state switch
     {

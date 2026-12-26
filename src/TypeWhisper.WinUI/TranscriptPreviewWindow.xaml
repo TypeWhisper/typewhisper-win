@@ -10,7 +10,7 @@
             Background="{ThemeResource SurfaceBrush}"
             BorderBrush="Transparent"
             BorderThickness="0"
-            CornerRadius="14,14,0,0"
+            CornerRadius="14"
             Padding="18,11,18,10">
         <Grid>
             <Grid.RowDefinitions>
@@ -32,7 +32,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                    <TextBlock x:Name="DragHint" Text="⠿" FontSize="16" VerticalAlignment="Center" Foreground="{ThemeResource MutedBrush}" Visibility="Collapsed" />
+                    <TextBlock x:Name="DragHint" Text="⠿" FontSize="16" VerticalAlignment="Center" Foreground="{ThemeResource MutedBrush}" />
                     <Ellipse Width="6" Height="6" Fill="{ThemeResource AccentBrush}"
                              VerticalAlignment="Center" />
                     <TextBlock x:Name="TranscriptHeading" Text="LIVE TRANSCRIPT" FontSize="9" FontWeight="SemiBold" VerticalAlignment="Center"
@@ -62,7 +62,7 @@
             </ScrollViewer>
         </Grid>
     </Border>
-    <Grid x:Name="ResizeHandles" Visibility="Collapsed">
+    <Grid x:Name="ResizeHandles">
         <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="14" Height="14" Margin="0,0,7,7" IsHitTestVisible="False">
             <Line X1="3" Y1="12" X2="12" Y2="3" Stroke="{ThemeResource MutedBrush}" StrokeThickness="1" />
             <Line X1="8" Y1="12" X2="12" Y2="8" Stroke="{ThemeResource MutedBrush}" StrokeThickness="1" />

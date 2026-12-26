@@ -10,11 +10,17 @@ internal static class SettingsSearchIndex
         if (terms.Length == 0) return [];
         var phrase = string.Join(' ', terms);
         return entries.Where(entry => terms.All(term =>
-                $"{entry.Label} {entry.Category} {SettingsWindow.DisplayName(entry.Category)} {entry.Description} {entry.Keywords}".Contains(term, StringComparison.OrdinalIgnoreCase)))
-            .OrderByDescending(entry => entry.Label.Equals(phrase, StringComparison.OrdinalIgnoreCase) ? 3
-                : entry.Label.StartsWith(phrase, StringComparison.OrdinalIgnoreCase) ? 2
-                : entry.Label.Contains(phrase, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                $"{entry.Label} {entry.Category} {SettingsPlaces.Name(entry.Category)} {entry.Description} {entry.Keywords}".Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(entry => Match(entry, phrase))
             .ThenBy(entry => entry.Category, StringComparer.OrdinalIgnoreCase)
             .ThenBy(entry => entry.Label, StringComparer.OrdinalIgnoreCase).ToArray();
     }
+
+    /// <summary>The name is what the user typed.</summary>
+    internal const int Exact = 3;
+
+    /// <summary>How well the name of a setting fits what the user typed, up to <see cref="Exact"/>.</summary>
+    internal static int Match(SettingSearchEntry entry, string phrase) => entry.Label.Equals(phrase, StringComparison.OrdinalIgnoreCase) ? Exact
+        : entry.Label.StartsWith(phrase, StringComparison.OrdinalIgnoreCase) ? 2
+        : entry.Label.Contains(phrase, StringComparison.OrdinalIgnoreCase) ? 1 : 0;
 }

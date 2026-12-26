@@ -291,7 +291,7 @@ internal sealed class TrayIconService : IDisposable
         finally { DestroyIcon(handle); }
     }
 
-    // The bars of the app on its blue, as in the dictation view.
+    // The bars of the app on its blue.
     private static void DrawBars(System.Drawing.Graphics graphics, int size)
     {
         using var blue = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(0, 120, 215));

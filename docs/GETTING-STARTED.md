@@ -124,9 +124,9 @@ The **Recent transcriptions** shortcut opens the small window for the app in
 front. Without selected or copied text, the workflow palette offers your latest
 transcriptions too.
 
-While you dictate, the dictation view opens beside the tray icon with the time,
-the level, a stop button and, if your model supports it, your words. It never
-takes the focus. **Settings → Display** offers the smaller recording overlays too.
+While you dictate, a small overlay shows the time, the level and, if your model
+supports it, your words. It never takes the focus. **Settings → Display while
+dictating** changes its style, design and place, or hides it.
 
 Messages that need your attention, such as a shortcut that could not be
 registered, appear in a card at the position of the recording overlay. The card

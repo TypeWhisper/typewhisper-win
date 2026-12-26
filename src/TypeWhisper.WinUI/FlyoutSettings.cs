@@ -38,20 +38,48 @@ internal static class FlyoutSettings
     /// <summary>What a hit of the settings search stands for, or null for a setting that only opens the large window.</summary>
     internal static FlyoutSettingKind? KindOf(string category, string key) => (category, key) switch
     {
-        ("Models", "DictationModel") => FlyoutSettingKind.Model,
+        (SettingsPlaces.Start, "DictationModel") => FlyoutSettingKind.Model,
         ("Models", "DefaultTextModel") => FlyoutSettingKind.TextModel,
-        ("Appearance", "StandardChoice") => FlyoutSettingKind.DictationView,
-        ("General", "AutostartEnabled") => FlyoutSettingKind.Autostart,
-        ("Shortcuts", { Length: > 0 }) => FlyoutSettingKind.Shortcut,
+        ("Appearance", SettingsPlaces.DisplayStyle) => FlyoutSettingKind.DictationView,
+        (SettingsPlaces.Start, "AutostartEnabled") => FlyoutSettingKind.Autostart,
+        ("Shortcuts", var shortcut) when shortcut.Contains("Hotkey", StringComparison.Ordinal) => FlyoutSettingKind.Shortcut,
         _ => null
     };
 
-    /// <summary>More words people look for a setting with, in the language of the app.</summary>
-    internal static string Words(FlyoutSettingKind? kind) => kind switch
+    /// <summary>Whether the small window changes this setting itself.</summary>
+    internal static bool ChangesHere(SettingSearchEntry entry) => KindOf(entry.Category, entry.Key) is not (null or FlyoutSettingKind.TextModel);
+
+    /// <summary>How many settings the list of the search shows.</summary>
+    internal const int Shown = 6;
+
+    /// <summary>
+    /// The settings for the list of the search. One with exactly this name comes first, then the ones the small window
+    /// changes itself in the order of their page, then the others in the order of the large window. When there are more
+    /// to change than the list shows, its last line leads to the large window.
+    /// </summary>
+    internal static IReadOnlyList<SettingSearchEntry> Find(IEnumerable<SettingSearchEntry> entries, string query)
     {
-        FlyoutSettingKind.DictationView => Loc.T("display while dictating"),
-        FlyoutSettingKind.Autostart => Loc.T("autostart startup"),
-        _ => ""
+        var name = string.Join(' ', query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var all = entries.Select(Named).ToList();
+        int Match(SettingSearchEntry entry) => SettingsSearchIndex.Match(entry, name);
+        bool Here(SettingSearchEntry entry) => Match(entry) < SettingsSearchIndex.Exact && ChangesHere(entry);
+        var found = SettingsSearchIndex.Find(all, query)
+            .OrderBy(entry => Match(entry) == SettingsSearchIndex.Exact ? 0 : Here(entry) ? 1 : 2)
+            .ThenByDescending(entry => Here(entry) ? Match(entry) : 0)
+            .ThenBy(entry => Here(entry) ? all.IndexOf(entry) : 0).ToList();
+        // A whole page shows more of what did not fit than a single setting does.
+        var large = found.Count(ChangesHere) > Shown && found.Take(Shown).All(ChangesHere)
+            ? found.Where(entry => !ChangesHere(entry)).OrderByDescending(Match).ThenByDescending(entry => entry.Key.Length == 0).FirstOrDefault() : null;
+        return large is null ? [.. found.Take(Shown)] : [.. found.Take(Shown - 1), large];
+    }
+
+    // The setting by the name it has without its page around it, and with more words people look for it with.
+    private static SettingSearchEntry Named(SettingSearchEntry entry) => KindOf(entry.Category, entry.Key) switch
+    {
+        FlyoutSettingKind.DictationView => entry with { Label = Loc.T("Display while dictating"), Keywords = $"{entry.Keywords} display {entry.Label}" },
+        FlyoutSettingKind.Autostart => entry with { Keywords = entry.Keywords + " " + Loc.T("autostart startup") },
+        _ when entry.Category == "Shortcuts" => entry with { Keywords = entry.Keywords + " hotkeys" },
+        _ => entry
     };
 
     /// <summary>
@@ -70,9 +98,8 @@ internal static class FlyoutSettings
             var service = PluginTexts.Name(provider.PluginId, provider.Name);
             var detail = ModelTexts.Detail(new(true, place));
             var used = provider.Id == active?.Provider ? active?.Model : null;
-            // A plugin can count as set up only once one of its models was chosen. A downloaded one works before that.
             if (place == ContentLocality.Local)
-                found.AddRange(provider.Models.Where(model => model.Ready).Select(model =>
+                found.AddRange(provider.Usable(local: true).Select(model =>
                     (new FlyoutChoice(Id(provider.Id, model.Id), name(provider, model), detail, "desktop", used is not null && model.IsNamed(used)), true, service)));
             else if (provider.PreferredModelId is { } preferred)
                 found.Add((new(Id(provider.Id, preferred), service, detail, "cloud", used is not null), false, service));
@@ -93,17 +120,10 @@ internal static class FlyoutSettings
     internal static FlyoutSettingView TextModel(string? writer, bool loading, string? issue) => new(writer ?? (loading ? Loc.T("Getting ready…")
         : issue ?? string.Concat(ModelTexts.Writer(null, ContentLocality.Unknown, false).Select(words => words.Text))), []);
 
-    /// <summary>What shows while the user dictates. The order and the words are those of the large window.</summary>
+    /// <summary>What shows while the user dictates.</summary>
     internal static FlyoutSettingView DictationView(OverlayMode mode)
     {
-        FlyoutChoice Choice(OverlayMode choice, string title, string detail, string icon) => new(choice.ToString(), title, detail, icon, choice == mode);
-        FlyoutChoice[] choices =
-        [
-            Choice(OverlayMode.Stage, Loc.T("Dictation view"), Loc.T("Blue, beside the tray icon, with your words and a stop button"), "desktop"),
-            Choice(OverlayMode.Standard, Loc.T("Standard"), Loc.T("Waveform, status and time"), "microphone"),
-            Choice(OverlayMode.Compact, Loc.T("Compact"), Loc.T("A slim waveform with time"), "signal"),
-            Choice(OverlayMode.Minimal, Loc.T("Minimal"), Loc.T("Just an indicator at the edge"), "recorder")
-        ];
+        FlyoutChoice[] choices = [.. DictationDisplays.All.Select(display => new FlyoutChoice(display.Mode.ToString(), display.Name, display.Detail, display.Icon, display.Mode == mode))];
         return new(choices.FirstOrDefault(choice => choice.Current)?.Title ?? "", choices);
     }
 

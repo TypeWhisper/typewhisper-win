@@ -70,10 +70,10 @@ internal static class MicrophoneFailure
             missing.Add(item.Name);
         }
         return missing.Count == 0 ? null
-            : Loc.T("{0} disconnected. Reconnect a listed microphone or add a connected one under Microphone & sound.", string.Join(", ", missing));
+            : Loc.T("{0} disconnected. Reconnect a listed microphone or add a connected one under Sound and silence.", string.Join(", ", missing));
     }
 
     private static string Blocked => Loc.T("Windows is blocking microphone access. Turn on Settings › Privacy & security › Microphone › Let desktop apps access your microphone.");
     private static string InUse => Loc.T("Another app is using the microphone exclusively. Close that app, or turn off exclusive mode in the microphone's Windows Sound properties.");
-    private static string Unavailable => Loc.T("The microphone is no longer available. Reconnect it or choose another microphone under Microphone & sound.");
+    private static string Unavailable => Loc.T("The microphone is no longer available. Reconnect it or choose another microphone in the settings.");
 }

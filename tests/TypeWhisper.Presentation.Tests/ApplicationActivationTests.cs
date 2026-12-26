@@ -57,6 +57,9 @@ public sealed class ApplicationActivationTests
     [InlineData("models", "Models")]
     [InlineData("History", "Privacy")]
     [InlineData("recovery", "Files & recovery")]
+    [InlineData("start", "Start")]
+    [InlineData("more", "More")]
+    [InlineData("memory", "Memory")]
     [InlineData("plugin:com.typewhisper.sherpa-onnx", "plugin:com.typewhisper.sherpa-onnx")]
     public void PageOpensTheNamedSettingsPage(string page, string category)
     {

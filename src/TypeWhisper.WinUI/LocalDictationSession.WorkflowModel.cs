@@ -49,7 +49,7 @@ internal sealed partial class LocalDictationSession
                 SetStatus(refusedByPolicy);
                 return true;
             }
-            var message = Loc.T("This workflow's transcription model could not be loaded. Download or set it up under Speech recognition, or choose another model in the workflow.");
+            var message = Loc.T("This workflow's transcription model could not be loaded. Download or set it up under All models, or choose another model in the workflow.");
             rejected?.Invoke(message, false);
             SetStatus(message, DictationPhase.Error);
             return true;
@@ -87,7 +87,7 @@ internal sealed partial class LocalDictationSession
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppDiagnostics.Write("dictation.workflow-model.restore-failed " + ex.GetType().Name);
-            SetStatus(Loc.T("Your selected transcription model could not be restored after the workflow. Select it again under Speech recognition."), DictationPhase.Error);
+            SetStatus(Loc.T("Your selected transcription model could not be restored after the workflow. Select it again under All models."), DictationPhase.Error);
         }
     }
 }

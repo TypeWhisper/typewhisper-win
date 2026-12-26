@@ -24,7 +24,7 @@ public sealed partial class WorkflowsView
 
     private SentenceNames Names => new(AppName,
         id => _session?.PluginRuntime.Actions.FirstOrDefault(action => action.PluginId == id)?.Name ?? id,
-        chord => ShortcutKeys.Display(chord));
+        chord => ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter));
 
     // Without a better name, "outlook" at least looks like one.
     private string AppName(string process) => _appNames.GetValueOrDefault(process) ?? WorkflowSentence.Capitalized(process);

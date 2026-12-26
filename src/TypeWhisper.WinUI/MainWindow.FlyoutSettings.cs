@@ -11,8 +11,7 @@ public sealed partial class MainWindow
     // Asked once for every time the window opens.
     private Task? _flyoutStartupRead;
 
-    private static IReadOnlyList<SettingSearchEntry> FindFlyoutSettings(string query) => SettingsSearchIndex.Find(SettingsWindow.SearchEntries.Select(entry =>
-        FlyoutSettings.Words(FlyoutSettings.KindOf(entry.Category, entry.Key)) is { Length: > 0 } words ? entry with { Keywords = entry.Keywords + " " + words } : entry), query);
+    private static IReadOnlyList<SettingSearchEntry> FindFlyoutSettings(string query) => FlyoutSettings.Find(SettingsWindow.SearchEntries, query);
 
     private FlyoutSetting? FlyoutSettingOf(SettingSearchEntry entry) => FlyoutSettings.KindOf(entry.Category, entry.Key) switch
     {
@@ -32,8 +31,8 @@ public sealed partial class MainWindow
     {
         var (provider, model) = ModelsView.SpeechInUse(_dictation);
         var value = model ?? (_dictation.OverlayState.Phase == DictationPhase.LoadingModel ? Loc.T("Getting ready…") : Loc.T("No model is ready."));
-        var view = new FlyoutSettingView(value, FlyoutSettings.Models(_dictation.DictationProviders, option => ModelsView.LocalityOf(_dictation, option),
-            (option, item) => ModelsView.SpeechName(_dictation, option, item.Id, item.Name), provider is not null && _dictation.ActiveModelId is { } active ? (provider.Id, active) : null));
+        var view = new FlyoutSettingView(value, FlyoutSettings.Models(_dictation.DictationProviders, option => SpeechModels.LocalityOf(option, SpeechModels.Registered(_dictation, option)),
+            (option, item) => SpeechModels.Name(_dictation, option, item.Id, item.Name), provider is not null && _dictation.ActiveModelId is { } active ? (provider.Id, active) : null));
         return LocalDictationSession.TranscriptionSelectionLocked ? view.Locked(_dictation.SelectionLockReason() ?? Loc.T("Managed by your organization")) : view;
     }
 
@@ -45,7 +44,7 @@ public sealed partial class MainWindow
         if (!ModelsView.CanChange(_dictation)) return ModelsView.Busy(ModelState.Ready);
         var (provider, model) = FlyoutSettings.ModelOf(choice.Id);
         string? error;
-        try { error = await ModelsView.UseSpeechAsync(_dictation, provider, model); }
+        try { error = await SpeechModels.UseAsync(_dictation, provider, model); }
         catch (OperationCanceledException) { error = ModelTexts.Stopped(ModelState.Loading, choice.Title); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("flyout.model.failed", ex); error = ModelTexts.Reason(ex); }
         return ModelTexts.Note(error, false, ModelState.Loading);
@@ -54,10 +53,7 @@ public sealed partial class MainWindow
     private string? ChooseFlyoutDictationView(string id)
     {
         if (!Enum.TryParse<OverlayMode>(id, out var mode)) return null;
-        if (ApplyOverlayPreferences(OverlayPreferences with { Mode = mode }) is { } error) return error;
-        // The view of a running dictation changes with it.
-        if (_dictation.IsRecording) { HideDictationDisplay(); UpdateLiveDictation(); }
-        return null;
+        return ApplyOverlayPreferences(OverlayPreferences with { Mode = mode });
     }
 
     private async Task ReadFlyoutStartupAsync()

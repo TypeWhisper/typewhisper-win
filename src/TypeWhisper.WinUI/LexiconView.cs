@@ -41,10 +41,10 @@ public sealed partial class LexiconView : UserControl
     private ContentDialog? _editorDialog;
     private TextBox? _firstInput;
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-    private readonly TextBlock _heading = Look.Title(Loc.T("Dictionary"));
-    private readonly HandCursorButton _headingHelp = SettingsHelp.Button(Loc.T("Dictionary"), Loc.T("Dictionary and snippets are saved in this profile."));
+    private readonly HandCursorButton _help = SettingsHelp.Button(Loc.T("Dictionary"), Loc.T("Dictionary and snippets are saved in this profile."));
     private readonly TextBlock _notice = Text(Loc.T("Dictionary and snippets are saved in this profile."), 11, true);
     private readonly TextBlock _count = Text("", 11, true);
+    private readonly StackPanel _countRow;
     private readonly ScrollViewer _scroll;
     private LexiconKind _kind;
     private LexiconEntry? _original;
@@ -72,9 +72,9 @@ public sealed partial class LexiconView : UserControl
             if (!_showPacks) { _kind = Enum.Parse<LexiconKind>(id); _query = ""; }
             _listed = null; Render(); _scroll!.ChangeView(null, 0, null, true);
         };
-        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        titleRow.Children.Add(_heading); titleRow.Children.Add(_headingHelp);
-        header.Children.Add(titleRow); header.Children.Add(_tabs); root.Children.Add(header);
+        _count.VerticalAlignment = VerticalAlignment.Center;
+        _countRow = new() { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(4, 0, 0, 0), Children = { _count, _help } };
+        header.Children.Add(_tabs); root.Children.Add(header);
         // The scroll bar lies beside the page, so the list ends where the buttons below it end.
         _scroll = new ScrollViewer { Content = _body, Margin = new Thickness(0, 0, -20, 0), Padding = new Thickness(0, 0, 20, 4), HorizontalContentAlignment = HorizontalAlignment.Stretch,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -113,9 +113,8 @@ public sealed partial class LexiconView : UserControl
         RenderTabs();
         SearchChanged?.Invoke();
         if (_showPacks) { _listed = null; RenderPacks(); return; }
-        _heading.Text = _kind == LexiconKind.Snippet ? Loc.T("Snippets") : Loc.T("Dictionary");
         _notice.Text = _store.LastError ?? "";
-        AutomationProperties.SetName(_headingHelp, Loc.T("About {0}", Section));
+        AutomationProperties.SetName(_help, Loc.T("About {0}", Section));
         if (_listed == _kind) { RenderRows(); return; }
         _listed = _kind;
         RenderList();
@@ -128,13 +127,13 @@ public sealed partial class LexiconView : UserControl
 
     private void RenderList()
     {
-        SettingsHelp.Update(_headingHelp, _kind switch
+        SettingsHelp.Update(_help, _kind switch
         {
             LexiconKind.Word => Loc.T("Names and specialist terms you want TypeWhisper to recognize."),
             LexiconKind.Correction => Loc.T("Replace commonly misheard phrases with the spelling you prefer."),
             _ => Loc.T("Turn a short spoken phrase into a reusable block of text.")
         });
-        _count.Margin = new Thickness(4, 0, 0, 0); _body.Children.Add(_count); _body.Children.Add(_rows); RenderRows();
+        _body.Children.Add(_countRow); _body.Children.Add(_rows); RenderRows();
     }
 
     private void RenderRows()
@@ -426,7 +425,7 @@ public sealed partial class LexiconView : UserControl
         if (_kind == LexiconKind.Correction)
         {
             AddField(Loc.T("Correct spelling"), _draft!.Value, value => _draft = _draft! with { Value = value }, 10000, help:
-                Loc.T("Type \\n for a line break, \\n\\n for a new paragraph, \\t for a tab or \\s for a space, e.g. map \"new line\" to \\n. Use \\\\ for a literal backslash. English and German built-in commands such as \"new line\" are available by choosing Replace spoken commands under Speech recognition."));
+                Loc.T("Type \\n for a line break, \\n\\n for a new paragraph, \\t for a tab or \\s for a space, e.g. map \"new line\" to \\n. Use \\\\ for a literal backslash. English and German built-in commands such as \"new line\" are available by choosing Replace spoken commands under Text and pasting."));
             AddField(Loc.T("Recognized as"), _draft.Key, value => _draft = _draft! with { Key = value }, 160);
         }
         else
@@ -535,15 +534,13 @@ public sealed partial class LexiconView : UserControl
 
     private void RenderPacks()
     {
-        _heading.Text = Loc.T("Dictionary");
-        AutomationProperties.SetName(_headingHelp, Loc.T("About term packs"));
         _actions.Children.Clear();
         _actions.Children.Add(Button(Loc.T("Back to Dictionary"), () => { _showPacks = false; _kind = LexiconKind.Word; Render(); }));
         _notice.Text = _store.LastError ?? (DictionaryBoostingPreferences.Load() ? ""
-            : Loc.T("Vocabulary boosting is off. Turn it on in Settings > Speech recognition to use term packs."));
+            : Loc.T("Vocabulary boosting is off. Turn it on under Text and pasting to use term packs."));
+        _body.Children.Add(Text(Loc.T("Add specialist vocabulary from the existing TypeWhisper packs. Personal words stay untouched when you turn a pack off."), 13, true));
         var packs = new SettingsCard();
         _body.Children.Add(packs);
-        SettingsHelp.Update(_headingHelp, Loc.T("Add specialist vocabulary from the existing TypeWhisper packs. Personal words stay untouched when you turn a pack off."));
         foreach (var pack in TypeWhisper.Core.Models.TermPack.AllPacks.Where(p => !p.RequiresCommercialLicense))
         {
             var toggle = AppToggleSwitch.Create(_store.PackEnabled(pack.Id));

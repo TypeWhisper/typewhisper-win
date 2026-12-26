@@ -48,7 +48,6 @@ public sealed partial class SettingsWindow
         };
         // Saved when the user turns to another window too, because the app can end without closing this one.
         this.WhenActivated((_, args) => { if (args.WindowActivationState == WindowActivationState.Deactivated) SavePlacement(); });
-        SettingsRoot.SizeChanged += (_, e) => PagesPanel.Width = e.NewSize.Width < 900 ? 200 : 236;
     }
 
     /// <summary>Raised after the window closed for the small one.</summary>
@@ -63,7 +62,7 @@ public sealed partial class SettingsWindow
     private void LetTitleBarBeClicked(object? sender, object args)
     {
         if (SettingsRoot.XamlRoot is not { } root || _small is not { } small) return;
-        var regions = new FrameworkElement[] { _dictate, small, SearchFrame }.Where(part => part.ActualWidth > 0 && part.Parent is FrameworkElement { Visibility: Visibility.Visible } && part.Visibility == Visibility.Visible)
+        var regions = new FrameworkElement[] { BackButton, _dictate, small }.Where(part => part.ActualWidth > 0 && part.Parent is FrameworkElement { Visibility: Visibility.Visible } && part.Visibility == Visibility.Visible)
             .Select(part => SmallWindowButton.Region(part, root.RasterizationScale)).ToArray();
         if (regions.SequenceEqual(_titleBarRegions)) return;
         _titleBarRegions = regions;

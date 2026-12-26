@@ -238,14 +238,17 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private bool _copyChosen;
     internal DictationOverlayState OverlayState => new(
         DictationOverlayState.VisiblePhase(_phase, _showModelLoadingForDictation, _earlyCapture, _earlyStopSamples is not null),
-        _audio.IsRecording ? _audio.RecordingDuration : _lastDuration, Status, _targetApp, _targetProcessId, RecordingModePreferences.Current, CancelWarning, Cancelled, _copyChosen);
+        _audio.IsRecording ? _audio.RecordingDuration : _lastDuration, Status, _targetApp, _targetProcessId, RecordingModePreferences.Current, CancelWarning, Cancelled, _copyChosen, WorkflowNameAtStart ?? "");
     internal string Status { get; private set; } = Loc.T("Loading local transcription plugin…");
     internal const string DefaultShortcut = "Ctrl+Shift";
     internal string Shortcut { get; set; } = DefaultShortcut;
+    // As printed on the keys, for the messages. There can be more than one shortcut.
+    private string ShownShortcut => string.Join(", ", ShortcutRules.Split(Shortcut).Select(chord => ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter)));
     internal bool IsRecording => !_recorderReserved && _audio.IsRecording;
     // A provider the policy refuses is not ready even while its package stays loaded: file transcription, the API
     // status and the model snapshot report it like a missing model instead of admitting work that the policy rejects.
     internal bool IsReady => TranscriptionPolicyRefusal() is null && (UsesRegistryProvider ? ActiveRegistryProvider?.Ready == true : _transcriptionPlugin.Ready);
+    internal bool LoadsModel => _phase == DictationPhase.LoadingModel;
     internal string? LocalPluginError { get; private set; }
 
     internal async Task<string?> SetLocalPluginEnabledAsync(bool enabled)
@@ -261,7 +264,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             if (_disposed) return Loc.T("The application is shutting down.");
             var vocabularyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed);
             LocalPluginError = Models.Error ?? vocabularyError;
-            SetStatus(enabled ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under Speech recognition.") : Loc.T("Local transcription plugin disabled"), DictationPhase.Idle);
+            SetStatus(enabled ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under All models.") : Loc.T("Local transcription plugin disabled"), DictationPhase.Idle);
             return LocalPluginError;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -318,7 +321,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         finally
         {
             _gate.Release();
-            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model under Speech recognition."), DictationPhase.Idle);
+            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model under All models."), DictationPhase.Idle);
         }
     }
     internal Task<string?> SelectDictationModelAsync(string id)
@@ -355,7 +358,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException) { return Loc.T("Could not uninstall plugin: {0}", ex.Message); }
         finally
         {
-            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose an installed provider under Speech recognition."), DictationPhase.Idle);
+            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose an installed provider under All models."), DictationPhase.Idle);
             _gate.Release(); Changed?.Invoke();
         }
     }
@@ -430,7 +433,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             SetStatus(loadingModel ? Loc.T("Loading model…") : Loc.T("Updating plugin…"), loadingModel ? DictationPhase.LoadingModel : DictationPhase.Configuring);
             await _livePreview.StopAsync();
             await action();
-            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under Speech recognition."), DictationPhase.Idle);
+            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under All models."), DictationPhase.Idle);
             return null;
         }
         // A policy refusal carries its own safe message; it is the status and the result.
@@ -507,9 +510,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private string ReadyStatus(bool prepared)
     {
         _microphoneNotice = MicrophoneNotice();
-        return _microphoneStatus = !IsReady ? SelectionLockReason() ?? (UsesRegistryProvider ? Loc.T("The selected provider is unavailable or not configured. Open Plugins, then select a ready model under Speech recognition.") : !Models.Enabled ? Loc.T("Local transcription plugin disabled") : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under Speech recognition."))
+        return _microphoneStatus = !IsReady ? SelectionLockReason() ?? (UsesRegistryProvider ? Loc.T("The selected provider is unavailable or not configured. Open Plugins, then select a ready model under All models.") : !Models.Enabled ? Loc.T("Local transcription plugin disabled") : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under All models."))
             : _microphoneNotice is { } notice ? Loc.T("{0} ready · {1}", ActiveModelName, notice)
-            : prepared ? Loc.T("{0} ready · {1} to dictate", ActiveModelName, ShortcutKeys.Display(Shortcut, ShortcutKeys.LayoutCharacter)) : Loc.T("{0} ready · microphone preparation failed; check the device", ActiveModelName);
+            : prepared ? Loc.T("{0} ready · {1} to dictate", ActiveModelName, ShownShortcut) : Loc.T("{0} ready · microphone preparation failed; check the device", ActiveModelName);
     }
 
     // Every idle "ready" status keeps a current microphone warning visible.
@@ -563,7 +566,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     internal string? SelectMicrophone(string id)
     {
         var device = GetMicrophones().FirstOrDefault(item => item.Id == id);
-        if (id != "default" && device is null) return Loc.T("This microphone is no longer available. Reopen Audio to refresh.");
+        if (id != "default" && device is null) return Loc.T("This microphone is no longer available. Choose another one.");
         return SetMicrophonePriority(device is null ? [] :
             new[] { new MicrophonePriorityItem(device.Id, device.Name) }.Concat(_microphones.Where(item => item.Id != id)).ToArray());
     }
@@ -903,7 +906,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     return;
                 }
                 AppDiagnostics.Write("dictation.not-ready");
-                SetStatus(Loc.T("No model is ready. Download a model or configure a cloud provider in plugin settings, then select it under Speech recognition."));
+                SetStatus(Loc.T("No model is ready. Download a model or configure a cloud provider in plugin settings, then select it under All models."));
                 return;
             }
             if (!_audio.IsRecording || adoptEarlyCapture)
@@ -951,7 +954,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 if (_target == IntPtr.Zero || (processId == Environment.ProcessId && !StaysInTypeWhisper))
                 {
                     AppDiagnostics.Write("dictation.no-target");
-                    SetStatus(Loc.T("Focus a text field in another app, then press {0}.", Shortcut));
+                    SetStatus(Loc.T("Focus a text field in another app, then press {0}.", ShownShortcut));
                     return;
                 }
                 // Capture the microphone before field inspection, workflow lookup or provider setup.
@@ -1031,7 +1034,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _started = DateTime.UtcNow - _audio.RecordingDuration;
                 _lastDuration = TimeSpan.Zero;
                 if (!adoptEarlyCapture) BeginRecordingFeedback(preferences);
-                SetStatus(Loc.T("Recording · {0} to finish", Shortcut));
+                SetStatus(Loc.T("Recording · {0} to finish", ShownShortcut));
                 await previousRecordingWork;
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;

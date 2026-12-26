@@ -4,7 +4,7 @@ using Xunit;
 
 namespace TypeWhisper.Presentation.Tests;
 
-// The workflows the dictation view offers while a recording runs.
+// The workflows that can be chosen while a recording runs.
 public sealed class RunningWorkflowChoiceTests
 {
     private static readonly RunningRecording Recording = new()
