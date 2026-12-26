@@ -3574,5 +3574,7 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "{0} Tastenkürzel funktionieren nicht. Sieh in den Einstellungen unter „{1}“ nach.",
   "{0} is used by another app.": "{0} wird von einer anderen App verwendet.",
   "Choose another": "Anderes wählen",
-  "Used by other apps: {0}.": "Von anderen Apps verwendet: {0}."
+  "Used by other apps: {0}.": "Von anderen Apps verwendet: {0}.",
+  "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper konnte den Abgleich mit dem bisherigen Ordner nicht abschließen. Dort können deine letzten Änderungen fehlen. Auf diesem PC bleiben sie erhalten.",
+  "Sending your latest changes to the previous folder…": "Deine letzten Änderungen gehen noch an den bisherigen Ordner …"
 }

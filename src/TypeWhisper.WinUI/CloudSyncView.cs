@@ -48,7 +48,7 @@ internal sealed class CloudSyncView : UserControl
         {
             if (_refreshing) return;
             if (_enabled.IsOn && WinUICloudSync.Preferences.Folder is null) await ChooseAsync(enable: true);
-            else WinUICloudSync.Configure(WinUICloudSync.Preferences.Folder, _enabled.IsOn);
+            else await WinUICloudSync.ConfigureAsync(WinUICloudSync.Preferences.Folder, _enabled.IsOn);
             Refresh();
         };
         _choose.Click += async (_, _) => await ChooseAsync(enable: true);
@@ -65,11 +65,7 @@ internal sealed class CloudSyncView : UserControl
         {
             var picker = new FolderPicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { Title = Loc.T("Choose the shared TypeWhisper sync folder") };
             var folder = await picker.PickSingleFolderAsync();
-            if (folder is not null)
-            {
-                await WinUICloudSync.WaitForIdleAsync();
-                WinUICloudSync.Configure(CloudFolderSyncEngine.SyncFolder(folder.Path), enable);
-            }
+            if (folder is not null) await WinUICloudSync.ConfigureAsync(CloudFolderSyncEngine.SyncFolder(folder.Path), enable);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _pickError = Loc.T("Could not select folder: {0}", ex.Message); }
         finally { _picking = false; WinUICloudSync.ChoosingFolder = false; Refresh(); }
@@ -89,7 +85,9 @@ internal sealed class CloudSyncView : UserControl
         _syncRow.Description = WinUICloudSync.CanUse ? "" : Loc.T("Requires a commercial license.");
         _syncRow.Status = _pickError ?? WinUICloudSync.Status;
         _folderRow.Description = preferences.Folder is { } folder ? $"{CloudFolderSyncProviderDetector.Detect(folder)} · {folder}" : Loc.T("No folder selected");
-        _choose.IsEnabled = _sync.IsEnabled = !_picking && !WinUICloudSync.Busy && WinUICloudSync.CanUse;
+        // Usable while a pass runs: another folder is the way out when this one does not answer.
+        _choose.IsEnabled = !_picking && WinUICloudSync.CanUse;
+        _sync.IsEnabled = _choose.IsEnabled && !WinUICloudSync.Busy;
         _refreshing = false;
     }
 }

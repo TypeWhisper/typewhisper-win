@@ -3574,5 +3574,7 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "{0} 个快捷键无法使用。请查看设置中的“{1}”。",
   "{0} is used by another app.": "{0} 已被其他应用占用。",
   "Choose another": "选择其他",
-  "Used by other apps: {0}.": "已被其他应用占用：{0}。"
+  "Used by other apps: {0}.": "已被其他应用占用：{0}。",
+  "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper 未能完成与之前文件夹的同步。那里可能缺少你最近的更改。这些更改仍保存在这台电脑上。",
+  "Sending your latest changes to the previous folder…": "正在将你最近的更改发送到之前的文件夹…"
 }

@@ -3574,5 +3574,7 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "Не работают сочетания клавиш: {0}. Откройте в настройках раздел «{1}».",
   "{0} is used by another app.": "{0} уже использует другое приложение.",
   "Choose another": "Выбрать другую",
-  "Used by other apps: {0}.": "Используются другими приложениями: {0}."
+  "Used by other apps: {0}.": "Используются другими приложениями: {0}.",
+  "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper не смог завершить синхронизацию с прежней папкой. Там может не быть ваших последних изменений. На этом ПК они сохранены.",
+  "Sending your latest changes to the previous folder…": "Последние изменения отправляются в прежнюю папку…"
 }

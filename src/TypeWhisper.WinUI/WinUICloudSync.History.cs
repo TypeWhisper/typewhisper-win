@@ -26,7 +26,7 @@ internal static partial class WinUICloudSync
         try { _history.Change(state => state.Enabled = enabled); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Status = Loc.T("History sync could not be changed: {0}", ex.Message); }
         Changed?.Invoke();
-        if (enabled && Preferences.Enabled && CanUse) _ = SyncAsync();
+        if (enabled) _ = SyncAsync();
     }
 
     // As on macOS, audio synchronizes only for entries created after it was turned on.
@@ -52,13 +52,6 @@ internal static partial class WinUICloudSync
             try { _history.Change(state => state.ExplicitDeletions = next.ExplicitDeletions); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("sync.history.deletions.save-failed", ex); }
         });
-
-    private static async Task<string?> SyncHistoryAsync()
-    {
-        if (!HistoryEnabled || History is not { } history || Preferences.Folder is not { } folder || Preferences.State?.DeviceId is not { } transport)
-            return null;
-        return Describe(await _history.SyncAsync(history, folder, transport, Lifetime.Token));
-    }
 
     private static string Describe(HistoryFolderSyncPass pass) => pass.Outcome switch
     {
