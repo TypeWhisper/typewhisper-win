@@ -175,6 +175,21 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(responses[-1]["req_id"], 42)
         self.assertIn("NVIDIA CUDA is unavailable", responses[-1]["error"])
 
+    def test_the_query_that_crashes_without_an_nvidia_driver_is_never_made(self):
+        def crash():
+            raise AssertionError("This ends the process when no NVIDIA driver is installed.")
+        torch = types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda: False, is_current_stream_capturing=crash), set_num_threads=lambda _: None)
+        modules = {"torch": torch, "soundfile": types.SimpleNamespace(), "transformers": types.SimpleNamespace(AutoModelForSpeechSeq2Seq=None, AutoProcessor=None)}
+        with patch.dict(sys.modules, modules), patch.object(sys, "stdin", io.StringIO("")):
+            server.cmd_serve()
+        self.assertIs(torch.cuda.is_current_stream_capturing(), False)
+
+    def test_the_capture_query_stays_when_cuda_is_available(self):
+        query = lambda: True
+        torch = types.SimpleNamespace(cuda=types.SimpleNamespace(is_available=lambda: True, is_current_stream_capturing=query))
+        server.skip_cuda_capture_query(torch)
+        self.assertIs(torch.cuda.is_current_stream_capturing, query)
+
     def test_translation_preserves_the_selected_source_language(self):
         self.assertEqual(server.transcription_question(True, "de"), "Translate the speech into English. The spoken language is German.")
         self.assertIn("Japanese", server.transcription_question(False, "ja"))
