@@ -49,6 +49,8 @@ public sealed partial class IsolatedTranscriptionEngine
             if (DownloadsFilesFor(device) && _modelDownloadRefusal?.Invoke() is { } refusal)
                 return Loc.T("TypeWhisper downloads no files for the graphics card. {0}", refusal);
             if (_setup is { } setup && setup.Device == device) return Loc.T("TypeWhisper is setting up the graphics card in the background.");
+            // Chosen since the last request, which is what a setup waits for.
+            if (problem is null && _considered != device) return Loc.T("TypeWhisper sets up the graphics card with the next dictation.");
             return problem?.Files == true
                 ? Loc.T("The files for the graphics card could not be downloaded. TypeWhisper tries again the next time it starts.")
                 : Loc.T("The graphics card could not be used. TypeWhisper tries again the next time it starts.");

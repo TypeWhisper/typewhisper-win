@@ -408,6 +408,8 @@ public sealed class ChosenGraphicsCardTests
         await engine.LoadModelAsync(_model, default);
         Assert.Equal([Device.AmdVulkan], Started());
         _chosen = Device.NvidiaCuda;
+        // Nothing was tried yet, so nothing has failed.
+        Assert.Equal("TypeWhisper sets up the graphics card with the next dictation.", engine.DeviceNote);
         await Transcribe(engine);
         await Transcribe(engine);
         await Until(() => Started().Length == 2);

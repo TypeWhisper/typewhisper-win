@@ -2954,6 +2954,7 @@
   "Sending text to {0} is turned off by your organization.": "Das Senden von Text an {0} ist von deiner Organisation deaktiviert.",
   "Plugin downloads are turned off by your organization.": "Plugin-Downloads sind von deiner Organisation deaktiviert.",
   "TypeWhisper downloads no files for the graphics card. {0}": "TypeWhisper lädt keine Dateien für die Grafikkarte herunter. {0}",
+  "TypeWhisper sets up the graphics card with the next dictation.": "TypeWhisper richtet die Grafikkarte beim nächsten Diktat ein.",
   "TypeWhisper is setting up the graphics card in the background.": "TypeWhisper richtet die Grafikkarte im Hintergrund ein.",
   "The files for the graphics card could not be downloaded. TypeWhisper tries again the next time it starts.": "Die Dateien für die Grafikkarte konnten nicht geladen werden. TypeWhisper versucht es beim nächsten Start erneut.",
   "The graphics card could not be used. TypeWhisper tries again the next time it starts.": "Die Grafikkarte ließ sich nicht nutzen. TypeWhisper versucht es beim nächsten Start erneut.",

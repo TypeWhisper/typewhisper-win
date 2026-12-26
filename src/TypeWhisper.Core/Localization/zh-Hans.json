@@ -2954,6 +2954,7 @@
   "Sending text to {0} is turned off by your organization.": "你的组织已关闭向 {0} 发送文本。",
   "Plugin downloads are turned off by your organization.": "你的组织已关闭插件下载。",
   "TypeWhisper downloads no files for the graphics card. {0}": "TypeWhisper 不会下载显卡所需的文件。{0}",
+  "TypeWhisper sets up the graphics card with the next dictation.": "TypeWhisper 将在下次听写时设置显卡。",
   "TypeWhisper is setting up the graphics card in the background.": "TypeWhisper 正在后台设置显卡。",
   "The files for the graphics card could not be downloaded. TypeWhisper tries again the next time it starts.": "无法下载显卡所需的文件。TypeWhisper 会在下次启动时重试。",
   "The graphics card could not be used. TypeWhisper tries again the next time it starts.": "无法使用显卡。TypeWhisper 会在下次启动时重试。",

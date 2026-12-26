@@ -2954,6 +2954,7 @@
   "Sending text to {0} is turned off by your organization.": "{0} へのテキスト送信は組織によって無効化されています。",
   "Plugin downloads are turned off by your organization.": "プラグインのダウンロードは組織によって無効化されています。",
   "TypeWhisper downloads no files for the graphics card. {0}": "TypeWhisper はグラフィックカード用のファイルをダウンロードしません。{0}",
+  "TypeWhisper sets up the graphics card with the next dictation.": "TypeWhisper は次回のディクテーション時にグラフィックカードを準備します。",
   "TypeWhisper is setting up the graphics card in the background.": "TypeWhisper はバックグラウンドでグラフィックカードを準備しています。",
   "The files for the graphics card could not be downloaded. TypeWhisper tries again the next time it starts.": "グラフィックカード用のファイルをダウンロードできませんでした。TypeWhisper は次回の起動時にもう一度試します。",
   "The graphics card could not be used. TypeWhisper tries again the next time it starts.": "グラフィックカードを使用できませんでした。TypeWhisper は次回の起動時にもう一度試します。",
