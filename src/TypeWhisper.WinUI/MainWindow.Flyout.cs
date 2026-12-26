@@ -135,7 +135,8 @@ public sealed partial class MainWindow
         if (CanToggleRecorder) commands.Add(new(RecorderRecording ? Loc.T("Stop recorder") : Loc.T("Start recorder"), "recorder", ToggleRecorderFromTray));
         commands.Add(new(Loc.T("Transcribe file…"), "file", OpenFilesFromTray));
         if (CanChangeDictationHotkeyPause)
-            commands.Add(new(DictationHotkeysPaused ? Loc.T("Resume dictation hotkeys") : Loc.T("Pause dictation hotkeys"), "pause", ToggleDictationHotkeyPause));
+            commands.Add(DictationHotkeysPaused ? new(Loc.T("Resume dictation hotkeys"), "pause", ToggleDictationHotkeyPause)
+                : new(Loc.T("Pause dictation hotkeys"), "pause", ToggleDictationHotkeyPause, "pause", AfterSettings: true));
         commands.Add(new(Loc.T("Paste last transcription"), "paste", () => _ = PasteLastTranscriptionAsync(_flyoutTarget, activate: true)));
         commands.Add(new(Loc.T("Copy last transcription"), "copy", CopyLastTranscriptionFromTray));
         commands.Add(new(Loc.T("Read back last transcription"), "speaker", ReadLastTranscriptionFromTray));

@@ -121,6 +121,91 @@ public sealed class FlyoutSettingsTests : IDisposable
     [InlineData("en", "nothing is called this")]
     public void NothingIsFoundWithoutAMatch(string language, string query) => Assert.Empty(Find(language, query));
 
+    // Enter runs the first hit. Whoever looks for a shortcut must not turn all of them off with that.
+    [Theory]
+    [InlineData("de", "Kürzel", "Hauptdiktat", "Diktat-Tastenkürzel pausieren")]
+    [InlineData("de", "Tastenkürzel", "Hauptdiktat", "Diktat-Tastenkürzel pausieren")]
+    [InlineData("en", "Hotkey", "Main dictation", "Pause dictation hotkeys")]
+    [InlineData("en", "hotkeys", "Main dictation", "Pause dictation hotkeys")]
+    // The name of a setting starts like that of the command.
+    [InlineData("de", "Diktat", "Diktatmodell", "Diktat-Tastenkürzel pausieren")]
+    [InlineData("de", "dik", "Diktatmodell", "Diktat-Tastenkürzel pausieren")]
+    [InlineData("en", "Dictation", "Dictation model", "Pause dictation hotkeys")]
+    [InlineData("en", "Shortcut", "Main dictation", null)]
+    [InlineData("de", "Shortcut", "Hauptdiktat", null)]
+    [InlineData("de", "Hotkey", "Hauptdiktat", null)]
+    public void PausingTheShortcutsComesBelowTheShortcuts(string language, string query, string first, string? last)
+    {
+        var (above, settings, below) = List(language, query);
+        Assert.Empty(above);
+        Assert.Equal(first, settings[0]);
+        Assert.Equal(last is null ? [] : [last], below);
+    }
+
+    [Theory]
+    // Its own name is typed.
+    [InlineData("de", "Diktat-T", "Diktat-Tastenkürzel pausieren")]
+    [InlineData("en", "Pause", "Pause dictation hotkeys")]
+    [InlineData("en", " pause dictation h", "Pause dictation hotkeys")]
+    // Nothing that can be changed here fits.
+    [InlineData("de", "Pause", "Diktat-Tastenkürzel pausieren")]
+    [InlineData("de", "pausieren", "Diktat-Tastenkürzel pausieren")]
+    // Every other command stays above a setting that can be changed.
+    [InlineData("de", "Recorder", "Recorder starten")]
+    [InlineData("en", "Recorder", "Start recorder")]
+    [InlineData("de", "Transkription einfügen", "Letzte Transkription einfügen")]
+    [InlineData("en", "Paste last", "Paste last transcription")]
+    public void CommandsStayAboveTheSettings(string language, string query, string first)
+    {
+        var (above, _, below) = List(language, query);
+        Assert.Equal(first, above[0]);
+        Assert.Empty(below);
+    }
+
+    [Theory]
+    [InlineData("de", "Kürzel", "Diktat-Tastenkürzel fortsetzen")]
+    [InlineData("en", "Hotkey", "Resume dictation hotkeys")]
+    public void TurningTheShortcutsOnAgainStaysOnTop(string language, string query, string first)
+    {
+        var (above, settings, below) = List(language, query, paused: true);
+        Assert.Equal([first], above);
+        Assert.NotEmpty(settings);
+        Assert.Empty(below);
+    }
+
+    [Theory]
+    [InlineData(" pause d", "Shortcut", true)]
+    [InlineData("pause", "Pause key", false)]
+    [InlineData("dictation", "Shortcut", false)]
+    public void ItsOwnNameBringsTheCommandToTheTopUnlessASettingStartsTheSame(string query, string setting, bool top)
+    {
+        FlyoutCommand[] pause = [new("Pause dictation hotkeys", "", () => { }, AfterSettings: true)];
+        var (above, below) = FlyoutContents.Places(pause, query, [new("Shortcuts", "TestHotkeys", setting, "pause d dictation", "")]);
+        Assert.Equal((top ? 1 : 0, top ? 0 : 1), (above.Count, below.Count));
+        // A setting that only the large window changes does not count.
+        Assert.Single(FlyoutContents.Places(pause, query, [new("Audio", "Pause", setting, "pause d dictation", "")]).Above);
+    }
+
+    [Fact]
+    public void OnlyTheCommandThatPausesTheShortcutsGoesBelowTheSettings()
+    {
+        var line = Assert.Single(Source("MainWindow.Flyout.cs").Split('\n'), line => line.Contains("AfterSettings", StringComparison.Ordinal));
+        Assert.Contains("Loc.T(\"Pause dictation hotkeys\")", line, StringComparison.Ordinal);
+    }
+
+    private static (string[] Above, string[] Settings, string[] Below) List(string language, string query, bool paused = false)
+    {
+        var settings = Find(language, query);
+        FlyoutCommand[] commands =
+        [
+            new(Loc.T("Settings"), "", () => { }), new(Loc.T("Start recorder"), "", () => { }),
+            paused ? new(Loc.T("Resume dictation hotkeys"), "", () => { }) : new(Loc.T("Pause dictation hotkeys"), "", () => { }, "pause", AfterSettings: true),
+            new(Loc.T("Paste last transcription"), "", () => { }), new(Loc.T("Copy last transcription"), "", () => { })
+        ];
+        var (above, below) = FlyoutContents.Places(FlyoutContents.Commands(commands, query), query, settings);
+        return ([.. above.Select(command => command.Title)], [.. settings.Select(entry => entry.Label)], [.. below.Select(command => command.Title)]);
+    }
+
     private static IReadOnlyList<SettingSearchEntry> Find(string language, string query) => FlyoutSettings.Find(Entries(language), query);
 
     // The names of some settings are read once. The other tests expect them in English, so they are translated here.

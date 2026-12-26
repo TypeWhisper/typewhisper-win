@@ -46,6 +46,9 @@ internal static class FlyoutSettings
         _ => null
     };
 
+    /// <summary>Whether the small window changes this setting itself.</summary>
+    internal static bool ChangesHere(SettingSearchEntry entry) => KindOf(entry.Category, entry.Key) is not (null or FlyoutSettingKind.TextModel);
+
     /// <summary>How many settings the list of the search shows.</summary>
     internal const int Shown = 6;
 
@@ -59,15 +62,14 @@ internal static class FlyoutSettings
         var name = string.Join(' ', query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var all = entries.Select(Named).ToList();
         int Match(SettingSearchEntry entry) => SettingsSearchIndex.Match(entry, name);
-        bool Changes(SettingSearchEntry entry) => KindOf(entry.Category, entry.Key) is not (null or FlyoutSettingKind.TextModel);
-        bool Here(SettingSearchEntry entry) => Match(entry) < SettingsSearchIndex.Exact && Changes(entry);
+        bool Here(SettingSearchEntry entry) => Match(entry) < SettingsSearchIndex.Exact && ChangesHere(entry);
         var found = SettingsSearchIndex.Find(all, query)
             .OrderBy(entry => Match(entry) == SettingsSearchIndex.Exact ? 0 : Here(entry) ? 1 : 2)
             .ThenByDescending(entry => Here(entry) ? Match(entry) : 0)
             .ThenBy(entry => Here(entry) ? all.IndexOf(entry) : 0).ToList();
         // A whole page shows more of what did not fit than a single setting does.
-        var large = found.Count(Changes) > Shown && found.Take(Shown).All(Changes)
-            ? found.Where(entry => !Changes(entry)).OrderByDescending(Match).ThenByDescending(entry => entry.Key.Length == 0).FirstOrDefault() : null;
+        var large = found.Count(ChangesHere) > Shown && found.Take(Shown).All(ChangesHere)
+            ? found.Where(entry => !ChangesHere(entry)).OrderByDescending(Match).ThenByDescending(entry => entry.Key.Length == 0).FirstOrDefault() : null;
         return large is null ? [.. found.Take(Shown)] : [.. found.Take(Shown - 1), large];
     }
 
@@ -76,6 +78,7 @@ internal static class FlyoutSettings
     {
         FlyoutSettingKind.DictationView => entry with { Label = Loc.T("Display while dictating"), Keywords = $"{entry.Keywords} display {entry.Label}" },
         FlyoutSettingKind.Autostart => entry with { Keywords = entry.Keywords + " " + Loc.T("autostart startup") },
+        _ when entry.Category == "Shortcuts" => entry with { Keywords = entry.Keywords + " hotkeys" },
         _ => entry
     };
 

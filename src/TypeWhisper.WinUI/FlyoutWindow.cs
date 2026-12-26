@@ -298,14 +298,14 @@ internal sealed partial class FlyoutWindow : Window
         }
         else
         {
-            var commands = FlyoutContents.Commands(_services.Commands(), query);
-            if (commands.Count > 0) Heading(Loc.T("Commands"));
-            foreach (var command in commands) Add(new FlyoutRow(command.Icon, command.Title, "", () => { Hide(); command.Run(); }));
+            var settings = _services.FindSettings(query);
+            var (above, below) = FlyoutContents.Places(FlyoutContents.Commands(_services.Commands(), query), query, settings);
+            AddCommands(above);
             if (records.Count > 0) Heading(Loc.T("Dictations"));
             foreach (var record in records) Add(DictationRow(record, now));
-            var settings = _services.FindSettings(query);
             if (settings.Count > 0) Heading(Loc.T("Settings"));
             foreach (var entry in settings) Add(SettingRow(entry));
+            AddCommands(below);
         }
         if (_items.Count == 0)
         {
@@ -318,6 +318,12 @@ internal sealed partial class FlyoutWindow : Window
         }
         Number();
         Select(0, announce: query.Length > 0);
+    }
+
+    private void AddCommands(IReadOnlyList<FlyoutCommand> commands)
+    {
+        if (commands.Count > 0) Heading(Loc.T("Commands"));
+        foreach (var command in commands) Add(new FlyoutRow(command.Icon, command.Title, "", () => { Hide(); command.Run(); }));
     }
 
     private void Number()
