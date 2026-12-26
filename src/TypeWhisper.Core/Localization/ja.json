@@ -917,6 +917,7 @@
   "Floating live-text height": "フローティングライブテキストの高さ",
   "Floating live-text width": "フローティングライブテキストの幅",
   "Focus a text field in another app, then press {0}.": "別のアプリのテキストフィールドにフォーカスを移してから、{0} を押してください。",
+  "Focus a text field in another app, then press your shortcut.": "別のアプリのテキストフィールドにフォーカスを移してから、ショートカットを押してください。",
   "Focus a text field in another app. Press this shortcut to start recording and press again to stop. The transcript is processed by this workflow using your dictation paste and History settings.": "別のアプリのテキストフィールドにフォーカスを置きます。このショートカットを押すと録音を開始し、もう一度押すと停止します。文字起こしは、ディクテーションの貼り付けと履歴の設定に従って、このワークフローで処理されます。",
   "Folder": "フォルダ",
   "Folder progress could not be saved. Watching stopped to prevent duplicate processing.": "フォルダの進行状況を保存できませんでした。重複処理を防ぐため、監視を停止しました。",

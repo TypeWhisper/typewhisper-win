@@ -132,7 +132,7 @@ public sealed partial class MainWindow
             new(Loc.T("History"), "history", ShowHistoryFromTray)
         };
         foreach (var item in ModuleTrayItems()) commands.Add(new(item.Title, "plugin", item.Run));
-        if (CanToggleRecorder) commands.Add(new(RecorderRecording ? Loc.T("Stop recorder") : Loc.T("Start recorder"), "recorder", ToggleRecorderFromTray));
+        if (CanToggleRecorder) commands.Add(new(RecorderRecording ? Loc.T("Stop recorder") : Loc.T("Start recorder"), "recordings", ToggleRecorderFromTray));
         commands.Add(new(Loc.T("Transcribe file…"), "file", OpenFilesFromTray));
         if (CanChangeDictationHotkeyPause)
             commands.Add(DictationHotkeysPaused ? new(Loc.T("Resume dictation hotkeys"), "pause", ToggleDictationHotkeyPause)

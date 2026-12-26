@@ -917,6 +917,7 @@
   "Floating live-text height": "浮动实时文本的高度",
   "Floating live-text width": "浮动实时文本的宽度",
   "Focus a text field in another app, then press {0}.": "请将焦点置于其他应用的文本框中，然后按 {0}。",
+  "Focus a text field in another app, then press your shortcut.": "请将焦点置于其他应用的文本框中，然后按快捷键。",
   "Focus a text field in another app. Press this shortcut to start recording and press again to stop. The transcript is processed by this workflow using your dictation paste and History settings.": "将焦点置于其他应用的文本框中。按下此快捷键开始录音，再次按下停止。转录内容将由此工作流按你的听写粘贴和历史记录设置进行处理。",
   "Folder": "文件夹",
   "Folder progress could not be saved. Watching stopped to prevent duplicate processing.": "无法保存文件夹进度。为避免重复处理，已停止监视。",

@@ -917,6 +917,7 @@
   "Floating live-text height": "Высота плавающего живого текста",
   "Floating live-text width": "Ширина плавающего живого текста",
   "Focus a text field in another app, then press {0}.": "Установите фокус в текстовое поле другого приложения и нажмите {0}.",
+  "Focus a text field in another app, then press your shortcut.": "Установите фокус в текстовое поле другого приложения и нажмите сочетание клавиш.",
   "Focus a text field in another app. Press this shortcut to start recording and press again to stop. The transcript is processed by this workflow using your dictation paste and History settings.": "Установите фокус в текстовое поле другого приложения. Нажмите это сочетание клавиш, чтобы начать запись, и ещё раз, чтобы остановить. Распознанный текст обрабатывается этим сценарием с учётом настроек вставки диктовки и истории.",
   "Folder": "Папка",
   "Folder progress could not be saved. Watching stopped to prevent duplicate processing.": "Не удалось сохранить прогресс папки. Отслеживание остановлено, чтобы избежать повторной обработки.",
