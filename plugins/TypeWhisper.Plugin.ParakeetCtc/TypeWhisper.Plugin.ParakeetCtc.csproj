@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <None Update="manifest.json" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="TypeWhisper.PluginSDK.Portable.Tests" />
     <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="SharpCompress" />
