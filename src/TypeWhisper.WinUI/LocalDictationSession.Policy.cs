@@ -72,7 +72,8 @@ internal sealed partial class LocalDictationSession
 
     /// <summary>
     /// Re-applies the package policy to the plugin runtime and the local engine after a policy change. Waits for a
-    /// running dictation to finish; its audio path refuses a newly refused provider on its own meanwhile.
+    /// dictation that is being transcribed; its audio path refuses a newly refused provider on its own meanwhile. A
+    /// microphone that still records does not hold this up: its recording is judged when it ends.
     /// </summary>
     internal async Task ApplyPolicyChangeAsync()
     {
@@ -82,11 +83,17 @@ internal sealed partial class LocalDictationSession
             // Work already inside a refused local engine is cancelled first, before any registry unload is awaited;
             // the gate is then taken once the cancelled operation has let go of it. The full transcription rule
             // applies, so a provider allowlist that excludes the local engine cancels as well.
-            if (Models.Enabled && !UsesRegistryProvider && TranscriptionPolicyRefusal() is not null
-                || CtcVocabulary.Enabled && !CtcAllowed)
+            if (Models.Enabled && !UsesRegistryProvider && TranscriptionPolicyRefusal() is { } refused)
             {
-                if (_audio.IsRecording || _fileBusy || _speechInputActive || _phase == DictationPhase.Processing) RequestCancel();
+                if (_audio.IsRecording || _fileBusy || _speechInputActive || _phase == DictationPhase.Processing) RequestCancel(refused);
                 _training?.CancelDecode();
+            }
+            // Refused dictionary boosting ends alone: a dictation or file that runs now keeps its text without it.
+            Task boostingEnds = Task.CompletedTask;
+            if (CtcVocabulary.Enabled && !CtcAllowed)
+            {
+                _training?.CancelDecode();
+                boostingEnds = CtcVocabulary.SetEnabledAsync(false);
             }
             CancelRefusedSpeechInput();
             // A refused local package stops downloading model data at once, before any unload is awaited.
@@ -103,6 +110,7 @@ internal sealed partial class LocalDictationSession
             // An installation in progress that the policy refuses now is cancelled, hook included.
             Packages.Store.ReapplyPolicy();
             await PluginRuntime.ReapplyPolicyAsync();
+            await boostingEnds;
             // The registry may have unloaded the input's package only now; the input holds the gate until it ends.
             CancelRefusedSpeechInput();
             await _gate.WaitAsync();
@@ -129,7 +137,9 @@ internal sealed partial class LocalDictationSession
                 }
                 var vocabularyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed);
                 LocalPluginError = Models.Error ?? vocabularyError;
-                SetStatus(Models.Enabled
+                // Every place that ends a recording must still see that one runs.
+                if (IsRecording) Changed?.Invoke();
+                else SetStatus(Models.Enabled
                     ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under All models.")
                     : Models.Error ?? Loc.T("Local transcription plugin disabled"), DictationPhase.Idle);
             }
