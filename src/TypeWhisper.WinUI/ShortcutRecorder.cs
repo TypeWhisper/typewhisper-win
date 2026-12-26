@@ -133,7 +133,7 @@ public sealed class ShortcutRecorder : UserControl
             "WorkflowSelectedTextHotkeys" => ("workflow", Loc.T("Activate this workflow · saved when you save the workflow")),
             // A module action describes itself.
             _ when ModuleHotkeys.TryActionId(key, out _) => ("keyboard", moduleSubtitle ?? ""),
-            _ => ("recorder", Loc.T("Open the audio recorder"))
+            _ => ("recordings", Loc.T("Open the audio recorder"))
         };
         var layout = new Grid { ColumnSpacing = 14 };
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
