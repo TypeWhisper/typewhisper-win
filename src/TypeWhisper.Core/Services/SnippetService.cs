@@ -110,7 +110,7 @@ public sealed partial class SnippetService : ISnippetService
         if (idx >= 0)
         {
             var existing = _cache[idx];
-            _cache[idx] = BackfillTimestamps(snippet) with { UpdatedAt = NextUpdatedAt(existing.UpdatedAt) };
+            _cache[idx] = BackfillTimestamps(snippet) with { UpdatedAt = ChangeDate.NextEntry(existing.UpdatedAt) };
         }
         TryCommitMutation(rollback);
     }
@@ -524,13 +524,6 @@ public sealed partial class SnippetService : ISnippetService
         var createdAt = snippet.CreatedAt == default ? DateTime.UtcNow : NormalizeUtc(snippet.CreatedAt);
         var updatedAt = snippet.UpdatedAt == default ? createdAt : NormalizeUtc(snippet.UpdatedAt);
         return snippet with { CreatedAt = createdAt, UpdatedAt = updatedAt };
-    }
-
-    private static DateTime NextUpdatedAt(DateTime previousUpdatedAt)
-    {
-        var previous = previousUpdatedAt == default ? DateTime.UtcNow : NormalizeUtc(previousUpdatedAt);
-        var now = DateTime.UtcNow;
-        return now > previous ? now : previous.AddTicks(1);
     }
 
     private static DateTime NormalizeUtc(DateTime date) =>
