@@ -371,6 +371,27 @@ public sealed class FileLexiconTests : IDisposable
     }
 
     [Fact]
+    public async Task DictationCountsSnippetsBesideTheDelivery()
+    {
+        WriteSnippets(new Snippet() { Id = "sig", Trigger = "sig", Replacement = "Expanded", UsageCount = 2 });
+        Assert.Null(await DictationLexiconSnapshot.RecordUsageAsync(SnippetPath, ["sig"]));
+        Assert.Equal(3, Assert.Single(DictationSnippetSnapshot.ReadEntries(SnippetPath)).UsageCount);
+    }
+
+    [Theory]
+    [InlineData("broken")]
+    [InlineData("{}")]
+    [InlineData("[1]")]
+    [InlineData("null")]
+    public async Task UnreadableSnippetsOnlyWarnAfterTheDelivery(string content)
+    {
+        File.WriteAllText(SnippetPath, content);
+        Assert.Contains("could not be saved", await DictationLexiconSnapshot.RecordUsageAsync(SnippetPath, ["sig"]));
+        Assert.Equal(content, File.ReadAllText(SnippetPath));
+        Assert.Null(await DictationLexiconSnapshot.RecordUsageAsync(SnippetPath, []));
+    }
+
+    [Fact]
     public async Task DeletedSnippetIsNotRestoredAndUsageFailureKeepsAcceptedResult()
     {
         WriteSnippets(new Snippet() { Id = "sig", Trigger = "sig", Replacement = "Expanded" });
