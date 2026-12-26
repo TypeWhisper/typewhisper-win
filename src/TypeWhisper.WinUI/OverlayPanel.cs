@@ -40,6 +40,7 @@ internal sealed class OverlayPanel : UserControl
     private readonly Grid _shell = new() { Width = Narrow, Height = BarHeight };
     private readonly OverlayShadow _shadow = new();
     private readonly Border _surface = new() { CornerRadius = new CornerRadius(Radius), BorderThickness = new Thickness(1) };
+    private bool _glassIsLight, _glassIsSolid;
     private readonly SystemBackdropElement _glass = new() { CornerRadius = new CornerRadius(Radius), Visibility = Visibility.Collapsed };
     private readonly Grid _content = new();
     private readonly Grid _textHost = new();
@@ -144,18 +145,28 @@ internal sealed class OverlayPanel : UserControl
         });
         _surface.BorderBrush = new SolidColorBrush(contrast ? Look.Color("TextBrush") : design switch
         {
-            OverlayDesign.Glass => Color.FromArgb(light ? (byte)150 : (byte)60, 255, 255, 255),
-            OverlayDesign.Light => Color.FromArgb(26, 0, 0, 0),
+            OverlayDesign.Glass when !_glassIsSolid => Color.FromArgb(light ? (byte)150 : (byte)60, 255, 255, 255),
+            _ when light => Color.FromArgb(26, 0, 0, 0),
             _ => Color.FromArgb(38, 255, 255, 255)
         });
         var glass = design == OverlayDesign.Glass && !contrast;
         _glass.Visibility = glass ? Visibility.Visible : Visibility.Collapsed;
-        _glass.SystemBackdrop = glass ? _glass.SystemBackdrop ?? new DesktopAcrylicBackdrop() : null;
-        // Glass shows what is behind it, and a shadow under it would show too.
-        _shadow.Strength = contrast || glass ? 0 : design == OverlayDesign.Light ? 0.15f : 0.3f;
+        if (!glass) _glass.SystemBackdrop = null;
+        else if (_glass.SystemBackdrop is null || _glassIsLight != light) _glass.SystemBackdrop = new OverlayGlass(_glassIsLight = light, GlassIsSolid);
+        // Glass shows what is behind it, and a shadow under it would show too. The plain colour Windows puts in its place
+        // while it saves energy needs one, and the edge of the other designs, or it is lost on a page of the same colour.
+        _shadow.Strength = contrast || glass && !_glassIsSolid ? 0 : light ? 0.15f : 0.3f;
         _left.Ink = _right.Ink = _ink.Color;
         ShowMark(_shown.Mark);
     }
+
+    // Windows can change this at any time, and tells it on a thread of its own.
+    private void GlassIsSolid(bool solid) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (_glass.Visibility != Visibility.Visible || _glassIsSolid == solid) return;
+        _glassIsSolid = solid;
+        ApplyDesign(OverlayDesign.Glass);
+    });
 
     /// <summary>Glass follows Windows, not the theme of the app.</summary>
     private static bool WindowsIsLight =>
