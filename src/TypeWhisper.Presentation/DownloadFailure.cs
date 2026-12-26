@@ -21,7 +21,8 @@ public static class DownloadFailure
                     return Loc.T("The server has had too many requests from this connection. Try again in an hour.");
                 case HttpRequestException { StatusCode: { } status }:
                     return Loc.T("The server answered with an error (HTTP {0}). Try again later.", (int)status);
-                case HttpRequestException or SocketException or HttpIOException:
+                case HttpRequestException or SocketException:
+                case IOException when IsLostConnection(current):
                     return Loc.T("The server could not be reached. Check your internet connection and try again.");
                 case TimeoutException or OperationCanceledException:
                     return Loc.T("The server did not answer in time. Check your internet connection and try again.");
@@ -39,7 +40,9 @@ public static class DownloadFailure
 
     /// <summary>Whether the server closed or lost the connection before everything had arrived.</summary>
     public static bool IsLostConnection(Exception? error) =>
-        error is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded } or IOException { InnerException: SocketException };
+        error is HttpIOException or IOException { InnerException: SocketException }
+        // An encrypted connection that ends early is a plain IOException of the .NET network libraries, without a cause.
+        || error is IOException { Source: { } source } && source.StartsWith("System.Net.", StringComparison.Ordinal);
 
     /// <summary>Why a plugin could not be installed. A package that fails its checks is described by the store in
     /// technical terms, and the next step is always the same.</summary>
