@@ -31,6 +31,24 @@ public sealed class ModelTextsTests : IDisposable
     [InlineData("Canary 180M Flash", "Canary 180M Flash")]
     public void ANameLeavesOutHowTheNumbersAreStored(string name, string shown) => Assert.Equal(shown, ModelTexts.Name(name));
 
+    [Fact]
+    public void TwoModelsThatWouldBeCalledTheSameKeepHowTheirNumbersAreStored()
+    {
+        (string Id, string Name)[] all = [("e4b-q4", "Gemma 4 E4B (Q4_K_M)"), ("e4b-q8", "Gemma 4 E4B (Q8_0)"), ("e2b-q4", "Gemma 4 E2B (Q4_K_M)")];
+        Assert.Equal(["Gemma 4 E4B (Q4_K_M)", "Gemma 4 E4B (Q8_0)", "Gemma 4 E2B"], all.Select(model => ModelTexts.Name(model.Id, model.Name, all)));
+        // The same model from two sources is no other one.
+        Assert.Equal("Gemma 4 E2B", ModelTexts.Name("e2b-q4", "Gemma 4 E2B (Q4_K_M)", [("e2b-q4", "Gemma 4 E2B")]));
+    }
+
+    [Fact]
+    public void ADownloadShowsOnlyAtItsOwnModel()
+    {
+        Assert.True(ModelTexts.Downloads("llm", "e4b-q8", "llm", "e4b-q8"));
+        Assert.False(ModelTexts.Downloads("llm", "e4b-q8", "llm", "e4b-q4"));
+        Assert.False(ModelTexts.Downloads("other", "e4b-q8", "llm", "e4b-q8"));
+        Assert.False(ModelTexts.Downloads(null, null, "llm", "e4b-q8"));
+    }
+
     [Theory]
     [InlineData(ContentLocality.Local, "", "TypeWhisper understands you with Canary on this PC and detects the language.")]
     [InlineData(ContentLocality.Local, "German", "TypeWhisper understands you with Canary on this PC in German.")]

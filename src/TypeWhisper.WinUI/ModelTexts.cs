@@ -37,6 +37,17 @@ internal static partial class ModelTexts
     /// <summary>The name of a model without how its numbers are stored, such as “(Q4_K_M)”.</summary>
     internal static string Name(string name) => Stored().Replace(name, "");
 
+    /// <summary>The name of a model among all of its provider. Two that would be called the same keep how their numbers are stored.</summary>
+    internal static string Name(string id, string name, IEnumerable<(string Id, string Name)> all)
+    {
+        var shown = Name(name);
+        return all.Any(other => other.Id != id && Name(other.Name) == shown) ? name : shown;
+    }
+
+    /// <summary>Whether the running download is that of this model. Names say nothing here: two models can share one.</summary>
+    internal static bool Downloads(string? runningPluginId, string? runningModelId, string pluginId, string modelId) =>
+        runningPluginId == pluginId && runningModelId == modelId;
+
     /// <summary>
     /// Why a model is not in use yet. The name of a .NET error helps nobody, so such a reason, or none at all, becomes
     /// what happened and what to try next. The log keeps the error itself.

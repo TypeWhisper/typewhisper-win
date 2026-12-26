@@ -11,6 +11,7 @@ internal sealed partial class LocalDictationSession
 {
     internal ModelDownloadController LocalLlmDownload { get; } = new(ModelStorageSpace.DescribeFailure);
     internal string? LocalLlmDownloadPluginId { get; private set; }
+    internal string? LocalLlmDownloadModelId { get; private set; }
     internal string? LocalLlmDownloadModelName { get; private set; }
 
     private readonly object _localLlmLoadSync = new();
@@ -28,6 +29,7 @@ internal sealed partial class LocalDictationSession
             throw new InvalidOperationException(Loc.T("Finish the current model operation first."));
         if (ModelDownloadRefusal() is { } refused) throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("model-download", refused);
         LocalLlmDownloadPluginId = pluginId;
+        LocalLlmDownloadModelId = modelId;
         LocalLlmDownloadModelName = name;
         // A new download replaces the result of an earlier automatic load on the plugin page.
         if (_localLlmLoadState is { Loading: false }) PublishLocalLlmLoad(null);

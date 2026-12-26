@@ -86,11 +86,14 @@ internal sealed partial class ModelsView
         return entries;
     }
 
+    private string SpeechName(DictationProviderOption provider, string id, string name) => ModelTexts.Name(id, name, provider.Models.Select(model => (model.Id, model.Name))
+        .Concat(provider.Id == "local" ? _session.Models.Models.Select(item => (item.Model.Id, item.Model.DisplayName)) : Registered(provider)?.ModelStates.Select(model => (model.ModelId, model.DisplayName)) ?? []));
+
     private ModelEntry Speech(DictationProviderOption provider, ContentLocality locality, PluginModelInfo model, bool downloaded, ModelState? state, double? progress, bool requires, string? downloadRefusal)
     {
         var key = "speech:" + provider.Id + ":" + model.Id;
         var refusal = provider.Refusal ?? (state is null && !downloaded ? downloadRefusal : null);
-        return new(key, provider.Id, provider.PluginId, model.Id, ModelTexts.Name(model.DisplayName), provider.Name,
+        return new(key, provider.Id, provider.PluginId, model.Id, SpeechName(provider, model.Id, model.DisplayName), provider.Name,
             new(true, locality, model.LanguageCount, model.SizeDescription, model.IsRecommended && Speaks(model)),
             refusal is not null ? ModelState.Refused : state ?? (_working is { } work && work.Key == key ? work.State
                 : !provider.Enabled || !downloaded && requires ? ModelState.NeedsSetup : downloaded ? ModelState.Ready : ModelState.Available))
@@ -111,7 +114,7 @@ internal sealed partial class ModelsView
         var provider = _session.IsReady ? _session.DictationProviders.FirstOrDefault(item => item.Id == _session.ActiveProviderId) : null;
         var model = provider?.Models.FirstOrDefault(item => item.Id == _session.ActiveModelId)?.Name;
         var languages = _session.AcceptsLanguageHints ? _session.SelectedLanguages : _session.Language == "auto" ? [] : [_session.Language];
-        return (ModelTexts.Speech(provider is null || model is null ? null : Full(ModelTexts.Name(model), provider.Name, provider.Cloud), provider is null ? ContentLocality.Unknown : LocalityOf(provider, Registered(provider)),
+        return (ModelTexts.Speech(provider is null || model is null ? null : Full(SpeechName(provider, _session.ActiveModelId!, model), provider.Name, provider.Cloud), provider is null ? ContentLocality.Unknown : LocalityOf(provider, Registered(provider)),
             [.. languages.Select(SpokenLanguageEditor.LanguageName)]), reason);
     }
 
@@ -125,6 +128,13 @@ internal sealed partial class ModelsView
         try { return _session.WorkflowDefaults.Read(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
     }
+
+    // Also those that are not downloaded: the list shows them, and the sentence calls a model the same.
+    private IEnumerable<PluginModelInfo> KnownTextModels(PortableLlmProvider provider) => provider.Models.Concat(provider.LoadableModels)
+        .Concat(_localTextModels.GetValueOrDefault(provider.PluginId)?.Select(item => item.Model) ?? []);
+
+    private string TextName(PortableLlmProvider provider, string id, string name) =>
+        ModelTexts.Name(id, name, KnownTextModels(provider).Select(model => (model.Id, model.DisplayName)));
 
     private List<ModelEntry> TextEntries()
     {
@@ -146,10 +156,10 @@ internal sealed partial class ModelsView
                 {
                     var model = item.Model;
                     var key = "text:" + provider.SelectionId + ":" + model.Id;
-                    var downloading = download.IsBusy && _session.LocalLlmDownloadPluginId == provider.PluginId && _session.LocalLlmDownloadModelName is { } name && ModelTexts.Name(name) == ModelTexts.Name(model.DisplayName);
+                    var downloading = download.IsBusy && ModelTexts.Downloads(_session.LocalLlmDownloadPluginId, _session.LocalLlmDownloadModelId, provider.PluginId, model.Id);
                     var here = item.Downloaded || provider.Models.Concat(provider.LoadableModels).Any(known => known.Id == model.Id);
                     var why = refused ?? (here || downloading ? null : refusal);
-                    return new ModelEntry(key, provider.SelectionId, provider.PluginId, model.Id, ModelTexts.Name(model.DisplayName), provider.Name,
+                    return new ModelEntry(key, provider.SelectionId, provider.PluginId, model.Id, TextName(provider, model.Id, model.DisplayName), provider.Name,
                         new(false, provider.Locality, 0, model.SizeDescription, model.IsRecommended),
                         why is not null ? ModelState.Refused : downloading ? ModelState.Downloading
                             : _working is { } work && work.Key == key ? work.State : load?.PluginId == provider.PluginId && load.ModelId == model.Id ? ModelState.Loading
@@ -172,7 +182,7 @@ internal sealed partial class ModelsView
         var chosen = ReadDefault();
         var provider = chosen is null ? null : _session.LlmProviders.FirstOrDefault(item => item.SelectionId == chosen.Provider);
         var model = provider?.Models.Concat(provider.LoadableModels).FirstOrDefault(item => item.Id == chosen!.Model)?.DisplayName;
-        return ModelTexts.Writer(model is null ? null : Full(ModelTexts.Name(model), provider!.Name, provider.Locality != ContentLocality.Local), provider?.Locality ?? ContentLocality.Unknown,
+        return ModelTexts.Writer(model is null ? null : Full(TextName(provider!, chosen!.Model, model), provider!.Name, provider.Locality != ContentLocality.Local), provider?.Locality ?? ContentLocality.Unknown,
             entries.Any(entry => entry.State == ModelState.Ready));
     }
 
@@ -287,13 +297,12 @@ internal sealed partial class ModelsView
         var provider = _session.LlmProviders.FirstOrDefault(item => item.SelectionId == selectionId);
         if (provider is null) return Loc.T("This model is no longer available. Refresh its provider settings.");
         if (provider.ManagesLocalModels && provider.Models.All(model => model.Id != modelId))
-            await _session.LoadLocalLlmModelAsync(provider.PluginId, modelId, ModelTexts.Name(NameOf(provider, modelId)), CancellationToken.None);
+            await _session.LoadLocalLlmModelAsync(provider.PluginId, modelId, TextName(provider, modelId, NameOf(provider, modelId)), CancellationToken.None);
         SaveDefault(selectionId, modelId);
         return null;
     }
 
-    private string NameOf(PortableLlmProvider provider, string modelId) => provider.Models.Concat(provider.LoadableModels)
-        .Concat(_localTextModels.GetValueOrDefault(provider.PluginId)?.Select(item => item.Model) ?? []).FirstOrDefault(model => model.Id == modelId)?.DisplayName ?? modelId;
+    private string NameOf(PortableLlmProvider provider, string modelId) => KnownTextModels(provider).FirstOrDefault(model => model.Id == modelId)?.DisplayName ?? modelId;
 
     private void SaveDefault(string selectionId, string modelId)
     {
@@ -370,12 +379,12 @@ internal sealed partial class ModelsView
     private static (bool Speech, string Provider, string Model) Parts(string id) => id.Split('\n', 3) is [var kind, var provider, var model] ? (kind == "s", provider, model) : default;
 
     private Choice[] SpeechChoices(string? providerId = null) => [.. _session.DictationProviders.Where(provider => provider is { Ready: true, Refusal: null } && (providerId is null || provider.Id == providerId))
-        .SelectMany(provider => provider.Models.Where(model => model.Ready).Select(model => new Choice(Id(true, provider.Id, model.Id), ModelTexts.Name(model.Name),
+        .SelectMany(provider => provider.Models.Where(model => model.Ready).Select(model => new Choice(Id(true, provider.Id, model.Id), SpeechName(provider, model.Id, model.Name),
             providerId is null ? provider.Name + ", " + PlaceName(LocalityOf(provider, Registered(provider))) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
 
     private Choice[] TextChoices(string? providerId = null) => [.. _session.LlmProviders.Where(provider => (provider.Ready || provider.LoadableModels.Count > 0)
             && (providerId is null || provider.SelectionId == providerId) && _session.PluginRuntime.LlmRefusal(provider.SelectionId) is null)
-        .SelectMany(provider => provider.Models.Concat(provider.LoadableModels).DistinctBy(model => model.Id).Select(model => new Choice(Id(false, provider.SelectionId, model.Id), ModelTexts.Name(model.DisplayName),
+        .SelectMany(provider => provider.Models.Concat(provider.LoadableModels).DistinctBy(model => model.Id).Select(model => new Choice(Id(false, provider.SelectionId, model.Id), TextName(provider, model.Id, model.DisplayName),
             providerId is null ? provider.Name + ", " + PlaceName(provider.Locality) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
 
     private static string PlaceName(ContentLocality locality) => locality switch
