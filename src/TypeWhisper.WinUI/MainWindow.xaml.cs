@@ -549,6 +549,37 @@ public sealed partial class MainWindow : Window
         { _overlayPreferencesError = Loc.T("Could not save overlay preferences: {0}", ex.Message); return false; }
     }
 
+    // Saves what the user chose for the display while dictating and shows it everywhere, or says why it could not be saved.
+    private string? ApplyOverlayPreferences(OverlayPreferences preferences)
+    {
+        if (!SaveOverlayPreferences(preferences))
+        {
+            _settingsWindow?.SetPreferences(OverlayPreferences);
+            return _overlayPreferencesError ?? Loc.T("Could not save overlay preferences.");
+        }
+        var modeChanged = _overlayMode != preferences.Mode || _layoutPreferences.Screen != preferences.Screen || _layoutPreferences.Anchor != preferences.Anchor
+            || _layoutPreferences.Left != preferences.Left || _layoutPreferences.Right != preferences.Right;
+        _layoutPreferences = preferences;
+        _overlayMode = preferences.Mode;
+        _transcriptPreviewEnabled = preferences.LiveText;
+        _technicalDetailsEnabled = preferences.TechnicalDetails;
+        if (_liveOverlay?.IsPreviewVisible == true || _stage?.IsShown == true) UpdateLiveDictation();
+        if (OverlayPreviewVisible && (_stagePreview?.IsShown == true) != ShowsStage) { HideOverlayPreview(); ShowWaveformOverlay(); }
+        else if (_stagePreview?.IsShown == true) UpdateStage(_stagePreview, _transcriptPreviewEnabled);
+        if (_overlay?.IsPreviewVisible == true)
+        {
+            // Position changes use the selected display and anchor.
+            // A text-only toggle must not resize or move its lower block.
+            _overlay.SetLayout(preferences);
+            if (modeChanged)
+                _overlay.SetMode(_overlayMode, ResolveOverlayDisplayArea());
+            _overlay.SetTranscriptPreviewEnabled(_transcriptPreviewEnabled);
+            _overlay.SetTechnicalDetailsEnabled(_technicalDetailsEnabled);
+        }
+        UpdateOverlayControls();
+        return null;
+    }
+
     internal void OpenSetup(bool returnToTray = false)
     {
         OpenSettings();
@@ -624,35 +655,7 @@ public sealed partial class MainWindow : Window
                 if (OverlayPreviewVisible) EndPreview_Click(this, new RoutedEventArgs());
             });
             _settingsWindow.SmallRequested += () => ShowSmall(ResolveInvocationDisplayArea());
-            _settingsWindow.PreferencesChanged += preferences =>
-            {
-                if (!SaveOverlayPreferences(preferences))
-                {
-                    _settingsWindow.SetPreferences(OverlayPreferences);
-                    _settingsWindow.ShowOverlaySaveError(_overlayPreferencesError ?? Loc.T("Could not save overlay preferences."));
-                    return;
-                }
-                var modeChanged = _overlayMode != preferences.Mode || _layoutPreferences.Screen != preferences.Screen || _layoutPreferences.Anchor != preferences.Anchor
-                    || _layoutPreferences.Left != preferences.Left || _layoutPreferences.Right != preferences.Right;
-                _layoutPreferences = preferences;
-                _overlayMode = preferences.Mode;
-                _transcriptPreviewEnabled = preferences.LiveText;
-                _technicalDetailsEnabled = preferences.TechnicalDetails;
-                if (_liveOverlay?.IsPreviewVisible == true || _stage?.IsShown == true) UpdateLiveDictation();
-                if (OverlayPreviewVisible && (_stagePreview?.IsShown == true) != ShowsStage) { HideOverlayPreview(); ShowWaveformOverlay(); }
-                else if (_stagePreview?.IsShown == true) UpdateStage(_stagePreview, _transcriptPreviewEnabled);
-                if (_overlay?.IsPreviewVisible == true)
-                {
-                    // Position changes use the selected display and anchor.
-                    // A text-only toggle must not resize or move its lower block.
-                    _overlay.SetLayout(preferences);
-                    if (modeChanged)
-                        _overlay.SetMode(_overlayMode, ResolveOverlayDisplayArea());
-                    _overlay.SetTranscriptPreviewEnabled(_transcriptPreviewEnabled);
-                    _overlay.SetTechnicalDetailsEnabled(_technicalDetailsEnabled);
-                }
-                UpdateOverlayControls();
-            };
+            _settingsWindow.PreferencesChanged += preferences => { if (ApplyOverlayPreferences(preferences) is { } error) _settingsWindow?.ShowOverlaySaveError(error); };
             _settingsWindow.PreviewSizeRequested += (width, height) => _overlay?.SetFloatingTextSize(width, height);
             _settingsWindow.PreviewDismissed += HideOverlayPreview;
             _settingsWindow.DictationRequested += PressDictationButton;
