@@ -28,8 +28,8 @@ internal static class SpeechModels
 
     /// <summary>The models that are ready, of all providers or of one.</summary>
     internal static Choice[] Choices(LocalDictationSession session, string? providerId = null) => [.. session.DictationProviders
-        .Where(provider => provider is { Ready: true, Refusal: null } && (providerId is null || provider.Id == providerId))
-        .SelectMany(provider => provider.Models.Where(model => model.Ready).Select(model => new Choice(Id(provider.Id, model.Id), Name(session, provider, model.Id, model.Name),
+        .Where(provider => providerId is null || provider.Id == providerId)
+        .SelectMany(provider => provider.Usable(LocalityOf(provider, Registered(session, provider)) == ContentLocality.Local).Select(model => new Choice(Id(provider.Id, model.Id), Name(session, provider, model.Id, model.Name),
             providerId is null ? PluginTexts.Name(provider.PluginId, provider.Name) + ", " + PlaceName(LocalityOf(provider, Registered(session, provider))) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
 
     /// <summary>The model in use as one of the choices, or null while none is ready.</summary>

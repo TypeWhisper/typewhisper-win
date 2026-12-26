@@ -498,14 +498,20 @@ internal sealed partial class ModelsView
         picker.OpenAt(sentence, SentenceBlock.Below(link), keyboard);
     }
 
-    // On this PC or in the cloud: takes the first model that is ready there.
+    // On this PC or in the cloud: takes the model used there before, or the first one that is ready.
     private ChoicePicker Places(bool speech)
     {
         var choices = speech ? SpeechChoices() : TextChoices();
         var places = speech
             ? _session.DictationProviders.ToDictionary(provider => provider.Id, provider => LocalityOf(provider, Registered(provider)))
             : _session.LlmProviders.ToDictionary(provider => provider.SelectionId, provider => provider.Locality);
-        Choice? In(ContentLocality place) => choices.FirstOrDefault(choice => places.GetValueOrDefault(Parts(choice.Id).Provider) == place);
+        Choice? In(ContentLocality place)
+        {
+            var there = choices.Where(choice => places.GetValueOrDefault(Parts(choice.Id).Provider) == place).ToArray();
+            var preferred = speech && DictationProviderOption.First(_session.DictationProviders.Where(provider => places.GetValueOrDefault(provider.Id) == place), place == ContentLocality.Local)
+                is var (provider, model) ? Id(true, provider, model) : null;
+            return there.FirstOrDefault(choice => choice.Id == preferred) ?? there.FirstOrDefault();
+        }
         var used = speech ? _session.IsReady ? _session.ActiveProviderId : null : Writer()?.Provider.SelectionId;
         var now = used is null ? "" : places.GetValueOrDefault(used).ToString();
         Choice Option(ContentLocality place, string name) => new(place.ToString(), name,

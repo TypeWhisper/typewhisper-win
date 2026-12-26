@@ -70,9 +70,8 @@ internal static class FlyoutSettings
             var service = PluginTexts.Name(provider.PluginId, provider.Name);
             var detail = ModelTexts.Detail(new(true, place));
             var used = provider.Id == active?.Provider ? active?.Model : null;
-            // A plugin can count as set up only once one of its models was chosen. A downloaded one works before that.
             if (place == ContentLocality.Local)
-                found.AddRange(provider.Models.Where(model => model.Ready).Select(model =>
+                found.AddRange(provider.Usable(local: true).Select(model =>
                     (new FlyoutChoice(Id(provider.Id, model.Id), name(provider, model), detail, "desktop", used is not null && model.IsNamed(used)), true, service)));
             else if (provider.PreferredModelId is { } preferred)
                 found.Add((new(Id(provider.Id, preferred), service, detail, "cloud", used is not null), false, service));
