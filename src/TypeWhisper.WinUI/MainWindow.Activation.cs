@@ -105,10 +105,10 @@ public sealed partial class MainWindow
                 OpenFileTranscription(request.Files.Count == 0 ? null : () => _fileTranscription?.AddActivatedFiles(request.Files));
                 break;
             case "--setup": OpenSetup(); break;
-            // Starting TypeWhisper again while it runs opens the small window, also when its icon is hidden. Unfinished
-            // setup comes first.
+            // Starting TypeWhisper again while it runs opens the small window, also when its icon is hidden.
             default:
-                if (new SetupPreferencesStore(WinUIProfile.DataPath("setup.json")).Current.Completed) OpenFlyout(_foregroundHistory.LastTarget, ResolveInvocationDisplayArea());
+                if (ActivationRules.OpensSmallWindow(request, new SetupPreferencesStore(WinUIProfile.DataPath("setup.json")).Current.Completed))
+                    OpenFlyout(_foregroundHistory.LastTarget, ResolveInvocationDisplayArea());
                 else OpenSettings();
                 break;
         }
