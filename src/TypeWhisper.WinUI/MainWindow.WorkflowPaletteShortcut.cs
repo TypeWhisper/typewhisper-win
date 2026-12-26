@@ -27,31 +27,31 @@ public sealed partial class MainWindow
         _ = OpenWorkflowPaletteAsync(target, completion);
     }
 
-    // Copies the selection from the app in front before the panel takes focus; without one, the clipboard text is used.
+    // Copies the selection from the app in front before the panel takes focus; without one, the clipboard text is used
+    // and named as such, so that no workflow runs on other text than the user expects.
     private async Task OpenWorkflowPaletteAsync(PasteTarget? target, TaskCompletionSource completion)
     {
-        string text;
-        try { text = await PaletteSourceTextAsync(target); }
+        WorkflowPaletteSource source;
+        try { source = await PaletteSourceAsync(target); }
         finally { completion.TrySetResult(); }
         if (_closing || _profileRestoreClosing || _workflowShortcutsStopping) return;
         IReadOnlyList<WorkflowPaletteItem> workflows;
         try { workflows = WorkflowPalette.Candidates(new ManualWorkflowStore(WinUIProfile.DataPath("workflows.json")).Read()); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { workflows = []; }
-        ShowPalette(workflows, text, target);
+        ShowPalette(workflows, source, target);
     }
 
-    private void ShowPalette(IReadOnlyList<WorkflowPaletteItem> workflows, string text, PasteTarget? target)
+    private void ShowPalette(IReadOnlyList<WorkflowPaletteItem> workflows, WorkflowPaletteSource source, PasteTarget? target)
     {
         var recent = (_historyService?.Records ?? []).Where(record => !string.IsNullOrWhiteSpace(record.DisplayText))
             .OrderByDescending(record => record.Timestamp).Take(20).ToArray();
-        var hasText = !string.IsNullOrWhiteSpace(text);
-        if (!hasText && recent.Length == 0)
+        if (!source.HasText && recent.Length == 0)
         {
-            ShowActivationNotice(Loc.T("Please select or copy some text first."));
+            ShowActivationNotice(source.Message(canInsertRecent: false));
             return;
         }
-        var palette = _workflowPalette = new WorkflowPaletteWindow(workflows, recent, hasText);
-        palette.RunWorkflow = item => RunPaletteWorkflowAsync(palette, item.Workflow, text, target);
+        var palette = _workflowPalette = new WorkflowPaletteWindow(workflows, recent, source);
+        palette.RunWorkflow = item => RunPaletteWorkflowAsync(palette, item.Workflow, source.Text, target);
         palette.InsertRecent = record => DeliverPaletteTextAsync(palette, record.DisplayText, target);
         palette.Cancel = RequestWorkflowCancellation;
         palette.WhenClosed(() => { if (ReferenceEquals(_workflowPalette, palette)) _workflowPalette = null; });
@@ -59,20 +59,12 @@ public sealed partial class MainWindow
         palette.ShowOn(DisplayArea.GetFromPoint(cursor, DisplayAreaFallback.Nearest));
     }
 
-    private async Task<string> PaletteSourceTextAsync(PasteTarget? target)
+    private Task<WorkflowPaletteSource> PaletteSourceAsync(PasteTarget? target)
     {
-        if (target is { } source)
-        {
-            try { return await new WindowsSelectedTextCapture(WinRT.Interop.WindowNative.GetWindowHandle(this)).CaptureAsync(source.Window, source.ProcessId); }
-            catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or System.Runtime.InteropServices.COMException) { }
-        }
-        try
-        {
-            var clipboard = global::Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
-            return clipboard.Contains(global::Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text)
-                ? await clipboard.GetTextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)) : "";
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return ""; }
+        var capture = new WindowsSelectedTextCapture(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        return WorkflowPaletteSource.ReadAsync(
+            target is { } source ? async () => new(await capture.CaptureAsync(source.Window, source.ProcessId), capture.SelectionIsPrivate) : null,
+            async () => { var state = await capture.ReadClipboardAsync(); return new(state.Text, state.IsPrivate); });
     }
 
     private async Task RunPaletteWorkflowAsync(WorkflowPaletteWindow palette, Workflow workflow, string text, PasteTarget? target)
