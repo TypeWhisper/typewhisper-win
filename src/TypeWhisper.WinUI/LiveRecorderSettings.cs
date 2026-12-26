@@ -25,10 +25,6 @@ internal static class LiveRecorderSettings
         content.Children.Add(SettingsCard.PageTitle(Loc.T("Recorder"), Loc.T("Source choices are saved for your next recording. Changes never switch sources during an active recording.")));
         var card = new SettingsCard();
         content.Children.Add(card);
-        var microphone = AppToggleSwitch.Create(preferences.Current.MicrophoneEnabled);
-        var system = AppToggleSwitch.Create(preferences.Current.SystemAudioEnabled);
-        AddToggle(Loc.T("Microphone on by default"), Loc.T("Start new recorder sessions with your microphone enabled."), microphone);
-        AddToggle(Loc.T("System audio on by default"), Loc.T("Start new recorder sessions with sound from your computer enabled."), system);
         var device = new ChoicePicker();
         device.Configure(Loc.T("System audio device"), "speaker", Loc.T("Recorder system audio device"));
         device.Width = 220; device.UseRowHeight();
@@ -54,8 +50,6 @@ internal static class LiveRecorderSettings
         {
             refreshing = true;
             var current = preferences.Current;
-            microphone.IsOn = current.MicrophoneEnabled;
-            system.IsOn = current.SystemAudioEnabled;
             var id = current.OutputDeviceId ?? "";
             var available = choices.Any(choice => choice.Id == id);
             if (!available && !known) { device.SetOptions(choices, id, "…"); refreshing = false; return; }
@@ -92,8 +86,6 @@ internal static class LiveRecorderSettings
             if (content.DispatcherQueue.HasThreadAccess) RefreshSelection();
             else content.DispatcherQueue.TryEnqueue(() => { if (content.IsLoaded) RefreshSelection(); });
         }
-        microphone.Toggled += (_, _) => { if (!refreshing) { preferences.Save(preferences.Current with { MicrophoneEnabled = microphone.IsOn }); RefreshSelection(); } };
-        system.Toggled += (_, _) => { if (!refreshing) { preferences.Save(preferences.Current with { SystemAudioEnabled = system.IsOn }); RefreshSelection(); } };
         device.SelectionChanged += id => { if (!refreshing) { preferences.Save(preferences.Current with { OutputDeviceId = id }); RefreshSelection(); } };
         refreshDevices.Click += (_, _) => RefreshDevices();
         void Attach()
@@ -106,10 +98,5 @@ internal static class LiveRecorderSettings
         content.Unloaded += (_, _) => { preferences.Changed -= OnPreferencesChanged; subscribed = false; };
         if (content.IsLoaded) Attach(); else RefreshSelection();
 
-        void AddToggle(string title, string description, ToggleSwitch toggle)
-        {
-            AutomationProperties.SetName(toggle, title);
-            card.Children.Add(new SettingsRow().Set(title, description, toggle));
-        }
     }
 }

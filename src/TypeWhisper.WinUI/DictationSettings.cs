@@ -16,9 +16,9 @@ internal static partial class SettingsCatalog
             return card;
         }
 
-        var model = Card(Loc.T("Model"), "Language", "TranscriptionTask", "TranslationTargetLanguage");
-        // LiveDictationSettings fills this row with the provider and adds the model row below it.
-        model.Children.Insert(1, new SettingsRow("DictationModel"));
+        var language = Card(Loc.T("Language"), "Language", "TranscriptionTask", "TranslationTargetLanguage");
+        // LiveDictationSettings says here which model is used and leads to the page with the models.
+        language.Children.Insert(1, new SettingsRow("DictationModel"));
         Card(Loc.T("Recording"), "Mode", "AutoPaste", "LockPasteToFocusedField", "PreserveClipboard");
         var text = Card(Loc.T("Text"), "TranscriptionNumberNormalizationEnabled", "ShortUtterancePunctuationEnabled",
             "EnglishOutputVariant", "GermanOutputVariant");

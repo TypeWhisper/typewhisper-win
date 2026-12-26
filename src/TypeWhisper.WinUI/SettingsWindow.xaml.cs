@@ -18,7 +18,7 @@ public sealed partial class SettingsWindow : Window
     internal Action<string, StackPanel, List<ChoicePicker>>? ConfigureLiveSettings { get; set; }
     // Pages that host an app view instead of catalog settings. The same view instance
     // moves into whichever settings window is open.
-    internal static readonly string[] WorkspaceCategories = ["Home", "File transcription", "Recorder", "Statistics", "Dictionary", "Snippets", "Workflows", "Sync & backup"];
+    internal static readonly string[] WorkspaceCategories = ["Home", "File transcription", "Recorder", "Statistics", "Dictionary", "Snippets", "Workflows", "Models", "Sync & backup"];
     internal Func<string, FrameworkElement?>? WorkspacePage
     {
         get => _workspacePage;
@@ -488,6 +488,8 @@ public sealed partial class SettingsWindow : Window
         if (catalog)
         {
             _catalogPickers.Clear();
+            // A page behind tabs starts where the tabs start.
+            CatalogContent.MaxWidth = RailGroup.Of(category).Id == "settings" ? 880 : 1200;
             SettingsCatalog.Render(category, CatalogContent, _values, _catalogPickers, () => ShowCategory(category), CommitShortcut);
             ConfigureLiveSettings?.Invoke(category, CatalogContent, _catalogPickers);
             if (category == "General" && CatalogContent.Children.OfType<SettingsCard>().FirstOrDefault() is { } general)
@@ -653,6 +655,8 @@ public sealed partial class SettingsWindow : Window
         new("Account & about", "", Loc.T("Account & about"), Loc.T("License, Premium, updates and app information."), "info"),
         new("Account & about", AccountView.WhatsNewSettingKey, Loc.T("What's new in TypeWhisper"), Loc.T("Review the latest feature highlights."), "info", "news release features updates"),
         new("Home", "", Loc.T("History"), Loc.T("Everything you said, with its text and audio."), "history", "home dashboard overview start inbox transcriptions"),
+        new("Models", "", Loc.T("Models"), Loc.T("What understands you and what writes for you."), "packs", "speech recognition engine download provider LLM"),
+        new("Models", "DefaultTextModel", Loc.T("Rewrite text"), Loc.T("Choose the model that writes for your workflows."), "text", "default LLM provider language model AI"),
         new("Workflows", "", Loc.T("Workflows"), Loc.T("Create and edit workflows, triggers and their LLM."), "workflow", "prompt template automation selected text"),
         new("Dictionary", "", Loc.T("Dictionary"), Loc.T("Your words, corrections and term packs."), "dictionary", "vocabulary words corrections spelling"),
         new("Snippets", "", Loc.T("Snippets"), Loc.T("Reusable text with spoken triggers."), "text", "text expansion shortcut"),

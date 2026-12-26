@@ -38,10 +38,10 @@ public sealed class UsageStatisticsTests
 
     [Theory]
     // 900 words take 20 minutes to type.
-    [InlineData(900, 5, "180", "15m")]
-    [InlineData(9000, 80, "112", "2h 0m")]
+    [InlineData(900, 5, "180", "15 min")]
+    [InlineData(9000, 80, "112", "2 h 0 min")]
     [InlineData(45, 3, "15", "—")]
-    [InlineData(45, 0, "—", "1m")]
+    [InlineData(45, 0, "—", "1 min")]
     [InlineData(0, 3, "—", "—")]
     public void SpeedAndSavedTimeCompareSpeakingWithTyping(int words, double minutes, string speed, string saved)
     {

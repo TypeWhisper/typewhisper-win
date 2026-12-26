@@ -8,6 +8,7 @@ namespace TypeWhisper.WinUI;
 public sealed partial class PluginsView
 {
     private string? _selectedSettingsPlugin;
+    private bool _profileLayout;
     private readonly Dictionary<string, SettingsRow> _settingsRows = [];
     internal Task<bool> CanLeaveSettingsAsync() => _settingsRows.Values
         .Select(row => row.Settings.Content).OfType<LivePortablePluginSettings>().FirstOrDefault()?.CanLeaveAsync()
@@ -48,22 +49,15 @@ public sealed partial class PluginsView
             if (selected)
             {
                 PluginPageTitle.Text = plugin.Title;
-                // The header chip stays short; the page body and the disabled switch carry the full reason.
-                PluginSummary.Text = plugin.Status;
                 PluginIcon.PluginId = id;
-                // The manifest's locality names where content is processed; an undeclared one shows no pill.
-                PluginKind.Text = LocalityName(plugin.Locality);
-                PluginKindPill.Visibility = plugin.Locality == TypeWhisper.Core.Models.ContentLocality.Unknown ? Visibility.Collapsed : Visibility.Visible;
-                PluginMeta.Text = string.Join(" · ", new[] { "v" + plugin.Version, plugin.Author }.Where(part => !string.IsNullOrWhiteSpace(part)));
                 PluginDescription.Text = plugin.Description;
                 var moduleEngine = _runtime.ModuleEngine(id);
                 PluginIconTile.Visibility = Visibility.Visible;
                 // Above an engine's own settings, the general description of an engine that has none says nothing new.
                 PluginDescription.Visibility = moduleEngine is { HasOwnDescription: false } ? Visibility.Collapsed : Visibility.Visible;
-                // A module's engine is part of the app; the app's version would only repeat the app's own.
-                PluginMeta.Visibility = moduleEngine is null ? Visibility.Visible : Visibility.Collapsed;
                 SettingsPluginActions.Content = row.Options;
                 row.Settings.Content ??= CreatePluginSettings(plugin);
+                ShowSummary(plugin);
             }
         }
         RefreshInstalled();
@@ -72,8 +66,21 @@ public sealed partial class PluginsView
             CloseSettingsPage();
             PluginPageTitle.Text = Loc.T("Plugin unavailable");
             PluginSummary.Text = Loc.T("It may have been removed. Go back to see your plugins.");
-            PluginIconTile.Visibility = PluginKindPill.Visibility = PluginMeta.Visibility = PluginDescription.Visibility = Visibility.Collapsed;
+            PluginIconTile.Visibility = PluginDescription.Visibility = Visibility.Collapsed;
         }
+    }
+
+    // How the plugin stands, where it works, and what it is. The page and the disabled button carry a full reason.
+    private void ShowSummary(Plugin plugin)
+    {
+        // A module's engine is part of the app; the app's version would only repeat the app's own.
+        var package = _runtime!.ModuleEngine(Path.GetFileName(plugin.Id)) is null;
+        PluginSummary.Text = string.Join(" · ", new[]
+        {
+            // While a profile is edited, the status would describe the default provider instead.
+            _profileLayout ? "" : plugin.Status, PluginTexts.Place(plugin.Locality),
+            package ? Loc.T("Version {0}", plugin.Version) : "", package ? plugin.Author : ""
+        }.Where(part => !string.IsNullOrWhiteSpace(part)));
     }
 
     private UIElement CreatePluginSettings(Plugin plugin)
@@ -88,8 +95,8 @@ public sealed partial class PluginsView
 
     private void SetProfileLayout(bool profile)
     {
-        // The plugin summary describes its default provider, not the profile being edited.
-        PluginSummaryPill.Visibility = profile ? Visibility.Collapsed : Visibility.Visible;
+        _profileLayout = profile;
+        if (_plugins.FirstOrDefault(plugin => Path.GetFileName(plugin.Id) == _selectedSettingsPlugin) is { } shown) ShowSummary(shown);
         PluginContentScroll.VerticalScrollMode = profile ? ScrollMode.Disabled : ScrollMode.Auto;
         PluginContentScroll.VerticalScrollBarVisibility = profile ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
     }

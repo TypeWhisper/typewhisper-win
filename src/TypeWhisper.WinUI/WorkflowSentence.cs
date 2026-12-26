@@ -5,7 +5,7 @@ using TypeWhisper.Core.Models;
 namespace TypeWhisper.WinUI;
 
 /// <summary>What a part of a sentence says, and with that what a click on it changes. Plain words change nothing.</summary>
-internal enum SentencePart { Plain, Apps, Websites, Shortcut, Occasion, Work, Output }
+internal enum SentencePart { Plain, Apps, Websites, Shortcut, Occasion, Work, Output, SpeechModel, SpeechPlace, Language, TextModel, TextPlace, RecordingSource, Amount }
 
 /// <summary>Some words of a sentence.</summary>
 internal readonly record struct SentenceWords(string Text, SentencePart Part);
@@ -119,15 +119,20 @@ internal static partial class WorkflowSentence
         };
     }
 
-    // Puts the parts into the places of a sentence. Words in brackets are a part of the sentence itself that can be changed.
-    private static List<SentenceWords> Fill(string sentence, params (string Text, SentencePart Part)[] parts)
+    private static List<SentenceWords> Fill(string sentence, params (string Text, SentencePart Part)[] parts) => Fill(sentence, SentencePart.Occasion, parts);
+
+    /// <summary>
+    /// Puts the parts into the places of a sentence. Words in brackets are a part of the sentence itself that can be
+    /// changed; <paramref name="bracketed"/> says what they are.
+    /// </summary>
+    internal static List<SentenceWords> Fill(string sentence, SentencePart bracketed, params (string Text, SentencePart Part)[] parts)
     {
         var words = new List<SentenceWords>();
         var at = 0;
         foreach (var place in Places().Matches(sentence).Cast<Match>())
         {
             if (place.Index > at) words.Add(new(sentence[at..place.Index], SentencePart.Plain));
-            if (place.Groups["words"] is { Success: true } own) words.Add(new(own.Value, SentencePart.Occasion));
+            if (place.Groups["words"] is { Success: true } own) words.Add(new(own.Value, bracketed));
             else { var part = parts[int.Parse(place.Groups["part"].Value, CultureInfo.InvariantCulture)]; words.Add(new(part.Text, part.Part)); }
             at = place.Index + place.Length;
         }

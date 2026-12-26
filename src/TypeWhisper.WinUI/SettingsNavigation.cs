@@ -28,7 +28,7 @@ internal sealed class SettingsNavigation : StackPanel
     private static readonly (string? Heading, (string Category, string Icon)[] Pages)[] Topics =
     [
         (null, [("General", "settings")]),
-        (Loc.Mark("Dictation"), [("Shortcuts", "keyboard"), ("Audio", "microphone"), ("Appearance", "desktop")]),
+        (Loc.Mark("Dictation"), [("Dictation", "signal"), ("Shortcuts", "keyboard"), ("Audio", "microphone"), ("Appearance", "desktop")]),
         (Loc.Mark("Your data"), [("Privacy", "lock"), ("Sync & backup", "devices")]),
         (Loc.Mark("App"), [("Advanced", "sliders"), ("Premium", "crown"), ("Account & about", "account")])
     ];

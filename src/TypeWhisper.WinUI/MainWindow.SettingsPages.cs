@@ -12,6 +12,7 @@ public sealed partial class MainWindow
     private readonly RecorderView RecorderView = new();
     private readonly WorkflowsView WorkflowsView = new();
     private string _workflowQuery = "";
+    private ModelsView? _models;
     private ActivityView? _statistics;
     private SyncBackupView? _backup;
     private Grid? _backupPage;
@@ -38,6 +39,8 @@ public sealed partial class MainWindow
         "Home" => _history?.Search,
         "Workflows" when !WorkflowsView.IsDetail => new(Loc.T("Search workflows…"), () => _workflowQuery, SearchWorkflows, move => { if (move != 0) WorkflowsView.MoveSelection(move); }),
         "Dictionary" or "Snippets" => _lexicon?.Search,
+        "Integrations" or SettingsWindow.DiscoverCategory => PluginSearch,
+        "Models" => _models?.Search,
         _ => null
     };
 
@@ -71,6 +74,16 @@ public sealed partial class MainWindow
                 EnsureLexicon();
                 if (entering) _lexicon!.Present(category == "Snippets");
                 return _lexicon;
+            case "Models":
+                if (_models is null)
+                {
+                    _models = new ModelsView(_dictation);
+                    _models.PluginRequested += OpenProviderSettings;
+                    _models.PageRequested += page => OpenSettingsPage(page);
+                    _models.DefaultsSaved += WorkflowsView.DefaultModelChanged;
+                }
+                if (entering) _models.Present();
+                return _models;
             case "Recorder":
                 return RecorderView;
             case "File transcription":

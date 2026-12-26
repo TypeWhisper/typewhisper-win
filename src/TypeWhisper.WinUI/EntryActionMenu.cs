@@ -34,7 +34,7 @@ internal static class EntryActionMenu
                 {
                     if (list.SelectionMode == ListViewSelectionMode.Single)
                         list.SelectedItem = list.ItemFromContainer(row);
-                    else
+                    else if (list.SelectionMode != ListViewSelectionMode.None)
                     {
                         list.SelectedItems.Clear();
                         list.SelectedItems.Add(list.ItemFromContainer(row));

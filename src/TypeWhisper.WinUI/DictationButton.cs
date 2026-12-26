@@ -11,7 +11,7 @@ internal sealed class DictationButton : UserControl
 {
     private readonly HandCursorButton _button = Look.Button("", "PrimaryButtonStyle");
     private readonly TypeWhisperGlyph _microphone = new() { Kind = "microphone", Width = 15, Height = 15, Foreground = Look.Brush("OnSelectionBrush") };
-    private readonly Border _stop = new() { Width = 11, Height = 11, CornerRadius = new CornerRadius(2), Background = Look.Brush("RecordBrush") };
+    private readonly Border _stop = new() { Width = 11, Height = 11, CornerRadius = new CornerRadius(2), Background = Look.Brush(Look.HighContrast ? "TextBrush" : "RecordBrush") };
     // Says the state to a screen reader. It has no width, because the bar at the left and the dictation view show it.
     private readonly TextBlock _spoken = new() { Width = 0, Height = 0, IsHitTestVisible = false };
     private ReadinessView? _shown;
@@ -41,13 +41,17 @@ internal sealed class DictationButton : UserControl
         var recording = view.State == DictationReadiness.Recording;
         _microphone.Visibility = recording ? Visibility.Collapsed : Visibility.Visible;
         _stop.Visibility = recording ? Visibility.Visible : Visibility.Collapsed;
-        _button.Background = Look.Brush(recording ? "ControlFillBrush" : "SelectionFillBrush");
-        _button.BorderBrush = recording ? Look.Brush("ControlBorderBrush") : null;
-        // When nothing can start, the tooltip says why. A disabled button would give the focus away.
-        _button.Opacity = view.State is DictationReadiness.Ready or DictationReadiness.Recording ? 1 : 0.55;
+        // When nothing can start, the tooltip says why. A disabled button would give the focus away. Faded colors would be
+        // hard to see in a contrast theme, which gets an outline instead.
+        var waiting = view.State is not (DictationReadiness.Ready or DictationReadiness.Recording);
+        var outlined = recording || waiting && Look.HighContrast;
+        _button.Background = Look.Brush(outlined ? "ControlFillBrush" : "SelectionFillBrush");
+        _button.BorderBrush = outlined ? Look.Brush("ControlBorderBrush") : null;
+        _microphone.Foreground = Look.Brush(outlined ? "TextBrush" : "OnSelectionBrush");
+        _button.Opacity = waiting && !Look.HighContrast ? 0.55 : 1;
         var name = recording ? Loc.T("Stop") : Loc.T("Start dictation");
         var shortcut = view.Shortcut.Length == 0 ? "" : ShortcutKeys.Display(view.Shortcut, ShortcutKeys.LayoutCharacter);
-        var detail = view.State is DictationReadiness.Ready or DictationReadiness.Recording ? shortcut : ReadinessTexts.Title(view.State);
+        var detail = waiting ? ReadinessTexts.Title(view.State) : shortcut;
         AutomationProperties.SetName(_button, name);
         AutomationProperties.SetHelpText(_button, detail);
         ToolTipService.SetToolTip(_button, detail.Length == 0 ? name : name + "\n" + detail);

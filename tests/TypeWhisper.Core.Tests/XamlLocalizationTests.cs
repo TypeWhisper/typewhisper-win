@@ -5,7 +5,7 @@ namespace TypeWhisper.Core.Tests;
 
 // Interface text is translated by Loc.T("English text"); XAML cannot call it. Every text literal
 // in a .xaml file is therefore only a design-time placeholder that the code-behind re-assigns after
-// InitializeComponent, e.g. `RecorderTitle.Text = Loc.T("Recorder");` or
+// InitializeComponent, e.g. `RecordingName.PlaceholderText = Loc.T("Untitled recording");` or
 // `AutomationProperties.SetName(PauseButton, Loc.T("Pause or resume this recording"));`
 // (SettingsWindow collects these in LocalizeXamlText()). A literal without that twin ships in
 // English for de, ja and zh-Hans without any signal, which is what this test guards against.
@@ -64,7 +64,7 @@ public sealed partial class XamlLocalizationTests
             }
         }
 
-        Assert.Contains("RecorderView.xaml: RecorderTitle.Text = \"Recorder\"", pairs);
+        Assert.Contains("RecorderView.xaml: RecordingName.PlaceholderText = \"Untitled recording\"", pairs);
         Assert.True(missing.Count == 0,
             $"{missing.Count} XAML text literal(s) have no Loc.T twin in their code-behind, so they would show in English in every language:\n" + string.Join("\n", missing));
     }

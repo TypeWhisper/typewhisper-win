@@ -562,7 +562,7 @@ public sealed partial class MainWindow : Window
             _settingsWindow.CanLeaveIntegrationAsync = async () => await PluginsView.CanLeaveSettingsAsync() && (_history is null || await _history.CanLeaveAsync());
             _settingsWindow.SearchOf = SearchOf;
             _settingsWindow.IntegrationRequested += ShowIntegrationPage;
-            _settingsWindow.IntegrationDismissed += PluginsView.CloseSettingsPage;
+            _settingsWindow.IntegrationDismissed += () => { _pluginQuery = ""; PluginsView.CloseSettingsPage(); };
             // Microphone access can change in the settings of Windows, which tell nobody.
             _settingsWindow.WhenActivated((_, args) => { if (args.WindowActivationState != WindowActivationState.Deactivated) LookForMicrophone(); });
             _settingsWindow.SetLiveTranscriptionAvailability(_dictation.SupportsLiveTranscription);
@@ -570,7 +570,7 @@ public sealed partial class MainWindow : Window
             _settingsWindow.CreateSetupWizard = (exit, step) => new SetupWizard(_settingsValues, exit,
                 value => _closing || _profileRestoreClosing ? Loc.T("The app is shutting down.") : ChangeDictationHotkeys(value),
                 _dictation, () => _ = _dictationInput?.SubmitAsync(TypeWhisper.Presentation.DictationInputAction.Toggle), step);
-            var dictationSettings = new LiveDictationSettings(_dictation, OpenProviderSettings);
+            var dictationSettings = new LiveDictationSettings(_dictation, () => OpenSettingsPage("Models"));
             DictationRecoveryView? recoveryView = null;
             _settingsWindow.ConfigureLiveSettings = (category, content, pickers) =>
             {

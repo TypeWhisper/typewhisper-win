@@ -12,8 +12,8 @@ namespace TypeWhisper.WinUI;
 public sealed class ActivityView : UserControl
 {
     private readonly StackPanel _body = new() { Spacing = 20 };
-    private readonly Grid _header = new() { ColumnSpacing = 12, Padding = new Thickness(24, 16, 24, 16) };
-    private readonly TextBlock _title = Text(Loc.T("Statistics"), 24);
+    private readonly Grid _header = new() { ColumnSpacing = 12, Padding = new Thickness(12, 8, 12, 20) };
+    private readonly TextBlock _title = SentenceBlock.Create();
     private readonly StackPanel _periods = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
     private readonly ScrollViewer _scroll;
     private readonly List<Action<double>> _responsive = [];
@@ -33,17 +33,17 @@ public sealed class ActivityView : UserControl
     {
         var root = new Grid { Background = Brush("InkBrush") }; root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new());
         _header.ColumnDefinitions.Add(new()); _header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        _title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level1);
+        AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level1);
         _header.Children.Add(_title); Grid.SetColumn(_periods, 1); _header.Children.Add(_periods);
-        root.Children.Add(new Border { Child = _header, BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = Brush("HairlineBrush") });
-        _scroll = new ScrollViewer { Content = _body, Padding = new Thickness(24, 20, 24, 24), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        root.Children.Add(_header);
+        _scroll = new ScrollViewer { Content = _body, Padding = new Thickness(12, 0, 12, 24), HorizontalContentAlignment = HorizontalAlignment.Stretch,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetRow(_scroll, 1); root.Children.Add(_scroll); Content = root;
         _header.RowDefinitions.Add(new() { Height = GridLength.Auto }); _header.RowDefinitions.Add(new() { Height = GridLength.Auto });
         SizeChanged += (_, _) =>
         {
-            foreach (var resize in _responsive) resize(Math.Max(0, ActualWidth - 48));
-            var narrow = ActualWidth < 660;
+            foreach (var resize in _responsive) resize(Math.Max(0, ActualWidth - 24));
+            var narrow = ActualWidth < 860;
             Grid.SetRow(_periods, narrow ? 1 : 0); Grid.SetColumn(_periods, narrow ? 0 : 1); Grid.SetColumnSpan(_periods, narrow ? 2 : 1);
             _periods.Margin = new Thickness(0, narrow ? 10 : 0, 0, 0);
         };
@@ -96,11 +96,15 @@ public sealed class ActivityView : UserControl
     {
         _rangePicker?.Close(); _rangePicker = null;
         _body.Children.Clear(); _periods.Children.Clear(); _responsive.Clear();
-        _title.Text = Loc.T("Statistics");
         var data = new UsageData(_records);
         var summary = _period == UsagePeriod.Custom
             ? data.SummarizeRange(_rangeStart, _rangeEnd)
             : data.Summarize(_period);
+        SentenceBlock.Show(_title, _loading && _records.Count == 0 || _loadError is not null ? [new(Loc.T("Statistics"), SentencePart.Plain)] : PageSentences.Usage(summary.Words, _period switch
+        {
+            UsagePeriod.Week => PageSentences.Period(7), UsagePeriod.Month => PageSentences.Period(30),
+            UsagePeriod.Custom => PageSentences.Period(Short(_rangeStart), Short(_rangeEnd)), _ => PageSentences.Period(null)
+        }), _ => false, (_, _) => { });
         {
             foreach (var period in new[] { UsagePeriod.Week, UsagePeriod.Month, UsagePeriod.AllTime })
             {
@@ -121,7 +125,7 @@ public sealed class ActivityView : UserControl
         else RenderStatistics(summary);
         _body.Children.Add(Text(Loc.T("Based only on entries currently saved in local history. Editing, deletion and retention change these figures. Dictations that were not saved are not counted. Dates and hours use this device's local time."), 11, true));
         if (!_historySavingEnabled()) _body.Children.Add(Text(Loc.T("History saving is off. New dictations will not appear in these statistics. Existing saved entries are still included."), 12, true));
-        foreach (var resize in _responsive) resize(Math.Max(0, ActualWidth - 48));
+        foreach (var resize in _responsive) resize(Math.Max(0, ActualWidth - 24));
         _scroll.ChangeView(null, 0, null, true);
     }
 
@@ -136,10 +140,9 @@ public sealed class ActivityView : UserControl
     }
     private void RenderStatistics(UsageSummary summary)
     {
-        _body.Children.Add(MetricGrid([
+        _body.Children.Add(Metrics([
             (Loc.T("Time saved"), UsageData.TimeSaved(summary), "history"), (Loc.T("Words"), summary.Words.ToString("N0"), "text"),
-            (Loc.T("Avg. WPM"), UsageData.SpokenWordsPerMinute(summary), "speed"), (Loc.T("Apps used"), summary.KnownApps.ToString(), "desktop")]));
-        _body.Children.Add(MetricGrid([
+            (Loc.T("Words per minute"), UsageData.SpokenWordsPerMinute(summary), "speed"), (Loc.T("Apps used"), summary.KnownApps.ToString(), "desktop"),
             (Loc.T("Days with saved entries"), summary.ActiveDays.ToString(), "calendar"), (Loc.T("Saved entries"), summary.Transcriptions.ToString("N0"), "signal"),
             (Loc.T("Recorded minutes"), summary.Minutes.ToString("N1"), "microphone"), (Loc.T("Recorded models"), summary.KnownModels.ToString(), "chip")]));
         _body.Children.Add(ActivityChart(summary));
@@ -149,25 +152,26 @@ public sealed class ActivityView : UserControl
         _body.Children.Add(Heatmap(summary));
         _body.Children.Add(Text(Loc.T("Words use the current displayed transcript. Recorded minutes sum the stored duration; entries without a recorded duration contribute zero. Rankings count saved entries, including entries with missing attribution."), 11, true));
     }
-    private Grid MetricGrid((string Label, string Value, string Icon)[] metrics)
+    // The figures share one card, so that the page has a single place to look at.
+    private Border Metrics((string Label, string Value, string Icon)[] metrics)
     {
-        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
-        foreach (var metric in metrics)
+        var grid = new Grid { ColumnSpacing = 20, RowSpacing = 20 };
+        foreach (var (label, value, icon) in metrics)
         {
-            var panel = new StackPanel { Spacing = 9, Padding = new Thickness(2, 4, 2, 4), HorizontalAlignment = HorizontalAlignment.Center };
-            panel.Children.Add(new TypeWhisperGlyph { Kind = metric.Icon, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center });
-            var number = Text(metric.Value, 27); number.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; number.TextAlignment = TextAlignment.Center; panel.Children.Add(number);
-            var label = Text(metric.Label, 11, true); label.TextAlignment = TextAlignment.Center; panel.Children.Add(label);
-            var card = Card(panel, 12); AutomationProperties.SetName(card, $"{metric.Label}: {metric.Value}"); grid.Children.Add(card);
+            var number = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
+            number.Children.Add(new TypeWhisperGlyph { Kind = icon, Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center });
+            var figure = Text(value, 26); figure.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; number.Children.Add(figure);
+            var metric = new StackPanel { Spacing = 2, Children = { number, Text(label, 12, true) } };
+            AutomationProperties.SetName(metric, $"{label}: {value}"); grid.Children.Add(metric);
         }
-        ResponsiveColumns(grid, Math.Min(4, metrics.Length), 600); return grid;
+        ResponsiveColumns(grid, 4, 600); return Card(grid);
     }
     private void ResponsiveColumns(Grid grid, int wideColumns, double breakpoint)
     {
         var last = 0;
         void Resize(double width)
         {
-            var columns = width >= breakpoint ? wideColumns : wideColumns == 4 ? 2 : 1;
+            var columns = width >= breakpoint ? wideColumns : wideColumns > 3 ? 2 : 1;
             if (columns == last) return; last = columns; grid.ColumnDefinitions.Clear(); grid.RowDefinitions.Clear();
             for (var i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new());
             for (var i = 0; i < (grid.Children.Count + columns - 1) / columns; i++) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -226,7 +230,7 @@ public sealed class ActivityView : UserControl
         }
         panel.Children.Add(chart);
         var labels = new Grid(); labels.ColumnDefinitions.Add(new()); labels.ColumnDefinitions.Add(new()); labels.ColumnDefinitions.Add(new());
-        for (var i = 0; i < 3; i++) { var label = Text(summary.Days[(summary.Days.Length - 1) * i / 2].Date.ToString(MonthDay, CultureInfo.CurrentCulture), 10, true); label.HorizontalAlignment = i == 0 ? HorizontalAlignment.Left : i == 1 ? HorizontalAlignment.Center : HorizontalAlignment.Right; Grid.SetColumn(label, i); labels.Children.Add(label); }
+        for (var i = 0; i < 3; i++) { var label = Text(summary.Days[(summary.Days.Length - 1) * i / 2].Date.ToString(MonthDay, CultureInfo.CurrentUICulture), 10, true); label.HorizontalAlignment = i == 0 ? HorizontalAlignment.Left : i == 1 ? HorizontalAlignment.Center : HorizontalAlignment.Right; Grid.SetColumn(label, i); labels.Children.Add(label); }
         panel.Children.Add(labels); return Card(panel);
     }
     private Border Ranking(string title, UsageRank[] ranks, int total)
@@ -318,9 +322,9 @@ public sealed class ActivityView : UserControl
         button.Click += (_, _) => click(); return button;
     }
     private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
-    // Dates follow the Windows regional format: Loc.Use switches only the UI culture, so CurrentCulture stays the user's own.
+    // Dates in digits follow the Windows regional format: Loc.Use switches only the UI culture, so CurrentCulture stays the user's own.
     private static string Short(DateOnly date) => date.ToString("d", CultureInfo.CurrentCulture);
-    // The regional month-day order with a short month name, such as "Oct 5", "5. Okt." or "10月5日".
-    private static string MonthDay => CultureInfo.CurrentCulture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM");
+    // The name of a month is a word, so it is in the language of the app, such as "Oct 5", "5. Okt." or "10月5日".
+    private static string MonthDay => CultureInfo.CurrentUICulture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM");
     private static TextBlock Text(string text, double size, bool muted = false) => new() { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = Brush(muted ? "MutedBrush" : "TextBrush") };
 }

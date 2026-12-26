@@ -50,7 +50,12 @@
     <Compile Include="../../src/TypeWhisper.WinUI/HistoryTexts.cs" Link="HistoryTexts.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/UsageData.cs" Link="UsageData.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/WorkflowSentence.cs" Link="WorkflowSentence.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/ModelTexts.cs" Link="ModelTexts.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/ModelRemoval.cs" Link="ModelRemoval.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/PageSentences.cs" Link="PageSentences.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/RailGroup.cs" Link="RailGroup.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/PluginInstallation.cs" Link="PluginInstallation.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/PluginTexts.cs" Link="PluginTexts.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/HistoryDeletionSync.cs" Link="HistoryDeletionSync.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModuleHotkeys.cs" Link="ModuleHotkeys.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModuleRecordActions.cs" Link="ModuleRecordActions.cs" />

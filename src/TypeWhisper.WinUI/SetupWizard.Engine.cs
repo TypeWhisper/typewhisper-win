@@ -129,7 +129,7 @@ public sealed partial class SetupWizard
                 : replaces ? Loc.T("{0} · replaces the running download", Size(engine))
                 : locked ? Loc.T("Managed by your organization")
                 : _picked is null || _pickedForLanguage ? Loc.T("Recommended · {0}", Size(engine)) : Size(engine));
-        _engineRow.Status = latest?.State == SetupInstallation.Stage.Failed && !active ? latest.Error ?? "" : "";
+        _failure = latest?.State == SetupInstallation.Stage.Failed && !active ? latest.Error : null;
         _cancelInstallation!.Visibility = running && latest!.State != SetupInstallation.Stage.Loading ? Visibility.Visible : Visibility.Collapsed;
         _engineReady!.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         _engineProgress!.Visibility = running ? Visibility.Visible : Visibility.Collapsed;

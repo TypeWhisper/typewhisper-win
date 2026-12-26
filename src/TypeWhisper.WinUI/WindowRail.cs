@@ -48,7 +48,7 @@ internal sealed class WindowRail : UserControl
         _logo.Child = _bars;
         foreach (var group in RailGroup.All) (group.Below ? _bottom : _top).Children.Add(Add(group).Button);
         _entries[0].Button.IsTabStop = true;
-        var shell = new Grid { Padding = new Thickness(8, 0, 8, 8) };
+        var shell = new Grid { Padding = new Thickness(4, 0, 4, 8) };
         shell.RowDefinitions.Add(new() { Height = GridLength.Auto }); shell.RowDefinitions.Add(new()); shell.RowDefinitions.Add(new() { Height = GridLength.Auto });
         Grid.SetRow(_top, 1); Grid.SetRow(_bottom, 2);
         shell.Children.Add(_logo); shell.Children.Add(_top); shell.Children.Add(_bottom);

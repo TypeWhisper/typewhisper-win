@@ -38,6 +38,8 @@ public sealed partial class SetupWizard : UserControl
     private readonly TextBlock _message = Look.Text("", 13, "DangerBrush");
     private readonly HandCursorButton _next, _back, _later;
     private string? _error;
+    // Why the speech recognition on the page could not be set up. It is read anew each time, so it goes with the next try.
+    private string? _failure;
     private string? _reported;
     private bool _closing;
     private bool _narrow;
@@ -194,6 +196,7 @@ public sealed partial class SetupWizard : UserControl
     private void Refresh()
     {
         Quiet(Loc.T("Later"), Later);
+        _failure = null;
         switch (_state.Step)
         {
             case SetupState.Welcome: RefreshWelcome(); break;
@@ -203,13 +206,14 @@ public sealed partial class SetupWizard : UserControl
         }
         RefreshBars();
         // The welcome page has no sheet, so it shows its own message.
+        var error = _error ?? _failure;
         foreach (var message in new[] { _message, _welcomeMessage })
         {
-            message.Text = _error ?? "";
-            message.Visibility = _error is null ? Visibility.Collapsed : Visibility.Visible;
+            message.Text = error ?? "";
+            message.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
         }
-        if (_error is not null && _error != _reported) Look.Announce(_state.Step == SetupState.Welcome ? _welcomeMessage : _message);
-        _reported = _error;
+        if (error is not null && error != _reported) Look.Announce(_state.Step == SetupState.Welcome ? _welcomeMessage : _message);
+        _reported = error;
     }
 
     // Says in the main button what is missing, and does it.

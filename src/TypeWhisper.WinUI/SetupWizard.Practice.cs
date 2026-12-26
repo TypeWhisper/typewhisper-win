@@ -133,8 +133,8 @@ public sealed partial class SetupWizard
         {
             if (phase is DictationPhase.LoadingModel or DictationPhase.Configuring && installation is not { Running: true }) { Main(Loc.T("Getting ready…"), null); return; }
             var failed = installation?.State is SetupInstallation.Stage.Failed or SetupInstallation.Stage.Canceled;
-            if (failed && installation!.Error is { } reason) _error ??= reason;
-            if (failed || installation is null) Main(Loc.T("Back to speech recognition"), () => { _error = null; Move(SetupState.Engine); });
+            _failure = failed ? installation!.Error : null;
+            if (failed || installation is null) Main(Loc.T("Back to speech recognition"), () => Move(SetupState.Engine));
             // The stage says how far it is. The button keeps its words, so it does not change its width with every megabyte.
             else Main(Loc.T("Start speaking"), null, InstallationText(installation));
             return;

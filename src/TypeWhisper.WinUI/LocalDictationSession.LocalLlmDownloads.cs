@@ -5,12 +5,14 @@ using TypeWhisper.Presentation;
 namespace TypeWhisper.WinUI;
 
 /// <summary>A local text model load that runs or last ran. Automatic loads follow a finished download.</summary>
-internal sealed record LocalLlmLoadState(string PluginId, string ModelId, string ModelName, bool Automatic, bool Loading, string? Message);
+/// <param name="Loaded">Whether it ended with the model in memory; otherwise the message says why not.</param>
+internal sealed record LocalLlmLoadState(string PluginId, string ModelId, string ModelName, bool Automatic, bool Loading, string? Message, bool Loaded = false);
 
 internal sealed partial class LocalDictationSession
 {
     internal ModelDownloadController LocalLlmDownload { get; } = new(ModelStorageSpace.DescribeFailure);
     internal string? LocalLlmDownloadPluginId { get; private set; }
+    internal string? LocalLlmDownloadModelId { get; private set; }
     internal string? LocalLlmDownloadModelName { get; private set; }
 
     private readonly object _localLlmLoadSync = new();
@@ -22,12 +24,15 @@ internal sealed partial class LocalDictationSession
     /// <summary>Raised on any thread when a local text model load starts or ends.</summary>
     internal event Action? LocalLlmLoadChanged;
 
-    internal async Task DownloadLocalLlmModelAsync(string pluginId, string modelId, string name)
+    /// <summary>Downloads a local text model.</summary>
+    /// <param name="load">Whether to load it as well. A plugin offers one model at a time, so this replaces the one it offered before.</param>
+    internal async Task DownloadLocalLlmModelAsync(string pluginId, string modelId, string name, bool load = true)
     {
         if (!CanStartPluginSettingsAction || LocalLlmDownload.State.IsBusy || LocalLlmDownload.State.IsClosing)
             throw new InvalidOperationException(Loc.T("Finish the current model operation first."));
         if (ModelDownloadRefusal() is { } refused) throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("model-download", refused);
         LocalLlmDownloadPluginId = pluginId;
+        LocalLlmDownloadModelId = modelId;
         LocalLlmDownloadModelName = name;
         // A new download replaces the result of an earlier automatic load on the plugin page.
         if (_localLlmLoadState is { Loading: false }) PublishLocalLlmLoad(null);
@@ -40,10 +45,11 @@ internal sealed partial class LocalDictationSession
             await local.DownloadModelAsync(modelId, progress, token);
             return true;
         }, ct, preserveCompletedResult: true));
-        if (!LocalLlmDownload.State.Succeeded) return;
+        if (!LocalLlmDownload.State.Succeeded || !load) return;
         // As with Download & Load on the Mac, a downloaded model loads right away, so it can be chosen in a workflow at once.
         try { await LoadLocalLlmModelAsync(pluginId, modelId, name, CancellationToken.None, automatic: true); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { /* LocalLlmLoad carries the result for the plugin page. */ }
+        // LocalLlmLoad carries the result for the pages.
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("local-llm.load-after-download.failed", ex); }
     }
 
     /// <summary>
@@ -70,12 +76,14 @@ internal sealed partial class LocalDictationSession
         RecordingStarting += CancelForRecording;
         PublishLocalLlmLoad(new(pluginId, modelId, name, automatic, true, null));
         var message = Loc.T("{0} could not be loaded.", name);
+        var loaded = false;
         try
         {
             await PluginRuntime.LoadLocalLlmModelAsync(pluginId, modelId, load.Token);
             // The pickers read the provider snapshot right after the load.
             await PluginRuntime.RefreshCapabilitiesAsync();
             message = Loc.T("{0} is loaded. Choose it in a workflow or as the default LLM.", name);
+            loaded = true;
         }
         catch (OperationCanceledException) { message = Loc.T("Loading {0} was cancelled.", name); throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { message = Loc.T("{0} could not be loaded: {1}", name, ex.Message); throw; }
@@ -83,7 +91,7 @@ internal sealed partial class LocalDictationSession
         {
             RecordingStarting -= CancelForRecording;
             lock (_localLlmLoadSync) _localLlmLoad = null;
-            PublishLocalLlmLoad(new(pluginId, modelId, name, automatic, false, message));
+            PublishLocalLlmLoad(new(pluginId, modelId, name, automatic, false, message, loaded));
             finished.TrySetResult();
         }
     }

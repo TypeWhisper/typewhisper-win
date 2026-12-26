@@ -24,6 +24,6 @@ internal sealed class UsageData(IEnumerable<TranscriptionRecord> records)
         var minutes = summary.Words / TypingWordsPerMinute - summary.Minutes;
         if (minutes <= 0) return "—";
         var total = (int)minutes;
-        return total >= 60 ? Loc.T("{0}h {1}m", total / 60, total % 60) : Loc.T("{0}m", total);
+        return total >= 60 ? Loc.T("{0} h {1} min", total / 60, total % 60) : Loc.T("{0} min", total);
     }
 }

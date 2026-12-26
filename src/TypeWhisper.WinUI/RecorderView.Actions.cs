@@ -17,6 +17,7 @@ public sealed partial class RecorderView
         LibraryPlayButton.Visibility = LibraryQueueButton.Visibility = LibraryFolderButton.Visibility = LibraryDeleteButton.Visibility = visible;
         var busy = _recorder?.Busy == true || !_libraryMutation.IsCompleted || _libraryConfirmation is not null;
         var active = _recorder?.State is RecorderState.Recording or RecorderState.Paused or RecorderState.SaveFailed;
+        ContextActionsFooter.Visibility = _libraryOpen && (selected is not null || busy || active) ? Visibility.Visible : Visibility.Collapsed;
         LibraryPlayButton.IsEnabled = selected is { Error: null } && !busy && !active;
         LibraryQueueButton.IsEnabled = selected is { Error: null } && !busy && !active;
         LibraryFolderButton.IsEnabled = selected is not null && !busy;
@@ -54,7 +55,7 @@ public sealed partial class RecorderView
             if (node is TextBox or PasswordBox or Microsoft.UI.Xaml.Controls.Primitives.ButtonBase or Slider or MediaPlayerElement) return;
         if (e.Key == VirtualKey.Enter)
         {
-            if (PrimaryButton.Visibility == Visibility.Visible && PrimaryButton.IsEnabled) Primary_Click(this, new RoutedEventArgs());
+            if ((!_libraryOpen || LibraryPrimaryButton.Visibility == Visibility.Visible) && PrimaryButton.IsEnabled) Primary_Click(this, new RoutedEventArgs());
             else LibraryPlay_Click(this, new RoutedEventArgs());
             e.Handled = true;
         }
