@@ -55,6 +55,14 @@ public sealed partial class MainWindow
         return problem;
     }
 
+    // Once at the end of the start, because every notice takes the place of the one before.
+    private void ShowShortcutProblemsAtStart(string? cancelFailure)
+    {
+        if (_closing || ShortcutStartNotice.Text([.. GlobalShortcuts.All, .. _moduleGlobalShortcuts], _shortcutProblems.Of, cancelFailure,
+            _workflowShortcuts?.Problems ?? [], _workflowShortcuts?.Error) is not { } text) return;
+        ShowNotice(new AppNotice(text));
+    }
+
     private void ShortcutChanged(string key, string registered, string saved, IReadOnlyList<RefusedShortcut> refused, string? error)
     {
         _shortcutProblems.Changed(key, saved, refused, error);

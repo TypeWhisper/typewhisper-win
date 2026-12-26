@@ -3567,6 +3567,7 @@
   "appearance look": "aussehen",
   "command line console": "kommandozeile befehlszeile konsole",
   "Shortcut unavailable": "Tastenkürzel nicht verfügbar",
+  "{0} shortcuts do not work. See \"{1}\" in the settings.": "{0} Tastenkürzel funktionieren nicht. Sieh in den Einstellungen unter „{1}“ nach.",
   "{0} is used by another app.": "{0} wird von einer anderen App verwendet.",
   "Choose another": "Anderes wählen",
   "Used by other apps: {0}.": "Von anderen Apps verwendet: {0}."

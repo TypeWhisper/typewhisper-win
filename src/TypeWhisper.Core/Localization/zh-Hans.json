@@ -3567,6 +3567,7 @@
   "appearance look": "外观 主题",
   "command line console": "命令行 控制台",
   "Shortcut unavailable": "快捷键不可用",
+  "{0} shortcuts do not work. See \"{1}\" in the settings.": "{0} 个快捷键无法使用。请查看设置中的“{1}”。",
   "{0} is used by another app.": "{0} 已被其他应用占用。",
   "Choose another": "选择其他",
   "Used by other apps: {0}.": "已被其他应用占用：{0}。"

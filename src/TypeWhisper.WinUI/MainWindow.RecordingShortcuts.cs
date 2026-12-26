@@ -55,7 +55,7 @@ public sealed partial class MainWindow
                 registration, value => ValidateRecordingShortcut(key, value), Loc.T("Recording shortcuts"));
             _recordingShortcuts.Add(key, (registration, settings));
             var error = settings.Initialize();
-            if (ShortcutLoaded(key, settings.Value, settings.Saved, settings.Refused, error) is { } problem) ShowActivationNotice(problem.Reason);
+            ShortcutLoaded(key, settings.Value, settings.Saved, settings.Refused, error);
         }
         // A dictation can already run while the app starts.
         UpdateDictationHooks();

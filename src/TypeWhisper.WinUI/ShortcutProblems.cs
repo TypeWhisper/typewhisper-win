@@ -10,6 +10,9 @@ namespace TypeWhisper.WinUI;
 /// <param name="Reason">Why they do not work, as a sentence. It names only the ones another app uses.</param>
 internal sealed record ShortcutProblem(string Key, string Saved, string Working, string Chord, string Reason)
 {
+    /// <summary>How many of the saved shortcuts do not work.</summary>
+    internal int Count => Math.Max(1, ShortcutRules.Split(Saved).Length - ShortcutRules.Split(Working).Length);
+
     /// <summary>What is wrong with some of the saved shortcuts, or null when all work.</summary>
     internal static ShortcutProblem? Of(string key, IReadOnlyList<string> saved, IReadOnlyList<RefusedShortcut> refused)
     {

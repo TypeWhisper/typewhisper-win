@@ -21,10 +21,13 @@ internal sealed class WorkflowShortcutCatalog(ManualWorkflowStore store, IShortc
     {
         try { Apply(store.Read(), () => { }, load: true); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return Error = Loc.T("Workflow shortcuts are unavailable. {0}", ex.Message); }
-        var problems = _active.Values.DistinctBy(workflow => workflow.Id).Select(workflow => (workflow.Name, Problem: ProblemOf(workflow.Id)))
-            .Where(item => item.Problem is not null).Select(item => item.Name + ": " + item.Problem!.Reason).ToArray();
-        return problems.Length == 0 ? null : string.Join("\n", problems);
+        var problems = Problems;
+        return problems.Count == 0 ? null : string.Join("\n", problems.Select(item => item.Name + ": " + item.Problem.Reason));
     }
+
+    /// <summary>What is wrong with the saved shortcuts of workflows, by their names.</summary>
+    internal IReadOnlyList<(string Name, ShortcutProblem Problem)> Problems => [.. _active.Values.DistinctBy(workflow => workflow.Id)
+        .Select(workflow => (workflow.Name, Problem: ProblemOf(workflow.Id)!)).Where(item => item.Problem is not null)];
 
     /// <summary>What is wrong with the saved shortcuts of a workflow, or null when all work.</summary>
     /// <param name="value">The shortcuts it is about, when the user is just changing them.</param>
