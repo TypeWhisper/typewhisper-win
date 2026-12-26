@@ -1,13 +1,17 @@
 using TypeWhisper.Core.Interfaces;
 using TypeWhisper.Core.Models;
+using TypeWhisper.Core.Services.Sync;
 
 namespace TypeWhisper.Presentation;
 
 /// <summary>Persists explicit history edits and deletions using the existing history store.</summary>
 public sealed class HistoryActions(IHistoryService history)
 {
-    /// <summary>Raised with the identities the user explicitly deleted, so History sync can remove them on other devices.</summary>
-    public event Action<IReadOnlyCollection<string>, DateTime>? ExplicitlyDeleted;
+    /// <summary>
+    /// Raised with the entries the user explicitly deleted and the date of each deletion, so History sync can remove them
+    /// on other devices. The date is newer than every change of the entry.
+    /// </summary>
+    public event Action<IReadOnlyDictionary<string, DateTime>>? ExplicitlyDeleted;
 
     /// <summary>Changes only final text, retaining raw text and capture metadata.</summary>
     public async Task<TranscriptionRecord?> EditAsync(string id, string text)
@@ -16,7 +20,7 @@ public sealed class HistoryActions(IHistoryService history)
         await history.EnsureLoadedAsync().ConfigureAwait(false);
         var original = history.Records.FirstOrDefault(record => record.Id == id);
         if (original is null) return null;
-        var updated = original with { FinalText = text, ContentUpdatedAt = DateTime.UtcNow };
+        var updated = original with { FinalText = text, ContentUpdatedAt = ChangeDate.Next(original.ContentUpdatedAt ?? original.Timestamp) };
         return history.TryReplaceRecord(updated) ? updated : null;
     }
 
@@ -31,9 +35,10 @@ public sealed class HistoryActions(IHistoryService history)
         var at = now ?? DateTime.UtcNow;
         var from = completed ? HistoryWorkspace.InboxOpen : HistoryWorkspace.InboxCompleted;
         var updated = history.Records.Where(record => snapshot.Contains(record.Id) && record.InboxState == from)
-            .Select(record => completed
-                ? record with { InboxState = HistoryWorkspace.InboxCompleted, InboxCompletedAt = at, InboxUpdatedAt = at }
-                : record with { InboxState = HistoryWorkspace.InboxOpen, InboxCompletedAt = null, InboxUpdatedAt = at })
+            .Select(record => (Record: record, Changed: ChangeDate.Next(at, record.InboxUpdatedAt ?? record.Timestamp)))
+            .Select(entry => completed
+                ? entry.Record with { InboxState = HistoryWorkspace.InboxCompleted, InboxCompletedAt = at, InboxUpdatedAt = entry.Changed }
+                : entry.Record with { InboxState = HistoryWorkspace.InboxOpen, InboxCompletedAt = null, InboxUpdatedAt = entry.Changed })
             .ToArray();
         if (updated.Length > 0 && !history.TryReplaceRecords(updated))
             throw new IOException(Loc.T("The Inbox change could not be saved. Your history was not changed."));
@@ -44,9 +49,10 @@ public sealed class HistoryActions(IHistoryService history)
     public async Task<bool> DeleteAsync(string id)
     {
         await history.EnsureLoadedAsync().ConfigureAwait(false);
+        var dates = DeletionDates([id]);
         history.DeleteRecord(id);
         var deleted = history.Records.All(record => record.Id != id);
-        if (deleted) ExplicitlyDeleted?.Invoke([id], DateTime.UtcNow);
+        if (deleted) ExplicitlyDeleted?.Invoke(dates);
         return deleted;
     }
 
@@ -55,9 +61,20 @@ public sealed class HistoryActions(IHistoryService history)
     {
         var snapshot = ids.Distinct(StringComparer.Ordinal).ToArray();
         await history.EnsureLoadedAsync().ConfigureAwait(false);
+        var dates = DeletionDates(snapshot);
         var deleted = history.TryDeleteRecords(snapshot);
-        if (deleted) ExplicitlyDeleted?.Invoke(snapshot, DateTime.UtcNow);
+        if (deleted) ExplicitlyDeleted?.Invoke(dates);
         return deleted;
+    }
+
+    private Dictionary<string, DateTime> DeletionDates(string[] ids)
+    {
+        var now = DateTime.UtcNow;
+        var dates = ids.ToDictionary(id => id, _ => ChangeDate.Next(now, null), StringComparer.Ordinal);
+        foreach (var record in history.Records.Where(record => dates.ContainsKey(record.Id)))
+            foreach (var changedAt in new[] { record.Timestamp, record.ContentUpdatedAt, record.InboxUpdatedAt }.OfType<DateTime>())
+                if (ChangeDate.Next(now, changedAt) is var next && next > dates[record.Id]) dates[record.Id] = next;
+        return dates;
     }
 
     /// <summary>Captures all current identities for an explicit clear-history confirmation.</summary>
