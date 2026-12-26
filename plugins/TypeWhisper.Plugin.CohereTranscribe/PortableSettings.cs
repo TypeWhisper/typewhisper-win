@@ -55,7 +55,8 @@ public sealed partial class CohereTranscribePlugin
     [
         new("acceleration", L("Processing device", "Verarbeitungsgerät"),
             L("Transcription and live preview run locally. Choose the processor used when the model next loads.",
-              "Transkription und Live-Vorschau laufen lokal. Wähle den Prozessor für das nächste Laden des Modells."), _accelerationPreference.ToString())
+              "Transkription und Live-Vorschau laufen lokal. Wähle den Prozessor für das nächste Laden des Modells.")
+                + (MissingRuntimeNote() is { } note ? " " + note : ""), _accelerationPreference.ToString())
         {
             Section = PluginSettingsSection.Transcription,
             Choices = [new("Auto", L("Automatic", "Automatisch")), new("Cpu", "CPU"), new("NvidiaCuda", "NVIDIA CUDA"), new("AmdVulkan", "Vulkan")]
