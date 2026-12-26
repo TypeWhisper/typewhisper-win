@@ -76,6 +76,9 @@ public class RuntimeProbePlugin : ITranscriptionEnginePlugin, ILlmProviderPlugin
         _host!.SetSetting("loadCalls", _host.GetSetting<int>("loadCalls") + 1);
         if (_host.GetSetting<bool>("HoldLoad")) await ProcessAsync("", "", "", ct);
         if (_host.GetSetting<bool>("LoadThrows")) throw new IOException("private load error");
+        // A plugin that needs a download the host refuses fails with the host's text.
+        if (_host.GetSetting<string>(PluginHostSettings.ModelDownloadRefusal) is { } refusal && _host.GetSetting<bool>("LoadDownloads"))
+            throw new InvalidOperationException(refusal);
     }
     /// <inheritdoc />
     public Task UnloadModelAsync()

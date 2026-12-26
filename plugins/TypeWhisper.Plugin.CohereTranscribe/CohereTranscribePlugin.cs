@@ -68,7 +68,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.3.2";
+    public string PluginVersion => "1.3.3";
 
     /// <inheritdoc />
     public bool SupportsLocalLivePreview => true;
@@ -155,6 +155,10 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
             ? CreatePendingStatus(_accelerationPreference)
             : _accelerationStatus;
 
+    // Why the host refuses every download now, or null. Hosts that do not know this setting answer null too.
+    private string? DownloadRefusal =>
+        _host?.GetSetting<string>(PluginHostSettings.ModelDownloadRefusal) is { Length: > 0 } refusal ? refusal : null;
+
     /// <summary>
     /// Activates the plugin and prepares its isolated asset storage.
     /// </summary>
@@ -164,7 +168,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         ArgumentNullException.ThrowIfNull(host);
 
         _host = host;
-        _assets ??= new CohereLocalAssetManager(host.PluginAssetDirectory);
+        _assets ??= new CohereLocalAssetManager(host.PluginAssetDirectory, downloadRefusal: () => DownloadRefusal);
         _server ??= new CrispAsrServer(host.Log);
         string? storedToken = null;
         try { storedToken = await host.LoadSecretAsync(HuggingFaceTokenSecretName); }
@@ -236,7 +240,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         ValidateModelId(modelId);
         if (_assets?.IsModelInstalled(modelId) != true) return false;
         var family = GetFamily(modelId);
-        try { return _resolveBackends(_accelerationPreference).Any(backend => _assets.IsRuntimeInstalled(family, backend)); }
+        try { return GetBackendCandidates().Any(backend => _assets.IsRuntimeInstalled(family, backend)); }
         catch (Exception error) when (error is not OutOfMemoryException) { return false; }
     }
 
@@ -279,6 +283,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
             await assets.EnsureModelAsync(modelId, modelProgress, cancellationToken);
 
             Exception? lastError = null;
+            ModelDownloadRefusedException? refused = null;
             foreach (var backend in candidates)
             {
                 try
@@ -301,15 +306,18 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
                 }
                 catch (Exception exception) when (
                     exception is not OperationCanceledException
-                    && _accelerationPreference == TranscriptionAccelerationPreference.Auto)
+                    && (_accelerationPreference == TranscriptionAccelerationPreference.Auto || candidates.Count > 1))
                 {
-                    lastError = exception;
+                    if (exception is ModelDownloadRefusedException refusal) refused = refusal;
+                    else lastError = exception;
                     _host?.Log(
                         PluginLogLevel.Warning,
                         $"{GetBackendDisplayName(backend)} runtime download failed; trying the next local backend: {exception.Message}");
                 }
             }
 
+            if (refused is not null)
+                throw new ModelDownloadRefusedException(refused.Message, lastError);
             throw lastError ?? new InvalidOperationException("No compatible CrispASR runtime is available.");
         }
         catch (OperationCanceledException)
@@ -371,6 +379,8 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         var family = GetFamily(modelId);
         if (!assets.IsModelInstalled(modelId))
         {
+            if (DownloadRefusal is { } refusal)
+                throw new ModelDownloadRefusedException(refusal);
             throw new FileNotFoundException(
                 "Cohere Transcribe model files are not downloaded. Download the model first.");
         }
@@ -389,6 +399,7 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
             catch (Exception error) when (error is not OperationCanceledException)
             { _accelerationStatus = CreateUnavailableStatus(_accelerationPreference, error.Message); throw; }
             Exception? lastError = null;
+            ModelDownloadRefusedException? refused = null;
 
             foreach (var backend in candidates)
             {
@@ -424,16 +435,17 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
                     _accelerationStatus = CreateLoadedStatus(
                         backend,
                         family,
-                        lastError is null
-                            ? null
-                            : $"Automatic fallback after another local backend failed: {lastError.Message}");
+                        (lastError ?? refused) is { } failure
+                            ? $"Automatic fallback after another local backend failed: {failure.Message}"
+                            : null);
                     return;
                 }
                 catch (Exception exception) when (
                     exception is not OperationCanceledException
-                    && _accelerationPreference == TranscriptionAccelerationPreference.Auto)
+                    && (_accelerationPreference == TranscriptionAccelerationPreference.Auto || candidates.Count > 1))
                 {
-                    lastError = exception;
+                    if (exception is ModelDownloadRefusedException refusal) refused = refusal;
+                    else lastError = exception;
                     _loadedModelId = null;
                     await server.StopAsync();
                     _host?.Log(
@@ -454,8 +466,11 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
             _accelerationStatus = new(
                 TranscriptionAccelerationBackend.Cpu,
                 "Local runtime error",
-                lastError?.Message ?? "No compatible CrispASR runtime is available.");
+                refused?.Message ?? lastError?.Message ?? "No compatible CrispASR runtime is available.");
             _loadedModelId = null;
+            // A runtime that could have replaced the failed one is missing; the log names what failed.
+            if (refused is not null)
+                throw new ModelDownloadRefusedException(refused.Message, lastError);
             throw new InvalidOperationException(
                 "Cohere Transcribe could not start with any available local runtime.",
                 lastError);
@@ -781,17 +796,57 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         return true;
     }
 
+    // While the host refuses downloads, the runtime of the chosen graphics card may be missing or damaged for good. Any
+    // other runtime for this PC takes its place then; the saved choice stays and counts again once downloads are allowed.
+    private IReadOnlyList<CrispAsrBackend> GetBackendCandidates()
+    {
+        var candidates = _resolveBackends(_accelerationPreference);
+        return IsGraphicsCardChosen && DownloadRefusal is not null
+            ? candidates.Concat(_resolveBackends(TranscriptionAccelerationPreference.Auto)).Distinct().ToArray()
+            : candidates;
+    }
+
+    private bool IsGraphicsCardChosen =>
+        _accelerationPreference is TranscriptionAccelerationPreference.NvidiaCuda or TranscriptionAccelerationPreference.AmdVulkan;
+
     private IReadOnlyList<CrispAsrBackend> GetPreferredBackendCandidates(
         ICohereLocalAssetManager assets,
         CohereModelFamily family)
     {
-        var candidates = _resolveBackends(_accelerationPreference);
-        return _accelerationPreference == TranscriptionAccelerationPreference.Auto
-            ? candidates
+        var candidates = GetBackendCandidates();
+        if (_accelerationPreference == TranscriptionAccelerationPreference.Auto)
+            return candidates
                 .OrderByDescending(backend => assets.IsRuntimeInstalled(family, backend))
                 .ThenByDescending(backend => assets.CanVerifyRuntimeCache(family, backend))
-                .ToArray()
+                .ToArray();
+        // The chosen device comes first as long as its files are there.
+        return candidates.Count > 1
+            ? candidates.OrderByDescending(backend => assets.CanVerifyRuntimeCache(family, backend)).ToArray()
             : candidates;
+    }
+
+    /// <summary>
+    /// Which device takes the place of the chosen graphics card while the host refuses the missing files, and why; otherwise null.
+    /// </summary>
+    private string? MissingRuntimeNote()
+    {
+        if (!IsGraphicsCardChosen || _assets is not { } assets || _selectedModelId is not { } selected || DownloadRefusal is not { } refusal)
+            return null;
+        try
+        {
+            var family = GetFamily(selected);
+            if (assets.CanVerifyRuntimeCache(family, GetPreferredBackendForStatus(_accelerationPreference)))
+                return null;
+            var used = GetPreferredBackendCandidates(assets, family)[0];
+            if (!assets.CanVerifyRuntimeCache(family, used))
+                return null;
+            return string.Format(System.Globalization.CultureInfo.CurrentCulture,
+                L("Runs on {0}, because the files for the chosen device are missing and are not downloaded. {1}",
+                    "Läuft auf {0}, weil die Dateien für das gewählte Gerät fehlen und nicht heruntergeladen werden. {1}"),
+                used == CrispAsrBackend.Cuda ? "NVIDIA CUDA" : GetBackendDisplayName(used), refusal);
+        }
+        // The driver of the chosen device is missing; loading reports that itself.
+        catch (Exception error) when (error is not OutOfMemoryException) { return null; }
     }
 
     private static CohereModelFamily GetFamily(string modelId) => CohereModelCatalog.Resolve(modelId).Family;

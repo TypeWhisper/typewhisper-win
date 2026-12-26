@@ -20,6 +20,11 @@ internal sealed partial class LocalDictationSession
         return error;
     }
 
+    /// <summary>The device in use and why it is not the graphics card the user chose for the active model; null when it is.</summary>
+    internal string? DeviceInsteadOfChosen => UsesRegistryProvider
+        ? ActiveRegistryProvider is { } provider ? PluginRuntime.DeviceInsteadOfChosen(provider.PluginId) : null
+        : Models.DeviceNote is null ? null : Models.DeviceInUse;
+
     // Parakeet TDT dictations are rescored against the dictionary right after the decode (#577).
     private bool RescoresWithCtc => _taskAtStart == TranscriptionTask.Transcribe && LocalModelIsRescored;
     private bool LocalModelIsRescored => !UsesRegistryProvider && ParakeetModels.IsParakeetTdt(Models.ActiveModelId);

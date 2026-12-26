@@ -253,6 +253,13 @@ internal interface ICohereLocalAssetManager
         CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// The host refuses a download that is needed. The message is exactly the host's text, so the host can tell this from
+/// other failures. No I/O error, because those are retried and may discard files.
+/// </summary>
+internal sealed class ModelDownloadRefusedException(string refusal, Exception? cause = null)
+    : InvalidOperationException(refusal, cause);
+
 internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDisposable
 {
     private const int DefaultDownloadChunkSizeBytes = 16 * 1024 * 1024;
@@ -363,6 +370,7 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
     private readonly TimeSpan _downloadRetryDelay;
     private readonly Func<string, long?>? _availableBytes;
     private readonly string _vcRuntimeDirectory;
+    private readonly Func<string?>? _downloadRefusal;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private string? _huggingFaceToken;
 
@@ -374,7 +382,8 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         int maxDownloadAttempts = DefaultMaxDownloadAttempts,
         TimeSpan? downloadRetryDelay = null,
         Func<string, long?>? availableBytes = null,
-        string? vcRuntimeDirectory = null)
+        string? vcRuntimeDirectory = null,
+        Func<string?>? downloadRefusal = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(assetRoot);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(downloadChunkSizeBytes);
@@ -397,9 +406,17 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         _downloadRetryDelay = retryDelay;
         _availableBytes = availableBytes;
         _vcRuntimeDirectory = vcRuntimeDirectory ?? DefaultVcRuntimeDirectory;
+        _downloadRefusal = downloadRefusal;
 
         if (!_httpClient.DefaultRequestHeaders.UserAgent.Any())
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd("TypeWhisper-CohereTranscribe/1.0");
+    }
+
+    // Asked before each step that downloads or discards something, because the host may refuse at any time.
+    private void ThrowIfDownloadRefused()
+    {
+        if (_downloadRefusal?.Invoke() is { } refusal)
+            throw new ModelDownloadRefusedException(refusal);
     }
 
     public void SetHuggingFaceToken(string? token)
@@ -486,11 +503,14 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
             var targets = GetModelTargets(modelId);
 
             // Partial .download files are kept for resuming, so only the bytes still missing need free space.
-            ModelStorageSpace.EnsureAvailable(
-                Path.GetDirectoryName(paths.ModelPath)!,
-                targets.Sum(target => RemainingTransferBytes(target.Artifact, target.Path)),
-                model.DisplayName,
-                _availableBytes);
+            if (_downloadRefusal?.Invoke() is null)
+            {
+                ModelStorageSpace.EnsureAvailable(
+                    Path.GetDirectoryName(paths.ModelPath)!,
+                    targets.Sum(target => RemainingTransferBytes(target.Artifact, target.Path)),
+                    model.DisplayName,
+                    _availableBytes);
+            }
 
             long completed = 0;
             foreach (var target in targets)
@@ -581,6 +601,8 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
                 return;
             }
 
+            // While the host refuses downloads, damaged files stay as they are: they could not be replaced.
+            ThrowIfDownloadRefused();
             var runtimeParent = Path.GetDirectoryName(runtimeDirectory)
                 ?? throw new InvalidOperationException("CrispASR runtime directory has no parent.");
             Directory.CreateDirectory(runtimeParent);
@@ -802,18 +824,19 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         }
     }
 
-    private async Task EnsureArtifactAsync(
+    internal async Task EnsureArtifactAsync(
         RemoteArtifact artifact,
         string destinationPath,
         IProgress<ArtifactTransferProgress>? progress,
         CancellationToken cancellationToken)
     {
-        if (await TryAdoptExistingArtifactAsync(artifact, destinationPath, cancellationToken))
+        if (await TryAdoptExistingArtifactAsync(artifact, destinationPath, _downloadRefusal?.Invoke() is null, cancellationToken))
         {
             progress?.Report(new ArtifactTransferProgress(artifact.SizeBytes, artifact.SizeBytes));
             return;
         }
 
+        ThrowIfDownloadRefused();
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
         var temporaryPath = $"{destinationPath}.download";
         EnsurePathWithinAssetRoot(destinationPath);
@@ -846,6 +869,7 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         if (artifact.SizeBytes <= 0 || artifact.Sha256.Length != 64 || !artifact.Sha256.All(char.IsAsciiHexDigit))
             throw new InvalidDataException($"No verified download is defined for {artifact.FileName}.");
 
+        ThrowIfDownloadRefused();
         Directory.CreateDirectory(Path.GetDirectoryName(destinationPath)!);
 
         var existingLength = File.Exists(destinationPath)
@@ -936,6 +960,7 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         IProgress<ArtifactTransferProgress>? progress,
         CancellationToken cancellationToken)
     {
+        ThrowIfDownloadRefused();
         var useRange = rangeStart > 0 || artifact.SizeBytes > _downloadChunkSizeBytes;
         var expectedBytes = rangeEnd - rangeStart + 1;
 
@@ -1006,6 +1031,8 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
 
         while (written < expectedBytes)
         {
+            // Ends a running download too; what has arrived stays for a later one.
+            ThrowIfDownloadRefused();
             var bytesToRead = (int)Math.Min(buffer.Length, expectedBytes - written);
             var read = await source.ReadAsync(
                 buffer.AsMemory(0, bytesToRead),
@@ -1124,6 +1151,7 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
     private static async Task<bool> TryAdoptExistingArtifactAsync(
         RemoteArtifact artifact,
         string destinationPath,
+        bool removeStaleMarker,
         CancellationToken cancellationToken)
     {
         var file = new FileInfo(destinationPath);
@@ -1134,7 +1162,8 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         var actualHash = await ComputeSha256Async(destinationPath, cancellationToken);
         if (!string.Equals(actualHash, artifact.Sha256, StringComparison.OrdinalIgnoreCase))
         {
-            TryDeleteFile(GetArtifactMarkerPath(destinationPath));
+            if (removeStaleMarker)
+                TryDeleteFile(GetArtifactMarkerPath(destinationPath));
             return false;
         }
 

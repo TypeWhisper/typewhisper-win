@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Channels;
+using TypeWhisper.Core.Models;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Models;
 
@@ -66,7 +67,7 @@ public static class TranscriptionWorkerServer
             }).ConfigureAwait(false);
             return ExitEngineUnavailable;
         }
-        var session = new Session(engine, connection, options.HeartbeatInterval);
+        var session = new Session(engine, connection, options.HeartbeatInterval, services);
         // Announcing the beat lets the host arm its inactivity watchdog only for a worker that will beat.
         await connection.SendAsync(new()
         {
@@ -132,7 +133,8 @@ public static class TranscriptionWorkerServer
         });
     }
 
-    private sealed class Session(IPcmTranscriptionEnginePlugin engine, Connection connection, TimeSpan? heartbeatInterval)
+    private sealed class Session(IPcmTranscriptionEnginePlugin engine, Connection connection, TimeSpan? heartbeatInterval,
+        TranscriptionWorkerHostServices services)
     {
         private readonly Channel<(TranscriptionWorkerMessage Message, byte[] Payload)> _requests =
             Channel.CreateUnbounded<(TranscriptionWorkerMessage, byte[])>(new() { SingleReader = true, SingleWriter = true });
@@ -226,16 +228,15 @@ public static class TranscriptionWorkerServer
 
         private async Task<TranscriptionWorkerResult?> ExecuteAsync(TranscriptionWorkerMessage message, byte[] payload, CancellationToken ct)
         {
+            services.ModelDownloadRefusal = message.ModelDownloadRefusal;
             switch (message.Command)
             {
                 case TranscriptionWorkerCommands.Load:
                     var modelId = message.ModelId ?? throw new ArgumentException("A model is required.");
-                    _loadedModelId = null;
-                    await engine.LoadModelAsync(modelId, ct).ConfigureAwait(false);
-                    _loadedModelId = modelId;
+                    await LoadAsync(modelId, message.ModelDownloadRefusal, ct).ConfigureAwait(false);
                     return null;
                 case TranscriptionWorkerCommands.Transcribe:
-                    await EnsureModelAsync(message.ModelId, ct).ConfigureAwait(false);
+                    await EnsureModelAsync(message.ModelId, message.ModelDownloadRefusal, ct).ConfigureAwait(false);
                     // The engine reads the host's purpose of the request, as it would in the app.
                     using (TranscriptionRequestContext.Begin(message.Purpose == TranscriptionWorkerPurposes.Dictation
                         ? TranscriptionPurpose.Dictation : TranscriptionPurpose.Verbatim))
@@ -261,16 +262,22 @@ public static class TranscriptionWorkerServer
 
         // A restarted worker starts without a model. Each request names the host's selection, so it
         // loads and selects exactly that model; plugins without a selection report their own error.
-        private async Task EnsureModelAsync(string? modelId, CancellationToken ct)
+        private async Task EnsureModelAsync(string? modelId, string? downloadRefusal, CancellationToken ct)
         {
             if (modelId is null) return;
-            if (_loadedModelId != modelId)
-            {
-                _loadedModelId = null;
-                await engine.LoadModelAsync(modelId, ct).ConfigureAwait(false);
-                _loadedModelId = modelId;
-            }
+            if (_loadedModelId != modelId) await LoadAsync(modelId, downloadRefusal, ct).ConfigureAwait(false);
             if (engine.SelectedModelId != modelId) await engine.SelectModelAsync(modelId, ct).ConfigureAwait(false);
+        }
+
+        // Engines may download files the device misses while they load. Where downloads are refused, a model without
+        // all files for this worker's device is not loaded at all.
+        private async Task LoadAsync(string modelId, string? downloadRefusal, CancellationToken ct)
+        {
+            _loadedModelId = null;
+            if (downloadRefusal is not null && engine.SupportsModelDownload && !engine.IsModelDownloaded(modelId))
+                throw new ManagedPolicyDeniedException("model-download", downloadRefusal);
+            await engine.LoadModelAsync(modelId, ct).ConfigureAwait(false);
+            _loadedModelId = modelId;
         }
 
         private static float[] ToSamples(byte[] payload)
@@ -329,6 +336,8 @@ internal sealed class TranscriptionWorkerHostServices(string dataDirectory, stri
 {
     private readonly object _sync = new();
     private readonly Dictionary<string, JsonElement> _settings = ReadSettings(Path.Combine(dataDirectory, "settings.json"));
+    // The host's answer for the request that runs now; the worker reads no policy itself.
+    internal volatile string? ModelDownloadRefusal;
     public string PluginDataDirectory { get; } = Path.GetFullPath(dataDirectory);
     public string PluginAssetDirectory { get; } = Path.GetFullPath(assetDirectory);
     public bool AllowLegacyDataMigration => false;
@@ -339,10 +348,12 @@ internal sealed class TranscriptionWorkerHostServices(string dataDirectory, stri
     public void NotifyCapabilitiesChanged() { }
     public T? GetSetting<T>(string key)
     {
+        if (key == PluginHostSettings.ModelDownloadRefusal) return ModelDownloadRefusal is T refusal ? refusal : default;
         lock (_sync) return _settings.TryGetValue(key, out var value) ? value.Deserialize<T>() : default;
     }
     public void SetSetting<T>(string key, T value)
     {
+        if (key == PluginHostSettings.ModelDownloadRefusal) throw new ArgumentException("This setting name is reserved for the host.", nameof(key));
         lock (_sync) _settings[key] = JsonSerializer.SerializeToElement(value);
     }
     public Task StoreSecretAsync(string key, string value) => throw new NotSupportedException("The transcription worker has no secret storage.");

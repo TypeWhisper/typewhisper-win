@@ -74,14 +74,21 @@ public sealed class WorkerProbePlugin : IPcmTranscriptionEnginePlugin, ITranscri
         return Task.CompletedTask;
     }
     /// <inheritdoc />
-    public bool IsModelDownloaded(string modelId) => true;
+    public bool IsModelDownloaded(string modelId) => _host?.GetSetting<string>("MissingFor") != _acceleration.ToString();
     /// <inheritdoc />
     public Task LoadModelAsync(string modelId, CancellationToken ct)
     {
         if (_host!.GetSetting<bool>("CrashOnLoad")) Environment.FailFast("Worker fixture load crash");
+        if (!IsModelDownloaded(modelId)) return DownloadAsync(ct);
         _host.Log(PluginLogLevel.Info, "loaded " + modelId + " in " + Environment.ProcessId);
         _loaded = modelId;
         return Task.CompletedTask;
+    }
+    // Stands for an engine that fetches a device's missing files while it loads; it never finishes.
+    private Task DownloadAsync(CancellationToken ct)
+    {
+        _host!.Log(PluginLogLevel.Info, "downloading for " + _acceleration);
+        return Task.Delay(Timeout.Infinite, ct);
     }
     /// <inheritdoc />
     public Task<PluginTranscriptionResult> TranscribeAsync(byte[] wavAudio, string? language, bool translate, string? prompt, CancellationToken ct) =>
@@ -137,7 +144,7 @@ public sealed class WorkerProbePlugin : IPcmTranscriptionEnginePlugin, ITranscri
                 if (!File.Exists(frozen)) { File.WriteAllText(frozen, ""); await Task.Run(Freeze); }
                 break;
         }
-        return new($"pid={Environment.ProcessId};model={_loaded};selected={SelectedModelId};asyncSelects={_host!.GetSetting<int>("asyncSelectCalls")};accel={_acceleration};length={length};detail={detail};prompt={prompt};purpose={TranscriptionRequestContext.Purpose}", language, 1)
+        return new($"pid={Environment.ProcessId};model={_loaded};selected={SelectedModelId};asyncSelects={_host!.GetSetting<int>("asyncSelectCalls")};accel={_acceleration};length={length};detail={detail};prompt={prompt};purpose={TranscriptionRequestContext.Purpose};refusal={_host.GetSetting<string>(PluginHostSettings.ModelDownloadRefusal)}", language, 1)
         {
             TokenTimings = [new VocabularyTokenTiming("probe", 0.25, 0.5)],
             Segments = [new PluginTranscriptionSegment("probe", 0, 1) { NoSpeechProbability = 0.25f }]

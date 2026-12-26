@@ -4,6 +4,7 @@
   "Incomplete downloads removed.": "Незавершённые скачивания удалены.",
   "Processing device": "Устройство обработки",
   "Transcription and live preview run locally. Choose the processor used when the model next loads.": "Транскрипция и живой предпросмотр выполняются локально. Выберите процессор, который будет использоваться при следующей загрузке модели.",
+  "Runs on {0}, because the files for the chosen device are missing and are not downloaded. {1}": "Используется {0}: файлы для выбранного устройства отсутствуют и не скачиваются. {1}",
   "Automatic": "Автоматически",
   "Remove Hugging Face token": "Удалить токен Hugging Face",
   "Model downloads continue without a token.": "Скачивание моделей продолжится и без токена.",
