@@ -1,3 +1,4 @@
+using TypeWhisper.Core.Models;
 using TypeWhisper.PluginHost;
 using TypeWhisper.PluginSDK;
 
@@ -34,6 +35,11 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
     // False after an idle release; the session stays enabled and loads the model again when it is needed.
     internal bool Loaded => _session.Loaded;
     internal string? Error { get; private set; }
+    /// <summary>Set by the host: why the organization refuses the boosting files, or null. Absent in tests.</summary>
+    internal static Func<string?>? ModelDownloadRefusal { get; set; }
+    // Whether the load that runs now may fetch the files; the plugin does that inside its activation.
+    private volatile bool _loadMayDownload;
+    private readonly InstalledBoostingFiles _installedFiles = new();
     // Raised off the UI thread when a released model could not load again for a rescoring.
     internal event Action<Exception>? LoadFailed;
 
@@ -50,12 +56,66 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
             if (_uiContext is not null) _uiContext.Post(_ => Publish(), null);
             else Publish();
         });
-        _session = new(ct => load is not null ? load(_host) : VocabularyPluginLease.LoadAsync(
-            packageDirectory?.Invoke() ?? Path.Combine(AppContext.BaseDirectory, "Plugins", PluginId), _host, HostVersion, ct), idlePolicy);
+        _session = new(ct => LoadAsync(services => load is not null ? load(services) : VocabularyPluginLease.LoadAsync(
+            packageDirectory?.Invoke() ?? Path.Combine(AppContext.BaseDirectory, "Plugins", PluginId), services, HostVersion, ct), ct), idlePolicy);
         // The journal shows whether the model was in memory when a dictation was rescored.
-        _session.Changed += () => Trace("model " + (_session.Loaded ? "loaded" : "released"));
-        _session.LoadFailed += ex => { Trace("model load-failed error=" + ex.GetType().Name); LoadFailed?.Invoke(ex); };
+        _session.Changed += () =>
+        {
+            Trace("model " + (_session.Loaded ? "loaded" : "released"));
+            if (_session.Loaded && !Busy && Error is not null) Publish(null);
+        };
+        _session.LoadFailed += ex =>
+        {
+            Trace("model load-failed error=" + ex.GetType().Name);
+            LoadFailed?.Invoke(ex);
+            if (ex is ManagedPolicyDeniedException && !Busy) Publish(Unavailable(ex.Message));
+        };
+        void Publish(string? error)
+        {
+            Error = error;
+            if (_uiContext is not null) _uiContext.Post(_ => Changed?.Invoke(), null);
+            else Changed?.Invoke();
+        }
     }
+
+    // The plugin downloads missing or damaged files while it activates, unless it is told which folder to use. While the
+    // organization refuses downloads it is told to use the installed files, or it does not load at all. It does not check
+    // a folder it was told, so the host does.
+    private async Task<IVocabularyPluginLease> LoadAsync(Func<IPluginHostServices, Task<IVocabularyPluginLease>> load, CancellationToken ct)
+    {
+        // Set before the rule is read, so a refusal that arrives in between still stops this load.
+        _loadMayDownload = true;
+        try
+        {
+            if (ModelDownloadRefusal?.Invoke() is not { } refused || _host.GetSetting<string>(ModelDirectorySetting) is not null) return await load(_host);
+            _loadMayDownload = false;
+            var installed = Path.Combine(_host.PluginAssetDirectory, "model");
+            if (!await _installedFiles.AreIntactAsync(installed, ct).ConfigureAwait(false))
+                throw new ManagedPolicyDeniedException("model-download", refused);
+            return await load(new InstalledFilesHost(_host, installed));
+        }
+        finally { _loadMayDownload = false; }
+    }
+
+    /// <summary>
+    /// Ends a load that may be downloading files once the organization refuses them, and waits until it ended. The
+    /// add-on is off then; the policy pass enables it again, now without a download.
+    /// </summary>
+    internal async Task StopRefusedDownloadAsync()
+    {
+        if (!_loadMayDownload || ModelDownloadRefusal?.Invoke() is null) return;
+        RequestCancelActivation();
+        await _settingsGate.WaitAsync();
+        _settingsGate.Release();
+    }
+
+    // Where downloads are refused, trying again meets the same refusal, so no text offers it.
+    private static string Unavailable(string reason) => ModelDownloadRefusal?.Invoke() is { } refused
+        ? Loc.T("Dictionary boosting unavailable: {0}", reason.Contains(refused, StringComparison.Ordinal) ? reason : reason + " " + refused)
+        : Loc.T("Dictionary boosting unavailable: {0} Choose Retry setup to try again.", reason);
+    private static string Canceled() => ModelDownloadRefusal?.Invoke() is { } refused
+        ? Loc.T("Dictionary boosting unavailable: {0}", refused)
+        : Loc.T("Dictionary boosting setup was canceled. Choose Retry setup in plugin settings.");
     internal void Trace(string message) => _diagnostics.Write(message);
 
     // A model released after inactivity loads while the user speaks instead of at the final rescoring.
@@ -98,11 +158,11 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
             return Error = null;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) when (activation.IsCancellationRequested) { return Error = Loc.T("Dictionary boosting setup was canceled. Choose Retry setup in plugin settings."); }
+        catch (OperationCanceledException) when (activation.IsCancellationRequested) { return Error = Canceled(); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             await _session.SetEnabledAsync(false);
-            return Error = Loc.T("Dictionary boosting unavailable: {0} Choose Retry setup to try again.", ex.Message);
+            return Error = Unavailable(ex.Message);
         }
         finally
         {
@@ -128,9 +188,9 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
             if (failure is not null)
             {
                 await _session.SetEnabledAsync(false);
-                Error = Loc.T("Dictionary boosting unavailable: {0} Choose Retry setup to try again.", failure.Message);
+                Error = Unavailable(failure.Message);
             }
-            else if (!Enabled) Error = Loc.T("Dictionary boosting setup was canceled. Choose Retry setup in plugin settings.");
+            else if (!Enabled) Error = Canceled();
         }
         finally { _session.LoadFailed -= Failed; _settingsGate.Release(); Busy = false; Status = null; Changed?.Invoke(); }
     }
@@ -167,6 +227,28 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
             return timing with { StartSeconds = Math.Min(timing.StartSeconds, audioSeconds - minimumTokenSeconds), EndSeconds = audioSeconds };
         }).ToArray();
     }
+    private const string ModelDirectorySetting = "ModelDirectory";
+
+    // Answers the folder for this load only; the setting itself stays the user's.
+    private sealed class InstalledFilesHost(IPluginHostServices inner, string directory) : IPluginHostServices
+    {
+        public T? GetSetting<T>(string key) => key == ModelDirectorySetting ? directory is T value ? value : default : inner.GetSetting<T>(key);
+        public void SetSetting<T>(string key, T value) => inner.SetSetting(key, value);
+        public Task StoreSecretAsync(string key, string value) => inner.StoreSecretAsync(key, value);
+        public Task<string?> LoadSecretAsync(string key) => inner.LoadSecretAsync(key);
+        public Task DeleteSecretAsync(string key) => inner.DeleteSecretAsync(key);
+        public string PluginDataDirectory => inner.PluginDataDirectory;
+        public string PluginAssetDirectory => inner.PluginAssetDirectory;
+        public bool AllowLegacyDataMigration => inner.AllowLegacyDataMigration;
+        public string? ActiveAppProcessName => inner.ActiveAppProcessName;
+        public string? ActiveAppName => inner.ActiveAppName;
+        public IPluginEventBus EventBus => inner.EventBus;
+        public IReadOnlyList<string> AvailableProfileNames => inner.AvailableProfileNames;
+        public void Log(TypeWhisper.PluginSDK.Models.PluginLogLevel level, string message) => inner.Log(level, message);
+        public void NotifyCapabilitiesChanged() => inner.NotifyCapabilitiesChanged();
+        public IPluginLocalization Localization => inner.Localization;
+    }
+
     private static async Task ObserveCancellationAsync(Task callbacks)
     {
         try { await callbacks.ConfigureAwait(false); }

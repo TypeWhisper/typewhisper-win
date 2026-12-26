@@ -14,7 +14,7 @@ public sealed class LocalStartLoadTests : IAsyncLifetime
 {
     private const string Parakeet = LocalTranscriptionPlugin.ModelId;
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(20);
-    private static readonly AsyncLocal<StrongBox<string?>?> Refused = new();
+    internal static readonly AsyncLocal<StrongBox<string?>?> Refused = new();
     private readonly string _root = Path.Combine(Path.GetTempPath(), "start-load-" + Guid.NewGuid());
     private readonly Mock<IPcmTranscriptionEnginePlugin> _engine = new();
     private readonly TaskCompletionSource _load = new(TaskCreationOptions.RunContinuationsAsynchronously);
