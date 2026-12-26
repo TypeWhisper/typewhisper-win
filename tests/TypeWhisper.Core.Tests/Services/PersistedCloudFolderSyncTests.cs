@@ -60,6 +60,40 @@ public sealed class PersistedCloudFolderSyncTests : IDisposable
         Assert.Equal(0, repeated.MutationsApplied);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CorrectionWithoutAModeStaysApartFromTheRegexInTheProfile(bool regexEnabled)
+    {
+        var a = Client("a");
+        var time = DateTime.UtcNow.AddHours(-1);
+        var regex = Word(@"\d", time) with { EntryType = DictionaryEntryType.Correction, Replacement = "regex",
+            IsRegex = true, IsEnabled = regexEnabled, CtcMinSimilarity = null };
+        Write("a", "dictionary.json", new[] { regex });
+        await a.SyncAsync(() => true);
+
+        var peerFolder = Path.Combine(CloudFolderSyncEngine.PackagePath(Folder), "ops", "peer");
+        Directory.CreateDirectory(peerFolder);
+        var created = time.AddMinutes(1);
+        var incoming = new UserDataSyncDictionaryEntry(UserDataSyncDictionaryEntryType.Correction, @"\d", "literal", false, true, created, created)
+            { IsRegexFieldPresent = false };
+        File.WriteAllText(Path.Combine(peerFolder, "correction.json"), CloudFolderSyncJson.Serialize(CloudFolderSyncOperation.UpsertDictionary(
+            incoming, UserDataSyncIdentity.DictionaryItemId(incoming.EntryType, incoming.Original), "peer")));
+        await a.SyncAsync(() => true);
+
+        var entries = Read<DictionaryEntry[]>("a", "dictionary.json");
+        Assert.Multiple(
+            () => Assert.Equal(regex, Assert.Single(entries, entry => entry.IsRegex)),
+            () => Assert.Equal(("literal", true), Assert.Single(entries.Where(entry => !entry.IsRegex)
+                .Select(entry => (entry.Replacement, entry.IsEnabled)))));
+        Assert.Equal(1, (await a.SyncAsync(() => true)).OperationsWritten);
+        Assert.Equal(0, (await a.SyncAsync(() => true)).OperationsWritten);
+        var published = Directory.GetFiles(Path.Combine(CloudFolderSyncEngine.PackagePath(Folder), "ops", a.Preferences.State!.DeviceId), "*.json")
+            .Select(File.ReadAllText).ToArray();
+        Assert.Equal(2, published.Length);
+        Assert.Single(published, json => json.Contains("\"isRegex\": false") && json.Contains("\"replacement\": \"literal\""));
+    }
+
     [Fact]
     public async Task UpdateWithoutSimilarityKeepsTheOneInTheProfile()
     {

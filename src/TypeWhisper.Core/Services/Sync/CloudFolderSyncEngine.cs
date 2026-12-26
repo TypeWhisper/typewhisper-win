@@ -702,6 +702,14 @@ public static partial class CloudFolderSyncEngine
             foreach (var id in windowsIds) legacyIds.AddWindowsAlias(id, target);
         }
         foreach (var record in local.Values) Remember(record);
+        // Only Windows before 1.2.0 sent regex corrections as version 1. Devices without regex support stored those as
+        // literals and keep the creation date when the entry is edited there. Without such a file, a correction that
+        // omits its mode is a literal of its own, such as one created on an iPhone.
+        var legacyRegexes = operations
+            .Where(operation => operation.SchemaVersion == 1 && operation.Kind == CloudFolderSyncOperationKind.Upsert &&
+                operation.Collection == UserDataSyncCollection.Dictionary &&
+                operation.Dictionary is { EntryType: UserDataSyncDictionaryEntryType.Correction, IsRegex: true })
+            .ToLookup(operation => operation.Dictionary!.Original, operation => operation.Dictionary!.CreatedAt, StringComparer.Ordinal);
         CloudFolderSyncOperation PreserveLegacyRegexMode(CloudFolderSyncOperation operation)
         {
             // Resolve omitted mode before validation: a space-only pattern is valid
@@ -710,6 +718,7 @@ public static partial class CloudFolderSyncEngine
                 operation.Collection == UserDataSyncCollection.Dictionary &&
                 operation.Dictionary is { EntryType: UserDataSyncDictionaryEntryType.Correction, IsRegexFieldPresent: false } legacy &&
                 !string.IsNullOrEmpty(legacy.Original) &&
+                legacyRegexes[legacy.Original].Any(createdAt => IsSameCreationDate(createdAt, legacy.CreatedAt)) &&
                 !local.ContainsKey(UserDataSyncIdentity.DictionaryItemId(legacy.EntryType, legacy.Original)) && local.Values.Any(record =>
                     record.Dictionary is { EntryType: UserDataSyncDictionaryEntryType.Correction, IsRegex: true } known &&
                     string.Equals(known.Original, legacy.Original, StringComparison.Ordinal)))
@@ -744,6 +753,10 @@ public static partial class CloudFolderSyncEngine
             (operation.ItemId.StartsWith(UserDataSyncIdentity.RegexCorrectionPrefix, StringComparison.Ordinal) || !local.ContainsKey(operation.ItemId))
                 ? operation with { ItemId = legacyIds.Resolve(operation.ItemId) } : operation).ToArray();
     }
+
+    // Devices can round the creation date of an entry they send back, by up to a second.
+    private static bool IsSameCreationDate(DateTime first, DateTime second) =>
+        (CloudFolderSyncTime.Round(first) - CloudFolderSyncTime.Round(second)).Duration() <= TimeSpan.FromSeconds(1);
 
     // The items that the IDs of schema 1 deletions stand for.
     private sealed class LegacyItemIds
