@@ -50,6 +50,31 @@ public sealed class ModelTextsTests : IDisposable
     }
 
     [Fact]
+    public void ADownloadDoesNotReplaceTheModelThePluginOffers()
+    {
+        Assert.False(ModelTexts.LoadsAfterDownload("b", ["a"]));
+        // The first one is loaded, so it can be used at once.
+        Assert.True(ModelTexts.LoadsAfterDownload("b", []));
+        Assert.True(ModelTexts.LoadsAfterDownload("b", ["b"]));
+    }
+
+    [Theory]
+    [InlineData(true, true, ModelState.InUse)]
+    [InlineData(true, false, ModelState.Ready)]
+    [InlineData(false, true, ModelState.Ready)]
+    public void OnlyAModelThatIsOfferedIsInUse(bool chosen, bool offered, object state) => Assert.Equal((ModelState)state, ModelTexts.Standing(chosen, offered));
+
+    [Fact]
+    public void AChosenModelThatCannotWriteSaysWhy()
+    {
+        Assert.Equal("Gemma is downloaded. Load it to use it in a workflow.", ModelTexts.NotOffered("Gemma", true, false));
+        Assert.Equal("The selected provider is unavailable.", ModelTexts.NotOffered(null, false, false));
+        Assert.Equal("This model is no longer available. Refresh its provider settings.", ModelTexts.NotOffered(null, false, true));
+        // Removed by the user.
+        Assert.Null(ModelTexts.NotOffered(null, true, false));
+    }
+
+    [Fact]
     public void ADownloadedModelThatDoesNotLoadSaysWhy()
     {
         Assert.Equal("Gemma could not be loaded: Not enough memory.", ModelTexts.NotLoaded("llm", "q4", "Gemma", ("llm", "q4", false, "Gemma could not be loaded: Not enough memory.")));

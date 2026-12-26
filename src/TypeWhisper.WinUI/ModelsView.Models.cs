@@ -72,7 +72,7 @@ internal sealed partial class ModelsView
                     var busy = download.IsBusy && _session.ActiveRegistryModelDownload is { } active && active.SelectionId == model.SelectionId && active.ModelId == model.ModelId;
                     var selected = _session.IsRegistryModelSelected(model);
                     var state = busy ? download.IsRemoval ? ModelState.Removing : ModelState.Downloading
-                        : selected && registered.Ready ? LoadsModel && _working is null ? ModelState.Loading : ModelState.InUse : (ModelState?)null;
+                        : selected && registered.Ready && (model.Downloaded || !model.SupportsDownload) ? LoadsModel && _working is null ? ModelState.Loading : ModelState.InUse : (ModelState?)null;
                     var info = registered.Models.FirstOrDefault(item => item.Id == model.ModelId) ?? new PluginModelInfo(model.ModelId, model.DisplayName) { SizeDescription = model.SizeDescription };
                     return Speech(provider, locality, info, model.Downloaded || !model.SupportsDownload, state, busy ? download.Progress : null,
                         model.Requirements.Any(item => item is { IsRequired: true, IsSatisfied: false }), refusal) with
@@ -82,10 +82,11 @@ internal sealed partial class ModelsView
             }
             // A service has one row. Which of its models is used says the line below the name.
             var key = "speech:" + provider.Id;
-            var inUse = provider.Id == _session.ActiveProviderId && provider.Ready;
+            // The sentence names the model, so without a known one nothing is in use.
+            var standing = ModelTexts.Standing(provider.Id == _session.ActiveProviderId, provider.SelectedModelId is { } used && provider.Models.Any(model => model.Ready && model.IsNamed(used)));
             entries.Add(new(key, provider.Id, provider.PluginId, null, provider.Name, provider.Name,
                 new(true, locality, Model: provider.Ready ? provider.Models.FirstOrDefault(model => model.Id == provider.PreferredModelId)?.Name : null),
-                provider.Refusal is not null ? ModelState.Refused : _working is { } work && work.Key == key ? work.State : inUse ? ModelState.InUse : provider.Ready ? ModelState.Ready : Setup(provider.PluginId))
+                provider.Refusal is not null ? ModelState.Refused : _working is { } work && work.Key == key ? work.State : provider.Ready ? standing : Setup(provider.PluginId))
             { Note = provider.Refusal ?? _notes.GetValueOrDefault(key) });
         }
         return entries;
@@ -117,7 +118,7 @@ internal sealed partial class ModelsView
         var reason = LocalDictationSession.TranscriptionSelectionLocked ? _session.SelectionLockReason() ?? Loc.T("Managed by your organization") : null;
         if (!_session.IsReady && LoadsModel) return ([new(Loc.T("Getting ready…"), SentencePart.Plain)], reason);
         var provider = _session.IsReady ? _session.DictationProviders.FirstOrDefault(item => item.Id == _session.ActiveProviderId) : null;
-        var model = provider?.Models.FirstOrDefault(item => item.Id == _session.ActiveModelId)?.Name;
+        var model = _session.ActiveModelId is { } active ? provider?.Models.FirstOrDefault(item => item.IsNamed(active))?.Name : null;
         var languages = _session.AcceptsLanguageHints ? _session.SelectedLanguages : _session.Language == "auto" ? [] : [_session.Language];
         return (ModelTexts.Speech(provider is null || model is null ? null : Full(SpeechName(provider, _session.ActiveModelId!, model), provider.Name, provider.Cloud), provider is null ? ContentLocality.Unknown : LocalityOf(provider, Registered(provider)),
             [.. languages.Select(SpokenLanguageEditor.LanguageName)]), reason);
@@ -140,6 +141,26 @@ internal sealed partial class ModelsView
 
     private string TextName(PortableLlmProvider provider, string id, string name) =>
         ModelTexts.Name(id, name, KnownTextModels(provider).Select(model => (model.Id, model.DisplayName)));
+
+    // A plugin offers only the model it has loaded, or loads again by itself. Workflows can use no other one.
+    private static bool Offers(PortableLlmProvider provider, string modelId) => provider.Ready && provider.Models.Any(model => model.Id == modelId);
+
+    // The chosen model with its provider while workflows can use it.
+    private (WorkflowLlmSelection Chosen, PortableLlmProvider Provider)? Writer()
+    {
+        var chosen = ReadDefault();
+        return chosen is not null && _session.LlmProviders.FirstOrDefault(item => item.SelectionId == chosen.Provider) is { } provider
+            && _session.PluginRuntime.LlmRefusal(provider.SelectionId) is null && Offers(provider, chosen.Model) ? (chosen, provider) : null;
+    }
+
+    // Why the chosen model does not write.
+    private string? TextIssue()
+    {
+        if (Writer() is not null || _working is not null || _session.LocalLlmLoad is { Loading: true } || ReadDefault() is not { } chosen
+            || _session.LlmProviders.FirstOrDefault(item => item.SelectionId == chosen.Provider) is not { } provider) return null;
+        return _session.PluginRuntime.LlmRefusal(provider.SelectionId) ?? ModelTexts.NotOffered(
+            provider.LoadableModels.FirstOrDefault(model => model.Id == chosen.Model) is { } model ? TextName(provider, model.Id, model.DisplayName) : null, provider.ManagesLocalModels, provider.Ready);
+    }
 
     private List<ModelEntry> TextEntries()
     {
@@ -168,15 +189,16 @@ internal sealed partial class ModelsView
                         new(false, provider.Locality, 0, model.SizeDescription, model.IsRecommended),
                         why is not null ? ModelState.Refused : downloading ? ModelState.Downloading
                             : _working is { } work && work.Key == key ? work.State : load?.PluginId == provider.PluginId && load.ModelId == model.Id ? ModelState.Loading
-                            : !here ? ModelState.Available : isChosen && chosen!.Model == model.Id ? ModelState.InUse : ModelState.Ready)
+                            : !here ? ModelState.Available : ModelTexts.Standing(isChosen && chosen!.Model == model.Id, Offers(provider, model.Id)))
                     { Progress = downloading ? download.Progress : null, Note = why ?? _notes.GetValueOrDefault(key), CanRemove = here };
                 }));
                 continue;
             }
             var row = "text:" + provider.SelectionId;
+            var writes = isChosen && Offers(provider, chosen!.Model);
             entries.Add(new(row, provider.SelectionId, provider.PluginId, null, provider.Name, provider.Name,
-                new(false, provider.Locality, Model: isChosen && provider.Ready ? provider.Models.FirstOrDefault(model => model.Id == chosen!.Model)?.DisplayName ?? chosen!.Model : null),
-                refused is not null ? ModelState.Refused : !provider.Ready ? Setup(provider.PluginId) : isChosen ? ModelState.InUse : ModelState.Ready)
+                new(false, provider.Locality, Model: writes ? provider.Models.First(model => model.Id == chosen!.Model).DisplayName : null),
+                refused is not null ? ModelState.Refused : !provider.Ready ? Setup(provider.PluginId) : ModelTexts.Standing(isChosen, writes))
             { Note = refused ?? _notes.GetValueOrDefault(row) });
         }
         return entries;
@@ -184,11 +206,10 @@ internal sealed partial class ModelsView
 
     private IReadOnlyList<SentenceWords> TextSentence(IReadOnlyList<ModelEntry> entries)
     {
-        var chosen = ReadDefault();
-        var provider = chosen is null ? null : _session.LlmProviders.FirstOrDefault(item => item.SelectionId == chosen.Provider);
-        var model = provider?.Models.Concat(provider.LoadableModels).FirstOrDefault(item => item.Id == chosen!.Model)?.DisplayName;
-        return ModelTexts.Writer(model is null ? null : Full(TextName(provider!, chosen!.Model, model), provider!.Name, provider.Locality != ContentLocality.Local), provider?.Locality ?? ContentLocality.Unknown,
-            entries.Any(entry => entry.State == ModelState.Ready));
+        var choice = entries.Any(entry => entry.State == ModelState.Ready);
+        return Writer() is var (chosen, provider)
+            ? ModelTexts.Writer(Full(TextName(provider, chosen.Model, NameOf(provider, chosen.Model)), provider.Name, provider.Locality != ContentLocality.Local), provider.Locality, choice)
+            : ModelTexts.Writer(null, ContentLocality.Unknown, choice);
     }
 
     // The plugin answers only while it neither downloads nor loads, so what it said last stays until then.
@@ -369,8 +390,10 @@ internal sealed partial class ModelsView
             if (!entry.Facts.Speech)
             {
                 var first = ReadDefault() is null && !_session.WorkflowDefaults.Managed;
-                await _session.DownloadLocalLlmModelAsync(entry.PluginId, modelId, entry.Name);
+                var load = ModelTexts.LoadsAfterDownload(modelId, _session.LlmProviders.Where(provider => provider.PluginId == entry.PluginId && provider.ManagesLocalModels).SelectMany(provider => provider.Models).Select(model => model.Id));
+                await _session.DownloadLocalLlmModelAsync(entry.PluginId, modelId, entry.Name, load);
                 if (!_session.LocalLlmDownload.State.Succeeded) return _session.LocalLlmDownload.State.Message;
+                if (!load) return null;
                 // The download loads the model as well, and keeps to itself when that fails.
                 if (NotLoaded(entry.PluginId, modelId, entry.Name) is { } reason) return reason;
                 return first && !_canceled && _session.LlmProviders.Any(provider => provider.SelectionId == entry.ProviderId && provider.Models.Any(model => model.Id == modelId))
@@ -496,9 +519,10 @@ internal sealed partial class ModelsView
         else
         {
             var speech = part == SentencePart.SpeechModel;
-            var chosen = ReadDefault();
+            var writer = Writer();
+            // Choosing the marked model again does nothing, so one that is not in use must not be marked.
             picker = Pick(speech ? Loc.T("Understands you") : Loc.T("Writes for your workflows"), speech ? SpeechChoices() : TextChoices(),
-                speech ? Id(true, _session.ActiveProviderId, _session.ActiveModelId ?? "") : chosen is null ? "" : Id(false, chosen.Provider, chosen.Model), choice => Use(choice, true));
+                speech ? _session.IsReady ? Id(true, _session.ActiveProviderId, _session.ActiveModelId ?? "") : "" : writer is var (chosen, _) ? Id(false, chosen.Provider, chosen.Model) : "", choice => Use(choice, true));
         }
         picker.OpenAt(sentence, SentenceBlock.Below(link), keyboard);
     }
@@ -511,12 +535,13 @@ internal sealed partial class ModelsView
             ? _session.DictationProviders.ToDictionary(provider => provider.Id, provider => LocalityOf(provider, Registered(provider)))
             : _session.LlmProviders.ToDictionary(provider => provider.SelectionId, provider => provider.Locality);
         Choice? In(ContentLocality place) => choices.FirstOrDefault(choice => places.GetValueOrDefault(Parts(choice.Id).Provider) == place);
-        var now = places.GetValueOrDefault(speech ? _session.ActiveProviderId : ReadDefault()?.Provider ?? "");
+        var used = speech ? _session.IsReady ? _session.ActiveProviderId : null : Writer()?.Provider.SelectionId;
+        var now = used is null ? "" : places.GetValueOrDefault(used).ToString();
         Choice Option(ContentLocality place, string name) => new(place.ToString(), name,
             In(place) is not { } first ? Loc.T("No model is ready there yet") : place != ContentLocality.Local ? speech ? Loc.T("Your recording leaves this PC") : Loc.T("Your text leaves this PC") : Loc.T("Works without the internet"),
             In(place) is not null) { Icon = place == ContentLocality.Local ? "drive" : "cloud" };
         return Pick(speech ? Loc.T("Where TypeWhisper listens") : Loc.T("Where TypeWhisper writes"),
-            [Option(ContentLocality.Local, Loc.T("On this PC")), Option(ContentLocality.Cloud, Loc.T("In the cloud"))], now.ToString(),
+            [Option(ContentLocality.Local, Loc.T("On this PC")), Option(ContentLocality.Cloud, Loc.T("In the cloud"))], now,
             choice => { if (In(Enum.Parse<ContentLocality>(choice.Id)) is { } model) Use(model, true); else Tell(Loc.T("No model is ready there yet")); });
     }
 }

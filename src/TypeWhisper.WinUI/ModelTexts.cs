@@ -48,6 +48,24 @@ internal static partial class ModelTexts
     internal static bool Downloads(string? runningPluginId, string? runningModelId, string pluginId, string modelId) =>
         runningPluginId == pluginId && runningModelId == modelId;
 
+    /// <summary>
+    /// Whether a downloaded text model is loaded right away. A plugin offers one model at a time, and the default or a
+    /// workflow can use the one it offers, so a download never takes its place.
+    /// </summary>
+    /// <param name="offered">The models the plugin offers, also one that is released while idle.</param>
+    internal static bool LoadsAfterDownload(string modelId, IEnumerable<string> offered) => offered.All(id => id == modelId);
+
+    /// <summary>How a model on this PC or a service stands that is ready to be used.</summary>
+    /// <param name="chosen">Whether the user chose it.</param>
+    /// <param name="offered">Whether it is offered right now. Without that a workflow cannot use it, whatever the user chose.</param>
+    internal static ModelState Standing(bool chosen, bool offered) => chosen && offered ? ModelState.InUse : ModelState.Ready;
+
+    /// <summary>Why the chosen text model cannot write, or null when its row or the sentence says enough.</summary>
+    /// <param name="loadable">Its name when it is on this PC and only has to be loaded.</param>
+    /// <param name="local">Whether its plugin manages models on this PC. A model that was removed there needs no explanation.</param>
+    internal static string? NotOffered(string? loadable, bool local, bool ready) => loadable is not null ? Loc.T("{0} is downloaded. Load it to use it in a workflow.", loadable)
+        : local ? null : ready ? Loc.T("This model is no longer available. Refresh its provider settings.") : Loc.T("The selected provider is unavailable.");
+
     /// <summary>Why a model is not loaded after its download or after the user chose it, or null when it is.</summary>
     /// <param name="load">The last load of a text model. It can be that of another one.</param>
     internal static string? NotLoaded(string pluginId, string modelId, string name, (string PluginId, string ModelId, bool Loaded, string? Message)? load) =>

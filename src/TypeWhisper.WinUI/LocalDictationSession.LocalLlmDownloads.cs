@@ -24,7 +24,9 @@ internal sealed partial class LocalDictationSession
     /// <summary>Raised on any thread when a local text model load starts or ends.</summary>
     internal event Action? LocalLlmLoadChanged;
 
-    internal async Task DownloadLocalLlmModelAsync(string pluginId, string modelId, string name)
+    /// <summary>Downloads a local text model.</summary>
+    /// <param name="load">Whether to load it as well. A plugin offers one model at a time, so this replaces the one it offered before.</param>
+    internal async Task DownloadLocalLlmModelAsync(string pluginId, string modelId, string name, bool load = true)
     {
         if (!CanStartPluginSettingsAction || LocalLlmDownload.State.IsBusy || LocalLlmDownload.State.IsClosing)
             throw new InvalidOperationException(Loc.T("Finish the current model operation first."));
@@ -43,7 +45,7 @@ internal sealed partial class LocalDictationSession
             await local.DownloadModelAsync(modelId, progress, token);
             return true;
         }, ct, preserveCompletedResult: true));
-        if (!LocalLlmDownload.State.Succeeded) return;
+        if (!LocalLlmDownload.State.Succeeded || !load) return;
         // As with Download & Load on the Mac, a downloaded model loads right away, so it can be chosen in a workflow at once.
         try { await LoadLocalLlmModelAsync(pluginId, modelId, name, CancellationToken.None, automatic: true); }
         // LocalLlmLoad carries the result for the pages.

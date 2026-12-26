@@ -129,7 +129,7 @@ internal sealed partial class ModelsView : UserControl
         var (speech, reason) = SpeechSentence();
         Say(_speechSentence, speech, LocalDictationSession.TranscriptionSelectionLocked);
         Say(_textSentence, TextSentence(text), _session.WorkflowDefaults.Managed);
-        _locked.Text = string.Join("\n", new[] { reason, _session.WorkflowDefaults.Managed ? Loc.T("The text model is managed by your organization.") : null }.OfType<string>());
+        _locked.Text = string.Join("\n", new[] { reason, _session.WorkflowDefaults.Managed ? Loc.T("The text model is managed by your organization.") : null, TextIssue() }.OfType<string>());
         _locked.Visibility = _locked.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (_told is { Busy: true } && CanStart) _told = null;
         var answer = _told?.Text ?? "";
