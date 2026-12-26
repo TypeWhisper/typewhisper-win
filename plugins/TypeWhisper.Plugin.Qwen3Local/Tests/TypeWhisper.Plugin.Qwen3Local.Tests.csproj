@@ -7,6 +7,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" /><PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
+    <Compile Include="../../shared/tests/ParallelBZip2StreamTests.cs" Link="Shared/ParallelBZip2StreamTests.cs" />
     <ProjectReference Include="../../../src/TypeWhisper.PluginHost/TypeWhisper.PluginHost.csproj" />
     <ProjectReference Include="../TypeWhisper.Plugin.Qwen3Local.csproj" />
   </ItemGroup>
