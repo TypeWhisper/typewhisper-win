@@ -71,7 +71,7 @@ internal sealed class DictationRecoveryView : UserControl
         var preferences = new SettingsCard();
         preferences.Children.Add(new SettingsRow().Set(Loc.T("Keep dictation audio for recovery"),
             Loc.T("Keep microphone audio on this device to recover interrupted dictations. Recovery is separate from History and the Recorder library."), enabled));
-        preferences.Children.Add(new SettingsRow().Set(Loc.T("Keep recovery audio for"),
+        preferences.Children.Add(new SettingsRow("DictationRecoveryRetentionDays").Set(Loc.T("Keep recovery audio for"),
             Loc.T("Turning recovery off keeps existing recordings. A shorter retention deletes older audio after confirmation. An interrupted recording may be missing its final moments."), retention));
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         preferences.Children.Add(new SettingsRow().Below(actions));

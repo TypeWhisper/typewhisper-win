@@ -45,6 +45,15 @@ public sealed partial class MainWindow
             yield return new(ModuleContributionCatalog.SettingsCategory(section.Page), ModuleContributionCatalog.SettingsSectionKey(section.Id), section.Title, "", "plugin");
     }
 
+    // Shortcuts from the profile that could not be used, by their key, and why. A new choice that is refused does not
+    // count, because the one before it still works.
+    private readonly Dictionary<string, string> _shortcutErrors = [];
+
+    private void ShortcutLoaded(string key, string? error)
+    {
+        if (error is null) _shortcutErrors.Remove(key); else _shortcutErrors[key] = error;
+    }
+
     // Everything on the pages behind "Advanced" that the user should know about before opening them.
     private List<PlaceNotice> Notices()
     {
@@ -55,9 +64,7 @@ public sealed partial class MainWindow
         if (name is not null) notices.Add(new("Integrations", Loc.T("{0} does not work", name), NoticeMood.Problem));
         else if (broken.Length == 1) notices.Add(new("Integrations", Loc.T("A plugin does not work"), NoticeMood.Problem));
         else if (broken.Length > 1) notices.Add(new("Integrations", Loc.T("{0} plugins do not work", broken.Length), NoticeMood.Problem));
-        ActionShortcut?[] shortcuts = [_cancelProcessingShortcut, _recentTranscriptionsShortcut, _copyLastShortcut, _pasteLastShortcut, _readLastShortcut, _workflowPaletteShortcut,
-            _recorderShortcut, .. _moduleShortcuts.Values];
-        if (shortcuts.Any(shortcut => shortcut?.Error is not null) || _recordingShortcuts.Values.Any(entry => entry.Settings.Error is not null)) notices.Add(new("Shortcuts", Loc.T("A shortcut does not work"), NoticeMood.Problem));
+        if (_shortcutErrors.Count > 0) notices.Add(new("Shortcuts", Loc.T("A shortcut does not work"), NoticeMood.Problem));
         var updates = _dictation.Packages.Updates;
         if (updates.RestartRequired) notices.Add(new("Integrations", Loc.T("Plugin updates are ready. Restart to use them."), NoticeMood.News));
         else if (updates.Available.Count is > 0 and var count)

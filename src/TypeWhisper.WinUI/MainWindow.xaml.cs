@@ -96,6 +96,7 @@ public sealed partial class MainWindow : Window
                     if (CanCancelProcessing && !ShortcutRecorder.AnyEditing) RequestProcessingCancellation();
                 }, 0x7500, "cancel-processing-hotkeys.txt", Loc.T("Cancel shortcuts"), Loc.T("cancel"), ShortcutConflict);
                 cancelError = _cancelProcessingShortcut.Initialize();
+                ShortcutLoaded(_cancelProcessingShortcut.Key, cancelError);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -595,8 +596,8 @@ public sealed partial class MainWindow : Window
                     account.OpenWhatsNew = OpenWhatsNew;
                     account.OpenPremium = () => _settingsWindow?.ShowCategory("Premium");
                 }
-                if (category == "Shortcuts" && _cancelProcessingShortcut?.Error is { } shortcutError)
-                    content.Children.Add(new TextBlock { Text = shortcutError, TextWrapping = TextWrapping.Wrap });
+                if (category == "Shortcuts" && _shortcutErrors.Count > 0)
+                    content.Children.Insert(0, Look.Text(string.Join("\n", _shortcutErrors.Values), "DangerBrush"));
                 if (category == "Files & recovery")
                 {
                     content.Children.Clear(); pickers.Clear();
