@@ -100,7 +100,7 @@ internal sealed class WorkflowShortcutCatalog(ManualWorkflowStore store, IShortc
             foreach (var chord in ShortcutRules.Split(Canonical(value)))
             {
                 if (reservedConflict(chord) is { } conflict) throw new InvalidOperationException(workflow.Name + ": " + conflict);
-                if (!result.TryAdd(chord, snapshot)) throw new InvalidOperationException(Loc.T("{0} is assigned to more than one enabled workflow.", chord));
+                if (!result.TryAdd(chord, snapshot)) throw new InvalidOperationException(Loc.T("{0} is assigned to more than one enabled workflow.", ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter)));
                 if (result.Count > 128) throw new InvalidOperationException(Loc.T("At most 128 workflow shortcuts can be active."));
             }
         }

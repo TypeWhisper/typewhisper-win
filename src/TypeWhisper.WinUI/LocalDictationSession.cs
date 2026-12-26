@@ -242,6 +242,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     internal string Status { get; private set; } = Loc.T("Loading local transcription plugin…");
     internal const string DefaultShortcut = "Ctrl+Shift";
     internal string Shortcut { get; set; } = DefaultShortcut;
+    // As printed on the keys, for the messages. There can be more than one shortcut.
+    private string ShownShortcut => string.Join(", ", ShortcutRules.Split(Shortcut).Select(chord => ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter)));
     internal bool IsRecording => !_recorderReserved && _audio.IsRecording;
     // A provider the policy refuses is not ready even while its package stays loaded: file transcription, the API
     // status and the model snapshot report it like a missing model instead of admitting work that the policy rejects.
@@ -510,7 +512,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         _microphoneNotice = MicrophoneNotice();
         return _microphoneStatus = !IsReady ? SelectionLockReason() ?? (UsesRegistryProvider ? Loc.T("The selected provider is unavailable or not configured. Open Plugins, then select a ready model under All models.") : !Models.Enabled ? Loc.T("Local transcription plugin disabled") : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under All models."))
             : _microphoneNotice is { } notice ? Loc.T("{0} ready · {1}", ActiveModelName, notice)
-            : prepared ? Loc.T("{0} ready · {1} to dictate", ActiveModelName, ShortcutKeys.Display(Shortcut, ShortcutKeys.LayoutCharacter)) : Loc.T("{0} ready · microphone preparation failed; check the device", ActiveModelName);
+            : prepared ? Loc.T("{0} ready · {1} to dictate", ActiveModelName, ShownShortcut) : Loc.T("{0} ready · microphone preparation failed; check the device", ActiveModelName);
     }
 
     // Every idle "ready" status keeps a current microphone warning visible.
@@ -952,7 +954,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 if (_target == IntPtr.Zero || (processId == Environment.ProcessId && !StaysInTypeWhisper))
                 {
                     AppDiagnostics.Write("dictation.no-target");
-                    SetStatus(Loc.T("Focus a text field in another app, then press {0}.", Shortcut));
+                    SetStatus(Loc.T("Focus a text field in another app, then press {0}.", ShownShortcut));
                     return;
                 }
                 // Capture the microphone before field inspection, workflow lookup or provider setup.
@@ -1032,7 +1034,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _started = DateTime.UtcNow - _audio.RecordingDuration;
                 _lastDuration = TimeSpan.Zero;
                 if (!adoptEarlyCapture) BeginRecordingFeedback(preferences);
-                SetStatus(Loc.T("Recording · {0} to finish", Shortcut));
+                SetStatus(Loc.T("Recording · {0} to finish", ShownShortcut));
                 await previousRecordingWork;
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;

@@ -9,6 +9,6 @@ internal static class DictationDisplays
     internal static IReadOnlyList<Display> All =>
     [
         new(OverlayMode.Overlay, Loc.T("Overlay"), Loc.T("A small bar with time, voice and your words"), "desktop"),
-        new(OverlayMode.Minimal, Loc.T("Minimal"), Loc.T("Just an indicator at the edge"), "recorder")
+        new(OverlayMode.Minimal, Loc.T("Minimal"), Loc.T("Just an indicator at the edge"), "signal")
     ];
 }

@@ -66,7 +66,7 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
             if (!RegisterHotKey(_hwnd, newId, Modifiers(parts) | ModNoRepeat, (uint)vk))
             {
                 Unregister(added.Values);
-                return Loc.T("{0} is unavailable or already used by another app. Your previous shortcuts are unchanged.", chord);
+                return Loc.T("{0} is unavailable or already used by another app. Your previous shortcuts are unchanged.", ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter));
             }
             added.Add(chord, newId);
         }

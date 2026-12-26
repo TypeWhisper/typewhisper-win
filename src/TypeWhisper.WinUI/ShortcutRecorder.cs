@@ -215,6 +215,7 @@ public sealed class ShortcutRecorder : UserControl
         {
             var index = i;
             var chord = current[i];
+            var spoken = ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter);
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -228,14 +229,14 @@ public sealed class ShortcutRecorder : UserControl
                     CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 4, 7, 4), MinWidth = 28,
                     Child = Text(ShortcutKeys.Label(keycap, ShortcutKeys.LayoutCharacter), 12)
                 });
-            var edit = Button(content, "IconButtonStyle", Loc.T("Edit {0} shortcut {1}", _label, chord));
+            var edit = Button(content, "IconButtonStyle", Loc.T("Edit {0} shortcut {1}", _label, spoken));
             edit.MinHeight = 34; edit.Padding = new Thickness(2);
             edit.HorizontalAlignment = HorizontalAlignment.Right;
             edit.HorizontalContentAlignment = HorizontalAlignment.Left;
             edit.Click += (_, _) => Begin(index);
             ToolTipService.SetToolTip(edit, Loc.T("Change this shortcut"));
             row.Children.Add(edit);
-            var remove = Button(new FontIcon { Glyph = "\uE711", FontSize = 12, Foreground = (Brush)Application.Current.Resources["MutedBrush"] }, "IconButtonStyle", Loc.T("Remove {0} shortcut {1}", _label, chord));
+            var remove = Button(new FontIcon { Glyph = "\uE711", FontSize = 12, Foreground = (Brush)Application.Current.Resources["MutedBrush"] }, "IconButtonStyle", Loc.T("Remove {0} shortcut {1}", _label, spoken));
             remove.MinWidth = 28; remove.MinHeight = 28; remove.Padding = new Thickness(6);
             ToolTipService.SetToolTip(remove, Loc.T("Remove this shortcut"));
             remove.Click += (_, _) =>
