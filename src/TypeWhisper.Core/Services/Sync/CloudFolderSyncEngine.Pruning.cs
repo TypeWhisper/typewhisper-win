@@ -14,7 +14,8 @@ public static partial class CloudFolderSyncEngine
         IReadOnlyList<CloudFolderSyncOperation> resolved,
         IReadOnlyDictionary<string, CloudFolderSyncOperation> winners,
         IReadOnlyCollection<string> observedOperationIds,
-        DateTime now)
+        DateTime now,
+        CancellationToken cancellationToken)
     {
         // A file that is not downloaded yet could be a deletion that needs an upsert to find its entry.
         if (folder.HasUnreadableFiles) return;
@@ -37,6 +38,7 @@ public static partial class CloudFolderSyncEngine
         foreach (var (operation, path) in expired)
         {
             if (!observed.Contains(operation.OperationId) || IsNeeded(operation)) continue;
+            cancellationToken.ThrowIfCancellationRequested();
             try { File.Delete(path); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* The next pass tries again. */ }
         }

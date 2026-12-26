@@ -375,10 +375,10 @@ public static partial class CloudFolderSyncEngine
             CloudFolderSyncFiles.EnsureNotLinked(directory);
         Directory.CreateDirectory(packagePath);
         // Nothing is written to the package of a newer format.
-        EnsureManifest(packagePath, syncNow);
+        EnsureManifest(packagePath, syncNow, cancellationToken);
         Directory.CreateDirectory(deviceOperationsPath);
         Directory.CreateDirectory(devicesPath);
-        WriteDevice(devicesPath, deviceId, syncNow);
+        WriteDevice(devicesPath, deviceId, syncNow, cancellationToken);
 
         var initialSnapshot = store.Snapshot();
         var initialRecords = RecordsFrom(initialSnapshot);
@@ -448,7 +448,7 @@ public static partial class CloudFolderSyncEngine
                     .Concat(added.Select(id => KeyValuePair.Create(id, UnsentVersion))));
                 saveProgress?.Invoke();
             }
-            Write(unsent, deviceOperationsPath, syncNow);
+            Write(unsent, deviceOperationsPath, syncNow, cancellationToken);
             written = unsent.Count;
             // From here on the folder holds every local entry and deletion, whatever happens to the rest of the pass.
             Remember(initialRecords.Keys, initialRecords.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Version)));
@@ -487,7 +487,7 @@ public static partial class CloudFolderSyncEngine
         Remember(synchronizedRecords.Keys, synchronizedRecords.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Version)));
         // Written before the entry leaves the catalog here. If the pass ends in between, it is a later deletion for the next.
         var raised = RaiseDeletions(winners, upserts, folder.Operations, initialRecords, synchronizedRecords, state);
-        Write(raised, deviceOperationsPath, syncNow);
+        Write(raised, deviceOperationsPath, syncNow, cancellationToken);
         written += raised.Count;
         // Publish metadata the sender left out and migrated v1 regex entries once.
         foreach (var mutation in mutations.OfType<UserDataSyncMutation.UpsertDictionary>())
@@ -509,7 +509,7 @@ public static partial class CloudFolderSyncEngine
         state.AppliedOperationIds.UnionWith(observedOperationIds.Where(id => !plan.DeferredOperationIds.Contains(id)));
         state.AppliedOperationIds.UnionWith(raised.Select(operation => operation.OperationId));
         state.LastSyncAt = syncNow;
-        PruneOwnOperations(folder, deviceOperationsPath, state.DeviceId, operations, winners, observedOperationIds, syncNow);
+        PruneOwnOperations(folder, deviceOperationsPath, state.DeviceId, operations, winners, observedOperationIds, syncNow, cancellationToken);
 
         return Task.FromResult(new CloudFolderSyncResult(
             operations.Count,
@@ -1308,7 +1308,7 @@ public static partial class CloudFolderSyncEngine
     private enum ManifestFormat { Missing, Outdated, Current }
 
     // The manifest identifies the package format. Device records carry sync liveness on both platforms.
-    private static void EnsureManifest(string packagePath, DateTime now)
+    private static void EnsureManifest(string packagePath, DateTime now, CancellationToken cancellationToken)
     {
         var manifestPath = Path.Combine(packagePath, EnsureRelativePathSegment(ManifestFileName, nameof(ManifestFileName)));
         var format = ReadManifestFormat(manifestPath);
@@ -1316,8 +1316,7 @@ public static partial class CloudFolderSyncEngine
         var manifest = CloudFolderSyncJson.Serialize(new CloudFolderSyncManifest(1, "TypeWhisper", now));
         try
         {
-            if (format == ManifestFormat.Missing) AtomicFileWriter.CreateAllText(manifestPath, manifest);
-            else AtomicFileWriter.WriteAllText(manifestPath, manifest);
+            CloudFolderSyncFiles.Write(manifestPath, manifest, cancellationToken, overwrite: format != ManifestFormat.Missing);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1347,7 +1346,7 @@ public static partial class CloudFolderSyncEngine
         }
     }
 
-    private static void WriteDevice(string devicesPath, string deviceId, DateTime now)
+    private static void WriteDevice(string devicesPath, string deviceId, DateTime now, CancellationToken cancellationToken)
     {
         var devicePath = Path.Combine(devicesPath, $"{EnsureRelativePathSegment(deviceId, nameof(deviceId))}.json");
         var existing = ReadDevice(devicePath);
@@ -1358,7 +1357,7 @@ public static partial class CloudFolderSyncEngine
         if (existing is not null)
             foreach (var (key, value) in existing)
                 if (!device.ContainsKey(key)) device[key] = value?.DeepClone();
-        WriteJson(device, devicePath);
+        CloudFolderSyncFiles.Write(devicePath, CloudFolderSyncJson.Serialize(device), cancellationToken);
     }
 
     private static JsonObject? ReadDevice(string path)
@@ -1367,12 +1366,12 @@ public static partial class CloudFolderSyncEngine
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
-    private static void Write(IReadOnlyList<CloudFolderSyncOperation> operations, string directory, DateTime now)
+    private static void Write(IReadOnlyList<CloudFolderSyncOperation> operations, string directory, DateTime now, CancellationToken cancellationToken)
     {
         foreach (var operation in operations)
         {
             var fileName = $"{OperationTimestamp(now)}-{operation.OperationId}.json";
-            WriteJson(operation, Path.Combine(directory, fileName));
+            CloudFolderSyncFiles.Write(Path.Combine(directory, fileName), CloudFolderSyncJson.Serialize(operation), cancellationToken);
         }
     }
 
@@ -1481,9 +1480,6 @@ public static partial class CloudFolderSyncEngine
     // A uniquely named temporary file avoids colliding with other writers, and the flushed move shows
     // readers a whole file. Shared immutable metadata uses create-once publication above.
     // macOS skips hidden files and reads only the .json extension, so the temporary file is invisible to it.
-    private static void WriteJson<T>(T value, string path) =>
-        AtomicFileWriter.WriteAllText(path, CloudFolderSyncJson.Serialize(value));
-
     private static string OperationTimestamp(DateTime date) =>
         new DateTimeOffset(NormalizeUtc(date)).ToUnixTimeMilliseconds().ToString();
 
