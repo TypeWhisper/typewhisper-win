@@ -75,7 +75,7 @@ public sealed partial class WhisperCppPlugin :
     ];
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly HttpClient _httpClient = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient _httpClient = new(new StalledDownloadHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     private IWhisperCppCudaRuntimeInstaller? _cudaRuntimeInstaller;
     private IPluginHostServices? _host;
     private WhisperFactory? _factory;
@@ -184,7 +184,7 @@ public sealed partial class WhisperCppPlugin :
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.2.26";
+    public string PluginVersion => "1.2.27";
 
     /// <summary>
     /// Gets the stable provider identifier used for model and settings selection.

@@ -2424,6 +2424,7 @@
   "The download could not finish. Refresh the model status before retrying.": "下载未能完成。请先刷新模型状态再重试。",
   "The download credential could not be updated. Refresh and try again.": "无法更新下载凭据。请刷新后重试。",
   "The download did not produce a complete model.": "下载未得到完整的模型。",
+  "The download stopped because no more data arrived. Check your internet connection and download the model again.": "由于不再收到数据，下载已停止。请检查网络连接，然后重新下载模型。",
   "The download stopped because no more data arrived. Check your internet connection and try again.": "由于不再收到数据，下载已停止。请检查网络连接，然后重试。",
   "The entries could not be deleted. Your history was not changed.": "无法删除这些条目。历史记录未被更改。",
   "The entry could not be saved. It may have been deleted; your text is still here.": "无法保存此条目。它可能已被删除；你的文本仍在这里。",

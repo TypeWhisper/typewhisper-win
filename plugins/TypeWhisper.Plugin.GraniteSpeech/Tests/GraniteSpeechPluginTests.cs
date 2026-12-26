@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using TypeWhisper.Plugin.GraniteSpeech;
+using TypeWhisper.Plugin.Shared;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Models;
 
@@ -356,6 +357,66 @@ public sealed class GraniteSpeechPluginTests
             Assert.False(File.Exists(destination + ".tmp"));
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task AStalledDownloadIsNotTriedAgain(int silentAfter)
+    {
+        var requests = 0;
+        using var http = new System.Net.Http.HttpClient(new StalledDownloadHandler(TimeSpan.FromMilliseconds(200), new AnswerHandler(async ct =>
+        {
+            requests++;
+            if (silentAfter < 0) await Task.Delay(Timeout.Infinite, ct);
+            return new System.Net.Http.StreamContent(new SilentStream(silentAfter));
+        })));
+        var error = await Assert.ThrowsAsync<IOException>(() => DownloadWithRetriesAsync(http, [1, 2, 3]).WaitAsync(TimeSpan.FromSeconds(30)));
+        Assert.IsType<TimeoutException>(error.InnerException);
+        Assert.Equal(1, requests);
+    }
+
+    [Fact]
+    public async Task ADownloadThatFailsInAnotherWayIsStillTriedAgain()
+    {
+        byte[] payload = [1, 2, 3];
+        var requests = 0;
+        using var http = new System.Net.Http.HttpClient(new StalledDownloadHandler(TimeSpan.FromSeconds(30), new AnswerHandler(_ => ++requests switch
+        {
+            1 => throw new System.Net.Http.HttpRequestException("offline"),
+            2 => throw new IOException("The connection was reset."),
+            _ => Task.FromResult<System.Net.Http.HttpContent>(new System.Net.Http.ByteArrayContent(payload)),
+        })));
+        await DownloadWithRetriesAsync(http, payload).WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(3, requests);
+    }
+
+    private static async Task DownloadWithRetriesAsync(System.Net.Http.HttpClient http, byte[] payload)
+    {
+        var root = Directory.CreateTempSubdirectory("granite-retry-").FullName;
+        using var sut = new GraniteSpeechPlugin();
+        try
+        {
+            await sut.RetryAsync(() => GraniteSpeechPlugin.DownloadFileAsync(http, "https://fixture.invalid/runtime", Path.Join(root, "runtime.zip"),
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)), default), maxRetries: 2, default);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    private sealed class AnswerHandler(Func<CancellationToken, Task<System.Net.Http.HttpContent>> answer) : System.Net.Http.HttpMessageHandler
+    {
+        protected override async Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancellationToken) =>
+            new(System.Net.HttpStatusCode.OK) { Content = await answer(cancellationToken) };
+    }
+
+    // Sends a few bytes and then nothing more, without closing the connection.
+    private sealed class SilentStream(int silentAfter) : MemoryStream(new byte[silentAfter])
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (Position == Length) await Task.Delay(Timeout.Infinite, cancellationToken);
+            return await base.ReadAsync(buffer, cancellationToken);
+        }
     }
 
     private sealed class PayloadHandler(byte[] payload) : System.Net.Http.HttpMessageHandler

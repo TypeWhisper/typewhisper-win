@@ -1,6 +1,6 @@
 # Supertonic TTS portable plugin
 
-Local Supertonic 3 speech synthesis with ONNX Runtime, 10 preset voices and 31 supported languages. Version `1.2.3`; plugin ID `com.typewhisper.supertonic-tts`; minimum host `1.3.0`.
+Local Supertonic 3 speech synthesis with ONNX Runtime, 10 preset voices and 31 supported languages. Version `1.2.4`; plugin ID `com.typewhisper.supertonic-tts`; minimum host `1.3.0`.
 
 ## Settings and model setup
 

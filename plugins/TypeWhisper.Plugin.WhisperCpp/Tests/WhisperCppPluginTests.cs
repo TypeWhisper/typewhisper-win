@@ -36,7 +36,7 @@ public partial class WhisperCppPluginTests
         var sut = new WhisperCppPlugin();
 
         Assert.NotNull(manifest);
-        Assert.Equal("1.2.26", manifest.Version);
+        Assert.Equal("1.2.27", manifest.Version);
         Assert.Equal("1.3.0", manifest.MinHostVersion);
         Assert.Equal(manifest.Version, sut.PluginVersion);
     }
