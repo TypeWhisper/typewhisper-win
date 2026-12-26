@@ -38,7 +38,9 @@ public sealed partial class SettingsWindow
         _small = small;
         _dictate.Requested += state => DictationRequested?.Invoke(state);
         TitleButtons.Children.Add(_dictate); TitleButtons.Children.Add(small);
-        small.LayoutUpdated += (_, _) => LetTitleBarBeClicked();
+        small.LayoutUpdated += LetTitleBarBeClicked;
+        // It comes with every layout on this thread, also in other windows and after this one closed.
+        this.WhenClosed(() => small.LayoutUpdated -= LetTitleBarBeClicked);
         PaintCaption();
         AppWindow.Changed += (_, args) =>
         {
@@ -58,10 +60,10 @@ public sealed partial class SettingsWindow
     private RectInt32[] _titleBarRegions = [];
 
     // The title bar takes every click in its row but the ones in these regions.
-    private void LetTitleBarBeClicked()
+    private void LetTitleBarBeClicked(object? sender, object args)
     {
         if (SettingsRoot.XamlRoot is not { } root || _small is not { } small) return;
-        var regions = new FrameworkElement[] { _dictate, small, SearchFrame }.Where(part => part.ActualWidth > 0 && ((FrameworkElement)part.Parent).Visibility == Visibility.Visible && part.Visibility == Visibility.Visible)
+        var regions = new FrameworkElement[] { _dictate, small, SearchFrame }.Where(part => part.ActualWidth > 0 && part.Parent is FrameworkElement { Visibility: Visibility.Visible } && part.Visibility == Visibility.Visible)
             .Select(part => SmallWindowButton.Region(part, root.RasterizationScale)).ToArray();
         if (regions.SequenceEqual(_titleBarRegions)) return;
         _titleBarRegions = regions;
