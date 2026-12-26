@@ -5,6 +5,8 @@ namespace TypeWhisper.WinUI;
 // Copied: the text was not inserted but is on the clipboard, a notice rather than an error. A copy the user chose
 // with Copy to clipboard is Completed with CopyChosen, so it is handled and coloured like any finished dictation.
 internal enum DictationPhase { Idle, Recording, Processing, Error, Configuring, Completed, LoadingModel, Copied }
+/// <summary>What the overlay is there for right now.</summary>
+internal enum OverlayPresence { Hidden, Waiting, Dictation }
 internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Duration, string Message, string TargetApp, uint TargetProcessId = 0,
     RecordingMode RecordingMode = RecordingMode.Hybrid, string? CancelWarning = null, bool Cancelled = false, bool CopyChosen = false, string Workflow = "")
 {
@@ -17,6 +19,22 @@ internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Dura
 
     /// <summary>Whether the user has to hear about it even with the overlay switched off.</summary>
     internal bool IsImportant => ShowsCancelWarning || Phase is DictationPhase.Error or DictationPhase.Copied;
+
+    /// <summary>
+    /// What the overlay shows after something other than the dictation changed, such as a setting or a preview that ended.
+    /// A running dictation shows at once. A message shows only while it is still on the screen, so one whose time is over
+    /// does not come back.
+    /// </summary>
+    internal OverlayPresence PresenceAfterChange(OverlayVisibility visibility, bool onScreen)
+    {
+        var running = ShowsCancelWarning || Phase is DictationPhase.Recording or DictationPhase.Processing or DictationPhase.LoadingModel;
+        if ((running || onScreen) && (visibility != OverlayVisibility.Never || IsImportant)) return OverlayPresence.Dictation;
+        return PresenceBetweenDictations(visibility);
+    }
+
+    /// <summary>Between two dictations, and once a message had its time: only Always keeps the overlay there.</summary>
+    internal static OverlayPresence PresenceBetweenDictations(OverlayVisibility visibility) =>
+        visibility == OverlayVisibility.Always ? OverlayPresence.Waiting : OverlayPresence.Hidden;
 
     // Capture that starts while the model loads shows as recording until the user finishes speaking,
     // then as loading until the model can transcribe it.

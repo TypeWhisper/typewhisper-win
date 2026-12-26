@@ -337,17 +337,18 @@ public sealed partial class MainWindow : Window
         return overlay;
     }
 
-    // After something other than the dictation changed. An error that had its time does not come back.
+    // After something other than the dictation changed, such as a setting. An error that had its time does not come back.
     private void RefreshOverlay()
     {
-        if (_liveOverlay is { IsPreviewVisible: true, Resting: false } || _dictation.OverlayState.Phase is DictationPhase.Recording or DictationPhase.Processing) UpdateLiveDictation();
+        var onScreen = _liveOverlay is { IsPreviewVisible: true, Resting: false };
+        if (_dictation.OverlayState.PresenceAfterChange(OverlayPreferences.Visibility, onScreen) == OverlayPresence.Dictation) UpdateLiveDictation();
         else RestOverlay();
     }
 
     // Between two dictations the overlay goes, or waits where the user always wants to see it.
     private void RestOverlay()
     {
-        if (OverlayPreferences.Visibility != OverlayVisibility.Always || _closing || _profileRestoreClosing || _overlay?.IsPreviewVisible == true)
+        if (DictationOverlayState.PresenceBetweenDictations(OverlayPreferences.Visibility) != OverlayPresence.Waiting || _closing || _profileRestoreClosing || _overlay?.IsPreviewVisible == true)
         {
             _liveOverlay?.HidePreview();
             return;
@@ -684,7 +685,7 @@ public sealed partial class MainWindow : Window
                 UpdateOverlayControls();
             };
             _settingsWindow.PreviewSizeRequested += (width, height) => _overlay?.SetFloatingTextSize(width, height);
-            _settingsWindow.PreviewDismissed += HideOverlayPreview;
+            _settingsWindow.PreviewDismissed += () => { HideOverlayPreview(); RefreshOverlay(); };
             _settingsWindow.DictationRequested += PressDictationButton;
             _settingsWindow.PausePreviewRequested += PausePreview_Click;
             _settingsWindow.PreviewRequested += (_, _) =>

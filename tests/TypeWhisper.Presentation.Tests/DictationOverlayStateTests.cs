@@ -113,6 +113,45 @@ public sealed class DictationOverlayStateTests
         Assert.Equal("COPIED", state.Label);
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    public void AMessageWhoseTimeIsOverMakesWayForTheWaitingOverlayAndDoesNotComeBack(int phase)
+    {
+        // The session keeps the phase until the next dictation, the overlay shows the message for five seconds only.
+        var state = new DictationOverlayState((DictationPhase)phase, TimeSpan.Zero, "Not inserted", "Notepad");
+        Assert.Equal(OverlayPresence.Waiting, DictationOverlayState.PresenceBetweenDictations(OverlayVisibility.Always));
+        Assert.Equal(OverlayPresence.Waiting, state.PresenceAfterChange(OverlayVisibility.Always, onScreen: false));
+        Assert.Equal(OverlayPresence.Hidden, state.PresenceAfterChange(OverlayVisibility.DuringActivity, onScreen: false));
+        Assert.Equal(OverlayPresence.Hidden, state.PresenceAfterChange(OverlayVisibility.Never, onScreen: false));
+        // A setting changed while it is still readable must not take it away.
+        foreach (var visibility in Enum.GetValues<OverlayVisibility>())
+            Assert.Equal(OverlayPresence.Dictation, state.PresenceAfterChange(visibility, onScreen: true));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(6)]
+    public void TurningTheOverlayOnShowsARunningDictationAtOnce(int phase)
+    {
+        var state = new DictationOverlayState((DictationPhase)phase, TimeSpan.Zero, "", "Notepad");
+        Assert.Equal(OverlayPresence.Dictation, state.PresenceAfterChange(OverlayVisibility.DuringActivity, onScreen: false));
+        Assert.Equal(OverlayPresence.Dictation, state.PresenceAfterChange(OverlayVisibility.Always, onScreen: false));
+        Assert.Equal(OverlayPresence.Hidden, state.PresenceAfterChange(OverlayVisibility.Never, onScreen: true));
+        Assert.Equal(OverlayPresence.Dictation, (state with { CancelWarning = "Press Esc again" }).PresenceAfterChange(OverlayVisibility.Never, onScreen: false));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void NothingToSayLeavesOnlyTheWaitingOverlay(int phase)
+    {
+        var state = new DictationOverlayState((DictationPhase)phase, TimeSpan.Zero, "", "Notepad");
+        Assert.Equal(OverlayPresence.Waiting, state.PresenceAfterChange(OverlayVisibility.Always, onScreen: false));
+        Assert.Equal(OverlayPresence.Hidden, state.PresenceAfterChange(OverlayVisibility.DuringActivity, onScreen: false));
+    }
+
     [Fact]
     public void AChosenCopyIsACompletedDictationLabelledCopied()
     {
