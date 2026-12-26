@@ -27,9 +27,15 @@ public static class DownloadFailure
                     return Loc.T("The server did not answer in time. Check your internet connection and try again.");
                 case IOException { HResult: DiskFull or HandleDiskFull }:
                     return Loc.T("There is not enough free space on this PC. Make room and try again.");
+                case UnauthorizedAccessException:
+                case IOException and not FileNotFoundException when IsWindowsError(current.HResult):
+                    return Loc.T("A file could not be saved. Another program may be using it. Close that program and try again.");
             }
         return null;
     }
+
+    // An IOException without a Windows error code comes from a check, such as a wrong checksum, and keeps its own words.
+    private static bool IsWindowsError(int result) => (result & 0xFFFF0000) == 0x80070000;
 
     /// <summary>Whether the server closed or lost the connection before everything had arrived.</summary>
     public static bool IsLostConnection(Exception? error) =>

@@ -182,7 +182,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
         catch (OperationCanceledException)
         { if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = Loc.T("Operation cancelled. Downloaded files are kept for the next attempt."); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = (download ? ModelDownloadFailure.DescribeStall(ex) : null)
+        { if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = (download ? ModelDownloadFailure.Describe(ex) : null)
                 ?? Loc.T("The model operation failed. Check the connection and available disk space, then retry."); }
         finally
         {
