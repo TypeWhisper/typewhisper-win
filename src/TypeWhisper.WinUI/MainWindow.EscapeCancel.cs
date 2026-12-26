@@ -9,6 +9,10 @@ public sealed partial class MainWindow
     private readonly EscapeCancelConfirmation _escapeConfirmation = new();
     private DispatcherQueueTimer? _escapeWarningTimer;
     private DispatcherQueueTimer? _cancelledBannerTimer;
+    private DispatcherQueueTimer? _heldKeyTimer;
+    private bool _dictationHooks;
+    private bool _keyHookFailureShown;
+    private Task? _observedInput;
 
     // Null while Escape belongs to the focused app. With Disabled the hook never owns Escape, so a game or
     // any other app gets the press and its release, and a pending Double warning is dropped.
@@ -20,22 +24,66 @@ public sealed partial class MainWindow
     private void InitializeEscapeCancel()
     {
         if (_closing || _profileRestoreClosing) return;
-        try
+        _dictationKeyHook = new(() => EscapeCancelTarget is not null, () => DispatcherQueue.TryEnqueue(HandleEscapeCancel),
+            EnterSubmitAvailable, SubmitDictationWithEnter, HeldByDictationShortcut,
+            () => AppDiagnostics.Write("shortcut.enter-passed decision=modifiers"));
+        _escapeWarningTimer = OneShotTimer(EscapeCancelConfirmation.WindowMilliseconds + 50, ObserveEscapeCancelTarget);
+        _cancelledBannerTimer = OneShotTimer(EscapeCancelConfirmation.BannerMilliseconds, () => _dictation.Cancelled = false);
+        _heldKeyTimer = OneShotTimer(250, RemoveDictationHooks);
+        // The dictation can also start and end without a shortcut, e.g. through the API or the tray.
+        _dictation.Changed += () => DispatcherQueue.TryEnqueue(() => { ObserveEscapeCancelTarget(); UpdateDictationHooks(); });
+        UpdateDictationHooks();
+    }
+
+    private bool DictationRunning => _dictationInput?.IsRecordingOrStarting == true || _dictation.IsRecording || _dictation.CanCancelProcessing;
+
+    /// <summary>Keeps the dictation's keyboard hooks installed from its start until its processing has ended, and only then.</summary>
+    private void UpdateDictationHooks()
+    {
+        if (_closing || _profileRestoreClosing) return;
+        if (!DictationRunning)
         {
-            // Install after the dictation hooks: Windows calls the newest low-level hook first,
-            // so a consumed Escape or Enter never reaches their gesture state.
-            _dictationKeyHook = new(() => EscapeCancelTarget is not null, () => DispatcherQueue.TryEnqueue(HandleEscapeCancel),
-                EnterSubmitAvailable, SubmitDictationWithEnter, HeldByDictationShortcut,
-                () => AppDiagnostics.Write("shortcut.enter-passed decision=modifiers"));
-            _escapeWarningTimer = OneShotTimer(EscapeCancelConfirmation.WindowMilliseconds + 50, ObserveEscapeCancelTarget);
-            _cancelledBannerTimer = OneShotTimer(EscapeCancelConfirmation.BannerMilliseconds, () => _dictation.Cancelled = false);
-            _dictation.Changed += () => DispatcherQueue.TryEnqueue(ObserveEscapeCancelTarget);
+            // This can run inside a hook callback, so a hook is never removed right here.
+            if (_dictationHooks) DispatcherQueue.TryEnqueue(RemoveDictationHooks);
+            return;
         }
-        catch (System.ComponentModel.Win32Exception ex)
+        if (!_dictationHooks) AppDiagnostics.Write("shortcut.dictation-hooks.installed");
+        _dictationHooks = true;
+        foreach (var registration in DictationRegistrations)
+            if (registration.ObserveDictation(true) is not null) AppDiagnostics.Write("shortcut.hook.failed");
+        // Last, so it is called first: a consumed Esc or Enter never reaches the gesture state of the shortcuts.
+        if (_dictationKeyHook?.Install() is { } error)
         {
-            AppDiagnostics.Write("escape.hook.failed", ex);
-            ShowActivationNotice(Loc.T("Esc cannot cancel dictation and Enter cannot submit it in this session. Use the dictation shortcut or restart TypeWhisper."));
+            AppDiagnostics.Write("escape.hook.failed", new System.ComponentModel.Win32Exception(error));
+            if (!_keyHookFailureShown)
+                ShowActivationNotice(Loc.T("Esc cannot cancel dictation and Enter cannot submit it in this session. Use the dictation shortcut or restart TypeWhisper."));
+            _keyHookFailureShown = true;
         }
+        // A start that is refused or fails can end without the session reporting a change.
+        if (_dictationInput?.Completion is { IsCompleted: false } input && input != _observedInput) _ = UpdateAfterAsync(_observedInput = input);
+    }
+
+    private async Task UpdateAfterAsync(Task input)
+    {
+        await input;
+        UpdateDictationHooks();
+    }
+
+    private void RemoveDictationHooks()
+    {
+        if (_closing || _profileRestoreClosing || DictationRunning) return;
+        foreach (var registration in DictationRegistrations) registration.ObserveDictation(false);
+        if (_dictationKeyHook?.Remove() == false) { _heldKeyTimer?.Start(); return; }
+        if (_dictationHooks) AppDiagnostics.Write("shortcut.dictation-hooks.removed");
+        _dictationHooks = false;
+    }
+
+    private IEnumerable<DictationHotkeyRegistration> DictationRegistrations =>
+        (_dictationHotkey is { } main ? new[] { main } : []).Concat(_recordingShortcuts.Values.Select(entry => entry.Registration));
+
+    private void ReportShortcutError(string error)
+    {
+        if (!_closing && !_profileRestoreClosing) ShowNotice(new AppNotice(error));
     }
 
     private bool EnterSubmitAvailable()
@@ -45,16 +93,6 @@ public sealed partial class MainWindow
         // Only Enter during a recording is logged, never which other keys are typed.
         AppDiagnostics.Write("shortcut.enter-passed decision=" + _dictation.SubmitUnavailableReason.ToLowerInvariant());
         return false;
-    }
-
-    // Windows calls the newest low-level hook first. The shortcut hooks installed after this one would otherwise see
-    // a consumed Esc or Enter in their gesture state, so it is reinstalled once they exist.
-    private string? MoveDictationKeyHookToFront()
-    {
-        if (_closing || _profileRestoreClosing || _dictationKeyHook is null) return null;
-        var error = _dictationKeyHook.Recover();
-        if (error is not null) AppDiagnostics.Write("escape.hook.reorder-failed");
-        return error;
     }
 
     // Runs inside the keyboard hook callback, like a stop shortcut: the coordinator takes the stop right away.
@@ -130,6 +168,7 @@ public sealed partial class MainWindow
     {
         _escapeWarningTimer?.Stop();
         _cancelledBannerTimer?.Stop();
+        _heldKeyTimer?.Stop();
         _dictationKeyHook?.Dispose();
     }
 }

@@ -17,6 +17,45 @@ internal static class HybridHotkeyRepeat
         : (Math.Min(keyboardDelay, 3u) + 1) * 250;
 }
 
+/// <summary>What Windows tells about the keys of a registered shortcut when its press is handled.</summary>
+internal enum RegisteredKeys { Held, Released, Unreadable }
+
+/// <summary>
+/// Follows a shortcut that was pressed while an app with higher rights is in front. Windows then hides the keys from the
+/// keyboard hook and the key state, but still reports each repeat of the shortcut (WM_HOTKEY), so the end of the repeats
+/// is the release. When in doubt the recording ends late rather than in the middle of a sentence.
+/// </summary>
+/// <param name="longestGap">See <see cref="HybridHotkeyRepeat.LongestGap"/>; long.MaxValue when keys never repeat.</param>
+internal sealed class RepeatedShortcut(string chord, long pressedAt, long longestGap)
+{
+    internal const long MarginMilliseconds = 500;
+    /// <summary>Without repeats the release stays unknown. The next press ends the recording, or this time does.</summary>
+    internal const long LongestWithoutRepeatsMilliseconds = 60_000;
+    private readonly long _pressedAt = pressedAt;
+    private long _last = pressedAt;
+    private bool _late;
+    internal string Chord => chord;
+    /// <summary>Whether another report of the shortcut is a repeat, not a new press.</summary>
+    internal bool Repeats => longestGap != long.MaxValue;
+    internal void Repeat(long at) { _last = Math.Max(_last, at); _late = false; }
+
+    internal bool Released(RegisteredKeys keys, long now)
+    {
+        // Once the app in front no longer hides the keys, they decide.
+        if (keys == RegisteredKeys.Held) { Repeat(now); return false; }
+        if (keys == RegisteredKeys.Released) return true;
+        if (now - _last <= (Repeats ? longestGap + MarginMilliseconds : LongestWithoutRepeatsMilliseconds)) return false;
+        // After the UI thread was busy, this can run before the repeats that still wait in its queue.
+        if (_late) return true;
+        _late = true;
+        return false;
+    }
+
+    /// <summary>What the release means: nothing for a tap, which keeps a Hybrid recording running.</summary>
+    internal HybridHotkeyAction? Release(RecordingMode mode) => mode == RecordingMode.Hold
+        || mode == RecordingMode.Hybrid && _last - _pressedAt >= HybridHotkeyState.HoldMilliseconds ? HybridHotkeyAction.Stop : null;
+}
+
 // Pure state machine; timestamps are monotonic milliseconds. No native input or audio.
 internal sealed class HybridHotkeyState
 {
@@ -58,19 +97,84 @@ internal sealed class HybridHotkeyState
     // The keys held when the gesture was last invalidated.
     private readonly HashSet<int> _blockedWith = [];
     private RecordingMode? _mode;
+    // The last main key press that Key() resolved, so the WM_HOTKEY of the same press does not act again.
+    private (int Key, long At)? _resolved;
+    // Windows stamps WM_HOTKEY like the key event, but posts it only after every hook has returned.
+    private const long SamePressMilliseconds = 1000;
+    private const long TickMilliseconds = 16;
+    // Whether the running gesture began with WM_HOTKEY, so its hook was installed while the shortcut was held.
+    private bool _registeredGesture;
+    private long _heldUntil;
+    // The shortcut that started a recording while Windows hid its keys, so its release is unknown here.
+    private string? _hiddenGesture;
 
     internal void ResetAfterInterruption(IEnumerable<int> heldKeys)
     {
         _down.Clear();
         _lastEvent.Clear();
         _down.UnionWith(heldKeys);
-        _armed = null; _startedByGesture = false; _mode = null;
+        _armed = null; _startedByGesture = false; _mode = null; _hiddenGesture = null;
         Block(_down.Count > 0);
     }
 
     internal void Suspend()
     {
         _armed = null; _startedByGesture = false; Block(_down.Count > 0);
+    }
+
+    /// <summary>
+    /// A press that Windows reports as a registered shortcut (WM_HOTKEY). It starts and stops like a press seen by the
+    /// keyboard hook, which may not have been installed before it or may not see the app in front.
+    /// </summary>
+    /// <param name="chord">The registered shortcut, normalized.</param>
+    /// <param name="held">The keys of the shortcut that are down now, read after the hook was installed.</param>
+    /// <param name="keys">Whether all keys of the shortcut are still held, some were released, or Windows does not tell.</param>
+    /// <param name="pressedAt">When the key was pressed, not when the message was handled.</param>
+    internal IReadOnlyList<HybridHotkeyAction> Registered(string chord, IEnumerable<int> held, RegisteredKeys keys, long pressedAt,
+        bool recording = false, RecordingMode mode = RecordingMode.Hybrid, bool paused = false, bool stale = false)
+    {
+        if (ResolvedByHook(chord, pressedAt)) return [];
+        // Like in Key(): delayed input cannot start capture, but still stops one.
+        if (paused || stale && !recording) return [];
+        // Windows reports a held shortcut only once, so the gesture that is still armed lost its release.
+        var released = _armed == chord && _startedByGesture || _hiddenGesture == chord;
+        _down.Clear(); _lastEvent.Clear(); _dropped.Clear();
+        _down.UnionWith(held);
+        _mode = mode; _pressedAt = _heldUntil = pressedAt; ReleasesUsedAlt = false;
+        _startedByGesture = _registeredGesture = !recording && keys == RegisteredKeys.Held;
+        _armed = keys == RegisteredKeys.Held ? chord : null;
+        _hiddenGesture = !recording && keys == RegisteredKeys.Unreadable ? chord : null;
+        _altUsed = _armed is not null && _down.Any(IsAlt);
+        Block(_armed is null && _down.Count > 0);
+        if (recording) return mode == RecordingMode.Hold && !released ? [] : [HybridHotkeyAction.Stop];
+        // A short press can be over before its message is handled. In Hybrid mode it is a tap, whose release time is unknown.
+        return keys == RegisteredKeys.Released && mode == RecordingMode.Hold ? [HybridHotkeyAction.Start, HybridHotkeyAction.Stop] : [HybridHotkeyAction.Start];
+    }
+
+    // Whether the hook already acted on this press. Each press is reported once, so a quick second one that no hook saw counts.
+    private bool ResolvedByHook(string chord, long pressedAt)
+    {
+        if (_resolved is not { } press || !ShortcutKeys.TryParse(chord.Split('+')[^1], out var key) || press.Key != key
+            || pressedAt - press.At is < -TickMilliseconds or > SamePressMilliseconds) return false;
+        _resolved = null;
+        return true;
+    }
+
+    /// <summary>Whether the release of the running gesture has to be looked up with <see cref="Observe"/>.</summary>
+    internal bool AwaitsRelease => _armed is not null && _registeredGesture && _mode != RecordingMode.Toggle;
+
+    /// <summary>
+    /// Ends a gesture that began with WM_HOTKEY and whose release no hook reported: it fell into the moment the hook was
+    /// installed, or Windows skipped the hook while the start kept the UI thread busy.
+    /// </summary>
+    internal HybridHotkeyAction? Observe(Func<int, bool> held, long now)
+    {
+        if (!AwaitsRelease) return null;
+        if (_down.RemoveWhere(key => !held(key)) == 0) { _heldUntil = now; return null; }
+        // The release is at least as late as the last time the keys were seen held.
+        var stop = _mode == RecordingMode.Hold || _heldUntil - _pressedAt >= HoldMilliseconds;
+        _armed = null; _startedByGesture = false; Block(_down.Count > 0);
+        return stop ? HybridHotkeyAction.Stop : null;
     }
 
     internal HybridHotkeyAction? Key(int key, bool down, long now, IReadOnlySet<string> bindings, bool recording = false,
@@ -126,6 +230,8 @@ internal sealed class HybridHotkeyState
         // Terminal actions still stop an existing recording after the UI recovers.
         if (paused || stale && !recording) { Suspend(); return null; }
         var chord = Chord();
+        // A key that joins a shortcut which already acted, e.g. the D after Ctrl+Shift, is no press of its own.
+        var joined = down && _armed is not null;
         if (_armed is not null && chord != _armed)
         {
             // Capture already started on key-down. A tap keeps it running.
@@ -139,10 +245,12 @@ internal sealed class HybridHotkeyState
         {
             _armed = chord; _pressedAt = now;
             _altUsed = _down.Any(IsAlt);
-            _startedByGesture = !recording;
+            _startedByGesture = !recording; _registeredGesture = false; _hiddenGesture = null;
             // Keep a Stop inferred from a lost release when a hold-mode press is otherwise ignored.
             action = recording ? mode == RecordingMode.Hold ? action : HybridHotkeyAction.Stop : HybridHotkeyAction.Start;
         }
+        // A shortcut the hook could not recognize, e.g. because another key is held, is left to its WM_HOTKEY.
+        if (down && !IsModifier(key)) _resolved = joined || _armed is not null || action == HybridHotkeyAction.Cancel ? (key, now) : null;
         // Non-modifier keys outside a configured chord invalidate the gesture.
         if (down && _armed is null && !IsModifier(key)) Block(true);
         if (_down.Count == 0) Block(false);

@@ -62,10 +62,8 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
                 return error ?? Loc.T("Choose another key with modifiers. F12 is reserved.");
             }
             if (ShortcutKeys.IsMouseButton(vk)) { added.Add(chord, MouseBinding); continue; }
-            uint mods = ModNoRepeat;
-            foreach (var modifier in parts[..^1]) mods |= modifier switch { "ALT" => ModAlt, "CTRL" => ModControl, "SHIFT" => 4u, "WIN" => 8u, _ => 0u };
             var newId = ++_nextId;
-            if (!RegisterHotKey(_hwnd, newId, mods, (uint)vk))
+            if (!RegisterHotKey(_hwnd, newId, Modifiers(parts) | ModNoRepeat, (uint)vk))
             {
                 Unregister(added.Values);
                 return Loc.T("{0} is unavailable or already used by another app. Your previous shortcuts are unchanged.", chord);
@@ -87,6 +85,21 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
         lock (_mouseLock) _mouseChords = mouseChords;
         if (mouseChords.Count == 0) StopMouse();
         return null;
+    }
+
+    private static uint Modifiers(string[] parts) => parts[..^1].Aggregate(0u, (all, modifier) =>
+        all | modifier switch { "ALT" => ModAlt, "CTRL" => ModControl, "SHIFT" => 4u, "WIN" => 8u, _ => 0u });
+
+    /// <summary>Reports a registered shortcut again with every key repeat while it is held, or only once per press.</summary>
+    internal bool ReportRepeats(string chord, bool repeats)
+    {
+        var parts = chord.Split('+');
+        if (!_registered || !_bindings.TryGetValue(chord, out var id) || id == MouseBinding || !ShortcutKeys.TryParse(parts[^1], out var vk)) return false;
+        // Windows keeps the options of an existing registration, so it is replaced.
+        UnregisterHotKey(_hwnd, id);
+        if (RegisterHotKey(_hwnd, id, Modifiers(parts) | (repeats ? 0 : ModNoRepeat), (uint)vk)) return true;
+        AppDiagnostics.Write("shortcut.repeat-registration.failed");
+        return false;
     }
 
     private void Unregister(IEnumerable<int> ids)
