@@ -61,7 +61,13 @@ public sealed partial class MainWindow : Window
                 _dictation.StopAsync, _dictation.CancelAsync,
                 () => _dictation.IsRecording, () => CanStartDictation(DictationStartRefusal),
                 () => _dictation.RecordingModePreferences.Current,
-                dispatch: action => DispatcherQueue.TryEnqueue(() => action()),
+                dispatch: action =>
+                {
+                    // A start from the small window, the title bar, setup or a workflow shortcut has no dictation
+                    // shortcut that installed the hooks. Esc and Enter must work before the microphone opens.
+                    UpdateDictationHooks();
+                    return DispatcherQueue.TryEnqueue(() => action());
+                },
                 reportError: error => AppDiagnostics.Write("dictation.input.failed", error),
                 reportDropped: reason => AppDiagnostics.Write("dictation.start-dropped reason=" + reason),
                 markStop: _dictation.MarkEarlyStop);
