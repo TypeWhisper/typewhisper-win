@@ -186,17 +186,29 @@ internal sealed partial class ModelsView : UserControl
         internal void Show(IReadOnlyList<ModelEntry> entries, bool none)
         {
             _empty.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
-            if (!_rows.Select(row => row.Entry.Key).SequenceEqual(entries.Select(entry => entry.Key)))
-            {
-                var known = _rows.ToDictionary(row => row.Entry.Key);
-                _rows.Clear(); _list.Children.Clear();
-                foreach (var entry in entries)
-                {
-                    var row = known.GetValueOrDefault(entry.Key) ?? new Row(_view, entry);
-                    _rows.Add(row); _list.Children.Add(row);
-                }
-            }
+            var keys = entries.Select(entry => entry.Key).ToArray();
+            if (!_rows.Select(row => row.Entry.Key).SequenceEqual(keys)) Rearrange(entries, keys);
             for (var index = 0; index < entries.Count; index++) _rows[index].Show(entries[index]);
+        }
+
+        // The rows that stay are not taken out: Windows would move the focus to the next button behind them. The models
+        // of a plugin come a moment after the page opens, when somebody may already be on a row.
+        private void Rearrange(IReadOnlyList<ModelEntry> entries, string[] keys)
+        {
+            var focused = _rows.FindIndex(row => Look.HasFocus(row));
+            // A row that goes gives the focus to the one that follows, or else to the one before.
+            if (focused >= 0 && !keys.Contains(_rows[focused].Entry.Key))
+                _rows.Skip(focused + 1).Concat(_rows.Take(focused).Reverse()).FirstOrDefault(row => keys.Contains(row.Entry.Key))?.TakeFocus(_rows[focused]);
+            focused = _rows.FindIndex(row => Look.HasFocus(row));
+            var known = _rows.ToDictionary(row => row.Entry.Key);
+            var added = entries.ToDictionary(entry => entry.Key);
+            TypeWhisper.Presentation.ListChanges.Apply([.. _rows.Select(row => row.Entry.Key)], keys, focused,
+                index => { _rows.RemoveAt(index); _list.Children.RemoveAt(index); },
+                (index, key) =>
+                {
+                    var row = known.GetValueOrDefault(key) ?? new Row(_view, added[key]);
+                    _rows.Insert(index, row); _list.Children.Insert(index, row);
+                });
         }
     }
 
@@ -245,6 +257,9 @@ internal sealed partial class ModelsView : UserControl
         internal bool Holds(Control control) => ReferenceEquals(control, _action) || ReferenceEquals(control, _menu);
         internal bool IsMenu(Control control) => ReferenceEquals(control, _menu);
         internal void FocusButton(bool menu) => (menu ? _menu : First).Focus(FocusState.Keyboard);
+        // Takes the focus over the way the other row had it, so a click shows no focus frame here.
+        internal void TakeFocus(Row other) => First.Focus(other._action.FocusState != FocusState.Unfocused ? other._action.FocusState
+            : other._menu.FocusState != FocusState.Unfocused ? other._menu.FocusState : FocusState.Programmatic);
         internal FrameworkElement ActionButton => _action;
         internal bool ByKeyboard => _action.FocusState == FocusState.Keyboard;
 
