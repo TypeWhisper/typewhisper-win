@@ -57,6 +57,27 @@ public sealed class SettingsPlacesTests
         Assert.Contains(SettingsSearchIndex.Find(SettingsCatalog.SearchEntries, query), entry => entry.Category == page);
 
     [Theory]
+    [InlineData("Aussehen", "General")]
+    [InlineData("Erscheinungsbild", "General")]
+    [InlineData("Textgröße", "Appearance")]
+    [InlineData("Kommandozeile", "Advanced")]
+    [InlineData("Befehlszeile", "Advanced")]
+    [InlineData("Backup", "Sync & backup")]
+    [InlineData("Sicherung", "Sync & backup")]
+    public void GermanWordsForTheSameThingFindIt(string query, string page)
+    {
+        // The names of the settings are read once, and the other tests expect them in English.
+        _ = SettingsCatalog.SearchEntries.Count();
+        var language = Loc.Language;
+        try
+        {
+            Loc.Use("de");
+            Assert.Contains(SettingsSearchIndex.Find(SettingsCatalog.SearchEntries, query), entry => entry.Category == page);
+        }
+        finally { Loc.Use(language); }
+    }
+
+    [Theory]
     [InlineData("General", "AutostartEnabled", SettingsPlaces.Start)]
     [InlineData("Dictation", "Mode", "Shortcuts")]
     [InlineData("Audio", "SelectedMicrophoneDevice", SettingsPlaces.Start)]

@@ -106,32 +106,37 @@ internal static partial class SettingsCatalog
     internal const string DiagnosticsKey = "Diagnostics", WhatsNewKey = "WhatsNew";
 
     /// <summary>Everything the search finds, in the large window and in the small one.</summary>
-    internal static IEnumerable<SettingSearchEntry> SearchEntries => Fields.Select(setting => new SettingSearchEntry(
+    internal static IEnumerable<SettingSearchEntry> SearchEntries
+    {
+        get { var pages = PageEntries(); return FieldEntries.Concat(pages).Concat(PlaceEntries(pages)); }
+    }
+
+    private static IEnumerable<SettingSearchEntry> FieldEntries => Fields.Select(setting => new SettingSearchEntry(
         setting.Category == "Live text" ? "Appearance" : setting.Category, setting.Key, setting.Label, setting.Hint,
-        ChoiceIcon(setting), string.Join(' ', setting.Choices ?? []))).Concat(PageEntries).Concat(PlaceEntries);
+        ChoiceIcon(setting), string.Join(' ', setting.Choices ?? []) + (setting.Key == "LiveTranscriptionFontSize" ? " " + Loc.T("font size") : "")));
 
     // Every row behind "Advanced" by its name, and by the name the page had before.
-    private static IEnumerable<SettingSearchEntry> PlaceEntries => SettingsPlaces.Topics.SelectMany(topic => topic.Places)
-        .Where(place => !PageEntries.Any(entry => entry.Category == place.Pages[0] && entry.Key.Length == 0))
+    private static IEnumerable<SettingSearchEntry> PlaceEntries(SettingSearchEntry[] pages) => SettingsPlaces.Topics.SelectMany(topic => topic.Places)
+        .Where(place => !pages.Any(entry => entry.Category == place.Pages[0] && entry.Key.Length == 0))
         .Select(place => new SettingSearchEntry(place.Pages[0], "", Loc.T(place.Name), place.Detail.Length == 0 ? "" : Loc.T(place.Detail), place.Icon, FormerName(place.Pages[0])));
 
     private static string FormerName(string page) => page switch
     {
         "Dictation" => Loc.T("Speech recognition"),
         "Audio" => Loc.T("Microphone & sound"),
-        "General" => Loc.T("General"),
+        "General" => Loc.T("General") + " " + Loc.T("appearance look"),
         "Appearance" => Loc.T("Display"),
         _ => ""
     };
 
-    private static readonly SettingSearchEntry[] PageEntries =
+    private static SettingSearchEntry[] PageEntries() =>
     [
-        new(SettingsPlaces.Start, "DictationModel", Loc.T("Dictation model"), Loc.T("Choose the model that understands you."), "chip", "engine default downloaded speech recognition " + Loc.T("Speech recognition")),
+        new(SettingsPlaces.Start, "DictationModel", Loc.T("Dictation model"), Loc.T("Choose the model that understands you."), "packs", "engine default downloaded speech recognition " + Loc.T("Speech recognition")),
         // The names of the earlier styles still lead here.
         new("Appearance", SettingsPlaces.DisplayStyle, Loc.T("Style"), Loc.T("Overlay or Minimal"), "desktop",
             "waveform indicator recording overlay " + string.Join(' ', Loc.T("Dictation view"), Loc.T("Standard"), Loc.T("Compact"))),
         new("Appearance", "OverlayDesign", Loc.T("Design"), Loc.T("Classic, Glass or Light"), "desktop", "appearance theme color transparent overlay"),
-        new("Appearance", "LiveTextToggle", Loc.T("Live text"), Loc.T("Your words appear while you speak"), "text", "live transcription streaming"),
+        new("Appearance", "LiveTextToggle", Loc.T("Live text"), Loc.T("Your words appear while you speak"), "quote", "live transcription streaming"),
         new("Appearance", "DetailsToggle", Loc.T("Technical details"), Loc.T("Show audio level and render frequency."), "signal", "dB FPS"),
         new("Appearance", "OverlayPreview", Loc.T("Preview"), "", "desktop", "try overlay display while dictating"),
         new("Appearance", "OverlayAnchor", Loc.T("Position"), "", "layout", "appearance layout monitor top bottom overlay"),
@@ -142,9 +147,9 @@ internal static partial class SettingsCatalog
         new("Appearance", "OverlayCaptures", Loc.T("Show in screen recordings"), "", "desktop", "screenshot screen sharing capture hide overlay"),
         new("Integrations", "", Loc.T("Plugins"), Loc.T("Manage installed plugins, accounts, models and updates."), "plugin", "integrations OpenAI ChatGPT Groq ElevenLabs API key login"),
         new(SettingsPlaces.Discover, "", Loc.T("Discover plugins"), Loc.T("More speech recognition, writing services and connections to other apps."), "market", "integrations marketplace install"),
-        new("Advanced", "", Loc.T("HTTP API"), Loc.T("Connect local scripts and apps, configure the port, and copy the API token."), "settings", "advanced server localhost auto-discovery automation " + Loc.T("Advanced")),
+        new("Advanced", "", Loc.T("HTTP API"), Loc.T("Connect local scripts and apps, configure the port, and copy the API token."), "settings", "advanced server localhost auto-discovery automation " + Loc.T("Advanced") + " " + Loc.T("command line console")),
         new("Advanced", DiagnosticsKey, Loc.T("Diagnostics"), Loc.T("Export a support report or manage the local diagnostic log."), "settings", "error log crash troubleshooting support export retention json system microphone plugins"),
-        new("Premium", "", Loc.T("Premium"), Loc.T("Premium access, commercial license and development activation."), "lock", "supporter calendar correction learning cloud sync"),
+        new("Premium", "", Loc.T("Premium"), Loc.T("Premium access, commercial license and development activation."), "diamond", "supporter calendar correction learning cloud sync"),
         new("Account & about", "", Loc.T("Account and updates"), Loc.T("License, Premium, updates and app information."), "info", Loc.T("Account & about")),
         new("Account & about", WhatsNewKey, Loc.T("What's new in TypeWhisper"), Loc.T("Review the latest feature highlights."), "info", "news release features updates"),
         new("Home", "", Loc.T("History"), Loc.T("Everything you said, with its text and audio."), "history", "home dashboard overview start inbox transcriptions"),
@@ -153,10 +158,10 @@ internal static partial class SettingsCatalog
         new("Workflows", "", Loc.T("Workflows"), Loc.T("Create and edit workflows, triggers and their LLM."), "workflow", "prompt template automation selected text"),
         new("Dictionary", "", Loc.T("Dictionary"), Loc.T("Your words, corrections and term packs."), "dictionary", "vocabulary words corrections spelling"),
         new("Snippets", "", Loc.T("Snippets"), Loc.T("Reusable text with spoken triggers."), "text", "text expansion shortcut"),
-        new("Recorder", "", Loc.T("Recorder"), Loc.T("Record microphone and system audio."), "recorder", "meeting session recordings"),
+        new("Recorder", "", Loc.T("Recorder"), Loc.T("Record microphone and system audio."), "recordings", "meeting session recordings"),
         new("File transcription", "", Loc.T("File transcription"), Loc.T("Transcribe audio and video files or watch a folder."), "file", "import audio video watch folder queue"),
         new("Statistics", "", Loc.T("Statistics"), Loc.T("Words, apps and models over time."), "stats", "activity usage streaks"),
-        new("Sync & backup", "", Loc.T("Sync & backup"), Loc.T("Back up, restore, export or delete your data."), "devices", "backup restore export delete data")
+        new("Sync & backup", "", Loc.T("Sync & backup"), Loc.T("Back up, restore, export or delete your data."), "cloud-sync", "backup restore export delete data " + Loc.T("Folder, backup"))
     ];
 
     // Variant 1 is the selected shared pattern; icons identify the setting, not its current value.

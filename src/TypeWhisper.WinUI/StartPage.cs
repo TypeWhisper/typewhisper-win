@@ -79,10 +79,10 @@ internal sealed class StartPage : UserControl
         _languages.Picker.Footer(new StackPanel { Children = { _languageHint, _languages.Order } });
         _language.Set(Loc.T("Language"), control: _languages.Picker).Icon("language");
 
-        _models.Configure(Loc.T("Model"), "chip", Loc.T("Dictation model"));
+        _models.Configure(Loc.T("Model"), "packs", Loc.T("Dictation model"));
         _models.SelectionChanged += ChooseModel;
         _fixModel = Look.Button("", "SecondaryButtonStyle", () => _services.TakeStep(DictationReadiness.NoSpeechRecognition));
-        _model.Set(Loc.T("Model"), control: _models).Icon("chip").Below(Step(_fixModel));
+        _model.Set(Loc.T("Model"), control: _models).Icon("packs").Below(Step(_fixModel));
 
         _displays.Configure(Loc.T("Display while dictating"), "desktop", Loc.T("Display while dictating"));
         _displays.SelectionChanged += id => { if (Enum.TryParse<OverlayMode>(id, out var mode)) _services.ChooseDisplay(mode); };

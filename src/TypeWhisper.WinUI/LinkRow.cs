@@ -23,7 +23,8 @@ internal sealed partial class LinkRow : Button
         _title.Text = title;
         _title.TextTrimming = _state.TextTrimming = TextTrimming.CharacterEllipsis;
         _state.MaxLines = 2;
-        var row = new Grid { ColumnSpacing = 12 };
+        // As far from a tile as on the other rows with one.
+        var row = new Grid { ColumnSpacing = lead is IconTile ? 14 : 12 };
         if (lead is not null) row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });

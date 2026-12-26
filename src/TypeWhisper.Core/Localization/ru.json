@@ -3563,5 +3563,8 @@
   "Only when active": "Только во время работы",
   "Overlay or Minimal": "Оверлей или минимальный",
   "Classic, Glass or Light": "Классический, стекло или светлый",
-  "When the display shows": "Когда появляется индикатор"
+  "When the display shows": "Когда появляется индикатор",
+  "font size": "размер шрифта кегль",
+  "appearance look": "внешний вид тема",
+  "command line console": "командная строка консоль"
 }

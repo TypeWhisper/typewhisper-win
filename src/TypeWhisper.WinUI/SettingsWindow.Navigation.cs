@@ -74,6 +74,7 @@ public sealed partial class SettingsWindow
         var narrow = TextRoom(width) < 660;
         Grid.SetRow(SearchFrame, narrow ? 1 : 0); Grid.SetColumn(SearchFrame, narrow ? 0 : 1); Grid.SetColumnSpan(SearchFrame, narrow ? 2 : 1);
         Grid.SetColumnSpan(PageTitle, narrow ? 2 : 1);
+        SearchFrame.Margin = new Thickness(0, narrow ? 12 : 0, 0, 0);
         SearchFrame.Width = narrow ? double.NaN : 260;
         SearchFrame.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
     }
@@ -107,7 +108,7 @@ public sealed partial class SettingsWindow
         // An entry of a list has a title of its own.
         PageHead.Visibility = !_searchActive && (detail || page.StartsWith("plugin:", StringComparison.Ordinal)) ? Visibility.Collapsed : Visibility.Visible;
         PageHead.MaxWidth = WidthOf(page);
-        PageHead.Margin = page == "Home" ? new Thickness(24, 10, 24, 14) : new Thickness(32, start ? 14 : 10, 32, 14);
+        PageHead.Margin = page == "Home" ? new Thickness(24, 10, 24, 12) : new Thickness(32, start ? 14 : 10, 32, 12);
         PageHead.TabIndex = start ? int.MaxValue : 0;
         PageTitle.Text = _searchActive ? Loc.T("Settings") : SettingsPlaces.Title(page);
         var tabs = _searchActive ? [] : SettingsPlaces.Tabs(page);

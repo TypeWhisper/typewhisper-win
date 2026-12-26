@@ -11,7 +11,7 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-/// <summary>The keys of a shortcut, outlined in the color of the text around them.</summary>
+/// <summary>The keys of a shortcut, each with an outline.</summary>
 internal sealed class StageKeys : UserControl
 {
     private readonly StackPanel _row = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
@@ -42,8 +42,10 @@ internal sealed class StageKeys : UserControl
             var key = Look.Text(ShortcutKeys.Label(part, ShortcutKeys.LayoutCharacter), _size, brush);
             key.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; key.TextWrapping = TextWrapping.NoWrap;
             AutomationProperties.SetAccessibilityView(key, AccessibilityView.Raw);
-            _row.Children.Add(new Border { Child = key, Padding = new Thickness(7, 1, 7, 2), CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1),
-                BorderBrush = new SolidColorBrush(Look.Color(brush)) { Opacity = 0.6 } });
+            // On a card they look like the buttons there. On the blue area and in a contrast theme the outline has the color of the text.
+            var card = brush == "TextBrush" && !Look.HighContrast;
+            _row.Children.Add(new Border { Child = key, Padding = new Thickness(7, 1, 7, 2), CornerRadius = new CornerRadius(5), BorderThickness = new Thickness(1), Background = card ? Look.Brush("ControlFillBrush") : null,
+                BorderBrush = card ? Look.Brush("ControlBorderBrush") : new SolidColorBrush(Look.Color(brush)) { Opacity = 0.6 } });
         }
     }
 }

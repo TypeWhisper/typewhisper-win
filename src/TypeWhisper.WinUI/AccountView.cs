@@ -40,7 +40,7 @@ internal sealed class AccountView : UserControl
         body.Children.Add(identity);
 
         var licenses = new SettingsCard();
-        var premium = new LinkRow(new IconTile("crown"), Loc.T("Premium and licenses"));
+        var premium = new LinkRow(new IconTile("diamond"), Loc.T("Premium and licenses"));
         premium.State(Loc.T("Activate and manage your license"));
         premium.Click += (_, _) => OpenPremium?.Invoke();
         licenses.Add(premium);

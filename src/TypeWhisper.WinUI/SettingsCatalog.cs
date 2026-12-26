@@ -87,9 +87,10 @@ internal static partial class SettingsCatalog
                 }
                 section.Children.Add(new Border
                 {
-                    Child = rows, Padding = new Thickness(2), CornerRadius = new CornerRadius(12),
+                    Child = rows, Padding = new Thickness(2), CornerRadius = Look.CardRadius,
                     Background = (Brush)Application.Current.Resources["SurfaceBrush"],
-                    BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"], BorderThickness = new Thickness(1)
+                    // Like SettingsCard: only a contrast theme needs the outline.
+                    BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"], BorderThickness = new Thickness(Look.HighContrast ? 1 : 0)
                 });
                 list.Children.Add(section);
                 // How the shortcuts for dictation work comes right after them.

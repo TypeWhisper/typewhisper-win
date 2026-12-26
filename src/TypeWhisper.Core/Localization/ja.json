@@ -3563,5 +3563,8 @@
   "Only when active": "使用中のみ",
   "Overlay or Minimal": "オーバーレイまたはミニマル",
   "Classic, Glass or Light": "クラシック、ガラス、ライト",
-  "When the display shows": "表示が出るタイミング"
+  "When the display shows": "表示が出るタイミング",
+  "font size": "フォントサイズ 文字の大きさ",
+  "appearance look": "外観 見た目",
+  "command line console": "コマンドライン コンソール"
 }

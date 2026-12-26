@@ -62,7 +62,7 @@ internal sealed class DisplayPage : UserControl
 
         Spoken(_liveTextSwitch, Loc.T("Live text"));
         _liveTextSwitch.Toggled += (_, _) => { if (!_updating) _publish(_preferences with { LiveText = _liveTextSwitch.IsOn }); };
-        _liveText.Set(Loc.T("Live text"), control: _liveTextSwitch).Icon("text");
+        _liveText.Set(Loc.T("Live text"), control: _liveTextSwitch).Icon("quote");
         var live = new SettingsCard();
         live.Add(_liveText);
 
@@ -152,7 +152,7 @@ internal sealed class DisplayPage : UserControl
         var button = new HandCursorButton
         {
             Content = new StackPanel { Spacing = 8, Children = { picture, caption } }, Style = Look.Style("SecondaryButtonStyle"),
-            Padding = new Thickness(8, 8, 8, 9), CornerRadius = Look.CardRadius, BorderThickness = new Thickness(2),
+            CornerRadius = Look.CardRadius,
             HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
         Spoken(button, name); AutomationProperties.SetHelpText(button, description);
@@ -234,7 +234,10 @@ internal sealed class DisplayPage : UserControl
         foreach (var (value, button, name) in _tiles)
         {
             var selected = value.Equals(preferences.Mode) || value.Equals(preferences.Design);
-            button.BorderBrush = Look.Brush(selected ? "AccentBrush" : "HairlineBrush");
+            button.BorderBrush = Look.Brush(selected ? "AccentBrush" : "ControlBorderBrush");
+            // The thicker border takes its room from the padding, so nothing moves.
+            button.BorderThickness = new Thickness(selected ? 2 : 1);
+            button.Padding = selected ? new Thickness(8, 8, 8, 9) : new Thickness(9, 9, 9, 10);
             name.Foreground = Look.Brush(selected ? "TextBrush" : "MutedBrush");
             name.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
             AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));

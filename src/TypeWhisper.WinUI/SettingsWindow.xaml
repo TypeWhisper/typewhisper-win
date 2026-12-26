@@ -18,7 +18,7 @@
                 <Grid ColumnSpacing="9">
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <local:TypeWhisperGlyph Kind="back" Width="14" Height="14" Foreground="{ThemeResource AccentBrush}" VerticalAlignment="Center" />
-                    <TextBlock x:Name="BackName" Grid.Column="1" FontSize="14" Foreground="{ThemeResource AccentBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="BackName" Grid.Column="1" FontSize="14" Foreground="{ThemeResource TextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 </Grid>
             </local:HandCursorButton>
         </Grid>
@@ -29,7 +29,8 @@
         <!-- The way to the history, workflows, words and recordings, on the start page only. -->
         <Border x:Name="TilesHost" MaxWidth="768" Margin="32,10,32,8" Visibility="Collapsed" />
         <!-- What page this is, and the search. It stays while the page below it scrolls. -->
-        <Grid x:Name="PageHead" Grid.Row="1" TabIndex="0" Margin="32,10,32,14" ColumnSpacing="16" RowSpacing="12">
+        <!-- The rows below the first have their own distance: a grid keeps its row spacing for empty rows, too. -->
+        <Grid x:Name="PageHead" Grid.Row="1" TabIndex="0" Margin="32,10,32,12" ColumnSpacing="16">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <TextBlock x:Name="PageTitle" FontFamily="{StaticResource DisplayFont}" FontSize="{StaticResource TitleSize}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" AutomationProperties.LiveSetting="Polite" />
@@ -43,14 +44,14 @@
                     <local:HandCursorButton x:Name="ClearSettingsSearch" Grid.Column="2" Content="×" Visibility="Collapsed" Padding="6,0" MinWidth="26" Click="ClearSearch_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Clear search" />
                 </Grid>
             </Border>
-            <local:TabBar x:Name="GroupTabs" Segmented="True" Grid.Row="2" Grid.ColumnSpan="2" Visibility="Collapsed" />
+            <local:TabBar x:Name="GroupTabs" Segmented="True" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" Visibility="Collapsed" />
         </Grid>
         <ScrollViewer x:Name="StartScroll" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
         <ScrollViewer x:Name="MoreScroll" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
         <ScrollViewer x:Name="DisplayScroll" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
         <ScrollViewer x:Name="CatalogScroll" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <!-- A scroll viewer places content with a maximum width beside the middle after a resize, a grid does not. -->
-            <Grid><StackPanel x:Name="CatalogContent" Spacing="20" MaxWidth="768" Margin="32,4,32,28" /></Grid>
+            <Grid><StackPanel x:Name="CatalogContent" Spacing="20" MaxWidth="768" Margin="32,0,32,28" /></Grid>
         </ScrollViewer>
         <Border x:Name="IntegrationsHost" Grid.Row="2" MaxWidth="1100" Margin="20,0,20,0" Visibility="Collapsed" />
         <Border x:Name="WorkspaceHost" Grid.Row="2" MaxWidth="1200" Margin="20,0,20,0" Visibility="Collapsed" />

@@ -9,7 +9,7 @@ namespace TypeWhisper.WinUI;
 /// <summary>The page behind "Advanced": everything that is not on the start page, open under four headings.</summary>
 internal sealed class MorePage : UserControl
 {
-    private readonly Grid _topics = new() { ColumnSpacing = 20, RowSpacing = 20, MaxWidth = 896, Margin = new Thickness(32, 0, 32, 28) };
+    private readonly Grid _topics = new() { ColumnSpacing = 20, RowSpacing = 20, MaxWidth = 896, Margin = new Thickness(32, 5, 32, 28) };
     private readonly List<(SettingsPlace Place, LinkRow Row)> _rows = [];
 
     /// <summary>Raised with the page to show.</summary>

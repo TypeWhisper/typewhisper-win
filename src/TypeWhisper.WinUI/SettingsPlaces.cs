@@ -25,7 +25,7 @@ internal static class SettingsPlaces
         new(Loc.Mark("History"), "", "history", "Home"),
         new(Loc.Mark("Workflows"), "", "workflow", "Workflows"),
         new(Loc.Mark("Words"), "", "dictionary", "Dictionary", "Snippets"),
-        new(Loc.Mark("Recordings"), Loc.Mark("Files, recorder"), "recorder", "Recorder", "File transcription", "Files & recovery")
+        new(Loc.Mark("Recordings"), Loc.Mark("Files, recorder"), "recordings", "Recorder", "File transcription", "Files & recovery")
     ];
 
     internal static IReadOnlyList<SettingsTopic> Topics { get; } =
@@ -33,7 +33,7 @@ internal static class SettingsPlaces
         new(Loc.Mark("Dictating"),
         [
             new(Loc.Mark("All shortcuts"), Loc.Mark("Palette, last dictation, recorder"), "keyboard", "Shortcuts"),
-            new(Loc.Mark("Text and pasting"), Loc.Mark("Formatting, numbers, clipboard"), "file", "Dictation"),
+            new(Loc.Mark("Text and pasting"), Loc.Mark("Formatting, numbers, clipboard"), "text-file", "Dictation"),
             new(Loc.Mark("Sound and silence"), Loc.Mark("Signals, other apps quieter, auto stop"), "speaker", "Audio"),
             new(Loc.Mark("Set up the display"), Loc.Mark("Style, position, live text"), "desktop", "Appearance")
         ]),
@@ -41,19 +41,19 @@ internal static class SettingsPlaces
         [
             new(Loc.Mark("All models"), Loc.Mark("Download, cloud keys, rewriting"), "packs", "Models"),
             new(Loc.Mark("Plugins"), Loc.Mark("Installed and discover"), "plugin", "Integrations"),
-            new(Loc.Mark("Memory and reading aloud"), Loc.Mark("Unload models, voice"), "headset", Memory)
+            new(Loc.Mark("Memory and reading aloud"), Loc.Mark("Unload models, voice"), "headphones", Memory)
         ]),
         new(Loc.Mark("Your data"),
         [
             new(Loc.Mark("Privacy"), Loc.Mark("History, how long it stays, audio"), "shield", "Privacy"),
-            new(Loc.Mark("Sync & backup"), Loc.Mark("Folder, backup"), "sync", "Sync & backup"),
+            new(Loc.Mark("Sync & backup"), Loc.Mark("Folder, backup"), "cloud-sync", "Sync & backup"),
             new(Loc.Mark("Statistics"), Loc.Mark("Words, apps, models"), "stats", "Statistics")
         ]),
         new(Loc.Mark("App"),
         [
-            new(Loc.Mark("Look and app language"), "", "palette", "General"),
-            new(Loc.Mark("Premium, account and updates"), Loc.Mark("Version, license"), "crown", "Premium", "Account & about"),
-            new(Loc.Mark("For developers"), Loc.Mark("API, command line, diagnostics"), "code", "Advanced")
+            new(Loc.Mark("Look and app language"), "", "contrast", "General"),
+            new(Loc.Mark("Premium, account and updates"), Loc.Mark("Version, license"), "diamond", "Premium", "Account & about"),
+            new(Loc.Mark("For developers"), Loc.Mark("API, command line, diagnostics"), "developer", "Advanced")
         ])
     ];
 

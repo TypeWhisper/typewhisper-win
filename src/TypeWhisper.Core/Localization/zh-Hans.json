@@ -3563,5 +3563,8 @@
   "Only when active": "仅在使用时",
   "Overlay or Minimal": "悬浮窗或极简",
   "Classic, Glass or Light": "经典、玻璃或浅色",
-  "When the display shows": "何时显示"
+  "When the display shows": "何时显示",
+  "font size": "字体大小 字号",
+  "appearance look": "外观 主题",
+  "command line console": "命令行 控制台"
 }
