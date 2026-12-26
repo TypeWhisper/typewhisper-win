@@ -179,7 +179,42 @@ public sealed class HistoryService : IHistoryAudioService
     public string? ImportSyncedAudio(string sourcePath, string sha256, long byteCount, CancellationToken cancellationToken = default) =>
         _audioStore?.Import(sourcePath, sha256, byteCount, cancellationToken);
 
-    private string[] AudioReferences() => _cache.Select(record => record.AudioFileName)
+    /// <summary>
+    /// Saves the result of a sync pass in one step. Audio only the replaced entries used is removed, received audio stays.
+    /// Returns false and leaves History unchanged when it no longer holds exactly <paramref name="expected"/>, when
+    /// received audio was cleaned up before its entry was saved, or when saving fails. The next pass then merges again.
+    /// </summary>
+    public bool TryApplySync(IReadOnlyList<TranscriptionRecord> expected, IReadOnlyList<TranscriptionRecord> merged)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(merged);
+        using var mutation = ProfileMutationCoordinator.Enter();
+        EnsureCacheLoaded();
+        lock (_gate)
+        {
+            // A dictation can finish on another thread while the pass runs.
+            if (!_cache.SequenceEqual(expected, ReferenceEqualityComparer.Instance)) return false;
+            var replacement = merged.OrderByDescending(record => record.Timestamp).ToList();
+            var before = AudioReferences();
+            var after = AudioReferences(replacement);
+            var received = after.Except(before, StringComparer.OrdinalIgnoreCase).ToArray();
+            // Without new audio, text is saved even while the audio index cannot be read.
+            if (received.Length > 0 && _audioStore?.Holds(received) == false) return false;
+            var dropped = before.Except(after, StringComparer.OrdinalIgnoreCase).ToArray();
+            if (dropped.Length > 0 && _audioStore?.MarkDeletion(dropped) == false) return false;
+            if (!SaveToDisk(replacement)) return false;
+            _cache = replacement;
+            RebuildStats();
+            if (_audioStore is not null) _audioStore.Reconcile(AudioReferences());
+            else DeleteAudioFiles(dropped);
+        }
+        RaiseRecordsChanged();
+        return true;
+    }
+
+    private string[] AudioReferences() => AudioReferences(_cache);
+
+    private static string[] AudioReferences(IEnumerable<TranscriptionRecord> records) => records.Select(record => record.AudioFileName)
         .Where(name => !string.IsNullOrWhiteSpace(name)).Cast<string>().Distinct(StringComparer.Ordinal).ToArray();
 
     /// <inheritdoc />
