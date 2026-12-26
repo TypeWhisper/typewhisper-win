@@ -177,7 +177,7 @@ public partial class App : Application
         else { _profileOperation.SetMessage(message, true); _profileOperation.SetDetails(null); }
         try
         {
-            if (skip) TypeWhisper.Core.Services.LegacyDailyProfileMigration.SkipImport(WinUIProfile.Root);
+            if (skip) await TypeWhisper.Core.Services.LegacyDailyProfileMigration.SkipImportAsync(WinUIProfile.Root);
             else await TypeWhisper.Core.Services.LegacyDailyProfileMigration.ImportAsync(legacy, WinUIProfile.Root,
                 prepareProfile: (source, stage, ct) => Task.Run(() => LegacyWindowsProfileMigration.PrepareAsync(
                     source, stage, LocalCtcVocabulary.HostVersion,
