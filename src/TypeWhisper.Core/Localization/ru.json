@@ -117,6 +117,8 @@
   "Add {0} entries": "Добавить элементов: {0}",
   "Add {0} shortcut": "Добавить сочетание клавиш для {0}",
   "Added {0} entries from {1}. Saved for the next dictation.": "Из {1} добавлено элементов: {0}. Сохранено для следующей диктовки.",
+  "Added {0} entries, skipped {1} already there. Saved for the next dictation.": "Добавлено элементов: {0}, пропущено уже существующих: {1}. Сохранено для следующей диктовки.",
+  "Added {0} entries. Saved for the next dictation.": "Добавлено элементов: {0}. Сохранено для следующей диктовки.",
   "Advanced": "Дополнительно",
   "After 1 hour": "Через 1 час",
   "After 10 minutes": "Через 10 минут",
@@ -2618,8 +2620,8 @@
   "Uses Windows default until you add a microphone.": "Используется стандартное устройство Windows, пока вы не добавите микрофон.",
   "Uses the Windows voice; no automatic language switch": "Использует голос Windows; без автоматического переключения языка",
   "Uses your selected microphone and dictation model. Cloud models receive the sample audio. Training creates no History entry and does not paste text.": "Использует выбранный микрофон и модель диктовки. Облачные модели получают аудио образца. Обучение не создаёт запись в истории и не вставляет текст.",
-  "Validated {0} personal words and corrections from {1}. Add rejects conflicts. Replace removes existing personal words and corrections. Term packs stay unchanged.": "Проверено личных слов и исправлений: {0} (из {1}). «Добавить» отклоняет конфликты. «Заменить» удаляет существующие личные слова и исправления. Пакеты терминов остаются без изменений.",
-  "Validated {0} snippets from {1}. Add rejects conflicts. Replace removes existing snippets. Term packs stay unchanged.": "Проверено фрагментов: {0} (из {1}). «Добавить» отклоняет конфликты. «Заменить» удаляет существующие фрагменты. Пакеты терминов остаются без изменений.",
+  "Validated {0} personal words and corrections from {1}. Add skips entries that already exist. Replace removes existing personal words and corrections. Term packs stay unchanged.": "Проверено личных слов и исправлений: {0} (из {1}). «Добавить» пропускает уже существующие элементы. «Заменить» удаляет существующие личные слова и исправления. Пакеты терминов остаются без изменений.",
+  "Validated {0} snippets from {1}. Add skips entries that already exist. Replace removes existing snippets. Term packs stay unchanged.": "Проверено фрагментов: {0} (из {1}). «Добавить» пропускает уже существующие элементы. «Заменить» удаляет существующие фрагменты. Пакеты терминов остаются без изменений.",
   "Validation failed (HTTP {0})": "Проверка не удалась (HTTP {0})",
   "Variant found: {0} → {1}": "Найден вариант: {0} → {1}",
   "Verifying package…": "Проверка пакета…",
@@ -3572,5 +3574,7 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "Не работают сочетания клавиш: {0}. Откройте в настройках раздел «{1}».",
   "{0} is used by another app.": "{0} уже использует другое приложение.",
   "Choose another": "Выбрать другую",
-  "Used by other apps: {0}.": "Используются другими приложениями: {0}."
+  "Used by other apps: {0}.": "Используются другими приложениями: {0}.",
+  "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper не смог завершить синхронизацию с прежней папкой. Там может не быть ваших последних изменений. На этом ПК они сохранены.",
+  "Sending your latest changes to the previous folder…": "Последние изменения отправляются в прежнюю папку…"
 }

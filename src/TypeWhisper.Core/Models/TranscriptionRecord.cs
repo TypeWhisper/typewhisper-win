@@ -153,6 +153,12 @@ public sealed record TranscriptionRecord
     /// <summary>Gets when the transcript text or its metadata last changed; missing means at <see cref="Timestamp"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? ContentUpdatedAt { get; init; }
+    /// <summary>
+    /// Gets when this PC restored the entry from a backup. It keeps its old dates, so History sync needs this to tell it
+    /// from an entry that was deleted elsewhere. Saved only with local History.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? RestoredAt { get; init; }
     /// <summary>Gets the history device identity of the device that created the entry; missing means this PC.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? OriginDeviceId { get; init; }

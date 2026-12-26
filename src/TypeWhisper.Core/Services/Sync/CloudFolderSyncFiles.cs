@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace TypeWhisper.Core.Services.Sync;
 
 /// <summary>
@@ -73,6 +75,7 @@ public static class CloudFolderSyncFiles
     /// <summary>Reads a sync file, or returns null when it is linked or larger than <see cref="MaxFileBytes"/>.</summary>
     public static string? ReadSmallFile(string path)
     {
+        Accessing.Value?.Invoke(path);
         if (IsLink(new FileInfo(path))) return null;
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         // Read only the size checked here, even if another writer grows the file meanwhile; a cut-off file fails to
@@ -84,6 +87,26 @@ public static class CloudFolderSyncFiles
         using var reader = new StreamReader(new MemoryStream(bytes));
         return reader.ReadToEnd();
     }
+
+    /// <summary>
+    /// Writes a file of the sync folder. A folder can stop answering in the middle, and the pass is given up then. Once
+    /// <paramref name="ct"/> is canceled, no file appears any more, even if the folder answers again later.
+    /// </summary>
+    internal static void Write(string path, string contents, CancellationToken ct, bool overwrite = true) =>
+        Write(path, new UTF8Encoding(false).GetBytes(contents), ct, overwrite);
+
+    internal static void Write(string path, byte[] contents, CancellationToken ct, bool overwrite = true)
+    {
+        ct.ThrowIfCancellationRequested();
+        AtomicFileWriter.WriteAllBytes(path, contents, overwrite, beforeReplace: () =>
+        {
+            Accessing.Value?.Invoke(path);
+            ct.ThrowIfCancellationRequested();
+        });
+    }
+
+    /// <summary>For tests: called with the file before it is read or appears, to stand for a folder that does not answer.</summary>
+    internal static AsyncLocal<Action<string>?> Accessing { get; } = new();
 
     private static DateTime Utc(DateTime value) => value.Kind switch
     {

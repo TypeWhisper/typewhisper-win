@@ -117,6 +117,8 @@
   "Add {0} entries": "{0}件の項目を追加",
   "Add {0} shortcut": "{0}のショートカットを追加",
   "Added {0} entries from {1}. Saved for the next dictation.": "{1} から{0}件の項目を追加しました。次回のディクテーションから適用されます。",
+  "Added {0} entries, skipped {1} already there. Saved for the next dictation.": "{0}件の項目を追加し、既存の{1}件をスキップしました。次回のディクテーションから適用されます。",
+  "Added {0} entries. Saved for the next dictation.": "{0}件の項目を追加しました。次回のディクテーションから適用されます。",
   "Advanced": "詳細",
   "After 1 hour": "1時間後",
   "After 10 minutes": "10分後",
@@ -2618,8 +2620,8 @@
   "Uses Windows default until you add a microphone.": "マイクを追加するまではWindowsの既定のマイクを使用します。",
   "Uses the Windows voice; no automatic language switch": "Windowsの音声を使用します。言語は自動では切り替わりません",
   "Uses your selected microphone and dictation model. Cloud models receive the sample audio. Training creates no History entry and does not paste text.": "選択中のマイクとディクテーションモデルを使用します。クラウドモデルにはサンプル音声が送信されます。トレーニングでは履歴の項目は作成されず、テキストも貼り付けられません。",
-  "Validated {0} personal words and corrections from {1}. Add rejects conflicts. Replace removes existing personal words and corrections. Term packs stay unchanged.": "{1} の{0}件の個人の単語と修正を検証しました。「追加」では競合する項目は取り込まれません。「置き換え」では既存の個人の単語と修正が削除されます。用語パックは変更されません。",
-  "Validated {0} snippets from {1}. Add rejects conflicts. Replace removes existing snippets. Term packs stay unchanged.": "{1} の{0}件のスニペットを検証しました。「追加」では競合する項目は取り込まれません。「置き換え」では既存のスニペットが削除されます。用語パックは変更されません。",
+  "Validated {0} personal words and corrections from {1}. Add skips entries that already exist. Replace removes existing personal words and corrections. Term packs stay unchanged.": "{1} の{0}件の個人の単語と修正を検証しました。「追加」では既存の項目はスキップされます。「置き換え」では既存の個人の単語と修正が削除されます。用語パックは変更されません。",
+  "Validated {0} snippets from {1}. Add skips entries that already exist. Replace removes existing snippets. Term packs stay unchanged.": "{1} の{0}件のスニペットを検証しました。「追加」では既存の項目はスキップされます。「置き換え」では既存のスニペットが削除されます。用語パックは変更されません。",
   "Validation failed (HTTP {0})": "検証に失敗しました(HTTP {0})",
   "Variant found: {0} → {1}": "バリエーションが見つかりました: {0} → {1}",
   "Verifying package…": "パッケージを検証中…",
@@ -3572,5 +3574,7 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "{0} 個のショートカットが機能していません。設定の「{1}」を確認してください。",
   "{0} is used by another app.": "{0} は別のアプリが使用しています。",
   "Choose another": "別のものを選択",
-  "Used by other apps: {0}.": "別のアプリが使用中: {0}。"
+  "Used by other apps: {0}.": "別のアプリが使用中: {0}。",
+  "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper は以前のフォルダとの同期を完了できませんでした。最新の変更がそのフォルダに反映されていない可能性があります。変更はこの PC に保存されています。",
+  "Sending your latest changes to the previous folder…": "最新の変更を以前のフォルダに送信しています…"
 }

@@ -117,6 +117,8 @@
   "Add {0} entries": "{0} Einträge hinzufügen",
   "Add {0} shortcut": "Tastenkürzel für {0} hinzufügen",
   "Added {0} entries from {1}. Saved for the next dictation.": "{0} Einträge aus {1} hinzugefügt. Für das nächste Diktat gespeichert.",
+  "Added {0} entries, skipped {1} already there. Saved for the next dictation.": "{0} Einträge hinzugefügt, {1} bereits vorhandene übersprungen. Für das nächste Diktat gespeichert.",
+  "Added {0} entries. Saved for the next dictation.": "{0} Einträge hinzugefügt. Für das nächste Diktat gespeichert.",
   "Advanced": "Erweitert",
   "After 1 hour": "Nach 1 Stunde",
   "After 10 minutes": "Nach 10 Minuten",
@@ -2618,8 +2620,8 @@
   "Uses Windows default until you add a microphone.": "Verwendet den Windows-Standard, bis du ein Mikrofon hinzufügst.",
   "Uses the Windows voice; no automatic language switch": "Verwendet die Windows-Stimme; kein automatischer Sprachwechsel",
   "Uses your selected microphone and dictation model. Cloud models receive the sample audio. Training creates no History entry and does not paste text.": "Verwendet dein ausgewähltes Mikrofon und Diktatmodell. Cloud-Modelle erhalten das Beispiel-Audio. Das Training erstellt keinen Verlaufseintrag und fügt keinen Text ein.",
-  "Validated {0} personal words and corrections from {1}. Add rejects conflicts. Replace removes existing personal words and corrections. Term packs stay unchanged.": "{0} persönliche Wörter und Korrekturen aus {1} geprüft. „Hinzufügen“ lehnt Konflikte ab. „Ersetzen“ entfernt vorhandene persönliche Wörter und Korrekturen. Begriff-Pakete bleiben unverändert.",
-  "Validated {0} snippets from {1}. Add rejects conflicts. Replace removes existing snippets. Term packs stay unchanged.": "{0} Snippets aus {1} geprüft. „Hinzufügen“ lehnt Konflikte ab. „Ersetzen“ entfernt vorhandene Snippets. Begriff-Pakete bleiben unverändert.",
+  "Validated {0} personal words and corrections from {1}. Add skips entries that already exist. Replace removes existing personal words and corrections. Term packs stay unchanged.": "{0} persönliche Wörter und Korrekturen aus {1} geprüft. „Hinzufügen“ überspringt bereits vorhandene Einträge. „Ersetzen“ entfernt vorhandene persönliche Wörter und Korrekturen. Begriff-Pakete bleiben unverändert.",
+  "Validated {0} snippets from {1}. Add skips entries that already exist. Replace removes existing snippets. Term packs stay unchanged.": "{0} Snippets aus {1} geprüft. „Hinzufügen“ überspringt bereits vorhandene Einträge. „Ersetzen“ entfernt vorhandene Snippets. Begriff-Pakete bleiben unverändert.",
   "Validation failed (HTTP {0})": "Überprüfung fehlgeschlagen (HTTP {0})",
   "Variant found: {0} → {1}": "Variante gefunden: {0} → {1}",
   "Verifying package…": "Paket wird geprüft …",
@@ -3572,5 +3574,7 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "{0} Tastenkürzel funktionieren nicht. Sieh in den Einstellungen unter „{1}“ nach.",
   "{0} is used by another app.": "{0} wird von einer anderen App verwendet.",
   "Choose another": "Anderes wählen",
-  "Used by other apps: {0}.": "Von anderen Apps verwendet: {0}."
+  "Used by other apps: {0}.": "Von anderen Apps verwendet: {0}.",
+  "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper konnte den Abgleich mit dem bisherigen Ordner nicht abschließen. Dort können deine letzten Änderungen fehlen. Auf diesem PC bleiben sie erhalten.",
+  "Sending your latest changes to the previous folder…": "Deine letzten Änderungen gehen noch an den bisherigen Ordner …"
 }

@@ -117,6 +117,8 @@
   "Add {0} entries": "添加 {0} 个条目",
   "Add {0} shortcut": "添加{0}的快捷键",
   "Added {0} entries from {1}. Saved for the next dictation.": "已从 {1} 添加 {0} 个条目。已保存，下次听写时生效。",
+  "Added {0} entries, skipped {1} already there. Saved for the next dictation.": "已添加 {0} 个条目，跳过 {1} 个已有条目。已保存，下次听写时生效。",
+  "Added {0} entries. Saved for the next dictation.": "已添加 {0} 个条目。已保存，下次听写时生效。",
   "Advanced": "高级",
   "After 1 hour": "1小时后",
   "After 10 minutes": "10分钟后",
@@ -2618,8 +2620,8 @@
   "Uses Windows default until you add a microphone.": "在你添加麦克风之前，将使用 Windows 默认设备。",
   "Uses the Windows voice; no automatic language switch": "使用 Windows 语音；不自动切换语言",
   "Uses your selected microphone and dictation model. Cloud models receive the sample audio. Training creates no History entry and does not paste text.": "使用你选择的麦克风和听写模型。云端模型会收到示例音频。训练不会创建历史记录条目，也不会粘贴文本。",
-  "Validated {0} personal words and corrections from {1}. Add rejects conflicts. Replace removes existing personal words and corrections. Term packs stay unchanged.": "已验证 {1} 中的 {0} 个个人词语和修正。“添加”会拒绝冲突项，“替换”会移除现有的个人词语和修正。术语包保持不变。",
-  "Validated {0} snippets from {1}. Add rejects conflicts. Replace removes existing snippets. Term packs stay unchanged.": "已验证 {1} 中的 {0} 个快捷短语。“添加”会拒绝冲突项，“替换”会移除现有快捷短语。术语包保持不变。",
+  "Validated {0} personal words and corrections from {1}. Add skips entries that already exist. Replace removes existing personal words and corrections. Term packs stay unchanged.": "已验证 {1} 中的 {0} 个个人词语和修正。“添加”会跳过已有的条目，“替换”会移除现有的个人词语和修正。术语包保持不变。",
+  "Validated {0} snippets from {1}. Add skips entries that already exist. Replace removes existing snippets. Term packs stay unchanged.": "已验证 {1} 中的 {0} 个快捷短语。“添加”会跳过已有的条目，“替换”会移除现有快捷短语。术语包保持不变。",
   "Validation failed (HTTP {0})": "验证失败(HTTP {0})",
   "Variant found: {0} → {1}": "发现变体：{0} → {1}",
   "Verifying package…": "正在验证软件包…",
@@ -3572,5 +3574,7 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "{0} 个快捷键无法使用。请查看设置中的“{1}”。",
   "{0} is used by another app.": "{0} 已被其他应用占用。",
   "Choose another": "选择其他",
-  "Used by other apps: {0}.": "已被其他应用占用：{0}。"
+  "Used by other apps: {0}.": "已被其他应用占用：{0}。",
+  "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper 未能完成与之前文件夹的同步。那里可能缺少你最近的更改。这些更改仍保存在这台电脑上。",
+  "Sending your latest changes to the previous folder…": "正在将你最近的更改发送到之前的文件夹…"
 }
