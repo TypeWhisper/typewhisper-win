@@ -80,6 +80,6 @@ internal sealed class ShortcutProblems
     /// <summary>The problem the start page shows on its row: that of the main shortcut, or of another one while nothing starts a dictation.</summary>
     internal ShortcutProblem? ForStart(bool anotherWorks) => Of(GlobalShortcuts.MainDictation) ?? (anotherWorks ? null : Blocking);
 
-    /// <summary>Why the shortcuts behind "Advanced" do not work. The main one has its row on the start page.</summary>
-    internal IReadOnlyList<string> Others => [.. _all.Values.Where(problem => problem.Key != GlobalShortcuts.MainDictation).Select(problem => problem.Reason).Distinct()];
+    /// <summary>Whether a shortcut behind "Advanced" does not work. The main one has its row on the start page.</summary>
+    internal bool AnyOther => _all.Keys.Any(key => key != GlobalShortcuts.MainDictation);
 }

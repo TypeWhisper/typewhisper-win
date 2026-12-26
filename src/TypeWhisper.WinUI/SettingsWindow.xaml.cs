@@ -561,11 +561,33 @@ public sealed partial class SettingsWindow : Window
             }
             if (target is not null)
             {
-                target.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.25 });
+                BringRow(target);
                 if (!FocusRow(target)) FocusPage(FocusState.Keyboard);
+                HoldRow(target);
             }
             else FocusPage(FocusState.Keyboard);
         });
+    }
+
+    private static void BringRow(FrameworkElement row) =>
+        row.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.25 });
+
+    // The focus scrolls just far enough for the control it is on, which can cut off the rest of the row, and a page
+    // that has just opened still grows. So the row goes to its place once more after each of the two.
+    private void HoldRow(FrameworkElement row)
+    {
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => BringRow(row));
+        DependencyObject? ancestor = row;
+        while (ancestor is not (null or ScrollViewer)) ancestor = VisualTreeHelper.GetParent(ancestor);
+        if (ancestor is not ScrollViewer { Content: FrameworkElement page }) return;
+        var opened = Environment.TickCount64;
+        page.SizeChanged += Grown;
+        void Grown(object sender, SizeChangedEventArgs args)
+        {
+            // Later the user may have scrolled on.
+            if (Environment.TickCount64 - opened > 1000 || !row.IsLoaded) page.SizeChanged -= Grown;
+            else BringRow(row);
+        }
     }
 
     // The control of the row, a word of a sentence that can be changed, or at least the explanation of the row.

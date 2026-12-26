@@ -99,7 +99,10 @@ internal sealed class DictationRecoveryView : UserControl
                     Loc.T("Apply retention"))) return;
             }
             if (_closing) return;
-            var error = await _commitPreferences(next);
+            string? error;
+            try { error = await _commitPreferences(next); }
+            // Whatever came of it, the page shows what is saved. Nothing else takes back what the user has set.
+            finally { _shown = null; }
             if (!_closing) _uiMessage = error ?? Loc.T("Recovery preferences saved. Existing audio is not deleted when recovery is turned off.");
         }), locked));
         _actions.Children.Add(Button(Loc.T("Refresh recordings"), () => Start(_controller.RefreshAsync), locked));
@@ -159,8 +162,7 @@ internal sealed class DictationRecoveryView : UserControl
             try { await action(); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             { if (!_closing) _uiMessage = Loc.T("The recovery action could not finish. Your current review remains available."); }
-            // Whatever came of it, the page shows what is saved.
-            finally { _working = false; _shown = null; QueueRender(); }
+            finally { _working = false; QueueRender(); }
         }
     }
     private static TextBlock Label(string text, double size = 13) => new() { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap };

@@ -5,6 +5,10 @@ internal sealed record SettingSearchEntry(string Category, string Key, string La
 
 internal static class SettingsSearchIndex
 {
+    /// <summary>
+    /// The settings that fit, the ones whose name fits best first. Among equally good ones, those of the start page
+    /// come first in its order: they are what most people look for.
+    /// </summary>
     internal static IReadOnlyList<SettingSearchEntry> Find(IEnumerable<SettingSearchEntry> entries, string query)
     {
         var terms = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -13,8 +17,16 @@ internal static class SettingsSearchIndex
         return entries.Where(entry => terms.All(term =>
                 $"{entry.Label} {entry.Category} {SettingsPlaces.Name(entry.Category)} {entry.Description} {entry.Keywords} {entry.AlsoCalled}".Contains(term, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(entry => Match(entry, phrase))
+            .ThenBy(StartPlace)
             .ThenBy(entry => entry.Category, StringComparer.OrdinalIgnoreCase)
             .ThenBy(entry => entry.Label, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private static int StartPlace(SettingSearchEntry entry)
+    {
+        for (var place = 0; place < SettingsPlaces.StartSettings.Count; place++)
+            if (SettingsPlaces.StartSettings[place] == entry.Key) return place;
+        return int.MaxValue;
     }
 
     /// <summary>The name is what the user typed.</summary>

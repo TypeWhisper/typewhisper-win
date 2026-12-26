@@ -111,6 +111,10 @@ internal static class SettingsPlaces
     /// <summary>The row with the styles of the display while dictating.</summary>
     internal const string DisplayStyle = "OverlayStyle";
 
+    /// <summary>The settings of the start page in its order, by the keys that the search has for them.</summary>
+    internal static IReadOnlyList<string> StartSettings { get; } =
+        ["MainDictationHotkeys", "SelectedMicrophoneDevice", "Language", "DictationModel", DisplayStyle, "AutostartEnabled"];
+
     /// <summary>The sentence of the recorder that says what it records, and its row with the format.</summary>
     internal const string RecorderSources = "RecorderSources", RecorderFormat = "RecorderOutputFormat";
 
