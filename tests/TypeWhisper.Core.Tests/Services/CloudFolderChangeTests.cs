@@ -170,6 +170,26 @@ public sealed partial class CloudFolderChangeTests : IDisposable
         Assert.Equal(("edited later", "edited later"), (one.Texts, three.Texts));
     }
 
+    [Fact]
+    public async Task AnEntryRestoredFromABackupIsNotDeletedAgainInTheNewFolder()
+    {
+        var (one, two) = (await StartAsync("one", A), await StartAsync("two", A));
+        var id = one.Dictate("restored", 1);
+        await PassAsync(one, two);
+        var backup = one[id];
+        one.Delete(id);
+        await PassAsync(one, two);
+        Assert.True(one.History.TryAddRecord(backup with { AudioFileName = null, RestoredAt = DateTime.UtcNow }));
+
+        one.LeaveFolderOnly();
+        one.ConfigureOnly(B);
+        await one.PassAsync();
+        var three = await StartAsync("three", B);
+        await PassAsync(three, one);
+
+        Assert.Equal(("restored", "restored"), (one.Texts, three.Texts));
+    }
+
     [Theory]
     [InlineData("0000")]
     [InlineData("zzzz")]
@@ -203,7 +223,7 @@ public sealed partial class CloudFolderChangeTests : IDisposable
         await one.PassAsync();
         one.Edit(id, "edited here", Start.AddMinutes(5).AddMilliseconds(1));
         one.LeaveFolderOnly();
-        await one.ConfigureOnlyAsync(B);
+        one.ConfigureOnly(B);
         SendFromMac(B, id, "zzzz");
         await one.PassAsync();
         var three = await StartAsync("three", B);
@@ -233,7 +253,7 @@ public sealed partial class CloudFolderChangeTests : IDisposable
             await one.PassAsync();
             await AssertQuietAsync(A, one, two);
         }
-        await one.ConfigureOnlyAsync(B);
+        one.ConfigureOnly(B);
         one = one.Restart();
         await one.PassAsync();
         var three = await StartAsync("three", B);
@@ -368,11 +388,20 @@ public sealed partial class CloudFolderChangeTests : IDisposable
             Folder = new(profile);
             Entries = new(HistoryStatePath, Path.GetFileName(profile), "1");
             History = new HistoryService(Path.Join(profile, "history.json"), audioStore: new HistoryAudioStore(Path.Join(profile, "audio")));
+            Runner = new(Folder, Entries, () => History, () => CanUse, (action, _) => { BeforeSave?.Invoke(); action(); return Task.CompletedTask; });
+            Runner.PassEnded += Passes.Add;
         }
+
+        public CloudFolderSyncRunner Runner { get; }
+        public List<CloudFolderSyncPass> Passes { get; } = [];
+        public bool CanUse { get; set; } = true;
+        /// <summary>Runs in every pass, after the files were exchanged and before the catalogs are saved.</summary>
+        public Action? BeforeSave { get; set; }
 
         public PersistedCloudFolderSync Folder { get; }
         public PersistedHistoryFolderSync Entries { get; }
         public HistoryService History { get; }
+        public string PreferencesPath => Path.Join(_profile, "cloud-folder-sync.json");
         public string HistoryStatePath => Path.Join(_profile, "history-sync.json");
         public TranscriptionRecord this[string id] => History.Records.Single(record => record.Id == id);
         public string Texts => string.Join(", ", History.Records.Select(record => record.FinalText).Order(StringComparer.Ordinal));
@@ -407,21 +436,19 @@ public sealed partial class CloudFolderChangeTests : IDisposable
             Entries.Change(state => state.ExplicitDeletions[id] = DateTime.UtcNow);
         }
 
-        public Task ChooseAsync(string folder)
-        {
-            if (Folder.Preferences.Folder != folder) LeaveFolderOnly();
-            return ConfigureOnlyAsync(folder);
-        }
+        public async Task ChooseAsync(string folder) => Assert.True(await Runner.ChangeFolderAsync(folder, enabled: true));
 
-        // The two steps of a change, between which the app can end.
+        // The two steps of a change, between which the app can end. The previous folder gets nothing.
         public void LeaveFolderOnly() => Entries.LeaveFolder(Folder.Preferences.State?.DeviceId);
-        public Task ConfigureOnlyAsync(string folder) { Folder.Configure(folder, true); return Task.CompletedTask; }
+        public void ConfigureOnly(string folder) => Folder.Configure(folder, true);
 
         public async Task PassAsync()
         {
-            await Folder.SyncAsync(() => true);
-            if (Entries.State.Enabled)
-                Assert.Equal(HistoryFolderSyncOutcome.Synced, (await Entries.SyncAsync(History, Folder.Preferences.Folder!, Folder.Preferences.State!.DeviceId)).Outcome);
+            Passes.Clear();
+            await Runner.SyncAsync();
+            var pass = Assert.Single(Passes);
+            Assert.Null(pass.Error);
+            Assert.Equal(Entries.State.Enabled ? HistoryFolderSyncOutcome.Synced : null, pass.History?.Outcome);
         }
     }
 }
