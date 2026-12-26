@@ -30,6 +30,8 @@ public sealed class ModelDownloadFailureTests
         Assert.Null(ModelDownloadFailure.Describe(new HttpRequestException("gated", null, HttpStatusCode.Unauthorized)));
         Assert.Null(ModelDownloadFailure.Describe(new HttpRequestException("gated", null, HttpStatusCode.Forbidden)));
         Assert.Null(ModelDownloadFailure.Describe(new InvalidDataException("Model asset verification failed.")));
+        Assert.Null(ModelDownloadFailure.Describe(new IOException("The model failed its integrity check.")));
+        Assert.StartsWith("A file could not be saved.", ModelDownloadFailure.Describe(new UnauthorizedAccessException("denied")));
     }
 
     [Theory]
@@ -57,18 +59,5 @@ public sealed class ModelDownloadFailureTests
         var lost = await Assert.ThrowsAnyAsync<IOException>(() => body.CopyToAsync(Stream.Null));
         await server;
         Assert.StartsWith("The download stopped because no more data arrived.", ModelDownloadFailure.Describe(lost));
-        Assert.StartsWith("The download stopped because no more data arrived.", ModelDownloadFailure.DescribeStall(lost));
-    }
-
-    // The pages for voices and speaker detection keep their own text for every other failure.
-    [Fact]
-    public void OnlyAStalledDownloadHasTheStallText()
-    {
-        var stalled = new IOException("The server has sent no data for 60 seconds.", new TimeoutException());
-        Assert.Equal(ModelDownloadFailure.Describe(stalled), ModelDownloadFailure.DescribeStall(stalled));
-        Assert.Null(ModelDownloadFailure.DescribeStall(new InsufficientModelStorageException("Model", @"C:\", 2, 1)));
-        Assert.Null(ModelDownloadFailure.DescribeStall(new HttpRequestException("offline")));
-        Assert.Null(ModelDownloadFailure.DescribeStall(new InvalidDataException("Model asset verification failed.")));
-        Assert.Null(ModelDownloadFailure.DescribeStall(null));
     }
 }

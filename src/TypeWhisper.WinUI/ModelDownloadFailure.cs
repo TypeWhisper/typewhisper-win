@@ -12,8 +12,7 @@ internal static class ModelDownloadFailure
         // A refused model needs a token or a license, which the general text covers.
         ?? (exception is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden } ? null : DownloadFailure.Known(exception));
 
-    /// <summary>The text for a download that stopped because no more data arrived or the connection was lost, or null for every other failure.</summary>
-    internal static string? DescribeStall(Exception? exception)
+    private static string? DescribeStall(Exception? exception)
     {
         for (var depth = 0; exception is not null && depth < 16; depth++, exception = exception.InnerException)
             if (exception is TimeoutException || DownloadFailure.IsLostConnection(exception))

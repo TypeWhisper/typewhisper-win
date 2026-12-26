@@ -3377,6 +3377,7 @@
   "The server could not be reached. Check your internet connection and try again.": "サーバーに接続できませんでした。インターネット接続を確認して、もう一度お試しください。",
   "The server did not answer in time. Check your internet connection and try again.": "サーバーから時間内に応答がありませんでした。インターネット接続を確認して、もう一度お試しください。",
   "There is not enough free space on this PC. Make room and try again.": "この PC の空き容量が足りません。空き容量を増やして、もう一度お試しください。",
+  "A file could not be saved. Another program may be using it. Close that program and try again.": "ファイルを保存できませんでした。別のプログラムが使用している可能性があります。そのプログラムを閉じて、もう一度お試しください。",
   "The plugin arrived incomplete or damaged. Try again.": "プラグインが不完全か、破損した状態で届きました。もう一度お試しください。",
   "Rewrite text": "文章の書き換え",
   "Read aloud": "読み上げ",

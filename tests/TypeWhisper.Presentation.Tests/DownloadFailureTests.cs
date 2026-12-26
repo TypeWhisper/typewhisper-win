@@ -16,7 +16,9 @@ public sealed class DownloadFailureTests
         { new AggregateException(new SocketException(10061)), "could not be reached" },
         { new HttpIOException(HttpRequestError.ResponseEnded, "The response ended prematurely, with at least 90 additional bytes expected."), "could not be reached" },
         { new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout."), "did not answer in time" },
-        { new IOException("There is not enough space on the disk.", unchecked((int)0x80070070)), "not enough free space on this PC" }
+        { new IOException("There is not enough space on the disk.", unchecked((int)0x80070070)), "not enough free space on this PC" },
+        { new IOException("The process cannot access the file because it is being used by another process.", unchecked((int)0x80070020)), "could not be saved" },
+        { new UnauthorizedAccessException("Access to the path is denied."), "could not be saved" }
     };
 
     [Theory]
@@ -28,8 +30,20 @@ public sealed class DownloadFailureTests
         Assert.DoesNotContain(error.Message, text);
     }
 
-    [Fact]
-    public void OtherReasonsKeepTheirWords() => Assert.Equal("The channel is unknown.", DownloadFailure.Text(new InvalidOperationException("The channel is unknown.")));
+    public static TheoryData<Exception> OtherReasons => new()
+    {
+        new InvalidOperationException("The channel is unknown."),
+        new IOException("The model failed its integrity check."),
+        new FileNotFoundException("The package is missing.")
+    };
+
+    [Theory]
+    [MemberData(nameof(OtherReasons), DisableDiscoveryEnumeration = true)]
+    public void OtherReasonsKeepTheirWords(Exception error)
+    {
+        Assert.Equal(error.Message, DownloadFailure.Text(error));
+        Assert.Null(DownloadFailure.Known(error));
+    }
 
     [Fact]
     public void DamagedPluginIsNotDescribedInTechnicalTerms()
