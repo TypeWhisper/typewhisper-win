@@ -633,7 +633,7 @@ public sealed partial class MainWindow : Window
             _settingsWindow = new SettingsWindow(OverlayPreferences, _settingsValues, () => _dictation.CurrentLevel);
             _settingsWindow.SetIntegrationsContent(_integrationSettingsHost!);
             // The start page tells about waiting plugin updates.
-            _ = _dictation.Packages.Updates.RefreshAsync();
+            _ = _dictation.Packages.Updates.RefreshAutomaticallyAsync();
             _settingsWindow.CreateStartPage = CreateStartPage;
             _settingsWindow.ShowsDetail = SettingsPageDetail;
             _settingsWindow.ShowsStep = SettingsPageStep;

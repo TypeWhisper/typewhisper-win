@@ -19,9 +19,19 @@
             </StackPanel>
         </Grid>
         <Grid x:Name="MarketListPage" Grid.Row="2" RowSpacing="8">
-            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
             <local:TabBar x:Name="CatalogFilters" Margin="8,0" />
-            <local:HandCursorListView x:Name="MarketList" Grid.Row="1" ItemsSource="{x:Bind FilteredItems}" ItemContainerStyle="{StaticResource CommandItemStyle}"
+            <Border x:Name="CatalogNotice" Grid.Row="1" Margin="12,0" Padding="16,12" Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="12" Visibility="Collapsed">
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <StackPanel Spacing="3" VerticalAlignment="Center">
+                        <TextBlock x:Name="CatalogNoticeTitle" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock x:Name="CatalogNoticeDescription" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <local:HandCursorButton x:Name="CatalogNoticeButton" Grid.Column="1" Click="Reset_Click" Style="{StaticResource SecondaryButtonStyle}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+            <local:HandCursorListView x:Name="MarketList" Grid.Row="2" ItemsSource="{x:Bind FilteredItems}" ItemContainerStyle="{StaticResource CommandItemStyle}"
                 SelectionMode="None" IsItemClickEnabled="True" ItemClick="Item_Click" TabNavigation="Once" AutomationProperties.Name="Available plugins">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="local:MarketplaceItem">
@@ -45,11 +55,11 @@
                     </DataTemplate>
                 </ListView.ItemTemplate>
             </local:HandCursorListView>
-            <StackPanel x:Name="MarketEmptyState" Grid.Row="1" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+            <StackPanel x:Name="MarketEmptyState" Grid.Row="2" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
                 <local:TypeWhisperGlyph Kind="search" Width="28" Height="28" />
                 <TextBlock x:Name="EmptyTitle" Text="No matching plugins" FontSize="18" FontWeight="SemiBold" />
                 <TextBlock x:Name="EmptyDescription" FontSize="13" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
-                <local:HandCursorButton x:Name="ResetFiltersButton" Content="Reset filters" Click="Reset_Click" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Center" AutomationProperties.Name="Reset marketplace filters" />
+                <local:HandCursorButton x:Name="ResetFiltersButton" Click="Reset_Click" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Center" />
             </StackPanel>
         </Grid>
         <ScrollViewer Padding="{StaticResource VerticalScrollGutter}" x:Name="MarketDetailPage" Grid.Row="2" Margin="12,0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

@@ -182,7 +182,8 @@ public partial class App : Application
                 prepareProfile: (source, stage, ct) => Task.Run(() => LegacyWindowsProfileMigration.PrepareAsync(
                     source, stage, LocalCtcVocabulary.HostVersion,
                     update => dispatcher.TryEnqueue(() => _profileOperation?.SetMessage(update, true)), ct,
-                    policy: () => TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current))));
+                    policy: () => TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current),
+                    automaticChecksAllowed: () => WinUIManagedPolicy.AutomaticOnlineChecksAllowed)));
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

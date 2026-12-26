@@ -17,10 +17,14 @@ internal sealed class WinUIPluginPackages
         // Development builds read the catalog from the file TYPEWHISPER_PLUGIN_FEED names, to try entries before they
         // are published. Downloads still go to the addresses the entries name.
         if (Environment.GetEnvironmentVariable("TYPEWHISPER_PLUGIN_FEED") is { Length: > 0 } feed && File.Exists(feed))
-            return new(new HttpClient(new LocalCatalogHandler(Path.GetFullPath(feed))));
+            return new(new HttpClient(new LocalCatalogHandler(Path.GetFullPath(feed))), refusal: DownloadRefusal);
 #endif
-        return new(Http);
+        return new(Http, refusal: DownloadRefusal);
     }
+
+    // Without plugin downloads the catalog has nothing to offer, so it is not loaded either, also not by a click.
+    private static string? DownloadRefusal() =>
+        TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current).PluginDownloadRefusal();
 
 #if DEBUG
     private sealed class LocalCatalogHandler(string path) : HttpMessageHandler
@@ -39,7 +43,8 @@ internal sealed class WinUIPluginPackages
     internal PortablePluginUpdates Updates { get; }
     internal WinUIPluginPackages()
     {
-        Updates = new(Store, Catalog, LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture);
+        Updates = new(Store, Catalog, LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture,
+            () => WinUIManagedPolicy.AutomaticOnlineChecksAllowed);
         Store.PremiumDownloads = new(HasPremiumDownloadAccess, PremiumDownloadRequest, PremiumPluginDownloads.CreateClient());
     }
 

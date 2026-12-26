@@ -38,6 +38,7 @@ internal static class LiveApplicationUpdateSettings
         panel.Children.Add(pluginCard);
         var restarting = false;
         string? restartError = null;
+        var automaticLocked = false;
         void Refresh()
         {
             var policy = controller.Policy;
@@ -58,16 +59,22 @@ internal static class LiveApplicationUpdateSettings
             channelRow.Status = channelManaged ? Loc.T("Managed by your organization")
                 : policy.AllowedChannels is not null ? Loc.T("Your organization limits the available update channels.") : "";
             // The plugin catalog can be checked even where app updates are unavailable.
-            check.IsEnabled = !controller.Busy && !plugins.Checking && !plugins.Busy;
+            check.IsEnabled = !controller.Busy && !plugins.Checking && !plugins.Busy && (controller.CanCheck || plugins.Refusal is null);
             install.IsEnabled = !controller.Busy;
             install.Visibility = controller.Offer is null || !controller.CanInstall ? Visibility.Collapsed : Visibility.Visible;
             install.Content = controller.Offer?.IsDowngrade == true ? Loc.T("Install older version and restart") : Loc.T("Download and restart");
             row.Description = controller.Status;
+            row.Status = controller.CanCheck ? WinUIManagedPolicy.AutomaticOnlineChecksRefusal ?? "" : "";
             var count = plugins.Available.Count;
             pluginRow.Description = restartError ?? (plugins.Checking && !plugins.Busy ? Loc.T("Checking for updates…")
                 : !plugins.Busy && plugins.Failed.Count == 0 && count > 0 ? Loc.T("Updates available: {0}", string.Join(", ", plugins.Available.Select(entry => PluginTexts.Name(entry.Id, entry.Name) + " " + entry.Version)))
                 : PluginUpdateStatus.Text(plugins) ?? (plugins.Checked ? Loc.T("All plugins are up to date.") : ""));
-            automatic.IsOn = automaticPreference.Enabled;
+            // The policy decides while it applies; the user's own choice is kept and returns afterwards.
+            var refusal = PluginUpdateStatus.Refusal(plugins);
+            automaticLocked = refusal is not null;
+            pluginRow.Status = refusal ?? "";
+            automatic.IsEnabled = !automaticLocked;
+            automatic.IsOn = !automaticLocked && automaticPreference.Enabled;
             updatePlugins.Visibility = count > 0 || plugins.RestartRequired || plugins.Busy || restarting ? Visibility.Visible : Visibility.Collapsed;
             updatePlugins.Content = plugins.Busy ? Loc.T("Updating...") : restarting ? Loc.T("Restarting...")
                 : count > 0 ? Loc.T("Update all plugins ({0})", count) : Loc.T("Restart now");
@@ -91,8 +98,8 @@ internal static class LiveApplicationUpdateSettings
             Refresh();
         };
         // A failed save switches the toggle back on the refresh.
-        automatic.Toggled += (_, _) => { if (automatic.IsOn != automaticPreference.Enabled) { automaticPreference.Save(automatic.IsOn); Refresh(); } };
-        ViewSubscriptions.Attach(row, () => { controller.Changed += Refresh; plugins.Changed += RefreshOnUiThread; Refresh(); _ = plugins.RefreshAsync(); },
+        automatic.Toggled += (_, _) => { if (!automaticLocked && automatic.IsOn != automaticPreference.Enabled) { automaticPreference.Save(automatic.IsOn); Refresh(); } };
+        ViewSubscriptions.Attach(row, () => { controller.Changed += Refresh; plugins.Changed += RefreshOnUiThread; Refresh(); _ = plugins.RefreshAutomaticallyAsync(); },
             () => { controller.Changed -= Refresh; plugins.Changed -= RefreshOnUiThread; });
         pickers.Add(picker);
         Refresh();

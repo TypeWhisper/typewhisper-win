@@ -1723,7 +1723,6 @@
   "Requires configuration": "Требуется настройка",
   "Reset filters": "Сбросить фильтры",
   "Reset layout": "Сбросить макет",
-  "Reset marketplace filters": "Сбросить фильтры магазина",
   "Reset {0} shortcuts": "Сбросить горячие клавиши {0}",
   "Resize live text: {0}": "Изменить размер живого текста: {0}",
   "Resolve the pending profile restore before continuing.": "Завершите ожидающее восстановление профиля, прежде чем продолжить.",
@@ -2505,7 +2504,6 @@
   "Trophy": "Кубок",
   "Try a different word, phrase, or tag.": "Попробуйте другое слово, фразу или тег.",
   "Try another search or category.": "Попробуйте другой поиск или категорию.",
-  "Try another search.": "Попробуйте другой поиск.",
   "Try dictation": "Попробовать диктовку",
   "Try the recovery engine if the initial transcription fails.": "Использовать движок восстановления, если первоначальное распознавание речи не удастся.",
   "Try to recognize very brief or quiet speech, even when detection is uncertain.": "Пытаться распознавать очень короткую или тихую речь, даже если уверенность распознавания невысока.",
@@ -3580,5 +3578,11 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "Не работают сочетания клавиш: {0}. Откройте в настройках раздел «{1}».",
   "{0} is used by another app.": "{0} уже использует другое приложение.",
   "Choose another": "Выбрать другую",
-  "Used by other apps: {0}.": "Используются другими приложениями: {0}."
+  "Used by other apps: {0}.": "Используются другими приложениями: {0}.",
+  "Automatic online checks are turned off by your organization.": "Автоматические проверки через интернет отключены вашей организацией.",
+  "You can check for plugin updates yourself under Account & about.": "Проверить обновления плагинов можно вручную на странице «О программе».",
+  "Plugins not loaded yet": "Плагины ещё не загружены",
+  "You can load the list of plugins yourself.": "Список плагинов можно загрузить вручную.",
+  "Load plugins": "Загрузить плагины",
+  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "Автоматические проверки через интернет отключены вашей организацией, поэтому эти плагины не установлены: {0}. Их настройки и модели сохранены; установите их в разделе «Плагины»."
 }

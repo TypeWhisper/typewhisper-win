@@ -65,7 +65,7 @@ def adml(language):
 class AdmxTemplateTests(unittest.TestCase):
     def test_schema_is_read(self):
         keys = schema_keys()
-        self.assertGreaterEqual(len(keys), 18)
+        self.assertGreaterEqual(len(keys), 19)
         self.assertIn(("ManagedLicenseKey", "Text", False, 0), keys)
         self.assertIn(("UpdateMode", "Enumeration", False, 2), keys)
 
@@ -151,7 +151,7 @@ class AdmxTemplateTests(unittest.TestCase):
     def test_supported_on_is_self_contained(self):
         root, policy_list = policies()
         definitions = {d.get("name") for d in root.findall("./p:supportedOn/p:definitions/p:definition", NS)}
-        self.assertEqual({"SUPPORTED_TypeWhisper_1_2", "SUPPORTED_TypeWhisper_1_3"}, definitions)
+        self.assertEqual({"SUPPORTED_TypeWhisper_1_2", "SUPPORTED_TypeWhisper_1_3", "SUPPORTED_TypeWhisper_1_4"}, definitions)
         self.assertEqual([], root.findall("./p:policyNamespaces/p:using", NS), "no dependency on other templates")
         for policy in policy_list:
             self.assertIn(policy.find("./p:supportedOn", NS).get("ref"), definitions)

@@ -1723,7 +1723,6 @@
   "Requires configuration": "Konfiguration erforderlich",
   "Reset filters": "Filter zurücksetzen",
   "Reset layout": "Layout zurücksetzen",
-  "Reset marketplace filters": "Marketplace-Filter zurücksetzen",
   "Reset {0} shortcuts": "Tastenkürzel für {0} zurücksetzen",
   "Resize live text: {0}": "Größe des Live-Texts ändern: {0}",
   "Resolve the pending profile restore before continuing.": "Schließe die ausstehende Profilwiederherstellung ab, bevor du fortfährst.",
@@ -2505,7 +2504,6 @@
   "Trophy": "Pokal",
   "Try a different word, phrase, or tag.": "Versuche ein anderes Wort, eine andere Phrase oder einen anderen Tag.",
   "Try another search or category.": "Versuche eine andere Suche oder Kategorie.",
-  "Try another search.": "Versuche eine andere Suche.",
   "Try dictation": "Diktat ausprobieren",
   "Try the recovery engine if the initial transcription fails.": "Die Wiederherstellungs-Engine verwenden, wenn die erste Transkription fehlschlägt.",
   "Try to recognize very brief or quiet speech, even when detection is uncertain.": "Versuchen, sehr kurze oder leise Sprache zu erkennen, auch wenn die Erkennung unsicher ist.",
@@ -3580,5 +3578,11 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "{0} Tastenkürzel funktionieren nicht. Sieh in den Einstellungen unter „{1}“ nach.",
   "{0} is used by another app.": "{0} wird von einer anderen App verwendet.",
   "Choose another": "Anderes wählen",
-  "Used by other apps: {0}.": "Von anderen Apps verwendet: {0}."
+  "Used by other apps: {0}.": "Von anderen Apps verwendet: {0}.",
+  "Automatic online checks are turned off by your organization.": "Automatische Online-Prüfungen sind von deiner Organisation deaktiviert.",
+  "You can check for plugin updates yourself under Account & about.": "Du kannst unter „Konto & Info“ selbst nach Plugin-Updates suchen.",
+  "Plugins not loaded yet": "Plugins noch nicht geladen",
+  "You can load the list of plugins yourself.": "Du kannst die Liste der Plugins selbst laden.",
+  "Load plugins": "Plugins laden",
+  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "Automatische Online-Prüfungen sind von deiner Organisation deaktiviert. Deshalb wurden diese Plugins nicht installiert: {0}. Ihre Einstellungen und Modelle sind erhalten; installiere sie unter „Plugins“."
 }
