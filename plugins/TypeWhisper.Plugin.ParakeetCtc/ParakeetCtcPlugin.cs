@@ -10,13 +10,13 @@ public sealed class ParakeetCtcPlugin : IVocabularyRescorerPlugin
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
     private IPluginHostServices? _host;
-    private readonly HttpClient _downloads = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private readonly HttpClient _downloads = new(new StalledDownloadHandler()) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly object _activationSync = new();
     private CancellationTokenSource? _activation;
     private Task _activationCallbacks = Task.CompletedTask;
     public string PluginId => "com.typewhisper.parakeet-ctc";
     public string PluginName => "Parakeet CTC Vocabulary";
-    public string PluginVersion => "0.1.2";
+    public string PluginVersion => "0.1.3";
     public bool IsReady => !_disposed && _model is not null;
 
     public Task ActivateAsync(IPluginHostServices host) => ActivateAsync(host, CancellationToken.None);
