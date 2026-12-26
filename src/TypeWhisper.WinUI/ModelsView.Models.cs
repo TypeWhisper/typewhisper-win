@@ -92,7 +92,7 @@ internal sealed partial class ModelsView
         return entries;
     }
 
-    private string SpeechName(DictationProviderOption provider, string id, string name) => ModelTexts.Name(id, name, provider.Models.Select(model => (model.Id, model.Name))
+    private string SpeechName(DictationProviderOption provider, string id, string name) => ModelTexts.Name(id, name, LocalityOf(provider, Registered(provider)) == ContentLocality.Local, provider.Models.Select(model => (model.Id, model.Name))
         .Concat(provider.Id == "local" ? _session.Models.Models.Select(item => (item.Model.Id, item.Model.DisplayName)) : Registered(provider)?.ModelStates.Select(model => (model.ModelId, model.DisplayName)) ?? []));
 
     private ModelEntry Speech(DictationProviderOption provider, ContentLocality locality, PluginModelInfo model, bool downloaded, ModelState? state, double? progress, bool requires, string? downloadRefusal)
@@ -100,7 +100,7 @@ internal sealed partial class ModelsView
         var key = "speech:" + provider.Id + ":" + model.Id;
         var refusal = provider.Refusal ?? (state is null && !downloaded ? downloadRefusal : null);
         return new(key, provider.Id, provider.PluginId, model.Id, SpeechName(provider, model.Id, model.DisplayName), provider.Name,
-            new(true, locality, model.LanguageCount, model.SizeDescription, model.IsRecommended && Speaks(model)),
+            new(true, locality, model.LanguageCount, model.SizeDescription, model.IsRecommended && Speaks(model)) { Language = ModelTexts.OnlyLanguage(model.LanguageCount, model.LanguageCodes) },
             refusal is not null ? ModelState.Refused : state ?? (_working is { } work && work.Key == key ? work.State
                 : !provider.Enabled || !downloaded && requires ? ModelState.NeedsSetup : downloaded ? ModelState.Ready : ModelState.Available))
         { Progress = progress, Note = refusal ?? _notes.GetValueOrDefault(key) };
@@ -140,7 +140,7 @@ internal sealed partial class ModelsView
         .Concat(_localTextModels.GetValueOrDefault(provider.PluginId)?.Select(item => item.Model) ?? []);
 
     private string TextName(PortableLlmProvider provider, string id, string name) =>
-        ModelTexts.Name(id, name, KnownTextModels(provider).Select(model => (model.Id, model.DisplayName)));
+        ModelTexts.Name(id, name, provider.Locality == ContentLocality.Local, KnownTextModels(provider).Select(model => (model.Id, model.DisplayName)));
 
     // A plugin offers only the model it has loaded, or loads again by itself. Workflows can use no other one.
     private static bool Offers(PortableLlmProvider provider, string modelId) => provider.Ready && provider.Models.Any(model => model.Id == modelId);
