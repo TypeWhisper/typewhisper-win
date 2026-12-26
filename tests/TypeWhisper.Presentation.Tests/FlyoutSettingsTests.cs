@@ -15,18 +15,18 @@ public sealed class FlyoutSettingsTests : IDisposable
 
     [Theory]
     [InlineData("Models", "DictationModel", (int)FlyoutSettingKind.Model)]
+    [InlineData("Models", "DefaultTextModel", (int)FlyoutSettingKind.TextModel)]
     [InlineData("Appearance", "StandardChoice", (int)FlyoutSettingKind.DictationView)]
     [InlineData("General", "AutostartEnabled", (int)FlyoutSettingKind.Autostart)]
     [InlineData("Shortcuts", "MainDictationHotkeys", (int)FlyoutSettingKind.Shortcut)]
     [InlineData("Shortcuts", "RecorderToggleHotkeys", (int)FlyoutSettingKind.Shortcut)]
-    // Everything else opens the large window, also what stands on the same pages.
+    // Everything else only opens the large window, also what stands on the same pages.
     [InlineData("Shortcuts", "", null)]
     [InlineData("Models", "", null)]
-    [InlineData("Models", "DefaultTextModel", null)]
     [InlineData("Appearance", "LiveTextToggle", null)]
     [InlineData("General", "UiLanguage", null)]
     [InlineData("Advanced", "ModelAutoUnloadSeconds", null)]
-    public void OnlyFourKindsOfSettingsOpenInTheSmallWindow(string category, string key, int? kind) =>
+    public void OnlyFiveKindsOfSettingsShowTheirValue(string category, string key, int? kind) =>
         Assert.Equal((FlyoutSettingKind?)kind, FlyoutSettings.KindOf(category, key));
 
     // The search index belongs to the large window. Another key there would silently lead back to that window.
@@ -35,6 +35,7 @@ public sealed class FlyoutSettingsTests : IDisposable
     [InlineData("SettingsCatalog.cs", "Toggle(\"General\", \"AutostartEnabled\"")]
     [InlineData("SettingsCatalog.cs", "Text(\"Shortcuts\", \"MainDictationHotkeys\"")]
     [InlineData("SettingsWindow.xaml.cs", "new(\"Appearance\", \"StandardChoice\"")]
+    [InlineData("SettingsWindow.xaml.cs", "new(\"Models\", \"DefaultTextModel\"")]
     public void TheSearchStillKnowsTheseSettings(string file, string entry) => Assert.Contains(entry, Source(file), StringComparison.Ordinal);
 
     [Fact]
@@ -44,6 +45,21 @@ public sealed class FlyoutSettingsTests : IDisposable
         Assert.Contains("Autostart", FlyoutSettings.Words(FlyoutSettingKind.Autostart), StringComparison.Ordinal);
         Assert.Contains("Anzeige beim Diktieren", FlyoutSettings.Words(FlyoutSettingKind.DictationView), StringComparison.Ordinal);
         Assert.Equal("", FlyoutSettings.Words(null));
+    }
+
+    [Theory]
+    [InlineData("Gemma 3 4B", false, null, "Gemma 3 4B")]
+    // The model in use goes on writing while another one loads.
+    [InlineData("Gemma 3 4B", true, null, "Gemma 3 4B")]
+    [InlineData(null, true, null, "Getting ready…")]
+    [InlineData(null, false, "The selected provider is unavailable.", "The selected provider is unavailable.")]
+    [InlineData(null, false, null, "No model writes for your workflows yet.")]
+    public void TheTextModelShowsItsNameOrWhyNoneWrites(string? writer, bool loading, string? issue, string value)
+    {
+        var view = FlyoutSettings.TextModel(writer, loading, issue);
+        Assert.Equal(value, view.Value);
+        // It is chosen in the large window.
+        Assert.Empty(view.Choices);
     }
 
     private static DictationProviderOption Provider(string id, bool cloud, string? selected, params DictationModelOption[] models) => new(id, id, id, true, true, cloud, selected, models);

@@ -3,7 +3,7 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-// The settings that open in the small window. Each change goes the same way as in the large one, with its checks.
+// The settings whose value the small window shows. Each change goes the same way as in the large one, with its checks.
 public sealed partial class MainWindow
 {
     // What Windows and the policy last said about the start with Windows.
@@ -21,6 +21,7 @@ public sealed partial class MainWindow
             Read = ReadFlyoutModel, Choose = ChooseFlyoutModelAsync, Working = Loc.T("Getting ready…"),
             More = (Loc.T("More models"), () => OpenSettingsPage("Models"))
         },
+        FlyoutSettingKind.TextModel => new() { Read = ReadFlyoutTextModel },
         FlyoutSettingKind.DictationView => new() { Read = () => FlyoutSettings.DictationView(_overlayMode), Choose = choice => Task.FromResult(ChooseFlyoutDictationView(choice.Id)) },
         FlyoutSettingKind.Autostart => new() { Read = () => FlyoutSettings.Autostart(_flyoutStartup), Load = () => _flyoutStartupRead ??= ReadFlyoutStartupAsync(), Choose = ChooseFlyoutStartupAsync },
         FlyoutSettingKind.Shortcut when SettingsCatalog.ShortcutBindings([]).Any(binding => binding.Key == entry.Key) => FlyoutShortcut(entry.Key),
@@ -35,6 +36,9 @@ public sealed partial class MainWindow
             (option, item) => ModelsView.SpeechName(_dictation, option, item.Id, item.Name), provider is not null && _dictation.ActiveModelId is { } active ? (provider.Id, active) : null));
         return LocalDictationSession.TranscriptionSelectionLocked ? view.Locked(_dictation.SelectionLockReason() ?? Loc.T("Managed by your organization")) : view;
     }
+
+    private FlyoutSettingView ReadFlyoutTextModel() => FlyoutSettings.TextModel(TextModels.Writer(_dictation) is { } writer ? TextModels.FullName(writer, null) : null,
+        _dictation.LocalLlmLoad is { Loading: true }, TextModels.Issue(_dictation));
 
     private async Task<string?> ChooseFlyoutModelAsync(FlyoutChoice choice)
     {

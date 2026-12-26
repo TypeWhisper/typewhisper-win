@@ -7,7 +7,7 @@ using global::Windows.System;
 
 namespace TypeWhisper.WinUI;
 
-/// <summary>A setting the small window changes itself. What it does is what the large window does.</summary>
+/// <summary>A setting whose value the small window shows. What it does is what the large window does.</summary>
 internal sealed class FlyoutSetting
 {
     /// <summary>What it stands at and what there is to choose.</summary>
@@ -22,6 +22,8 @@ internal sealed class FlyoutSetting
     internal Func<ShortcutRecorder>? Recorder { get; init; }
     /// <summary>The way to everything else in the large window.</summary>
     internal (string Title, Action Open)? More { get; init; }
+    /// <summary>Whether the small window changes it itself. Otherwise the row opens the large window.</summary>
+    internal bool ChangesHere => Choose is not null || Recorder is not null;
 }
 
 // The settings that open in the small window: their values in the list of the search, and one step further their choices.
@@ -42,9 +44,10 @@ internal sealed partial class FlyoutWindow
 
     private FlyoutRow SettingRow(SettingSearchEntry entry)
     {
+        void OpenLarge() { Hide(); _services.OpenSetting(entry); }
         if (_services.Setting(entry) is not { } setting)
-            return new(entry.Icon, entry.Label, SettingsWindow.DisplayName(entry.Category), () => { Hide(); _services.OpenSetting(entry); }, opens: true);
-        var row = new FlyoutRow(entry.Icon, entry.Label, ValueOf(entry, setting), () => OpenSetting(entry, setting), opens: true);
+            return new(entry.Icon, entry.Label, SettingsWindow.DisplayName(entry.Category), OpenLarge, opens: true);
+        var row = new FlyoutRow(entry.Icon, entry.Label, ValueOf(entry, setting), setting.ChangesHere ? () => OpenSetting(entry, setting) : OpenLarge, opens: true);
         _values.Add((row, entry, setting));
         Load(setting);
         return row;

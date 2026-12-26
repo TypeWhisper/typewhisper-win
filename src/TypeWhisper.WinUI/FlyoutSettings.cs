@@ -3,8 +3,8 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-/// <summary>The settings the small window changes itself. Every other one opens the large window.</summary>
-internal enum FlyoutSettingKind { Model, Shortcut, DictationView, Autostart }
+/// <summary>The settings the small window shows the value of. It changes them itself, only the text model opens the large window like every other setting.</summary>
+internal enum FlyoutSettingKind { Model, TextModel, Shortcut, DictationView, Autostart }
 
 /// <summary>Something to choose for a setting in the small window.</summary>
 /// <param name="Detail">What the choice means, or empty.</param>
@@ -23,16 +23,17 @@ internal sealed record FlyoutSettingView(string Value, IReadOnlyList<FlyoutChoic
     internal FlyoutSettingView Locked(string reason) => this with { Note = reason, Choices = [.. Choices.Where(choice => choice.Current)] };
 }
 
-/// <summary>What the four settings of the small window offer.</summary>
+/// <summary>What the settings of the small window say and offer.</summary>
 internal static class FlyoutSettings
 {
     /// <summary>The choice that lets TypeWhisper start with Windows.</summary>
     internal const string On = "on";
 
-    /// <summary>What a hit of the settings search stands for, or null when it opens the large window.</summary>
+    /// <summary>What a hit of the settings search stands for, or null for a setting that only opens the large window.</summary>
     internal static FlyoutSettingKind? KindOf(string category, string key) => (category, key) switch
     {
         ("Models", "DictationModel") => FlyoutSettingKind.Model,
+        ("Models", "DefaultTextModel") => FlyoutSettingKind.TextModel,
         ("Appearance", "StandardChoice") => FlyoutSettingKind.DictationView,
         ("General", "AutostartEnabled") => FlyoutSettingKind.Autostart,
         ("Shortcuts", { Length: > 0 }) => FlyoutSettingKind.Shortcut,
@@ -78,6 +79,12 @@ internal static class FlyoutSettings
     /// <summary>The provider and the model of a choice from <see cref="Models"/>.</summary>
     internal static (string Provider, string Model) ModelOf(string id) => id.Split('\n', 2) is [var provider, var model] ? (provider, model) : (id, "");
     private static string Id(string provider, string model) => provider + "\n" + model;
+
+    /// <summary>The model that writes for the workflows, or why none does. The page with the models says the same.</summary>
+    /// <param name="writer">What the model that writes is called, or null while none can.</param>
+    /// <param name="issue">Why the chosen one cannot write, or null when there is nothing to say.</param>
+    internal static FlyoutSettingView TextModel(string? writer, bool loading, string? issue) => new(writer ?? (loading ? Loc.T("Getting ready…")
+        : issue ?? string.Concat(ModelTexts.Writer(null, ContentLocality.Unknown, false).Select(words => words.Text))), []);
 
     /// <summary>What shows while the user dictates. The order and the words are those of the large window.</summary>
     internal static FlyoutSettingView DictationView(OverlayMode mode)

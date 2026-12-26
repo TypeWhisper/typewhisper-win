@@ -113,7 +113,9 @@ public sealed partial class MainWindow
             flyout.ShowNotice(_dictation.SelectMicrophone(id) ?? "");
             ListFlyoutMicrophones(); LookForMicrophone();
         };
-        flyout.WhenClosed(() => _flyout = null);
+        // The end of loading a text model is no change of the dictation.
+        _dictation.LocalLlmLoadChanged += QueueNavigationStatus;
+        flyout.WhenClosed(() => { _dictation.LocalLlmLoadChanged -= QueueNavigationStatus; _flyout = null; });
         return flyout;
     }
 
