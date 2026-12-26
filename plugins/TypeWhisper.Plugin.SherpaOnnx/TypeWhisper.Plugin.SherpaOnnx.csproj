@@ -13,6 +13,7 @@
     <!-- The transcribe.cpp bindings and downloads, shared with the local Voxtral plugin. -->
     <Compile Include="../shared/TranscribeCpp.cs" Link="Shared/TranscribeCpp.cs" />
     <Compile Include="../shared/TranscribeCppAssets.cs" Link="Shared/TranscribeCppAssets.cs" />
+    <Compile Include="../shared/StalledDownloadHandler.cs" Link="Shared/StalledDownloadHandler.cs" />
     <Using Include="TypeWhisper.Plugin.Shared" />
   </ItemGroup>
   <ItemGroup>

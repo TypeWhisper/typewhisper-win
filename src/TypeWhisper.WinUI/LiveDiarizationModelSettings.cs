@@ -119,7 +119,8 @@ internal sealed class LiveDiarizationModelSettings : UserControl
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppDiagnostics.WriteFailure(AppDiagnostics.PluginStage("plugin.diarization.models-failed", _pluginId), ex);
-            if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = Loc.T("The model operation failed. Check the connection and available disk space, then retry.");
+            if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = (download ? ModelDownloadFailure.DescribeStall(ex) : null)
+                ?? Loc.T("The model operation failed. Check the connection and available disk space, then retry.");
         }
         finally
         {

@@ -57,7 +57,7 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
         ["en", "fr", "de", "es", "pt", "ja"];
 
     private readonly SemaphoreSlim _sidecarLock = new(1, 1);
-    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromMinutes(30) };
+    private readonly HttpClient _httpClient = new(new StalledDownloadHandler()) { Timeout = TimeSpan.FromMinutes(30) };
     private IPluginHostServices? _host;
     private Process? _sidecar;
     private Process? _setupProcess;
@@ -81,7 +81,7 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.2.12";
+    public string PluginVersion => "1.2.13";
 
     // ITranscriptionEnginePlugin
     /// <summary>
@@ -789,7 +789,7 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
         }
     }
 
-    private async Task RetryAsync(Func<Task> action, int maxRetries, CancellationToken ct,
+    internal async Task RetryAsync(Func<Task> action, int maxRetries, CancellationToken ct,
         Action<int, Exception>? onRetry = null)
     {
         for (var attempt = 0; ; attempt++)
@@ -809,8 +809,10 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
         }
     }
 
-    private static bool IsTransient(Exception ex) => ex is HttpRequestException
-        or TimeoutException
-        or IOException
-        || (ex is InvalidOperationException ioe && ioe.Message.Contains("failed (exit"));
+    // A stalled download has already waited a minute for data. Trying it again would keep the user waiting twice more.
+    private static bool IsTransient(Exception ex) => ex is not IOException { InnerException: TimeoutException }
+        && (ex is HttpRequestException
+            or TimeoutException
+            or IOException
+            || (ex is InvalidOperationException ioe && ioe.Message.Contains("failed (exit")));
 }
