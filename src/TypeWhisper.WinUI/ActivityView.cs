@@ -316,6 +316,8 @@ public sealed class ActivityView : UserControl
                         _ => -1
                     };
                     if (destination < 0) return;
+                    // Only one square is a tab stop, and a square that is none cannot take the focus.
+                    cells[destination].IsTabStop = true;
                     cells[destination].Focus(FocusState.Keyboard); e.Handled = true;
                 };
                 AutomationProperties.SetName(cell, caption);
