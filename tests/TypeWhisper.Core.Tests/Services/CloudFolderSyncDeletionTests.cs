@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Services.Sync;
@@ -804,6 +805,160 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
 
         await AssertEverywhere(stores, states, Start.AddHours(1).AddMinutes(1), ["word off"]);
     }
+
+    // The clock was ten minutes ahead when the entry was deleted, and is right again when a change made elsewhere arrives.
+    // The change is older than the deletion, so it must not bring the entry back here while all others delete it.
+    [Theory]
+    [InlineData("term", false)]
+    [InlineData("term", true)]
+    [InlineData("correction", false)]
+    [InlineData("correction", true)]
+    [InlineData("regex", false)]
+    [InlineData("regex", true)]
+    [InlineData("snippet", false)]
+    [InlineData("snippet", true)]
+    public async Task DeletionCarriedOutWhileTheClockWasAheadCountsAtOnce(string kind, bool isReceived)
+    {
+        var (stores, states) = await Share(kind, "pc", "mac", "third"); var pc = stores["pc"];
+        var deleting = isReceived ? "mac" : "pc";
+        stores[deleting].Clear(); await Sync(stores[deleting], states[deleting], Start.AddMinutes(11));
+        if (isReceived) await Sync(pc, states["pc"], Start.AddMinutes(11));
+        Assert.Empty(pc.Keys);
+        await Change(stores["third"], states["third"], Start.AddMinutes(2));
+
+        for (var minute = 3; minute < 5; minute++)
+        {
+            var result = await Sync(pc, states["pc"], Start.AddMinutes(minute));
+            Assert.Equal((0, 0), (result.OperationsWritten, result.MutationsApplied));
+            Assert.Empty(pc.Keys);
+        }
+        await AssertEverywhere(stores, states, Start.AddMinutes(11), []);
+    }
+
+    [Theory]
+    [InlineData("term")]
+    [InlineData("snippet")]
+    public async Task DeletionDatedAheadThatWasNotCarriedOutHereWaits(string kind)
+    {
+        var (stores, states) = await Share(kind, "pc", "mac", "third");
+        stores["mac"].Clear(); await Sync(stores["mac"], states["mac"], Start.AddMinutes(11));
+        // Reading it before its time does not count as carrying it out.
+        await Sync(stores["pc"], states["pc"], Start.AddMinutes(1));
+        await Change(stores["third"], states["third"], Start.AddMinutes(2));
+        stores["late"] = new(); states["late"] = State("late");
+
+        foreach (var device in new[] { "pc", "late" })
+        {
+            await Sync(stores[device], states[device], Start.AddMinutes(3));
+            Assert.True(IsChanged(stores[device]));
+        }
+        await AssertEverywhere(stores, states, Start.AddMinutes(11), []);
+    }
+
+    // The new entry is sent with a date after the deletion, but keeps its own here until then.
+    [Theory]
+    [InlineData("term", false)]
+    [InlineData("term", true)]
+    [InlineData("snippet", false)]
+    [InlineData("snippet", true)]
+    public async Task EntryAddedAgainBeforeTheDateOfItsDeletionIsNotReplacedByAnOlderChange(string kind, bool isSentFirst)
+    {
+        var (stores, states) = await Share(kind, "pc", "mac", "third"); var pc = stores["pc"];
+        pc.Clear(); await Sync(pc, states["pc"], Start.AddMinutes(11));
+        if (kind == "snippet") pc.Texts.Add(Text("word", Start.AddMinutes(2)) with { IsEnabled = false });
+        else pc.Entries.Add(Term("word", Start.AddMinutes(2)) with { IsEnabled = false });
+        if (isSentFirst) await Sync(pc, states["pc"], Start.AddMinutes(2));
+        await Change(stores["third"], states["third"], Start.AddMinutes(3));
+
+        for (var minute = 4; minute < 6; minute++)
+        {
+            await Sync(pc, states["pc"], Start.AddMinutes(minute));
+            Assert.Equal(["word off"], pc.States);
+            Assert.False(IsChanged(pc));
+        }
+        await AssertEverywhere(stores, states, Start.AddMinutes(11).AddMilliseconds(2), ["word off"]);
+        Assert.DoesNotContain(stores.Values, IsChanged);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1, "word")]
+    public async Task DeletionMoreThanADayAheadStillWaits(int milliseconds, params string[] expected)
+    {
+        var (stores, states) = await Share("term", "pc", "third"); var pc = stores["pc"];
+        var now = Start.AddMinutes(3);
+        pc.Clear(); await Sync(pc, states["pc"], now.AddDays(1).AddMilliseconds(milliseconds));
+        await Change(stores["third"], states["third"], Start.AddMinutes(2));
+        await Sync(pc, states["pc"], now);
+        Assert.Equal(expected, pc.Keys);
+    }
+
+    // Windows before 1.2 sent a regex under the ID of a literal, and still sends its changes that way.
+    [Fact]
+    public async Task DeletionOfARegexCarriedOutWhileTheClockWasAheadCountsForItsOldIdToo()
+    {
+        const UserDataSyncDictionaryEntryType type = UserDataSyncDictionaryEntryType.Correction;
+        var regex = Correction("word", "text", Start) with { IsRegex = true };
+        Write("old", CloudFolderSyncOperation.UpsertDictionary(regex, Id("word", type), "old", "first") with { SchemaVersion = 1 });
+        // The state of a version that did not have the new IDs yet.
+        var pc = new Store(); var state = State("pc");
+        state.KnownLocalItemIds.Add(Id("word", type)); state.AppliedOperationIds.Add("first");
+        state.ExportedItemVersions[Id("word", type)] =
+            CloudFolderSyncEngine.RecordsFrom(new Store(regex).Snapshot()).Values.Single().Version.Replace("dictionary-v3|", "dictionary-v2|");
+        await Sync(pc, state, Start.AddMinutes(11));
+        Assert.Equal(2, OperationFiles("pc").Length);
+
+        Write("old", CloudFolderSyncOperation.UpsertDictionary(regex with { Replacement = "changed", UpdatedAt = Start.AddMinutes(2) }, Id("word", type), "old", "second") with { SchemaVersion = 1 });
+        await Sync(pc, state, Start.AddMinutes(3));
+        Assert.Empty(pc.Keys);
+        await Sync(pc, state, Start.AddMinutes(12));
+        Assert.Empty(pc.Keys);
+    }
+
+    // Windows 1.3.1 deleted the entry under its old ID while the clock was ahead, and is updated afterwards.
+    [Theory]
+    [InlineData("word", false)]
+    [InlineData("word", true)]
+    [InlineData("Straße", false)]
+    [InlineData("Straße", true)]
+    public async Task DeletionCarriedOutByAnEarlierVersionWhileTheClockWasAheadCountsAtOnce(string word, bool addedAgain)
+    {
+        var oldId = "dictionary:term:" + Convert.ToBase64String(Encoding.UTF8.GetBytes(word.ToLowerInvariant())).TrimEnd('=');
+        Write("pc", CloudFolderSyncOperation.UpsertDictionary(Term(word, Start), oldId, "pc", "added"));
+        Write("pc", CloudFolderSyncOperation.Delete(UserDataSyncCollection.Dictionary, oldId, "pc", Start.AddMinutes(11), "deleted"));
+        var state = CloudFolderSyncJson.Deserialize<CloudFolderSyncState>("""
+            {"deviceId":"pc","knownLocalItemIds":[],"exportedItemVersions":{},"appliedOperationIds":["added","deleted"],"lastSyncAt":"2026-01-01T00:11:00.000Z"}
+            """)!;
+        var pc = new Store();
+        if (addedAgain) pc.Entries.Add(Term(word, Start.AddMinutes(2.5)));
+        Write("mac", CloudFolderSyncOperation.UpsertDictionary(Term(word, Start.AddMinutes(2)) with { CaseSensitive = true }, Id(word), "mac", "changed"));
+
+        await Sync(pc, state, Start.AddMinutes(3));
+
+        if (addedAgain) Assert.Equal([word], pc.Keys);
+        else Assert.Empty(pc.Keys);
+        Assert.False(IsChanged(pc));
+    }
+
+    private async Task<(Dictionary<string, Store>, Dictionary<string, CloudFolderSyncState>)> Share(string kind, params string[] devices)
+    {
+        var stores = devices.ToDictionary(device => device, _ => new Store());
+        if (kind == "snippet") stores[devices[0]].Texts.Add(Text("word", Start));
+        else stores[devices[0]].Entries.Add(kind == "term" ? Term("word", Start) : Correction("word", "text", Start) with { IsRegex = kind == "regex" });
+        var states = devices.ToDictionary(device => device, State);
+        foreach (var device in devices) await Sync(stores[device], states[device], Start);
+        Assert.All(stores.Values, store => Assert.Equal(["word"], store.Keys));
+        return (stores, states);
+    }
+
+    private Task Change(Store store, CloudFolderSyncState state, DateTime at)
+    {
+        if (store.Texts.Count > 0) store.Texts[0] = store.Texts[0] with { CaseSensitive = true, UpdatedAt = at };
+        else store.Entries[0] = store.Entries[0] with { CaseSensitive = true, UpdatedAt = at };
+        return Sync(store, state, at);
+    }
+
+    private static bool IsChanged(Store store) => store.Entries.Any(entry => entry.CaseSensitive) || store.Texts.Any(snippet => snippet.CaseSensitive);
 
     // In 2099 the date is ignored and the change arrives at once. An hour ahead it can only arrive later.
     [Theory]

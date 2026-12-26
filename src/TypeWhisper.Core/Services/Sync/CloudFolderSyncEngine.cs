@@ -459,6 +459,7 @@ public static partial class CloudFolderSyncEngine
         // Changes dated implausibly far ahead would win every later conflict; they wait until their time comes.
         var folder = ReadOperations(operationsPath, cancellationToken);
         var readable = folder.Operations.Where(operation => IsPlausible(operation, syncNow)).ToArray();
+        readable = [.. readable, .. CarriedOutDeletions(folder.Operations, readable, initialRecords, state, syncNow)];
         var operations = NormalizeIdentities(readable, initialRecords, out var observedOperationIds, out var upserts);
         var winners = WinningOperations(operations);
         var localCounts = new Dictionary<UserDataSyncCollection, int>
@@ -469,7 +470,8 @@ public static partial class CloudFolderSyncEngine
         // Entries whose latest change was made here while this device's clock was wrong.
         var editedHere = folder.Operations.Where(operation => operation.DeviceId == state.DeviceId && !IsPlausible(operation, syncNow))
             .Select(operation => operation.ItemId).ToHashSet(StringComparer.Ordinal);
-        var plan = MakeMutations(winners, readable, initialRecords, state.DeviceId, state.AppliedOperationIds, editedHere, localCounts, syncNow);
+        var datedRecords = WithSentDates(initialRecords, folder.Operations, state.DeviceId, syncNow);
+        var plan = MakeMutations(winners, readable, datedRecords, state.DeviceId, state.AppliedOperationIds, editedHere, localCounts, syncNow);
         var mutations = plan.Mutations;
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -1104,6 +1106,47 @@ public static partial class CloudFolderSyncEngine
             raised.Add(change.ItemId, CloudFolderSyncOperation.Delete(deletion.Collection, change.ItemId, state.DeviceId, deletion.UpdatedAt.AddMilliseconds(1)));
         }
         return raised.Values.ToArray();
+    }
+
+    /// <summary>
+    /// Deletions that wait for their date although this device made or applied them already, because its clock was ahead
+    /// then. They count at once, or an older change that arrives now would bring the entry back on this device alone. One
+    /// whose entry was added again here keeps waiting.
+    /// </summary>
+    private static IEnumerable<CloudFolderSyncOperation> CarriedOutDeletions(
+        IReadOnlyList<CloudFolderSyncOperation> folder,
+        IReadOnlyList<CloudFolderSyncOperation> readable,
+        IReadOnlyDictionary<string, CloudFolderSyncRecord> records,
+        CloudFolderSyncState state,
+        DateTime now)
+    {
+        var deletions = folder.Where(operation => operation.Kind == CloudFolderSyncOperationKind.Delete &&
+            !IsPlausible(operation, now) && !ChangeDate.IsFarAhead(operation.UpdatedAt, now) &&
+            (operation.DeviceId == state.DeviceId || state.AppliedOperationIds.Contains(operation.OperationId))).ToArray();
+        if (deletions.Length == 0) return [];
+        // Which entry an old ID stands for shows only together with the other operations.
+        var ids = deletions.Select(deletion => deletion.OperationId).ToHashSet(StringComparer.Ordinal);
+        var addedAgain = NormalizeIdentities([.. readable, .. deletions], records, out _, out _)
+            .Where(operation => ids.Contains(operation.OperationId) && records.ContainsKey(operation.ItemId))
+            .Select(operation => operation.OperationId).ToHashSet(StringComparer.Ordinal);
+        return deletions.Where(deletion => !addedAgain.Contains(deletion.OperationId));
+    }
+
+    /// <summary>
+    /// The entries here with the date they were sent with. One added again after a deletion dated ahead was sent with a
+    /// later date than it has here, see <see cref="DateAfterKnownChanges"/>. Until that date is reached, an older change
+    /// from another device must not replace it.
+    /// </summary>
+    private static IReadOnlyDictionary<string, CloudFolderSyncRecord> WithSentDates(
+        IReadOnlyDictionary<string, CloudFolderSyncRecord> records, IReadOnlyList<CloudFolderSyncOperation> folder, string deviceId, DateTime now)
+    {
+        var sent = folder.Where(operation => operation.DeviceId == deviceId && operation.Kind == CloudFolderSyncOperationKind.Upsert &&
+                !IsPlausible(operation, now) && !ChangeDate.IsFarAhead(operation.UpdatedAt, now) &&
+                records.TryGetValue(operation.ItemId, out var record) && operation.UpdatedAt > record.UpdatedAt &&
+                HasContentOf(operation, record, ignoreEnabled: false))
+            .ToLookup(operation => operation.ItemId, operation => operation.UpdatedAt, StringComparer.Ordinal);
+        return sent.Count == 0 ? records : records.ToDictionary(pair => pair.Key,
+            pair => sent.Contains(pair.Key) ? pair.Value with { UpdatedAt = sent[pair.Key].Max() } : pair.Value, StringComparer.Ordinal);
     }
 
     private static CloudFolderSyncOperation WithDate(CloudFolderSyncOperation operation, DateTime updatedAt) => operation with
