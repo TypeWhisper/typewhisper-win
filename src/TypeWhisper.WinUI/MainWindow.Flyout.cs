@@ -54,6 +54,7 @@ public sealed partial class MainWindow
         if (!keepNews) SuppressStartupWhatsNewForNavigation();
         var flyout = _flyout ??= CreateFlyout();
         _flyoutTarget = target;
+        _flyoutStartupRead = null;
         _stage?.Hide();
         _flyoutPlace = scale => PlaceAtIcon(area, FlyoutWindow.LogicalWidth, FlyoutWindow.LogicalHeight, scale);
         // What is known shows at once. The microphones are asked for in the background.
@@ -92,11 +93,13 @@ public sealed partial class MainWindow
         {
             Records = () => _historyService?.Records ?? [],
             Commands = FlyoutCommands,
-            FindSettings = query => SettingsSearchIndex.Find(SettingsWindow.SearchEntries, query),
+            FindSettings = FindFlyoutSettings,
             Insert = InsertFromFlyout,
             Copy = record => ClipboardText.TrySet(record.DisplayText),
             OpenLarge = record => OpenHistory(record.Id),
             OpenSetting = entry => { OpenSettings(); _settingsWindow?.OpenSearchResult(entry); },
+            Setting = FlyoutSettingOf,
+            Failed = error => { if (!_closing) ShowNotice(new AppNotice(error)); },
             Stage = PressFlyoutStage,
             OpenWindow = () => { _flyout?.Hide(); OpenSettingsPage("Home"); },
             OpenSettings = () => { _flyout?.Hide(); OpenSettingsPage("General"); },
@@ -201,6 +204,7 @@ public sealed partial class MainWindow
     {
         if (_flyout is not { IsOpen: true } flyout || _readiness is not { } readiness) return;
         flyout.Show(readiness);
+        flyout.RefreshSettings();
         _flyoutLanguage?.Refresh();
         flyout.Workflow.IsEnabled = flyout.Microphone.IsEnabled = !_dictation.IsRecording;
     }

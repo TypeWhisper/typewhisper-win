@@ -25,6 +25,10 @@ internal sealed class FlyoutServices
     internal required Func<TranscriptionRecord, bool> Copy { get; init; }
     internal required Action<TranscriptionRecord> OpenLarge { get; init; }
     internal required Action<SettingSearchEntry> OpenSetting { get; init; }
+    /// <summary>How the window changes a setting itself, or null for one that opens in the large window.</summary>
+    internal required Func<SettingSearchEntry, FlyoutSetting?> Setting { get; init; }
+    /// <summary>Tells the user about a change that failed after the window closed.</summary>
+    internal required Action<string> Failed { get; init; }
     /// <summary>The button on the blue stage: starts or stops a dictation, or takes the step that is missing.</summary>
     internal required Action<DictationReadiness> Stage { get; init; }
     internal required Action OpenWindow { get; init; }
@@ -60,7 +64,7 @@ internal sealed partial class FlyoutWindow : Window
     private IReadOnlyList<TranscriptionRecord> _records = [];
     private readonly List<FlyoutRow> _items = [];
     private int _selected = -1;
-    private bool _filling, _keepOpen;
+    private bool _keepOpen;
     private Stopwatch? _opening;
     private Action? _reveal;
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _latest;
@@ -113,6 +117,7 @@ internal sealed partial class FlyoutWindow : Window
         AutomationProperties.SetName(_root, WinUIProfile.DisplayName);
         Content = _root;
         _root.PreviewKeyDown += Keys;
+        _root.KeyUp += (_, args) => { if (_recorder is { IsCapturing: true } recorder) recorder.CaptureKeyUp(args); };
         this.WhenActivated((_, args) =>
         {
             if (args.WindowActivationState != WindowActivationState.Deactivated || !IsOpen || _keepOpen) return;
@@ -131,7 +136,15 @@ internal sealed partial class FlyoutWindow : Window
         _search.Padding = new Thickness(0);
         AutomationProperties.SetName(_search, Loc.T("Search dictations, commands and settings"));
         AutomationProperties.SetAutomationId(_search, "FlyoutSearch");
-        _search.TextChanged += (_, _) => { _placeholder.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; if (!_filling) Render(); };
+        _search.TextChanged += (_, _) =>
+        {
+            _placeholder.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            // Windows reports a change later, also one the window made itself. That one is drawn already.
+            if (!_steps.Typed(_search.Text)) return;
+            // What went wrong with a setting belongs to it. Any other notice stays.
+            if (_open is not null) ShowNotice("");
+            Render();
+        };
         _placeholder.VerticalAlignment = VerticalAlignment.Center; _placeholder.IsHitTestVisible = false; _placeholder.TextWrapping = TextWrapping.NoWrap;
         AutomationProperties.SetAccessibilityView(_placeholder, AccessibilityView.Raw);
         var line = new Grid { ColumnSpacing = 12, Padding = new Thickness(14, 0, 10, 0), Height = 38 };
@@ -167,7 +180,7 @@ internal sealed partial class FlyoutWindow : Window
         _opening = Stopwatch.StartNew();
         _keepOpen = false;
         _records = _services.Records();
-        _filling = true; _search.Text = ""; _filling = false;
+        _steps.Reset(); _search.Text = "";
         ShowNotice(message ?? "");
         Render();
         _scroll.ChangeView(null, 0, null, true);
@@ -217,7 +230,7 @@ internal sealed partial class FlyoutWindow : Window
         IsOpen = false; _keepOpen = false; _opening = null;
         AppWindow.Hide();
         _records = [];
-        _rows.Children.Clear(); _items.Clear(); _selected = -1;
+        Clear(); _steps.Reset();
         _stage.Rest();
     }
 
@@ -231,6 +244,7 @@ internal sealed partial class FlyoutWindow : Window
     {
         _noticeText.Text = text;
         _notice.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        ShowTop();
         if (text.Length > 0 && _root.IsLoaded) Look.Announce(_noticeText);
     }
 
@@ -240,6 +254,8 @@ internal sealed partial class FlyoutWindow : Window
         if (!IsOpen) return;
         var selected = _selected >= 0 ? _items[_selected].Record?.Id : null;
         _records = _services.Records();
+        // The list is drawn with them when the user comes back to it.
+        if (_steps.Setting is not null) return;
         Render();
         if (selected is not null && _items.FindIndex(item => item.Record?.Id == selected) is >= 0 and var index) Select(index, announce: false);
     }
@@ -252,12 +268,24 @@ internal sealed partial class FlyoutWindow : Window
         _ = NativeMethods.DwmSetWindowAttribute(window, 13, ref value, sizeof(int)); // DWMWA_CLOAK
     }
 
+    private void Clear()
+    {
+        _rows.Children.Clear(); _items.Clear(); _selected = -1;
+        _values.Clear(); _open = null; _recorder = null;
+    }
+
+    // The stage and the switches make room while the user searches. A notice stays.
+    private void ShowTop()
+    {
+        var idle = _steps.Text.Trim().Length == 0;
+        _top.Visibility = idle || _notice.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var part in _top.Children) if (part != _notice) part.Visibility = idle ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void Render()
     {
-        var query = _search.Text.Trim();
-        _rows.Children.Clear(); _items.Clear(); _selected = -1;
-        _top.Visibility = query.Length == 0 || _notice.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var part in _top.Children) if (part != _notice) part.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var query = _steps.Text.Trim();
+        Clear(); ShowTop();
         var now = DateTimeOffset.Now;
         var records = FlyoutContents.Dictations(_records, query, query.Length == 0 ? ShownDictations : FoundDictations);
         if (query.Length == 0)
@@ -278,8 +306,7 @@ internal sealed partial class FlyoutWindow : Window
             foreach (var record in records) Add(DictationRow(record, now));
             var settings = _services.FindSettings(query).Take(FoundSettings).ToArray();
             if (settings.Length > 0) Heading(Loc.T("Settings"));
-            foreach (var entry in settings)
-                Add(new FlyoutRow(entry.Icon, entry.Label, SettingsWindow.DisplayName(entry.Category), () => { Hide(); _services.OpenSetting(entry); }));
+            foreach (var entry in settings) Add(SettingRow(entry));
         }
         if (_items.Count == 0)
         {
@@ -290,12 +317,17 @@ internal sealed partial class FlyoutWindow : Window
             if (query.Length > 0) Look.Announce(empty);
             return;
         }
+        Number();
+        Select(0, announce: query.Length > 0);
+    }
+
+    private void Number()
+    {
         for (var index = 0; index < _items.Count; index++)
         {
             AutomationProperties.SetPositionInSet(_items[index].Head, index + 1);
             AutomationProperties.SetSizeOfSet(_items[index].Head, _items.Count);
         }
-        Select(0, announce: query.Length > 0);
     }
 
     private void Heading(string title, string detail = "")
@@ -399,6 +431,7 @@ internal sealed partial class FlyoutWindow : Window
         var (control, alt, shift) = (Down(VirtualKey.Control), Down(VirtualKey.Menu), Down(VirtualKey.Shift));
         // An open list of choices handles its own keys.
         if (_keepOpen || Workflow.IsPopupOpen || Microphone.IsPopupOpen || _language.IsPopupOpen) return;
+        if (_recorder is { } recorder) { RecorderKeys(recorder, e); return; }
         if (FlyoutKeys.InsertedRow((int)e.Key, control, alt, shift) is { } number)
         {
             e.Handled = true;
@@ -410,6 +443,8 @@ internal sealed partial class FlyoutWindow : Window
         {
             case VirtualKey.Escape:
                 e.Handled = true;
+                // One press is one step, however long it is held.
+                if (e.KeyStatus.WasKeyDown || StepBack()) break;
                 Hide(); _services.Returned();
                 break;
             case VirtualKey.Down or VirtualKey.Up when !alt:

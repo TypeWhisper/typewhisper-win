@@ -1,0 +1,178 @@
+using TypeWhisper.Core.Models;
+using TypeWhisper.Presentation;
+
+namespace TypeWhisper.WinUI;
+
+/// <summary>The settings the small window changes itself. Every other one opens the large window.</summary>
+internal enum FlyoutSettingKind { Model, Shortcut, DictationView, Autostart }
+
+/// <summary>Something to choose for a setting in the small window.</summary>
+/// <param name="Detail">What the choice means, or empty.</param>
+/// <param name="Current">Whether the setting stands at this choice.</param>
+internal sealed record FlyoutChoice(string Id, string Title, string Detail, string Icon, bool Current);
+
+/// <summary>What the small window shows for a setting.</summary>
+/// <param name="Value">The value it has now, or empty while that is not known.</param>
+/// <param name="Note">Why it cannot be changed, or what else the user should know. Empty for nothing.</param>
+internal sealed record FlyoutSettingView(string Value, IReadOnlyList<FlyoutChoice> Choices, string Note = "")
+{
+    public bool Equals(FlyoutSettingView? other) => other is not null && Value == other.Value && Note == other.Note && Choices.SequenceEqual(other.Choices);
+    public override int GetHashCode() => HashCode.Combine(Value, Note, Choices.Count);
+
+    /// <summary>The same view for a setting the user cannot change: it says why and keeps only the value it has.</summary>
+    internal FlyoutSettingView Locked(string reason) => this with { Note = reason, Choices = [.. Choices.Where(choice => choice.Current)] };
+}
+
+/// <summary>What the four settings of the small window offer.</summary>
+internal static class FlyoutSettings
+{
+    /// <summary>The choice that lets TypeWhisper start with Windows.</summary>
+    internal const string On = "on";
+
+    /// <summary>What a hit of the settings search stands for, or null when it opens the large window.</summary>
+    internal static FlyoutSettingKind? KindOf(string category, string key) => (category, key) switch
+    {
+        ("Models", "DictationModel") => FlyoutSettingKind.Model,
+        ("Appearance", "StandardChoice") => FlyoutSettingKind.DictationView,
+        ("General", "AutostartEnabled") => FlyoutSettingKind.Autostart,
+        ("Shortcuts", { Length: > 0 }) => FlyoutSettingKind.Shortcut,
+        _ => null
+    };
+
+    /// <summary>More words people look for a setting with, in the language of the app.</summary>
+    internal static string Words(FlyoutSettingKind? kind) => kind switch
+    {
+        FlyoutSettingKind.DictationView => Loc.T("display while dictating"),
+        FlyoutSettingKind.Autostart => Loc.T("autostart startup"),
+        _ => ""
+    };
+
+    /// <summary>
+    /// The models that can be used right away: each one on this PC, and one entry for a service, which uses the model
+    /// chosen for it. The page with the models shows the same.
+    /// </summary>
+    /// <param name="name">What the user calls a model.</param>
+    /// <param name="active">The provider and the model in use, or null while none is ready.</param>
+    internal static IReadOnlyList<FlyoutChoice> Models(IEnumerable<DictationProviderOption> providers, Func<DictationProviderOption, ContentLocality> locality,
+        Func<DictationProviderOption, DictationModelOption, string> name, (string Provider, string Model)? active)
+    {
+        List<(FlyoutChoice Choice, bool Local, string Provider)> found = [];
+        foreach (var provider in providers.Where(provider => provider is { Ready: true, Refusal: null }))
+        {
+            var place = locality(provider);
+            var service = PluginTexts.Name(provider.PluginId, provider.Name);
+            var detail = ModelTexts.Detail(new(true, place));
+            var used = provider.Id == active?.Provider ? active?.Model : null;
+            if (place == ContentLocality.Local)
+                found.AddRange(provider.Models.Where(model => model.Ready).Select(model =>
+                    (new FlyoutChoice(Id(provider.Id, model.Id), name(provider, model), detail, "desktop", used is not null && model.IsNamed(used)), true, service)));
+            else if (provider.PreferredModelId is { } preferred)
+                found.Add((new(Id(provider.Id, preferred), service, detail, "cloud", used is not null), false, service));
+        }
+        // Two plugins can bring the same model along.
+        var twice = found.GroupBy(item => item.Choice.Title).Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
+        return [.. found.OrderByDescending(item => item.Local).Select(item => !item.Local || !twice.Contains(item.Choice.Title) ? item.Choice
+            : item.Choice with { Detail = item.Provider + ", " + Loc.T("on this PC") })];
+    }
+
+    /// <summary>The provider and the model of a choice from <see cref="Models"/>.</summary>
+    internal static (string Provider, string Model) ModelOf(string id) => id.Split('\n', 2) is [var provider, var model] ? (provider, model) : (id, "");
+    private static string Id(string provider, string model) => provider + "\n" + model;
+
+    /// <summary>What shows while the user dictates. The order and the words are those of the large window.</summary>
+    internal static FlyoutSettingView DictationView(OverlayMode mode)
+    {
+        FlyoutChoice Choice(OverlayMode choice, string title, string detail, string icon) => new(choice.ToString(), title, detail, icon, choice == mode);
+        FlyoutChoice[] choices =
+        [
+            Choice(OverlayMode.Stage, Loc.T("Dictation view"), Loc.T("Blue, beside the tray icon, with your words and a stop button"), "desktop"),
+            Choice(OverlayMode.Standard, Loc.T("Standard"), Loc.T("Waveform, status and time"), "microphone"),
+            Choice(OverlayMode.Compact, Loc.T("Compact"), Loc.T("A slim waveform with time"), "signal"),
+            Choice(OverlayMode.Minimal, Loc.T("Minimal"), Loc.T("Just an indicator at the edge"), "recorder")
+        ];
+        return new(choices.FirstOrDefault(choice => choice.Current)?.Title ?? "", choices);
+    }
+
+    /// <summary>Whether TypeWhisper starts with Windows.</summary>
+    /// <param name="outcome">What Windows and the policy said, or null while they were not asked.</param>
+    internal static FlyoutSettingView Autostart(StartupPolicyOutcome? outcome)
+    {
+        if (outcome is null) return new("", []);
+        // Windows may still start it, so neither value would be true.
+        if (outcome.State.Unknown) return new("", [], AutostartNote(outcome) ?? "");
+        var on = outcome.State.IsEnabled;
+        var view = new FlyoutSettingView(on ? Loc.T("On") : Loc.T("Off"),
+            [new(On, Loc.T("On"), Loc.T("Open TypeWhisper when you sign in to Windows."), "", on), new("off", Loc.T("Off"), "", "", !on)],
+            AutostartNote(outcome) ?? "");
+        return outcome.Locked || !outcome.State.CanChange ? view.Locked(view.Note) : view;
+    }
+
+    /// <summary>What went wrong or is decided elsewhere, or null when there is nothing to say.</summary>
+    internal static string? AutostartNote(StartupPolicyOutcome outcome) => outcome.State.Error ?? outcome.LockReason ?? outcome.Notice;
+
+    /// <summary>The keys of a shortcut, or that it has none.</summary>
+    internal static FlyoutSettingView Shortcut(string value, Func<int, char?>? layout = null) =>
+        new(ShortcutRules.Split(value) is { Length: > 0 } chords ? string.Join(", ", chords.Select(chord => ShortcutKeys.Display(chord, layout))) : Loc.T("Not set"), []);
+}
+
+/// <summary>
+/// Where the user is in the small window: in the list of the search, or one step further in a setting. The search field
+/// names the setting then, and typing leads back to the search.
+/// </summary>
+internal sealed class FlyoutSteps
+{
+    private string _query = "";
+    private int _choice;
+
+    /// <summary>What the search field holds as far as the window knows. A change reported for the same text is its own.</summary>
+    internal string Text { get; private set; } = "";
+    /// <summary>The setting that is open, or null in the list.</summary>
+    internal string? Setting { get; private set; }
+    /// <summary>Whether a choice is being applied. Until it is, no other one is taken.</summary>
+    internal bool Choosing { get; private set; }
+
+    /// <summary>The window opens or closes. A choice that still runs goes on, but nothing waits for it.</summary>
+    internal void Reset() { Leave(); Text = _query = ""; }
+
+    /// <summary>One step further, into a setting.</summary>
+    internal void Open(string setting, string title)
+    {
+        if (Setting is null) _query = Text;
+        Leave();
+        Setting = setting; Text = title;
+    }
+
+    /// <summary>One step back, to what the user had searched for.</summary>
+    /// <returns>The setting the user was in, or null when there is no step back.</returns>
+    internal string? Back()
+    {
+        if (Setting is not { } setting) return null;
+        Leave();
+        Text = _query;
+        return setting;
+    }
+
+    /// <summary>The text of the search field changed.</summary>
+    /// <returns>Whether the user typed it, so the list has to follow.</returns>
+    internal bool Typed(string text)
+    {
+        if (text == Text) return false;
+        Leave();
+        Text = text;
+        return true;
+    }
+
+    /// <summary>Applies a choice, or does nothing while another one is applied.</summary>
+    /// <param name="apply">Applies it and returns why it did not work, or null.</param>
+    /// <returns>Whether it was tried, why it did not work, and whether the user still waits for it in this setting.</returns>
+    internal async Task<(bool Tried, string? Error, bool Waiting)> ChooseAsync(Func<Task<string?>> apply)
+    {
+        if (Choosing) return (false, null, false);
+        Choosing = true;
+        var choice = ++_choice;
+        try { return (true, await apply(), choice == _choice); }
+        finally { if (choice == _choice) Choosing = false; }
+    }
+
+    private void Leave() { Setting = null; Choosing = false; _choice++; }
+}

@@ -32,14 +32,18 @@ internal sealed partial class ModelsView
     private bool LoadsModel => _session.OverlayState.Phase == DictationPhase.LoadingModel;
 
     // The session names one provider differently from its plugin.
-    private PortableTranscriptionProvider? Registered(DictationProviderOption provider)
+    private PortableTranscriptionProvider? Registered(DictationProviderOption provider) => Registered(_session, provider);
+
+    private static PortableTranscriptionProvider? Registered(LocalDictationSession session, DictationProviderOption provider)
     {
-        var all = _session.PluginRuntime.TranscriptionProviders.Where(item => item.PluginId == provider.PluginId).ToArray();
+        var all = session.PluginRuntime.TranscriptionProviders.Where(item => item.PluginId == provider.PluginId).ToArray();
         return all.FirstOrDefault(item => item.SelectionId == provider.Id) ?? all.FirstOrDefault();
     }
 
     private static ContentLocality LocalityOf(DictationProviderOption provider, PortableTranscriptionProvider? registered) =>
         !provider.Cloud ? ContentLocality.Local : registered?.Locality is ContentLocality.Configurable or ContentLocality.Unknown ? ContentLocality.Configurable : ContentLocality.Cloud;
+
+    internal static ContentLocality LocalityOf(LocalDictationSession session, DictationProviderOption provider) => LocalityOf(provider, Registered(session, provider));
 
     private List<ModelEntry> SpeechEntries()
     {
@@ -92,8 +96,10 @@ internal sealed partial class ModelsView
         return entries;
     }
 
-    private string SpeechName(DictationProviderOption provider, string id, string name) => ModelTexts.Name(id, name, LocalityOf(provider, Registered(provider)) == ContentLocality.Local, provider.Models.Select(model => (model.Id, model.Name))
-        .Concat(provider.Id == "local" ? _session.Models.Models.Select(item => (item.Model.Id, item.Model.DisplayName)) : Registered(provider)?.ModelStates.Select(model => (model.ModelId, model.DisplayName)) ?? []));
+    private string SpeechName(DictationProviderOption provider, string id, string name) => SpeechName(_session, provider, id, name);
+
+    internal static string SpeechName(LocalDictationSession session, DictationProviderOption provider, string id, string name) => ModelTexts.Name(id, name, LocalityOf(session, provider) == ContentLocality.Local, provider.Models.Select(model => (model.Id, model.Name))
+        .Concat(provider.Id == "local" ? session.Models.Models.Select(item => (item.Model.Id, item.Model.DisplayName)) : Registered(session, provider)?.ModelStates.Select(model => (model.ModelId, model.DisplayName)) ?? []));
 
     private ModelEntry Speech(DictationProviderOption provider, ContentLocality locality, PluginModelInfo model, bool downloaded, ModelState? state, double? progress, bool requires, string? downloadRefusal)
     {
@@ -117,11 +123,18 @@ internal sealed partial class ModelsView
     {
         var reason = LocalDictationSession.TranscriptionSelectionLocked ? _session.SelectionLockReason() ?? Loc.T("Managed by your organization") : null;
         if (!_session.IsReady && LoadsModel) return ([new(Loc.T("Getting ready…"), SentencePart.Plain)], reason);
-        var provider = _session.IsReady ? _session.DictationProviders.FirstOrDefault(item => item.Id == _session.ActiveProviderId) : null;
-        var model = _session.ActiveModelId is { } active ? provider?.Models.FirstOrDefault(item => item.IsNamed(active))?.Name : null;
+        var (provider, model) = SpeechInUse(_session);
         var languages = _session.AcceptsLanguageHints ? _session.SelectedLanguages : _session.Language == "auto" ? [] : [_session.Language];
-        return (ModelTexts.Speech(provider is null || model is null ? null : Full(SpeechName(provider, _session.ActiveModelId!, model), PluginTexts.Name(provider.PluginId, provider.Name), provider.Cloud), provider is null ? ContentLocality.Unknown : LocalityOf(provider, Registered(provider)),
+        return (ModelTexts.Speech(model, provider is null ? ContentLocality.Unknown : LocalityOf(provider, Registered(provider)),
             [.. languages.Select(SpokenLanguageEditor.LanguageName)]), reason);
+    }
+
+    // The provider that hears the user and what its model is called, or nothing while none is ready.
+    internal static (DictationProviderOption? Provider, string? Model) SpeechInUse(LocalDictationSession session)
+    {
+        var provider = session.IsReady ? session.DictationProviders.FirstOrDefault(item => item.Id == session.ActiveProviderId) : null;
+        return provider is not null && session.ActiveModelId is { } active && provider.Models.FirstOrDefault(item => item.IsNamed(active))?.Name is { } model
+            ? (provider, Full(SpeechName(session, provider, active, model), PluginTexts.Name(provider.PluginId, provider.Name), provider.Cloud)) : (provider, null);
     }
 
     // A model of a service is known by the service as well.
@@ -254,8 +267,11 @@ internal sealed partial class ModelsView
         _ => false
     };
 
-    private bool CanStart => _working is null && !_session.Models.Busy && !_session.RegistryModelDownload.State.IsBusy && !_session.LocalLlmDownload.State.IsBusy
-        && _session.LocalLlmLoad is not { Loading: true } && _session.CanStartPluginSettingsAction;
+    private bool CanStart => _working is null && CanChange(_session);
+
+    // Whether nothing runs that a change of the model would disturb.
+    internal static bool CanChange(LocalDictationSession session) => !session.Models.Busy && !session.RegistryModelDownload.State.IsBusy && !session.LocalLlmDownload.State.IsBusy
+        && session.LocalLlmLoad is not { Loading: true } && session.CanStartPluginSettingsAction;
 
     private void Act(Row row)
     {
@@ -287,7 +303,7 @@ internal sealed partial class ModelsView
         if (entry.CanRemove) yield return new(Loc.T("Remove from this PC…"), () => Remove(entry), CanStart);
     }
 
-    private static string Busy(ModelState state) => state switch
+    internal static string Busy(ModelState state) => state switch
     {
         ModelState.Available => Loc.T("Finish dictation and model operations before downloading a model."),
         ModelState.Removing => Loc.T("Finish dictation and model operations before removing a model."),
@@ -299,7 +315,7 @@ internal sealed partial class ModelsView
 
     private async void Use(ModelEntry entry, string modelId, bool sentence = false)
     {
-        await RunAsync(entry, ModelState.Loading, sentence, () => entry.Facts.Speech ? UseSpeechAsync(entry.ProviderId, modelId) : UseTextAsync(entry.ProviderId, modelId));
+        await RunAsync(entry, ModelState.Loading, sentence, () => entry.Facts.Speech ? UseSpeechAsync(_session, entry.ProviderId, modelId) : UseTextAsync(entry.ProviderId, modelId));
     }
 
     // A choice in the sentences is answered there: the row can be further down, or hidden by a search.
@@ -338,10 +354,10 @@ internal sealed partial class ModelsView
         ReadTextModels();
     }
 
-    private async Task<string?> UseSpeechAsync(string providerId, string modelId)
+    internal static async Task<string?> UseSpeechAsync(LocalDictationSession session, string providerId, string modelId)
     {
         await SetupInstallation.GiveWayAsync();
-        return await _session.SelectProviderModelAsync(providerId, modelId);
+        return await session.SelectProviderModelAsync(providerId, modelId);
     }
 
     private async Task<string?> UseTextAsync(string selectionId, string modelId)
@@ -413,7 +429,7 @@ internal sealed partial class ModelsView
                 if (model is null) return Loc.T("This model is no longer available. Refresh its provider settings.");
                 error = await _session.DownloadRegistryModelAsync(model);
             }
-            return error is null && none && !_canceled ? await UseSpeechAsync(entry.ProviderId, modelId) : error;
+            return error is null && none && !_canceled ? await UseSpeechAsync(_session, entry.ProviderId, modelId) : error;
         });
     }
 

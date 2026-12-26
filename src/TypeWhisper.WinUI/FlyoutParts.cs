@@ -86,7 +86,7 @@ internal sealed class FlyoutStage : UserControl
     }
 }
 
-/// <summary>One line of the small window: a dictation that unfolds when it is selected, or a command or setting.</summary>
+/// <summary>One line of the small window: a dictation that unfolds when it is selected, or a command, a setting or a choice for one.</summary>
 internal sealed class FlyoutRow : UserControl
 {
     private readonly Border _surface;
@@ -97,6 +97,8 @@ internal sealed class FlyoutRow : UserControl
     private Grid? _actions;
     private HandCursorButton? _copyButton;
     private bool _selected;
+    // Whether the line is a choice, and whether that is the one the setting stands at.
+    private readonly bool? _current;
 
     internal TranscriptionRecord? Record { get; }
     internal HandCursorButton Head { get; } = new() { Style = Look.Style("MenuButtonStyle"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, IsTabStop = false };
@@ -105,7 +107,7 @@ internal sealed class FlyoutRow : UserControl
     /// <summary>Opens the dictation in the large window.</summary>
     internal Action? Open { get; }
     /// <summary>What a screen reader says for this line.</summary>
-    internal string Spoken { get; }
+    internal string Spoken { get; private set; }
 
     internal FlyoutRow(TranscriptionRecord record, string when, int? number, Action insert, Action copy, Action open) : this(record, insert, open,
         FlyoutContents.Line(record.DisplayText), record.AppName ?? "", string.Join(" · ", new[] { record.AppName, record.ProfileName }.Where(part => !string.IsNullOrWhiteSpace(part))))
@@ -128,11 +130,47 @@ internal sealed class FlyoutRow : UserControl
         AutomationProperties.SetName(Head, Spoken);
     }
 
-    internal FlyoutRow(string icon, string title, string where, Action run) : this(null, run, null, title, where, where)
+    /// <param name="opens">Whether the line leads somewhere, which an arrow at its end shows.</param>
+    internal FlyoutRow(string icon, string title, string where, Action run, bool opens = false) : this(null, run, null, title, where, where)
     {
-        Head.Content = Line(new TypeWhisperGlyph { Kind = icon, Width = 18, Height = 18, HorizontalAlignment = HorizontalAlignment.Left, Foreground = Look.Brush("AccentBrush") }, 26);
-        Spoken = where.Length == 0 ? title : title + ", " + where;
+        var line = Line(Icon(icon), 26);
+        if (opens) Ends(line, "chevron-right", 12);
+        Head.Content = line;
+        Describe();
+    }
+
+    /// <summary>A choice for a setting, with a check mark when the setting stands at it.</summary>
+    internal FlyoutRow(FlyoutChoice choice, Action run) : this(null, run, null, choice.Title, choice.Detail, choice.Detail)
+    {
+        _current = choice.Current;
+        var line = Line(choice.Icon.Length == 0 ? null : Icon(choice.Icon), 26);
+        if (choice.Current) Ends(line, "check", 16);
+        Head.Content = line;
+        AutomationProperties.SetItemStatus(Head, choice.Current ? Loc.T("Selected") : "");
+        Describe();
+    }
+
+    /// <summary>Another second line, such as the value a setting has now.</summary>
+    internal void ShowWhere(string where)
+    {
+        if (_where.Text == where) return;
+        _where.Text = where;
+        _where.Visibility = where.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        Describe();
+    }
+
+    private void Describe()
+    {
+        Spoken = string.Join(", ", new[] { _text, _where.Text, _current == true ? Loc.T("Selected") : "" }.Where(part => part.Length > 0));
         AutomationProperties.SetName(Head, Spoken);
+    }
+
+    private static TypeWhisperGlyph Icon(string kind) => new() { Kind = kind, Width = 18, Height = 18, HorizontalAlignment = HorizontalAlignment.Left, Foreground = Look.Brush("AccentBrush") };
+
+    private static void Ends(Grid line, string kind, double size)
+    {
+        var mark = new TypeWhisperGlyph { Kind = kind, Width = size, Height = size, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(mark, 2); line.Children.Add(mark);
     }
 
     private FlyoutRow(TranscriptionRecord? record, Action run, Action? open, string text, string where, string context)
@@ -149,11 +187,11 @@ internal sealed class FlyoutRow : UserControl
         Content = _surface = new Border { Child = _body, CornerRadius = new CornerRadius(7), BorderThickness = new Thickness(1) };
     }
 
-    private Grid Line(FrameworkElement start, double width)
+    private Grid Line(FrameworkElement? start, double width)
     {
-        var line = new Grid { ColumnSpacing = 10 };
-        line.ColumnDefinitions.Add(new() { Width = new GridLength(width) }); line.ColumnDefinitions.Add(new()); line.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        line.Children.Add(start);
+        var line = new Grid { ColumnSpacing = start is null ? 0 : 10 };
+        line.ColumnDefinitions.Add(new() { Width = new GridLength(start is null ? 0 : width) }); line.ColumnDefinitions.Add(new()); line.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        if (start is not null) line.Children.Add(start);
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         words.Children.Add(_title); words.Children.Add(_where);
         Grid.SetColumn(words, 1); line.Children.Add(words);
@@ -169,7 +207,8 @@ internal sealed class FlyoutRow : UserControl
             _surface.Background = value ? Look.Brush("SelectionSurfaceBrush") : null;
             // A contrast theme has no second background, so the selected line gets an outline.
             _surface.BorderBrush = value && Look.HighContrast ? Look.Brush("AccentBrush") : null;
-            AutomationProperties.SetItemStatus(Head, value ? Loc.T("Selected") : "");
+            // For a choice, being selected means that the setting stands at it.
+            if (_current is null) AutomationProperties.SetItemStatus(Head, value ? Loc.T("Selected") : "");
             if (Record is null) return;
             _title.TextWrapping = value ? TextWrapping.Wrap : TextWrapping.NoWrap;
             _title.MaxLines = value ? 8 : 1;
