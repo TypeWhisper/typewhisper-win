@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using TypeWhisper.PluginHost;
 using TypeWhisper.PluginSDK;
 
 namespace TypeWhisper.WinUI;
@@ -92,7 +93,7 @@ internal sealed partial class LivePluginTextSettings : UserControl
             // A worker process runs the engine, so the in-process plugin cannot tell which device it uses.
             if (_session.PluginRuntime.IsolatedAccelerationStatus(_id) is { } running)
                 snapshot.Fields = snapshot.Fields.Select(field => field.Id == "acceleration"
-                    ? field with { Description = field.Description + " " + Loc.T("In use: {0}", running.DisplayText + (running.Detail is { } detail ? " · " + detail : "")) }
+                    ? field with { Description = field.Description + " " + TranscriptionDeviceText.InUse(running, running.Detail) }
                     : field).ToArray();
             if (_models is LivePortableModelSettings modelSettings)
             {

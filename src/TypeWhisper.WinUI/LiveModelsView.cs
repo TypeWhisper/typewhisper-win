@@ -148,14 +148,7 @@ internal sealed class LiveModelsView : UserControl
                     : new(nameof(TranscriptionAccelerationPreference.NvidiaCuda), "NVIDIA CUDA", Loc.T("Needs an NVIDIA graphics card. Downloads about 2 GB the first time."))], selected);
         }
         _devicePicker.IsEnabled = !_confirmingRemoval && !models.Busy && _session.CanSelectModel;
-        _deviceRow.Description = models.ActiveBackend switch
-        {
-            TranscriptionAccelerationBackend.NvidiaCuda => Loc.T("In use: {0}", "NVIDIA CUDA"),
-            // The plugin names the graphics card, for example "NVIDIA GeForce RTX 4060 Ti".
-            TranscriptionAccelerationBackend.AmdVulkan => Loc.T("In use: {0}", models.ActiveDevice ?? Loc.T("Graphics card")),
-            TranscriptionAccelerationBackend.Cpu => Loc.T("In use: {0}", "CPU") + (models.DeviceNote is { } note ? " · " + note : ""),
-            _ => ""
-        };
+        _deviceRow.Description = models.DeviceInUse ?? "";
     }
 
     private Border CreateRow(PluginModelInfo model)

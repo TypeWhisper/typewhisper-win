@@ -331,7 +331,7 @@ internal sealed class StartPage : UserControl
         else if (used is null || provider is null) _model.State("");
         else _model.State(SpeechModels.LocalityOf(provider, SpeechModels.Registered(Session, provider)) switch
         {
-            TypeWhisper.Core.Models.ContentLocality.Local => Loc.T("On this PC. Cloud services are in the same list."),
+            TypeWhisper.Core.Models.ContentLocality.Local => Session.DeviceInsteadOfChosen ?? Loc.T("On this PC. Cloud services are in the same list."),
             TypeWhisper.Core.Models.ContentLocality.Cloud => Loc.T("In the cloud, from {0}", PluginTexts.Name(provider.PluginId, provider.Name)),
             _ => PluginTexts.Name(provider.PluginId, provider.Name)
         });
