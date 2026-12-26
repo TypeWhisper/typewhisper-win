@@ -250,14 +250,14 @@ internal sealed class OverlayPanel : UserControl
             width = text ? Wide : Math.Clamp(Math.Ceiling(_bar.DesiredSize.Width), Narrow, Wide);
             height = Math.Max(BarHeight, Math.Ceiling(_bar.DesiredSize.Height));
             _text.Width = Wide - 2 * Inset;
+            // Below the status line of a pill at the top the text needs its distance from the end instead.
+            _text.Margin = _atTop ? new Thickness(Inset, 2, Inset, TextInset) : new Thickness(Inset, TextInset, Inset, 2);
             _text.Measure(new(_text.Width, double.PositiveInfinity));
             var line = _text.LineHeight * TextScale;
             // Whole lines only: an older one leaves completely. Large text shows fewer of them.
             var full = Math.Clamp(Math.Floor((MaxHeightInWindow - height - TextInset - 2) / line), 1, Lines) * line;
-            var room = Math.Min(Math.Ceiling(_text.DesiredSize.Height), full);
+            var room = Math.Min(Math.Ceiling(_text.DesiredSize.Height - TextInset - 2), full);
             if (text) height += room + TextInset + 2;
-            // Below the status line of a pill at the top the text needs its distance from the end instead.
-            _text.Margin = _atTop ? new Thickness(Inset, 2, Inset, TextInset) : new Thickness(Inset, TextInset, Inset, 2);
             _textHost.Padding = default;
         }
         _width.Target = width; _height.Target = height;

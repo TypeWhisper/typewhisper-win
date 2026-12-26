@@ -28,7 +28,7 @@ public sealed partial class MainWindow
         TrayActionsChanged += QueueNavigationStatus;
     }
 
-    private bool ShowsStatus => _settingsWindow is not null || _flyout?.IsOpen == true;
+    private bool ShowsStatus => _settingsWindow is not null || _flyout?.IsOpen == true || OverlayPreferences.Visibility == OverlayVisibility.Always;
 
     private void DictationStarted()
     {
@@ -83,6 +83,7 @@ public sealed partial class MainWindow
         if (WinUIProfile.IsTestProfile && Enum.TryParse<DictationReadiness>(Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_READINESS_FIXTURE"), out var shown))
             _readiness = new(shown, "Ctrl+Shift+Space");
 #endif
+        if (_liveOverlay is { Resting: true } waiting) waiting.RestingText = ReadinessTexts.Waiting(_readiness.State, _dictation.LoadsModel);
         _history?.ShowReadiness(_readiness);
         RefreshFlyoutStatus();
         _settingsWindow?.ShowStatus(new(
