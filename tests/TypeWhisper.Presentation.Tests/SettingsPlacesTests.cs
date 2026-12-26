@@ -70,7 +70,6 @@ public sealed class SettingsPlacesTests
     [Theory]
     [InlineData("plugin:openai", "Integrations")]
     [InlineData(SettingsPlaces.Discover, "Integrations")]
-    [InlineData(SettingsPlaces.OverlayEditor, "Appearance")]
     [InlineData("Models", "Models")]
     public void PagesBehindAPageBelongToIt(string page, string expected) => Assert.Equal(expected, SettingsPlaces.PageOf(page));
 

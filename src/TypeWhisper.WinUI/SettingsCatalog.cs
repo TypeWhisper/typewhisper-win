@@ -111,13 +111,6 @@ internal static partial class SettingsCatalog
         RenderFields(Fields.Where(f => f.Category == category), card, values, pickers, refresh);
     }
 
-    // These rows continue the card that holds the Appearance page's switches.
-    internal static void RenderLiveTextOptions(StackPanel target, Dictionary<string, string> values, List<ChoicePicker> pickers)
-    {
-        RenderFields(Fields.Where(f => f.Category == "Live text" && f.Key != "OnlineAsrBatchLiveTranscriptionEnabled"), target, values, pickers, null);
-        foreach (var row in target.Children.OfType<SettingsRow>()) row.Divider = true;
-    }
-
     private static void RenderFields(IEnumerable<Field> fields, Panel target, Dictionary<string, string> values, List<ChoicePicker> pickers, Action? refresh)
     {
         foreach (var field in fields)

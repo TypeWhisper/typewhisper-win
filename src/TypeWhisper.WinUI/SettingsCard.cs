@@ -226,6 +226,13 @@ internal sealed class SettingsRow : StackPanel
             opened?.Invoke(button.IsOpen);
             Unfold.Run(button.IsOpen ? content : null, button.IsOpen ? null : content);
         }
+        // A search result in here opens it at once.
+        content.Tag ??= (Action)(() =>
+        {
+            if (button.IsOpen) return;
+            Toggle();
+            content.Visibility = Visibility.Visible;
+        });
         button.Click += (_, _) => Toggle();
         button.Pressed += Toggle;
         // In a grid, because the row sets the margin of its control.

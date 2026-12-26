@@ -18,7 +18,6 @@ internal static class SettingsPlaces
     internal const string Start = "Start", More = "More", Memory = "Memory";
     /// <summary>The page with the plugins that can be installed, a tab beside the installed ones.</summary>
     internal const string Discover = "Discover";
-    internal const string OverlayEditor = "Overlay editor";
     private const string PluginPrefix = "plugin:";
 
     internal static IReadOnlyList<SettingsPlace> Tiles { get; } =
@@ -61,8 +60,7 @@ internal static class SettingsPlaces
     private static readonly SettingsPlace[] All = [.. Tiles, .. Topics.SelectMany(topic => topic.Places)];
 
     /// <summary>The page that stands for another one, such as the plugins for the page of one plugin.</summary>
-    internal static string PageOf(string page) => page == OverlayEditor ? "Appearance"
-        : page == Discover || page.StartsWith(PluginPrefix, StringComparison.Ordinal) ? "Integrations" : page;
+    internal static string PageOf(string page) => page == Discover || page.StartsWith(PluginPrefix, StringComparison.Ordinal) ? "Integrations" : page;
 
     /// <summary>The tile or row a page belongs to, or null for the start page and the one with everything else.</summary>
     internal static SettingsPlace? Of(string page) => All.FirstOrDefault(place => place.Pages.Contains(PageOf(page)));
@@ -86,7 +84,6 @@ internal static class SettingsPlaces
         "Files & recovery" => Loc.T("Recovery"),
         "Appearance" => Loc.T("Display while dictating"),
         "Account & about" => Loc.T("Account and updates"),
-        OverlayEditor => Loc.T("Layout"),
         _ => Of(page) is { Pages.Length: 1 } place ? Loc.T(place.Name) : Loc.T(page)
     };
 

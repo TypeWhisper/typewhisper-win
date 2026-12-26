@@ -20,6 +20,7 @@ public sealed partial class SettingsWindow
     // What the user pressed to leave a page. The page may be drawn again until they come back, so the name counts too.
     private sealed record PageOrigin(WeakReference<Control> Control, string Id);
 
+    internal const double DisplayWidth = 656;
     private const double PageWidth = 768, MoreWidth = 896, PluginsWidth = 1076, WideWidth = 1176;
     private static readonly global::Windows.UI.ViewManagement.UISettings TextSettings = new();
     private readonly PageTrail<PageOrigin> _trail = new();
@@ -78,6 +79,7 @@ public sealed partial class SettingsWindow
     {
         "Home" => double.PositiveInfinity,
         SettingsPlaces.More => MoreWidth,
+        "Appearance" => DisplayWidth,
         "Files & recovery" => WideWidth,
         _ when SettingsPlaces.PageOf(category) == "Integrations" => PluginsWidth,
         _ when WorkspaceCategories.Contains(category) => WideWidth,

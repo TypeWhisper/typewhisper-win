@@ -83,9 +83,8 @@ internal static partial class SettingsCatalog
         Text("Shortcuts", "WorkflowPaletteHotkeys", Loc.T("Workflow palette")),
         Text("Shortcuts", "RecorderToggleHotkeys", Loc.T("Recorder")),
 
-        Choice("Live text", "LiveTextPlacement", Loc.T("Live text position"), "Attached to recording", [Loc.Mark("Attached to recording"), Loc.Mark("Floating window")], Loc.T("Float the existing live text and drag its header to move it independently of the recording indicator.")),
-        Choice("Live text", "LiveTranscriptionFontSize", Loc.T("Text size"), "12", ["10", "11", "12", "13", "14", "15", "16", "17", "18"], Loc.T("Size of the live transcript and completed result in the overlay.")),
-        Toggle("Live text", "OnlineAsrBatchLiveTranscriptionEnabled", Loc.T("Live text for online batch engines"), false, Loc.T("Availability depends on the selected engine.")),
+        Choice("Live text", "LiveTextPlacement", Loc.T("Live text in its own window"), "Off", ["Off", "On"]),
+        Choice("Live text", "LiveTranscriptionFontSize", Loc.T("Text size"), "12", ["10", "11", "12", "13", "14", "15", "16", "17", "18"], ""),
         Choice("Live text", "PreviewBubbleAutoHideMilliseconds", Loc.T("Result preview duration"), "1.5 seconds", [Loc.Mark("Immediately"), Loc.Mark("0.5 seconds"), Loc.Mark("1 second"), Loc.Mark("1.5 seconds"), Loc.Mark("2 seconds"), Loc.Mark("3 seconds"), Loc.Mark("5 seconds")], Loc.T("After successful paste. Review windows stay open; errors remain visible for five seconds.")),
 
         Choice("Recorder", "RecorderSystemAudioDeviceId", Loc.T("System audio device"), "System default", [Loc.Mark("System default")]),
@@ -128,10 +127,13 @@ internal static partial class SettingsCatalog
     private static readonly SettingSearchEntry[] PageEntries =
     [
         new(SettingsPlaces.Start, "DictationModel", Loc.T("Dictation model"), Loc.T("Choose the model that understands you."), "chip", "engine default downloaded speech recognition " + Loc.T("Speech recognition")),
-        new("Appearance", "StandardChoice", Loc.T("Recording overlay"), Loc.T("Choose Dictation view, Standard, Compact or Minimal."), "desktop", "waveform indicator"),
-        new("Appearance", "LiveTextToggle", Loc.T("Live transcription"), Loc.T("Show streaming text beside the recording block."), "text"),
+        new("Appearance", "StageChoice", Loc.T("Style"), Loc.T("Choose Dictation view, Standard, Compact or Minimal."), "desktop", "waveform indicator recording overlay"),
+        new("Appearance", "LiveTextToggle", Loc.T("Live text"), Loc.T("Your words appear while you speak"), "text", "live transcription streaming"),
         new("Appearance", "DetailsToggle", Loc.T("Technical details"), Loc.T("Show audio level and render frequency."), "signal", "dB FPS"),
-        new(SettingsPlaces.OverlayEditor, "", Loc.T("Customize layout"), Loc.T("Choose screen position and arrange the left and right widgets."), "layout", "appearance monitor top bottom drag"),
+        new("Appearance", "OverlayAnchor", Loc.T("Position"), "", "layout", "appearance layout monitor top bottom overlay"),
+        new("Appearance", "OverlayScreen", Loc.T("Screen"), "", "desktop", "appearance monitor display overlay"),
+        new("Appearance", "OverlayLeft", Loc.T("Left side"), "", "layout", "appearance layout widget overlay"),
+        new("Appearance", "OverlayRight", Loc.T("Right side"), "", "layout", "appearance layout widget overlay"),
         new("Integrations", "", Loc.T("Plugins"), Loc.T("Manage installed plugins, accounts, models and updates."), "plugin", "integrations OpenAI ChatGPT Groq ElevenLabs API key login"),
         new(SettingsPlaces.Discover, "", Loc.T("Discover plugins"), Loc.T("More speech recognition, writing services and connections to other apps."), "market", "integrations marketplace install"),
         new("Advanced", "", Loc.T("HTTP API"), Loc.T("Connect local scripts and apps, configure the port, and copy the API token."), "settings", "advanced server localhost auto-discovery automation " + Loc.T("Advanced")),
