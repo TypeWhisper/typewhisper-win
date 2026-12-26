@@ -77,6 +77,7 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
             }
             return sent;
         }
+        public uint ClipboardSequenceNumber => NativeMethods.GetClipboardSequenceNumber();
         private bool VerifyOwner(IntPtr window)
         {
             if (!TargetStillCurrent || window == IntPtr.Zero) return false;
