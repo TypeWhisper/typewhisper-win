@@ -22,6 +22,7 @@ internal sealed class DictationReviewWindow : Window
 
     internal DictationReviewWindow(DictationOutputResult result, PortablePluginRuntimeRegistry? registry = null)
     {
+        this.Track();
         NativeWindowAppearance.ApplyAppTitleBar(this);
         // Stay above the paste target only until the user leaves this review, so it never covers that field afterwards.
         // Closing an active review deactivates it once more, when its window no longer takes presenter changes.

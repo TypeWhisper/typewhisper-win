@@ -7,6 +7,17 @@ namespace TypeWhisper.WinUI;
 /// uses the window keeps it in memory with everything in it.</summary>
 internal static class WindowEvents
 {
+    private static readonly OpenWindows<Window> Open = new(window => window.Close(), ex => AppDiagnostics.WriteFailure("window.close.failed", ex));
+
+    /// <summary>Every window calls this first, so that <see cref="CloseAll"/> knows it.</summary>
+    internal static void Track(this Window window)
+    {
+        Open.Add(window);
+        window.WhenClosed(() => Open.Remove(window));
+    }
+
+    internal static void CloseAll() => Open.CloseAll();
+
     internal static void WhenActivated(this Window window, TypedEventHandler<object, WindowActivatedEventArgs> handler)
     {
         window.Activated += handler;
