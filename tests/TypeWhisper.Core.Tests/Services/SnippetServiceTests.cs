@@ -70,8 +70,7 @@ public class SnippetServiceTests : IDisposable
             Replacement = "{date:dd.MM.yyyy}"
         });
 
-        var result = _sut.ApplySnippets("heute");
-        Assert.Equal(DateTime.Now.ToString("dd.MM.yyyy"), result);
+        AssertExpandsToNow("heute", now => now.ToString("dd.MM.yyyy"));
     }
 
     [Fact]
@@ -84,11 +83,7 @@ public class SnippetServiceTests : IDisposable
             Replacement = "{time:HH:mm:ss}"
         });
 
-        var before = DateTime.Now.ToString("HH:mm:ss");
-        var result = _sut.ApplySnippets("uhr");
-        var after = DateTime.Now.ToString("HH:mm:ss");
-
-        Assert.Contains(result, new[] { before, after });
+        AssertExpandsToNow("uhr", now => now.ToString("HH:mm:ss"));
     }
 
     [Fact]
@@ -119,11 +114,18 @@ public class SnippetServiceTests : IDisposable
             Replacement = "{year}"
         });
 
-        var now = DateTime.Now;
-        Assert.Equal(now.ToString("yyyy-MM-dd"), _sut.ApplySnippets("datum"));
-        Assert.Equal(now.ToString("HH:mm"), _sut.ApplySnippets("zeit"));
-        Assert.Equal(now.ToString("dddd"), _sut.ApplySnippets("tag"));
-        Assert.Equal(now.Year.ToString(), _sut.ApplySnippets("jahr"));
+        AssertExpandsToNow("datum", now => now.ToString("yyyy-MM-dd"));
+        AssertExpandsToNow("zeit", now => now.ToString("HH:mm"));
+        AssertExpandsToNow("tag", now => now.ToString("dddd"));
+        AssertExpandsToNow("jahr", now => now.Year.ToString());
+    }
+
+    // The clock can move on during the call, so the text of the moment before and of the moment after are both right.
+    private void AssertExpandsToNow(string trigger, Func<DateTime, string> format)
+    {
+        var before = format(DateTime.Now);
+        var result = _sut.ApplySnippets(trigger);
+        Assert.Contains(result, new[] { before, format(DateTime.Now) });
     }
 
     [Fact]

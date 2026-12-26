@@ -16,9 +16,8 @@ public sealed class LocalHttpApiTests
     [InlineData("localhost")]
     public async Task LoopbackPrefixesAcceptBothLocalClientAddressForms(string host)
     {
-        await using var server = new LocalHttpApi(FreePort(), Token,
-            (_, _) => Task.FromResult(LocalApiResponse.Json(200, new { accepted = true })));
-        await server.StartAsync();
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token,
+            (_, _) => Task.FromResult(LocalApiResponse.Json(200, new { accepted = true }))));
         using var client = new HttpClient(new HttpClientHandler { UseProxy = false })
         { BaseAddress = new Uri($"http://{host}:{server.Port}/"), Timeout = TimeSpan.FromSeconds(5) };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
@@ -31,7 +30,7 @@ public sealed class LocalHttpApiTests
     {
         var statusCalls = 0;
         var backendCalls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             backendCalls++;
             return Task.FromResult(LocalApiResponse.Json(200, new { }));
@@ -40,8 +39,7 @@ public sealed class LocalHttpApiTests
             Assert.True(ct.CanBeCanceled);
             statusCalls++;
             return Task.FromResult(LocalApiResponse.Json(200, new { status = "ready", model = "selected-model" }));
-        });
-        await server.StartAsync();
+        }));
         using var client = Client(server);
         Assert.Contains("selected-model", await client.GetStringAsync("v1/status"));
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("v1/models")).StatusCode);
@@ -55,9 +53,8 @@ public sealed class LocalHttpApiTests
     [Fact]
     public async Task CustomStatusDoesNotWaitForDeclaredRequestBody()
     {
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) => throw new InvalidOperationException(),
-            statusHandler: _ => Task.FromResult(LocalApiResponse.Json(200, new { status = "ready" })));
-        await server.StartAsync();
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) => throw new InvalidOperationException(),
+            statusHandler: _ => Task.FromResult(LocalApiResponse.Json(200, new { status = "ready" }))));
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(IPAddress.Loopback, server.Port);
         await tcp.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"GET /v1/status HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nContent-Length: 999999999\r\n\r\n"));
@@ -71,13 +68,12 @@ public sealed class LocalHttpApiTests
         var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var callbacks = 0;
         var failures = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) => Task.FromResult(
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) => Task.FromResult(
             LocalApiResponse.Json(202, new { status = "restoring" }) with
             {
                 AfterResponse = () => { Interlocked.Increment(ref callbacks); completed.TrySetResult(); },
                 ResponseFailed = () => Interlocked.Increment(ref failures)
-            }));
-        await server.StartAsync();
+            })));
         using var client = Client(server, true);
         using var response = await client.PostAsync("v1/settings/import", new StringContent("{}"));
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
@@ -93,14 +89,13 @@ public sealed class LocalHttpApiTests
     {
         var callbacks = 0;
         var failures = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) => Task.FromResult(
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) => Task.FromResult(
             // Invalid HTTP status forces response publication to fail before any bytes are sent.
             LocalApiResponse.Json(99, new { }) with
             {
                 AfterResponse = () => Interlocked.Increment(ref callbacks),
                 ResponseFailed = () => Interlocked.Increment(ref failures)
-            }));
-        await server.StartAsync();
+            })));
         using var client = Client(server, true);
         Assert.Equal(HttpStatusCode.InternalServerError, (await client.GetAsync("v1/models")).StatusCode);
         await server.StopAsync();
@@ -113,7 +108,7 @@ public sealed class LocalHttpApiTests
     {
         var callbacks = 0;
         var failures = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, async (_, ct) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, async (_, ct) =>
         {
             try { await Task.Delay(Timeout.InfiniteTimeSpan, ct); }
             catch (OperationCanceledException) { }
@@ -122,8 +117,7 @@ public sealed class LocalHttpApiTests
                 AfterResponse = () => Interlocked.Increment(ref callbacks),
                 ResponseFailed = () => Interlocked.Increment(ref failures)
             };
-        }, requestTimeout: TimeSpan.FromMilliseconds(100));
-        await server.StartAsync();
+        }, requestTimeout: TimeSpan.FromMilliseconds(100)));
         using var client = Client(server, true);
         using var response = await client.GetAsync("v1/models");
         Assert.Equal(HttpStatusCode.RequestTimeout, response.StatusCode);
@@ -136,13 +130,12 @@ public sealed class LocalHttpApiTests
     public async Task FailedCompletionCallbackReleasesReservationAndCleanupCannotFaultTheHost()
     {
         var failures = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) => Task.FromResult(
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) => Task.FromResult(
             LocalApiResponse.Json(202, new { }) with
             {
                 AfterResponse = () => throw new InvalidOperationException("Scheduling failed."),
                 ResponseFailed = () => { Interlocked.Increment(ref failures); throw new InvalidOperationException("Cleanup failed."); }
-            }));
-        await server.StartAsync();
+            })));
         using var client = Client(server, true);
         using var response = await client.GetAsync("v1/models");
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
@@ -156,12 +149,11 @@ public sealed class LocalHttpApiTests
     public async Task TokenRequirementControlsLegacyRequestsButAlwaysBlocksWebOrigins(bool requireAuthentication)
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             Interlocked.Increment(ref calls);
             return Task.FromResult(LocalApiResponse.Json(200, new { }));
-        }, requireAuthentication: requireAuthentication);
-        await server.StartAsync();
+        }, requireAuthentication: requireAuthentication));
         using var client = Client(server);
         var expected = requireAuthentication ? HttpStatusCode.Unauthorized : HttpStatusCode.OK;
         Assert.Equal(expected, (await client.GetAsync("v1/models")).StatusCode);
@@ -215,12 +207,11 @@ public sealed class LocalHttpApiTests
     public async Task PageTriggeredRequestsWithoutOriginAreRejected(bool requireAuthentication)
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             Interlocked.Increment(ref calls);
             return Task.FromResult(LocalApiResponse.Json(200, new { }));
-        }, requireAuthentication: requireAuthentication);
-        await server.StartAsync();
+        }, requireAuthentication: requireAuthentication));
         using var client = Client(server);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
         // Images, links and form navigations from other pages carry Sec-Fetch-Site but no Origin.
@@ -262,12 +253,11 @@ public sealed class LocalHttpApiTests
     public async Task DocumentationIsPublicStaticAndDoesNotExposeCredentialsOrBypassApiAuthentication()
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             calls++;
             return Task.FromResult(LocalApiResponse.Json(200, new { }));
-        });
-        await server.StartAsync();
+        }));
         using var client = Client(server);
         foreach (var path in new[] { "docs", "docs/" })
         {
@@ -296,12 +286,11 @@ public sealed class LocalHttpApiTests
     public async Task StatusIsMinimalAndAuthenticationPrecedesBackend()
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             Interlocked.Increment(ref calls);
             return Task.FromResult(LocalApiResponse.Json(200, new { secret = "private" }));
-        });
-        await server.StartAsync();
+        }));
         using var client = Client(server);
         var status = await client.GetStringAsync("v1/status");
         Assert.Equal("{\"status\":\"ok\",\"api_version\":\"1.1\"}", status);
@@ -326,12 +315,11 @@ public sealed class LocalHttpApiTests
     public async Task EveryProtectedRouteRequiresValidCredentials(string? credential)
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             Interlocked.Increment(ref calls);
             return Task.FromResult(LocalApiResponse.Json(200, new { secret = "private" }));
-        });
-        await server.StartAsync();
+        }));
         using var client = Client(server);
         if (credential is not null)
         {
@@ -371,12 +359,11 @@ public sealed class LocalHttpApiTests
     public async Task PublicRouteExceptionsNeverDispatchProtectedWork(string method, string path, bool isPublic)
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             Interlocked.Increment(ref calls);
             return Task.FromResult(LocalApiResponse.Json(200, new { secret = "private" }));
-        });
-        await server.StartAsync();
+        }));
         using var client = Client(server);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "incorrect");
         using var request = new HttpRequestMessage(new HttpMethod(method), path);
@@ -392,12 +379,11 @@ public sealed class LocalHttpApiTests
     public async Task HeadPreservesAuthorizationAndResponseMetadataWithoutWritingABody(bool authenticated)
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             Interlocked.Increment(ref calls);
             return Task.FromResult(LocalApiResponse.Json(200, new { secret = "private" }));
-        });
-        await server.StartAsync();
+        }));
         using var client = Client(server, authenticated);
         using var request = new HttpRequestMessage(HttpMethod.Head, "/v1/models");
         using var response = await client.SendAsync(request);
@@ -411,12 +397,11 @@ public sealed class LocalHttpApiTests
     public async Task RoutesMethodBodyContentTypeAndQueryWithoutChangingBackendResponse()
     {
         LocalApiRequest? captured = null;
-        await using var server = new LocalHttpApi(FreePort(), Token, (request, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (request, _) =>
         {
             captured = request;
             return Task.FromResult(LocalApiResponse.Json(405, new { error = "Method not allowed" }));
-        });
-        await server.StartAsync();
+        }));
         using var client = Client(server, true);
         var response = await client.PutAsync("v1/example?language=de&prompt=hello%20world", new StringContent("payload", Encoding.UTF8, "text/plain"));
         Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
@@ -434,12 +419,11 @@ public sealed class LocalHttpApiTests
     public async Task RejectsOversizedBodiesIncludingChunked(bool chunked)
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             calls++;
             return Task.FromResult(LocalApiResponse.Json(200, new { }));
-        }, maxBodyBytes: 16);
-        await server.StartAsync();
+        }, maxBodyBytes: 16));
         using var client = Client(server, true);
         using var request = new HttpRequestMessage(HttpMethod.Post, "v1/transcribe") { Content = new ByteArrayContent(new byte[17]) };
         request.Headers.TransferEncodingChunked = chunked;
@@ -453,14 +437,13 @@ public sealed class LocalHttpApiTests
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using var server = new LocalHttpApi(FreePort(), Token, async (_, token) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, async (_, token) =>
         {
             entered.SetResult();
             try { await Task.Delay(Timeout.Infinite, token); }
             finally { canceled.SetResult(); }
             return LocalApiResponse.Json(200, new { });
-        }, maxConcurrency: 1);
-        await server.StartAsync();
+        }, maxConcurrency: 1));
         using var client = Client(server, true);
         var active = client.GetAsync("v1/transcribe");
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -476,12 +459,11 @@ public sealed class LocalHttpApiTests
     [Fact]
     public async Task RequestTimeoutCancelsBackendAndReturnsGenericError()
     {
-        await using var server = new LocalHttpApi(FreePort(), Token, async (_, token) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, async (_, token) =>
         {
             await Task.Delay(Timeout.Infinite, token);
             return LocalApiResponse.Json(200, new { });
-        }, requestTimeout: TimeSpan.FromMilliseconds(100));
-        await server.StartAsync();
+        }, requestTimeout: TimeSpan.FromMilliseconds(100)));
         using var client = Client(server, true);
         Assert.Equal(HttpStatusCode.RequestTimeout, (await client.GetAsync("v1/models")).StatusCode);
     }
@@ -489,8 +471,7 @@ public sealed class LocalHttpApiTests
     [Fact]
     public async Task ShutdownInterruptsSlowIncompleteUpload()
     {
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) => throw new InvalidOperationException("Backend must not run"));
-        await server.StartAsync();
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) => throw new InvalidOperationException("Backend must not run")));
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(IPAddress.Loopback, server.Port);
         await tcp.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"POST /v1/transcribe HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nAuthorization: Bearer {Token}\r\nContent-Length: 100\r\n\r\nx"));
@@ -504,12 +485,11 @@ public sealed class LocalHttpApiTests
     public async Task UnauthorizedIncompleteBodyIsRejectedWithoutWaitingForUpload()
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             calls++;
             return Task.FromResult(LocalApiResponse.Json(200, new { }));
-        });
-        await server.StartAsync();
+        }));
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(IPAddress.Loopback, server.Port);
         await tcp.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"POST /v1/transcribe HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nContent-Length: 999999999\r\n\r\n"));
@@ -527,12 +507,11 @@ public sealed class LocalHttpApiTests
     public async Task AmbiguousOrUnnamedQueryParametersAreRejected(string query)
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             calls++;
             return Task.FromResult(LocalApiResponse.Json(200, new { }));
-        });
-        await server.StartAsync();
+        }));
         using var client = Client(server, true);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"v1/transcribe?{query}")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"v1/status?{query}")).StatusCode);
@@ -543,12 +522,11 @@ public sealed class LocalHttpApiTests
     public async Task RequestTimeoutInterruptsIncompleteUploadBeforeBackend()
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             calls++;
             return Task.FromResult(LocalApiResponse.Json(200, new { }));
-        }, requestTimeout: TimeSpan.FromMilliseconds(100));
-        await server.StartAsync();
+        }, requestTimeout: TimeSpan.FromMilliseconds(100)));
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(IPAddress.Loopback, server.Port);
         await tcp.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"POST /v1/transcribe HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nAuthorization: Bearer {Token}\r\nContent-Length: 100\r\n\r\nx"));
@@ -560,14 +538,13 @@ public sealed class LocalHttpApiTests
     [Fact]
     public async Task ProcessingTimeoutLetsSelectedRoutesOutlastRequestTimeout()
     {
-        await using var server = new LocalHttpApi(FreePort(), Token, async (request, token) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, async (request, token) =>
         {
             // Other routes wait until the request timeout cancels them; a fixed delay could win that race on a busy runner.
             await Task.Delay(request.Method == "POST" ? TimeSpan.FromMilliseconds(500) : Timeout.InfiniteTimeSpan, token);
             return LocalApiResponse.Json(200, new { });
         }, requestTimeout: TimeSpan.FromMilliseconds(100),
-            processingTimeout: (method, path) => method == "POST" && path == "/v1/transcribe" ? TimeSpan.FromSeconds(10) : null);
-        await server.StartAsync();
+            processingTimeout: (method, path) => method == "POST" && path == "/v1/transcribe" ? TimeSpan.FromSeconds(10) : null));
         using var client = Client(server, true);
         using var body = new StringContent("{}");
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("v1/transcribe", body)).StatusCode);
@@ -579,12 +556,11 @@ public sealed class LocalHttpApiTests
     public async Task ProcessingTimeoutDoesNotExtendUpload()
     {
         var calls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             calls++;
             return Task.FromResult(LocalApiResponse.Json(200, new { }));
-        }, requestTimeout: TimeSpan.FromMilliseconds(100), processingTimeout: (_, _) => TimeSpan.FromHours(1));
-        await server.StartAsync();
+        }, requestTimeout: TimeSpan.FromMilliseconds(100), processingTimeout: (_, _) => TimeSpan.FromHours(1)));
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(IPAddress.Loopback, server.Port);
         await tcp.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"POST /v1/transcribe HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nAuthorization: Bearer {Token}\r\nContent-Length: 100\r\n\r\nx"));
@@ -596,8 +572,7 @@ public sealed class LocalHttpApiTests
     [Fact]
     public async Task PublicStatusDoesNotBufferDeclaredRequestBody()
     {
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) => throw new InvalidOperationException());
-        await server.StartAsync();
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) => throw new InvalidOperationException()));
         using var tcp = new TcpClient();
         await tcp.ConnectAsync(IPAddress.Loopback, server.Port);
         await tcp.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"GET /v1/status HTTP/1.1\r\nHost: 127.0.0.1:{server.Port}\r\nContent-Length: 999999999\r\n\r\n"));
@@ -608,8 +583,7 @@ public sealed class LocalHttpApiTests
     [Fact]
     public async Task LocalhostPrefixAcceptsStatusRequests()
     {
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) => throw new InvalidOperationException());
-        await server.StartAsync();
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) => throw new InvalidOperationException()));
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"http://localhost:{server.Port}/v1/status")).StatusCode);
     }
@@ -617,11 +591,9 @@ public sealed class LocalHttpApiTests
     [Fact]
     public async Task PortCollisionFailsCleanlyAndStoppedInstanceRestarts()
     {
-        var port = FreePort();
         static Task<LocalApiResponse> Handler(LocalApiRequest _, CancellationToken __) => Task.FromResult(LocalApiResponse.Json(404, new { }));
-        await using var first = new LocalHttpApi(port, Token, Handler);
-        await using var second = new LocalHttpApi(port, Token, Handler);
-        await first.StartAsync();
+        await using var first = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, Handler));
+        await using var second = new LocalHttpApi(first.Port, Token, Handler);
         await Assert.ThrowsAsync<HttpListenerException>(() => second.StartAsync());
         Assert.False(second.IsRunning);
         await first.StopAsync();
@@ -636,8 +608,7 @@ public sealed class LocalHttpApiTests
     [Fact]
     public async Task BackendExceptionsDoNotExposeSensitiveDetails()
     {
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) => throw new InvalidOperationException("secret transcript"));
-        await server.StartAsync();
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) => throw new InvalidOperationException("secret transcript")));
         using var client = Client(server, true);
         var response = await client.GetAsync("v1/models");
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
@@ -661,7 +632,7 @@ public sealed class LocalHttpApiTests
         var backendCalls = 0;
         var statusCalls = 0;
         var verifier = new FakePeerVerifier(false);
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             Interlocked.Increment(ref backendCalls);
             return Task.FromResult(LocalApiResponse.Json(200, new { secret = "private" }));
@@ -669,8 +640,7 @@ public sealed class LocalHttpApiTests
         {
             Interlocked.Increment(ref statusCalls);
             return Task.FromResult(LocalApiResponse.Json(200, new { status = "ready" }));
-        }, peerVerifier: verifier);
-        await server.StartAsync();
+        }, peerVerifier: verifier));
         using var client = Client(server, true);
         foreach (var path in new[] { "v1/status", "docs", "v1/models", "v1/history" })
         {
@@ -698,12 +668,11 @@ public sealed class LocalHttpApiTests
     {
         var calls = 0;
         var verifier = new FakePeerVerifier(true);
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             Interlocked.Increment(ref calls);
             return Task.FromResult(LocalApiResponse.Json(200, new { }));
-        }, peerVerifier: verifier);
-        await server.StartAsync();
+        }, peerVerifier: verifier));
         using var client = Client(server);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("v1/status")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("docs")).StatusCode);
@@ -725,7 +694,7 @@ public sealed class LocalHttpApiTests
     {
         var calls = 0;
         var statusCalls = 0;
-        await using var server = new LocalHttpApi(FreePort(), Token, (_, _) =>
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, Token, (_, _) =>
         {
             Interlocked.Increment(ref calls);
             return Task.FromResult(LocalApiResponse.Json(200, new { secret = "private" }));
@@ -733,8 +702,7 @@ public sealed class LocalHttpApiTests
         {
             Interlocked.Increment(ref statusCalls);
             return Task.FromResult(LocalApiResponse.Json(200, new { status = "ready" }));
-        }, peerVerifier: new FakePeerVerifier(true));
-        await server.StartAsync();
+        }, peerVerifier: new FakePeerVerifier(true)));
         var addresses = OperatingSystem.IsWindows()
             ? new[] { IPAddress.Loopback, IPAddress.IPv6Loopback } : new[] { IPAddress.Loopback };
         foreach (var address in addresses)
@@ -796,13 +764,6 @@ public sealed class LocalHttpApiTests
             }
             return ownUser;
         }
-    }
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static HttpClient Client(LocalHttpApi server, bool authenticated = false)
