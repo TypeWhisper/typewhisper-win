@@ -45,4 +45,13 @@ Both platforms follow the same folder rules (#872, typewhisper-mac#2247):
 - Only a manifest of a newer package format stops the sync, and it stays untouched. A missing, broken or older manifest is replaced. Windows also stops when the file exists but cannot be opened, because it may be a newer one.
 - Version-1 and version-2 operations of an unknown collection are skipped and do not block the regex migration.
 
+Choosing another sync folder follows one rule on all platforms:
+
+- The device starts with empty progress and a new device ID in the new folder and sends everything it has. This includes old History and entries received from other devices, with their dates, origins and synced audio. On Windows, `HistorySyncState.TransportDeviceId` names the folder the History progress belongs to. It is saved before the new folder, so a restart at any point is safe.
+- Windows does not keep everything a Mac writes about an entry, such as the structured document. It therefore dates a text that came from another device 1 ms earlier when it sends it to a new folder. If a Mac sends the same entry there too, the complete file wins. An edit made on the PC keeps its date.
+- Pending changes go to the previous folder first (`CloudFolderSyncRunner`), for 15 seconds at most. If that fails, the folder changes anyway and the page says so. A pass that is given up writes no more files to the previous folder and saves no more progress, even if the folder answers again later. Only an operating system call that is already running cannot be called back.
+- Deletions of dictionary entries, corrections and snippets count only in the folder they were made in.
+- A History deletion made on the device counts in every folder and is sent there, also after the 90 days for which the deletion list is kept. Entries that came back later are left out. Deletions by other devices stay in their folder, and so does what automatic cleanup removed: such entries can return with the folder.
+- Choosing the same folder again changes nothing.
+
 Additional tests cover two persisted profiles, edits, deletions, restart/idempotence, concurrent local edits, cancellation, entitlement loss, malformed/missing catalogs, legacy identifiers, and acoustic `ctcMinSimilarity` preservation. These fixtures do not establish history synchronization, cloud placeholder hydration, or a live Apple-server Mac-to-Windows round trip.
