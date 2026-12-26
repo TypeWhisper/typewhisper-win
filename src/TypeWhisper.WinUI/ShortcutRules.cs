@@ -29,6 +29,12 @@ internal static class ShortcutRules
         })
         .OrderBy(part => part switch { "CTRL" => 0, "ALT" => 1, "SHIFT" => 2, "WIN" => 3, _ => 4 }));
 
+    internal static bool ModifiersOnly(string chord) => Normalize(chord).Split('+').All(part => part is "CTRL" or "ALT" or "SHIFT" or "WIN");
+
+    /// <summary>Whether only the keyboard hook can recognize a press of this dictation shortcut. RegisterHotKey reports
+    /// neither modifiers on their own nor mouse buttons.</summary>
+    internal static bool NeedsKeyboardHook(string chord) => ModifiersOnly(chord) || ShortcutKeys.IsMouseChord(chord);
+
     internal static bool UsesAlt(string chord) => Normalize(chord).Split('+').Contains("ALT");
 
     internal static string? Validate(string candidate, bool allowModifiersOnly)

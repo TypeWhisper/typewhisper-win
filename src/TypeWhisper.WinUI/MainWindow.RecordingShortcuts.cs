@@ -8,7 +8,7 @@ public sealed partial class MainWindow
 
     private void DispatchRecordingShortcut(HybridHotkeyAction action)
     {
-        // Runs inside the keyboard hook callback: the coordinator takes the action right away, and
+        // Can run inside the keyboard hook callback: the coordinator takes the action right away, and
         // everything that refreshes the UI waits for the next dispatcher turn. Windows drops a hook
         // whose callback takes too long, without telling the app.
         AppDiagnostics.Write("shortcut." + action.ToString().ToLowerInvariant());
@@ -27,7 +27,8 @@ public sealed partial class MainWindow
             HybridHotkeyAction.Cancel => TypeWhisper.Presentation.DictationInputAction.Cancel,
             _ => TypeWhisper.Presentation.DictationInputAction.Toggle
         });
-
+        // The capture itself waits for the dispatcher, so its hooks are in place before the microphone opens.
+        UpdateDictationHooks();
     }
 
     // A shortcut start the session refuses logs why, since the user sees nothing happen.
@@ -44,9 +45,8 @@ public sealed partial class MainWindow
         var id = 0x8200;
         foreach (var (key, mode) in new[] { (GlobalShortcuts.PushToTalk, RecordingMode.Hold), (GlobalShortcuts.ToggleOnly, RecordingMode.Toggle), (GlobalShortcuts.HoldOnly, RecordingMode.Hold) })
         {
-            // These shortcuts are unassigned by default; each hooks the keyboard only while it has a binding.
             var registration = new DictationHotkeyRegistration(this, DispatchRecordingShortcut,
-                () => _dictationInput?.IsRecordingOrStarting == true, () => mode, () => DictationHotkeysPaused, id, hookWithoutBinding: false);
+                () => _dictationInput?.IsRecordingOrStarting == true, () => mode, () => DictationHotkeysPaused, id, servesEditor: false, ReportShortcutError);
             id += 0x200;
             var settings = new PersistedShortcut(WinUIProfile.DataPath(key + ".txt"),
                 registration, value => ValidateRecordingShortcut(key, value), Loc.T("Recording shortcuts"));
@@ -55,6 +55,8 @@ public sealed partial class MainWindow
             _settingsValues[key] = settings.Value;
             if (error is not null) ShowActivationNotice(error);
         }
+        // A dictation can already run while the app starts.
+        UpdateDictationHooks();
     }
 
     private string? ValidateRecordingShortcut(string key, string value)
@@ -71,9 +73,8 @@ public sealed partial class MainWindow
         if (!_recordingShortcuts.TryGetValue(key, out var entry)) return Loc.T("Wait for shortcut initialization to finish.");
         var error = entry.Settings.Save(WorkflowShortcutCatalog.Canonical(value));
         _settingsValues[key] = entry.Settings.Value;
-        // A hook installed now would run before the Esc/Enter hook, so a held shortcut would see Enter first.
-        // If moving that hook fails, the shortcut still applies, and Settings shows why Esc or Enter may not work.
-        if (entry.Registration.HookInstalledByLastChange && MoveDictationKeyHookToFront() is { } reorderError) error ??= reorderError;
+        // A hook installed now, while the last dictation is still processed, would run before the Esc/Enter hook.
+        UpdateDictationHooks();
         return error;
     }
 
