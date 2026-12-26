@@ -262,7 +262,7 @@ internal sealed class StartPage : UserControl
         // What is used, when the choice does not say it.
         else _microphone.State(name is { Length: > 0 } && name != Session.SelectedMicrophoneName ? name : "");
         _allowMicrophone.Visibility = facts.MicrophoneBlocked ? Visibility.Visible : Visibility.Collapsed;
-        _microphone.Status = _microphoneError ?? "";
+        _microphone.Problem(_microphoneError ?? "");
     }
 
     // Asking Windows takes a moment, longer than the page takes to open.

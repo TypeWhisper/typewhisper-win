@@ -90,6 +90,17 @@ public sealed class SettingsPlacesTests
     [InlineData("de", "Allgemein", "", "General")]
     [InlineData("en", "Display", "", "Appearance")]
     [InlineData("de", "Anzeige", "", "Appearance")]
+    [InlineData("en", "Appearance", "", "Appearance")]
+    [InlineData("de", "Darstellung", "", "Appearance")]
+    [InlineData("ja", "外観", "", "Appearance")]
+    [InlineData("ru", "Внешний вид", "", "Appearance")]
+    [InlineData("zh-Hans", "外观", "", "Appearance")]
+    [InlineData("en", "History & Sync", "", "Privacy")]
+    [InlineData("de", "Verlauf & Sync", "", "Privacy")]
+    [InlineData("ja", "履歴と同期", "", "Privacy")]
+    [InlineData("zh-Hans", "历史记录与同步", "", "Privacy")]
+    // In Russian it had the name that the history has now.
+    [InlineData("ru", "История", "", "Home")]
     [InlineData("en", "Models", "", "Models")]
     [InlineData("de", "Modelle", "", "Models")]
     [InlineData("en", "Account & about", "", "Account & about")]
@@ -121,7 +132,7 @@ public sealed class SettingsPlacesTests
     [Fact]
     public void AnotherNameNeverComesBeforeTheRowThatHasThatName()
     {
-        SettingSearchEntry named = new("Z", "a", "Sound", "", ""), other = new("A", "b", "Audio", "", "", AlsoCalled: "Sound"), part = new("A", "c", "Sound check", "", "");
+        SettingSearchEntry named = new("Z", "a", "Sound", "", ""), other = new("A", "b", "Audio", "", "", AlsoCalled: "Other\nSound"), part = new("A", "c", "Sound check", "", "");
         Assert.Equal(["a", "b", "c"], SettingsSearchIndex.Find([part, other, named], "sound").Select(entry => entry.Key));
         Assert.Equal((3, 2, 1, 0), (SettingsSearchIndex.Match(named, "Sound"), SettingsSearchIndex.Match(other, "Sound"), SettingsSearchIndex.Match(other, "Sou"), SettingsSearchIndex.Match(other, "und")));
     }

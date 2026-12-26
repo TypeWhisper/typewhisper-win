@@ -153,12 +153,13 @@ public sealed class ModelTextsTests : IDisposable
         Assert.Equal(stopped, ModelTexts.NotStarted(new TaskCanceledException(), "Canary"));
     }
 
-    // The start page, the small window and the page with the models all show what the session returns.
+    // The start page, the small window and the page with the models all show what the session returns, the start page in red.
     [Theory]
     [InlineData("LocalDictationSession.cs", "loadingModel is not null ? ModelTexts.NotStarted(ex, loadingModel)")]
     [InlineData("LocalDictationSession.cs", "ReferenceEquals(ex, Models.LoadFailure)")]
     [InlineData("StartPage.cs", "_model.Problem(_modelError ?? \"\")")]
-    public void EveryPageShowsThatSentence(string file, string part) => Assert.Contains(part, SettingsPlacesTests.Source(file), StringComparison.Ordinal);
+    [InlineData("StartPage.cs", "_microphone.Problem(_microphoneError ?? \"\")")]
+    public void EveryPageShowsWhatWentWrong(string file, string part) => Assert.Contains(part, SettingsPlacesTests.Source(file), StringComparison.Ordinal);
 
     [Fact]
     public async Task ARemovalStopsWhenItIsCanceled()

@@ -1,6 +1,6 @@
 namespace TypeWhisper.WinUI;
 
-/// <param name="AlsoCalled">Another name that people know this by, such as the one it had before.</param>
+/// <param name="AlsoCalled">Other names that people know this by, such as the ones it had before, each on a line of its own.</param>
 internal sealed record SettingSearchEntry(string Category, string Key, string Label, string Description, string Icon, string Keywords = "", string AlsoCalled = "");
 
 internal static class SettingsSearchIndex
@@ -21,7 +21,7 @@ internal static class SettingsSearchIndex
     internal const int Exact = 3;
 
     /// <summary>How well the name of a setting fits what the user typed, up to <see cref="Exact"/>. Another name counts one step less.</summary>
-    internal static int Match(SettingSearchEntry entry, string phrase) => Math.Max(Match(entry.Label, phrase), Match(entry.AlsoCalled, phrase) - 1);
+    internal static int Match(SettingSearchEntry entry, string phrase) => entry.AlsoCalled.Split('\n').Select(name => Match(name, phrase) - 1).Append(Match(entry.Label, phrase)).Max();
 
     private static int Match(string name, string phrase) => name.Equals(phrase, StringComparison.OrdinalIgnoreCase) ? Exact
         : name.StartsWith(phrase, StringComparison.OrdinalIgnoreCase) ? 2

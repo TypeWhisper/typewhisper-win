@@ -125,13 +125,14 @@ internal static partial class SettingsCatalog
     private static IEnumerable<SettingSearchEntry> PlaceEntries(SettingSearchEntry[] pages) => SettingsPlaces.Topics.SelectMany(topic => topic.Places)
         .Where(place => !pages.Any(entry => entry.Category == place.Pages[0] && entry.Key.Length == 0))
         .Select(place => new SettingSearchEntry(place.Pages[0], "", Loc.T(place.Name), place.Detail.Length == 0 ? "" : Loc.T(place.Detail), place.Icon,
-            Keywords(place.Pages[0]), FormerName(place.Pages[0])));
+            Keywords(place.Pages[0]), FormerNames(place.Pages[0])));
 
-    private static string FormerName(string page) => page switch
+    private static string FormerNames(string page) => page switch
     {
         "Audio" => Loc.T("Microphone & sound"),
         "General" => Loc.T("General"),
-        "Appearance" => Loc.T("Display"),
+        "Appearance" => Loc.T("Display") + "\n" + Loc.T("Appearance"),
+        "Privacy" => Loc.T("History & Sync"),
         _ => ""
     };
 

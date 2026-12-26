@@ -971,6 +971,7 @@
   "Height": "高さ",
   "Help the engine recognize words from your selected vocabulary packs.": "選択した語彙パックの単語をエンジンが認識しやすくします。",
   "History": "履歴",
+  "History & Sync": "履歴と同期",
   "History (text only)": "履歴 (テキストのみ)",
   "History audio cleanup could not be prepared. No History entries were removed.": "履歴の音声のクリーンアップを準備できませんでした。履歴の項目は削除されていません。",
   "History audio saving is unavailable. Only the text was retained.": "履歴への音声の保存は利用できません。テキストのみ保持されました。",
