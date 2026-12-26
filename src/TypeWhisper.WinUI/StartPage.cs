@@ -331,11 +331,6 @@ internal sealed class StartPage : UserControl
 
     // Display ----------------------------------------------------------------------------------
 
-    internal void ShowDisplay(OverlayMode mode) => _displays.SetOptions(
-    [
-        new(nameof(OverlayMode.Stage), Loc.T("Dictation view"), Loc.T("Blue, beside the tray icon, with your words and a stop button")),
-        new(nameof(OverlayMode.Standard), Loc.T("Standard"), Loc.T("Waveform, status and time")),
-        new(nameof(OverlayMode.Compact), Loc.T("Compact"), Loc.T("A slim waveform with time")),
-        new(nameof(OverlayMode.Minimal), Loc.T("Minimal"), Loc.T("Just an indicator at the edge"))
-    ], mode.ToString());
+    internal void ShowDisplay(OverlayMode mode) =>
+        _displays.SetOptions([.. DictationDisplays.All.Select(display => new Choice(display.Mode.ToString(), display.Name, display.Detail))], mode.ToString());
 }

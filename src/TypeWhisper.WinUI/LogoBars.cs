@@ -77,7 +77,8 @@ internal sealed class LogoBars : UserControl
     {
         if (!_listening || _visual is null) return;
         var voice = (float)Math.Clamp(level, 0, 1);
-        for (var i = 0; i < _bars.Length; i++) MoveTo(_bars[i], Size(Heights[i] * voice), 90);
+        // Straight and longer than the time between two values: a curve that brakes at every value makes the bars stutter.
+        for (var i = 0; i < _bars.Length; i++) MoveTo(_bars[i], Size(Heights[i] * voice), 70, even: true);
     }
 
     private void Build()
@@ -134,13 +135,13 @@ internal sealed class LogoBars : UserControl
         foreach (var bar in _bars) bar?.StopAnimation("Size");
     }
 
-    private void MoveTo(CompositionRoundedRectangleGeometry bar, Vector2 size, int milliseconds)
+    private void MoveTo(CompositionRoundedRectangleGeometry bar, Vector2 size, int milliseconds, bool even = false)
     {
         bar.StopAnimation("Size");
         if (!Look.Motion) { bar.Size = size; return; }
         var move = bar.Compositor.CreateVector2KeyFrameAnimation();
         move.Duration = TimeSpan.FromMilliseconds(milliseconds);
-        move.InsertKeyFrame(1, size, bar.Compositor.CreateCubicBezierEasingFunction(new(0.2f, 0), new(0, 1)));
+        move.InsertKeyFrame(1, size, even ? bar.Compositor.CreateLinearEasingFunction() : bar.Compositor.CreateCubicBezierEasingFunction(new(0.2f, 0), new(0, 1)));
         bar.StartAnimation("Size", move);
     }
 

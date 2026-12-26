@@ -24,11 +24,8 @@ public sealed partial class MainWindow
                 window.WhenClosed(() => { if (ReferenceEquals(_notice, window)) _notice = null; });
             }
             // Keep a visible recording overlay uncovered.
-            var overlay = _stage?.IsShown == true ? _stage.ShownHeight + 8 : _liveOverlay?.IsPreviewVisible == true ? _overlayMode switch
-            {
-                OverlayMode.Minimal => 22 + 8, OverlayMode.Compact => 36 + 8, _ => OverlayWindow.WindowHeight + 8
-            } : 0;
-            _notice.Show(notice, ResolveOverlayDisplayArea(), DisplayPreferences(), overlay);
+            var overlay = _liveOverlay?.IsPreviewVisible == true ? _liveOverlay.NoticeOffset : 0;
+            _notice.Show(notice, ResolveOverlayDisplayArea(), OverlayPreferences, overlay);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

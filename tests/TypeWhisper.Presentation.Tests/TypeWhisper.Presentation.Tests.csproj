@@ -19,6 +19,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/FlyoutPlacement.cs" Link="FlyoutPlacement.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/FlyoutInput.cs" Link="FlyoutInput.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/FlyoutContents.cs" Link="FlyoutContents.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/DictationDisplays.cs" Link="DictationDisplays.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/FlyoutSettings.cs" Link="FlyoutSettings.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/WorkflowDraft.cs" Link="WorkflowDraft.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/LiveTextPlacement.cs" Link="LiveTextPlacement.cs" />

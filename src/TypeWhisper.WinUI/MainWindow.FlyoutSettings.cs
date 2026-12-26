@@ -54,10 +54,7 @@ public sealed partial class MainWindow
     private string? ChooseFlyoutDictationView(string id)
     {
         if (!Enum.TryParse<OverlayMode>(id, out var mode)) return null;
-        if (ApplyOverlayPreferences(OverlayPreferences with { Mode = mode }) is { } error) return error;
-        // The view of a running dictation changes with it.
-        if (_dictation.IsRecording) { HideDictationDisplay(); UpdateLiveDictation(); }
-        return null;
+        return ApplyOverlayPreferences(OverlayPreferences with { Mode = mode });
     }
 
     private async Task ReadFlyoutStartupAsync()

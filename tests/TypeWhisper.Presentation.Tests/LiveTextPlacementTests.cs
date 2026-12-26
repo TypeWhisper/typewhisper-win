@@ -41,7 +41,7 @@ public sealed class LiveTextPlacementTests
         var directory = Path.Combine(Path.GetTempPath(), "live-text-test-" + Guid.NewGuid());
         try
         {
-            var preferences = new OverlayPreferences(OverlayMode.Compact, true, false, FloatingLiveText: true, LiveTranscriptionFontSize: 18);
+            var preferences = new OverlayPreferences(OverlayMode.Overlay, true, false, FloatingLiveText: true, LiveTranscriptionFontSize: 18);
             OverlayPreferencesStore.Save(Path.Combine(directory, "overlay.json"), preferences);
             Assert.Equal(preferences, OverlayPreferencesStore.Read(Path.Combine(directory, "overlay.json")));
             var path = Path.Combine(directory, "position.json");

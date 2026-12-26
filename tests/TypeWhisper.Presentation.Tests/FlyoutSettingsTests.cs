@@ -16,7 +16,7 @@ public sealed class FlyoutSettingsTests : IDisposable
     [Theory]
     [InlineData("Start", "DictationModel", (int)FlyoutSettingKind.Model)]
     [InlineData("Models", "DefaultTextModel", (int)FlyoutSettingKind.TextModel)]
-    [InlineData("Appearance", "StageChoice", (int)FlyoutSettingKind.DictationView)]
+    [InlineData("Appearance", SettingsPlaces.DisplayStyle, (int)FlyoutSettingKind.DictationView)]
     [InlineData("Start", "AutostartEnabled", (int)FlyoutSettingKind.Autostart)]
     [InlineData("Shortcuts", "MainDictationHotkeys", (int)FlyoutSettingKind.Shortcut)]
     [InlineData("Shortcuts", "RecorderToggleHotkeys", (int)FlyoutSettingKind.Shortcut)]
@@ -34,7 +34,7 @@ public sealed class FlyoutSettingsTests : IDisposable
     [InlineData("SettingsCatalog.Fields.cs", "new(SettingsPlaces.Start, \"DictationModel\"")]
     [InlineData("SettingsCatalog.Fields.cs", "Toggle(SettingsPlaces.Start, \"AutostartEnabled\"")]
     [InlineData("SettingsCatalog.Fields.cs", "Text(\"Shortcuts\", \"MainDictationHotkeys\"")]
-    [InlineData("SettingsCatalog.Fields.cs", "new(\"Appearance\", \"StageChoice\"")]
+    [InlineData("SettingsCatalog.Fields.cs", "new(\"Appearance\", SettingsPlaces.DisplayStyle")]
     [InlineData("SettingsCatalog.Fields.cs", "new(\"Models\", \"DefaultTextModel\"")]
     public void TheSearchStillKnowsTheseSettings(string file, string entry) => Assert.Contains(entry, Source(file), StringComparison.Ordinal);
 
@@ -126,8 +126,8 @@ public sealed class FlyoutSettingsTests : IDisposable
     [Fact]
     public void ALockedSettingSaysWhyAndOffersNothingElse()
     {
-        var view = FlyoutSettings.DictationView(OverlayMode.Compact).Locked("Managed by your organization");
-        Assert.Equal("Compact", Assert.Single(view.Choices).Title);
+        var view = FlyoutSettings.DictationView(OverlayMode.Minimal).Locked("Managed by your organization");
+        Assert.Equal("Minimal", Assert.Single(view.Choices).Title);
         Assert.Equal("Managed by your organization", view.Note);
     }
 
@@ -229,9 +229,9 @@ public sealed class FlyoutSettingsTests : IDisposable
     public void ViewsWithTheSameContentAreEqual()
     {
         // The window draws a setting again only when something changed, so the selection stays.
-        Assert.Equal(FlyoutSettings.DictationView(OverlayMode.Stage), FlyoutSettings.DictationView(OverlayMode.Stage));
-        Assert.NotEqual(FlyoutSettings.DictationView(OverlayMode.Stage), FlyoutSettings.DictationView(OverlayMode.Minimal));
-        Assert.NotEqual(FlyoutSettings.DictationView(OverlayMode.Stage), FlyoutSettings.DictationView(OverlayMode.Stage) with { Note = "x" });
+        Assert.Equal(FlyoutSettings.DictationView(OverlayMode.Overlay), FlyoutSettings.DictationView(OverlayMode.Overlay));
+        Assert.NotEqual(FlyoutSettings.DictationView(OverlayMode.Overlay), FlyoutSettings.DictationView(OverlayMode.Minimal));
+        Assert.NotEqual(FlyoutSettings.DictationView(OverlayMode.Overlay), FlyoutSettings.DictationView(OverlayMode.Overlay) with { Note = "x" });
     }
 
     [Fact]

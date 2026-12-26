@@ -9,22 +9,23 @@ using global::Windows.UI;
 
 namespace TypeWhisper.WinUI;
 
-/// <summary>What the user sees while a dictation records: the style as pictures, live text, and everything else folded away.</summary>
+/// <summary>What the user sees while a dictation records: style and design as pictures, live text, and everything else folded away.</summary>
 internal sealed class DisplayPage : UserControl
 {
     private static readonly (string Label, int Milliseconds)[] Durations =
     [(Loc.Mark("Immediately"), 0), (Loc.Mark("0.5 seconds"), 500), (Loc.Mark("1 second"), 1000), (Loc.Mark("1.5 seconds"), 1500), (Loc.Mark("2 seconds"), 2000), (Loc.Mark("3 seconds"), 3000), (Loc.Mark("5 seconds"), 5000)];
 
-    private sealed record Tile(OverlayMode Mode, HandCursorButton Button, TextBlock Name);
+    private sealed record Tile(Enum Value, HandCursorButton Button, TextBlock Name);
 
     private readonly Action<OverlayPreferences> _publish;
     private readonly List<Tile> _tiles = [];
-    private readonly Grid _tileGrid = new() { ColumnSpacing = 10, RowSpacing = 10 };
+    private readonly Grid _styles = TileGrid(), _designs = TileGrid();
+    private readonly TextBlock _designHint = Look.Caption(Loc.T("Only for the overlay"));
     private readonly SettingsRow _previewRow = new("OverlayPreview"), _previewRuns = new() { Visibility = Visibility.Collapsed }, _more = new();
-    private readonly SettingsRow _liveText = new("LiveTextToggle"), _position = new("OverlayAnchor"), _screen = new("OverlayScreen"), _left = new("OverlayLeft"), _right = new("OverlayRight"),
-        _size = new("LiveTranscriptionFontSize"), _duration = new("PreviewBubbleAutoHideMilliseconds"), _floating = new("LiveTextPlacement"), _details = new("DetailsToggle"), _reset = new("OverlayReset");
-    private readonly ToggleSwitch _liveTextSwitch = AppToggleSwitch.Create(false), _floatingSwitch = AppToggleSwitch.Create(false), _detailsSwitch = AppToggleSwitch.Create(false);
-    private readonly ChoicePicker _positions = new(), _screens = new(), _leftWidgets = new(), _rightWidgets = new(), _sizes = new(), _durations = new();
+    private readonly SettingsRow _liveText = new("LiveTextToggle"), _position = new("OverlayAnchor"), _screen = new("OverlayScreen"), _visibility = new("OverlayVisibility"), _left = new("OverlayLeft"), _right = new("OverlayRight"),
+        _size = new("LiveTranscriptionFontSize"), _duration = new("PreviewBubbleAutoHideMilliseconds"), _captures = new("OverlayCaptures"), _floating = new("LiveTextPlacement"), _details = new("DetailsToggle"), _reset = new("OverlayReset");
+    private readonly ToggleSwitch _liveTextSwitch = AppToggleSwitch.Create(false), _capturesSwitch = AppToggleSwitch.Create(true), _floatingSwitch = AppToggleSwitch.Create(false), _detailsSwitch = AppToggleSwitch.Create(false);
+    private readonly ChoicePicker _positions = new(), _screens = new(), _visibilities = new(), _leftWidgets = new(), _rightWidgets = new(), _sizes = new(), _durations = new();
     private readonly NumberBox _width = Number(420, 280), _height = Number(220, 140);
     private readonly StackPanel _windowSize = new() { Spacing = 8, Visibility = Visibility.Collapsed };
     private readonly TextBlock _windowHint = Look.Caption("");
@@ -46,16 +47,18 @@ internal sealed class DisplayPage : UserControl
         _publish = publish;
         IsTabStop = false; HorizontalContentAlignment = HorizontalAlignment.Stretch;
 
-        var style = new SettingsCard(Loc.T("Style"));
         // The names are what the search and --page use.
-        AddTile(OverlayMode.Stage, "StageChoice", Loc.T("Dictation view"), Loc.T("Blue, beside the tray icon, with your words and a stop button"));
-        AddTile(OverlayMode.Standard, "StandardChoice", Loc.T("Standard"), Loc.T("Waveform, status and time"));
-        AddTile(OverlayMode.Compact, "CompactChoice", Loc.T("Compact"), Loc.T("A slim waveform with time"));
-        AddTile(OverlayMode.Minimal, "MinimalChoice", Loc.T("Minimal"), Loc.T("Just an indicator at the edge"));
-        _tileGrid.Margin = new Thickness(0, 0, 0, 16);
-        _tileGrid.SizeChanged += (_, e) => ArrangeTiles(e.NewSize.Width);
-        ArrangeTiles(double.MaxValue);
-        style.Children.Add(_tileGrid);
+        var style = new SettingsCard(Loc.T("Style")) { Name = SettingsPlaces.DisplayStyle };
+        foreach (var display in DictationDisplays.All)
+            AddTile(_styles, display.Mode, display.Name, display.Detail, Picture(display.Mode), () => _preferences with { Mode = display.Mode });
+        style.Children.Add(_styles);
+        var design = new SettingsCard(Loc.T("Design")) { Name = "OverlayDesign" };
+        AddDesign(OverlayDesign.Classic, Loc.T("Classic"), Loc.T("Black in the light and the dark app"));
+        AddDesign(OverlayDesign.Glass, Loc.T("Glass"), Loc.T("Lets the app behind shine through"));
+        AddDesign(OverlayDesign.Light, Loc.T("Light"), Loc.T("White in the light and the dark app"));
+        _designHint.Margin = new Thickness(0, -8, 0, 12);
+        design.Children.Add(_designHint); design.Children.Add(_designs);
+        void AddDesign(OverlayDesign value, string name, string description) => AddTile(_designs, value, name, description, Picture(value), () => _preferences with { Design = value });
 
         Spoken(_liveTextSwitch, Loc.T("Live text"));
         _liveTextSwitch.Toggled += (_, _) => { if (!_updating) _publish(_preferences with { LiveText = _liveTextSwitch.IsOn }); };
@@ -65,11 +68,15 @@ internal sealed class DisplayPage : UserControl
 
         Choices(_position, _positions, Loc.T("Position"), "desktop", value => _preferences with { Anchor = Enum.Parse<OverlayAnchor>(value) });
         Choices(_screen, _screens, Loc.T("Screen"), "desktop", value => _preferences with { Screen = Enum.Parse<OverlayScreen>(value) });
+        Choices(_visibility, _visibilities, Loc.T("Visibility"), "desktop", value => _preferences with { Visibility = Enum.Parse<OverlayVisibility>(value) });
         Choices(_left, _leftWidgets, Loc.T("Left side"), "layout", value => _preferences.SelectWidget(true, Enum.Parse<OverlayWidget>(value)));
         Choices(_right, _rightWidgets, Loc.T("Right side"), "layout", value => _preferences.SelectWidget(false, Enum.Parse<OverlayWidget>(value)));
         Choices(_size, _sizes, Loc.T("Text size"), "text", value => _preferences with { LiveTranscriptionFontSize = double.Parse(value, System.Globalization.CultureInfo.InvariantCulture) });
         Choices(_duration, _durations, Loc.T("Result preview duration"), "history", value => _preferences with { PreviewBubbleAutoHideMilliseconds = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) },
             Loc.T("After successful paste. Review windows stay open; errors remain visible for five seconds."));
+        Spoken(_capturesSwitch, Loc.T("Show in screen recordings"));
+        _capturesSwitch.Toggled += (_, _) => { if (!_updating) _publish(_preferences with { ShowInCaptures = _capturesSwitch.IsOn }); };
+        _captures.Set(Loc.T("Show in screen recordings"), "", Loc.T("When this is off, screenshots and a shared screen leave the display out too."), _capturesSwitch);
         Spoken(_floatingSwitch, Loc.T("Live text in its own window"));
         _floatingSwitch.Toggled += (_, _) => { if (!_updating) _publish(_preferences with { FloatingLiveText = _floatingSwitch.IsOn }); };
         _width.Header = Loc.T("Width"); AutomationProperties.SetName(_width, Loc.T("Floating live-text width"));
@@ -96,7 +103,7 @@ internal sealed class DisplayPage : UserControl
         _previewRow.Set(Loc.T("Preview"), "", Loc.T("Preview uses your microphone level when available, otherwise a simulated signal. Transcript text is a sample; no audio is saved."),
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _pause, _preview } });
         var rows = new SettingsRows();
-        foreach (var row in new[] { _previewRow, _position, _screen, _left, _right, _size, _duration, _floating, _details, _reset }) rows.Add(row);
+        foreach (var row in new[] { _previewRow, _position, _screen, _visibility, _left, _right, _size, _captures, _floating, _details, _duration, _reset }) rows.Add(row);
         var more = new SettingsCard();
         more.Add(_more.Fold(Loc.T("More settings"), "", rows, open => { _moreOpen = open; ShowPreviewRuns(); }));
         // The preview can be stopped without opening the settings again.
@@ -110,8 +117,8 @@ internal sealed class DisplayPage : UserControl
         _previewRuns.Set(Loc.T("The preview is running"), control: stop);
         more.Add(_previewRuns);
 
-        Pickers = [_positions, _screens, _leftWidgets, _rightWidgets, _sizes, _durations];
-        var page = new StackPanel { MaxWidth = SettingsWindow.DisplayWidth, Spacing = 12, Margin = new Thickness(32, 0, 32, 28), Children = { style, live, more } };
+        Pickers = [_positions, _screens, _visibilities, _leftWidgets, _rightWidgets, _sizes, _durations];
+        var page = new StackPanel { MaxWidth = SettingsWindow.DisplayWidth, Spacing = 12, Margin = new Thickness(32, 0, 32, 28), Children = { style, design, live, more } };
         // A scroll viewer places content with a maximum width beside the middle after a resize, a grid does not.
         Content = new Grid { Children = { page } };
     }
@@ -130,68 +137,89 @@ internal sealed class DisplayPage : UserControl
         row.Set(title, "", help, picker);
     }
 
-    // Style ------------------------------------------------------------------------------------
+    // Style and design --------------------------------------------------------------------------
 
-    private void AddTile(OverlayMode mode, string key, string name, string description)
+    private static Grid TileGrid()
+    {
+        var grid = new Grid { ColumnSpacing = 10, RowSpacing = 10, Margin = new Thickness(0, 0, 0, 16) };
+        grid.SizeChanged += (_, e) => Arrange(grid, e.NewSize.Width);
+        return grid;
+    }
+
+    private void AddTile(Grid grid, Enum value, string name, string description, Border picture, Func<OverlayPreferences> choose)
     {
         var caption = Look.Text(name, "MutedBrush"); caption.HorizontalAlignment = HorizontalAlignment.Center; caption.TextAlignment = TextAlignment.Center;
         var button = new HandCursorButton
         {
-            Name = key, Content = new StackPanel { Spacing = 8, Children = { Picture(mode), caption } }, Style = Look.Style("SecondaryButtonStyle"),
+            Content = new StackPanel { Spacing = 8, Children = { picture, caption } }, Style = Look.Style("SecondaryButtonStyle"),
             Padding = new Thickness(8, 8, 8, 9), CornerRadius = Look.CardRadius, BorderThickness = new Thickness(2),
             HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
-        AutomationProperties.SetName(button, name); AutomationProperties.SetHelpText(button, description);
+        Spoken(button, name); AutomationProperties.SetHelpText(button, description);
         ToolTipService.SetToolTip(button, description);
-        button.Click += (_, _) => _publish(_preferences with { Mode = mode });
-        _tiles.Add(new(mode, button, caption)); _tileGrid.Children.Add(button);
+        button.Click += (_, _) => _publish(choose());
+        _tiles.Add(new(value, button, caption)); grid.Children.Add(button);
+        Arrange(grid, double.MaxValue);
     }
 
-    // Four side by side, or two and two when the names need the room.
-    private void ArrangeTiles(double width)
+    // Always the room of three, so two pictures are not larger than three. Two and more rows when the names need the room.
+    private static void Arrange(Grid grid, double width)
     {
-        var columns = SettingsWindow.TextRoom(width) < 520 ? 2 : 4;
-        if (_tileGrid.ColumnDefinitions.Count == columns) return;
-        _tileGrid.ColumnDefinitions.Clear(); _tileGrid.RowDefinitions.Clear();
-        for (var i = 0; i < columns; i++) _tileGrid.ColumnDefinitions.Add(new());
-        for (var i = 0; i < _tiles.Count / columns; i++) _tileGrid.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        for (var i = 0; i < _tiles.Count; i++) { Grid.SetColumn(_tiles[i].Button, i % columns); Grid.SetRow(_tiles[i].Button, i / columns); }
+        var columns = SettingsWindow.TextRoom(width) < 400 ? 2 : 3;
+        var rows = (grid.Children.Count + columns - 1) / columns;
+        if (grid.ColumnDefinitions.Count == columns && grid.RowDefinitions.Count == rows && width < double.MaxValue) return;
+        grid.ColumnDefinitions.Clear(); grid.RowDefinitions.Clear();
+        for (var i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new());
+        for (var i = 0; i < rows; i++) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        for (var i = 0; i < grid.Children.Count; i++) { var tile = (FrameworkElement)grid.Children[i]; Grid.SetColumn(tile, i % columns); Grid.SetRow(tile, i / columns); }
     }
 
-    // A small desktop with what the style shows on it. A picture, so its colors do not follow the theme.
+    // Pictures of a small desktop with the display on it. Their colors do not follow the theme.
+    private static SolidColorBrush Paint(byte red, byte green, byte blue, byte alpha = 255) => new(Color.FromArgb(alpha, red, green, blue));
+
     private static Border Picture(OverlayMode mode)
     {
-        var white = new SolidColorBrush(Color.FromArgb(255, 255, 255, 255));
-        StackPanel Bars(double height)
-        {
-            var bars = new StackPanel { Orientation = Orientation.Horizontal, Spacing = height / 6, VerticalAlignment = VerticalAlignment.Center };
-            foreach (var part in new[] { 0.4, 0.75, 1, 0.75, 0.4 })
-                bars.Children.Add(new Rectangle { Width = height / 5, Height = height * part, RadiusX = height / 10, RadiusY = height / 10, Fill = white });
-            return bars;
-        }
-        TextBlock Time() => new() { Text = "1:23", FontSize = 10, IsTextScaleFactorEnabled = false, Foreground = white, VerticalAlignment = VerticalAlignment.Center };
-        Border Pill(double padding, params UIElement[] parts)
-        {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10 };
-            foreach (var part in parts) row.Children.Add(part);
-            return new() { Child = row, Background = new SolidColorBrush(Color.FromArgb(255, 9, 12, 17)), CornerRadius = new CornerRadius(12), Padding = new Thickness(padding, padding / 2, padding, padding / 2),
-                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 8) };
-        }
-        Rectangle Line(double width) => new() { Width = width, Height = 3, RadiusX = 1.5, RadiusY = 1.5, Fill = white, Opacity = 0.85, HorizontalAlignment = HorizontalAlignment.Left };
-        FrameworkElement shown = mode switch
-        {
-            OverlayMode.Stage => new Border
+        if (mode == OverlayMode.Minimal)
+            return Desktop(new Border
             {
-                Background = Look.HighContrast ? new SolidColorBrush(Color.FromArgb(255, 10, 47, 92)) : Look.Brush("StageBrush"), CornerRadius = new CornerRadius(4), Width = 66, Height = 40, Padding = new Thickness(7),
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 7, 7),
-                Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, Children = { Bars(15), new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { Line(26), Line(18) } } } }
-            },
-            OverlayMode.Standard => Pill(10, new Ellipse { Width = 6, Height = 6, Fill = Look.Brush("RecordBrush"), VerticalAlignment = VerticalAlignment.Center }, Bars(13), Time()),
-            OverlayMode.Compact => Pill(8, Bars(9), Time()),
-            _ => new Rectangle { Width = 34, Height = 4, RadiusX = 2, RadiusY = 2, Fill = white, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 5) }
-        };
-        var desktop = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1), GradientStops = { new() { Color = Color.FromArgb(255, 28, 58, 96), Offset = 0.2 }, new() { Color = Color.FromArgb(255, 58, 128, 196), Offset = 1 } } };
-        var picture = new Border { Background = desktop, CornerRadius = new CornerRadius(5), Height = 64, Child = shown, FlowDirection = FlowDirection.LeftToRight };
+                Child = Bars(8), Background = Paint(9, 12, 17), CornerRadius = new CornerRadius(5, 5, 0, 0), Padding = new Thickness(12, 3, 12, 3),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom
+            });
+        var app = new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(2.5), Background = Paint(0, 120, 215), VerticalAlignment = VerticalAlignment.Center,
+            Child = new Rectangle { Width = 4, Height = 3, RadiusX = 1, RadiusY = 1, Fill = Paint(255, 255, 255) } };
+        var bars = Bars(10); bars.Margin = new Thickness(16, 0, 0, 0);
+        return Desktop(Pill(Paint(9, 12, 17), Paint(255, 255, 255, 38), app, Time(Paint(255, 255, 255)), bars));
+    }
+
+    private static Border Picture(OverlayDesign design) => design switch
+    {
+        OverlayDesign.Glass => Desktop(Pill(Paint(255, 255, 255, 36), Paint(255, 255, 255, 120), Time(Paint(255, 255, 255)))),
+        OverlayDesign.Light => Desktop(Pill(Paint(249, 250, 251), Paint(0, 0, 0, 26), Time(Paint(20, 20, 22)))),
+        _ => Desktop(Pill(Paint(9, 12, 17), Paint(255, 255, 255, 38), Time(Paint(255, 255, 255))))
+    };
+
+    private static StackPanel Bars(double height)
+    {
+        var bars = new StackPanel { Orientation = Orientation.Horizontal, Spacing = height / 6, VerticalAlignment = VerticalAlignment.Center };
+        foreach (var part in new[] { 0.4, 0.75, 1, 0.75, 0.4 })
+            bars.Children.Add(new Rectangle { Width = height / 5, Height = height * part, RadiusX = height / 10, RadiusY = height / 10, Fill = Paint(255, 255, 255) });
+        return bars;
+    }
+
+    private static TextBlock Time(Brush ink) => new() { Text = "1:23", FontSize = 10, IsTextScaleFactorEnabled = false, Foreground = ink, VerticalAlignment = VerticalAlignment.Center };
+
+    private static Border Pill(Brush background, Brush edge, params UIElement[] parts)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        foreach (var part in parts) row.Children.Add(part);
+        return new() { Child = row, Background = background, BorderBrush = edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(parts.Length == 1 ? 22 : 10, 4, parts.Length == 1 ? 22 : 10, 5),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    }
+
+    private static Border Desktop(FrameworkElement shown)
+    {
+        var background = new LinearGradientBrush { StartPoint = new(0, 0), EndPoint = new(1, 1), GradientStops = { new() { Color = Color.FromArgb(255, 28, 58, 96), Offset = 0.2 }, new() { Color = Color.FromArgb(255, 58, 128, 196), Offset = 1 } } };
+        var picture = new Border { Background = background, CornerRadius = new CornerRadius(5), Height = 60, Child = shown, FlowDirection = FlowDirection.LeftToRight };
         AutomationProperties.SetAccessibilityView(picture, AccessibilityView.Raw);
         return picture;
     }
@@ -203,17 +231,20 @@ internal sealed class DisplayPage : UserControl
     {
         _updating = true;
         _preferences = preferences; _liveAvailable = liveAvailable;
-        foreach (var (mode, button, name) in _tiles)
+        foreach (var (value, button, name) in _tiles)
         {
-            var selected = mode == preferences.Mode;
+            var selected = value.Equals(preferences.Mode) || value.Equals(preferences.Design);
             button.BorderBrush = Look.Brush(selected ? "AccentBrush" : "HairlineBrush");
             name.Foreground = Look.Brush(selected ? "TextBrush" : "MutedBrush");
             name.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
             AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
         }
-        var stage = preferences.Mode == OverlayMode.Stage;
         var minimal = preferences.Mode == OverlayMode.Minimal;
-        var widgets = !stage && !minimal;
+        // A choice that Minimal does not use is kept for the overlay, and says so.
+        var onlyOverlay = minimal ? Loc.T("Only for the overlay") : "";
+        foreach (var tile in _designs.Children.OfType<Control>()) tile.IsEnabled = !minimal;
+        _designs.Opacity = minimal && !Look.HighContrast ? 0.5 : 1;
+        _designHint.Visibility = minimal ? Visibility.Visible : Visibility.Collapsed;
 
         _liveTextSwitch.IsOn = liveAvailable && preferences.LiveText;
         _liveTextSwitch.IsEnabled = liveAvailable && !minimal;
@@ -221,26 +252,27 @@ internal sealed class DisplayPage : UserControl
 
         _positions.SetOptions([new(nameof(OverlayAnchor.TopLeft), Loc.T("Top left"), ""), new(nameof(OverlayAnchor.TopCenter), Loc.T("Top center"), ""), new(nameof(OverlayAnchor.TopRight), Loc.T("Top right"), ""),
             new(nameof(OverlayAnchor.BottomLeft), Loc.T("Bottom left"), ""), new(nameof(OverlayAnchor.BottomCenter), Loc.T("Bottom center"), ""), new(nameof(OverlayAnchor.BottomRight), Loc.T("Bottom right"), "")], preferences.Anchor.ToString());
-        _positions.IsEnabled = !stage;
-        // A choice that the style does not use is kept for the others, and says so.
-        _position.State(stage ? Loc.T("The dictation view is beside the tray icon") : "");
         _screens.SetOptions([new(nameof(OverlayScreen.ActiveScreen), Loc.T("Active screen"), Loc.T("Follow the screen containing the active window")),
             new(nameof(OverlayScreen.PrimaryScreen), Loc.T("Primary screen"), Loc.T("Always use your main Windows display"))], preferences.Screen.ToString());
+        var never = Loc.T("Errors, copied text and the Esc warning still show");
+        _visibilities.SetOptions([new(nameof(OverlayVisibility.DuringActivity), Loc.T("Only when active"), ""), new(nameof(OverlayVisibility.Always), Loc.T("Always"), ""),
+            new(nameof(OverlayVisibility.Never), Loc.T("Never"), never)], preferences.Visibility.ToString());
+        _visibility.State(preferences.Visibility == OverlayVisibility.Never ? never : "");
         Choice[] sides = [.. Enum.GetValues<OverlayWidget>().Select(widget => new Choice(widget.ToString(), Label(widget), ""))];
         _leftWidgets.SetOptions(sides, preferences.Left.ToString()); _rightWidgets.SetOptions(sides, preferences.Right.ToString());
-        _leftWidgets.IsEnabled = _rightWidgets.IsEnabled = widgets;
-        var onlyWidgets = widgets ? "" : Loc.T("Only in Standard and Compact");
-        _left.State(onlyWidgets); _right.State(onlyWidgets);
+        _leftWidgets.IsEnabled = _rightWidgets.IsEnabled = !minimal;
+        _left.State(onlyOverlay); _right.State(onlyOverlay);
 
         var size = preferences.LiveTranscriptionFontSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _sizes.SetOptions([.. Enumerable.Range(10, 9).Select(n => new Choice(n.ToString(System.Globalization.CultureInfo.InvariantCulture), n.ToString(System.Globalization.CultureInfo.InvariantCulture), ""))], size, size);
         _durations.SetOptions([.. Durations.Select(duration => new Choice(duration.Milliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture), Loc.T(duration.Label), ""))],
             preferences.PreviewBubbleAutoHideMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture), Loc.T("{0} milliseconds", preferences.PreviewBubbleAutoHideMilliseconds));
 
-        _floatingSwitch.IsOn = preferences.FloatingLiveText; _floatingSwitch.IsEnabled = widgets;
-        _floating.State(onlyWidgets);
-        _detailsSwitch.IsOn = preferences.TechnicalDetails; _detailsSwitch.IsEnabled = preferences.Mode == OverlayMode.Standard;
-        _details.State(preferences.Mode == OverlayMode.Standard ? "" : Loc.T("Only in Standard"));
+        _capturesSwitch.IsOn = preferences.ShowInCaptures;
+        _floatingSwitch.IsOn = preferences.FloatingLiveText; _floatingSwitch.IsEnabled = !minimal;
+        _floating.State(onlyOverlay);
+        _detailsSwitch.IsOn = preferences.TechnicalDetails; _detailsSwitch.IsEnabled = !minimal;
+        _details.State(onlyOverlay);
         ShowWindowSize();
         _updating = false;
     }
@@ -291,7 +323,7 @@ internal sealed class DisplayPage : UserControl
 
     private void ShowWindowSize()
     {
-        _windowSize.Visibility = _preferences.FloatingLiveText && _preferences.Mode is OverlayMode.Standard or OverlayMode.Compact ? Visibility.Visible : Visibility.Collapsed;
+        _windowSize.Visibility = _preferences.FloatingLiveText && _preferences.Mode != OverlayMode.Minimal ? Visibility.Visible : Visibility.Collapsed;
         _width.IsEnabled = _height.IsEnabled = _previewVisible && _liveAvailable && _preferences.LiveText;
         _windowHint.Text = !_width.IsEnabled ? Loc.T("Start the preview to change the size.")
             : _frame is { } frame ? Loc.T("Live text · {0:0}% from left · {1:0}% from top", 100d * (frame.Window.X - frame.WorkArea.X) / Math.Max(1, frame.WorkArea.Width),

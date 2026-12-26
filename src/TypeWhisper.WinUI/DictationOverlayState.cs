@@ -15,6 +15,9 @@ internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Dura
     internal bool ShowsCancelled => Cancelled && Phase == DictationPhase.Idle;
     internal string AccessibleMessage => ShowsCancelWarning ? CancelWarning! : ShowsCancelled ? Loc.T("Cancelled") : Message;
 
+    /// <summary>Whether the user has to hear about it even with the overlay switched off.</summary>
+    internal bool IsImportant => ShowsCancelWarning || Phase is DictationPhase.Error or DictationPhase.Copied;
+
     // Capture that starts while the model loads shows as recording until the user finishes speaking,
     // then as loading until the model can transcribe it.
     internal static DictationPhase VisiblePhase(DictationPhase phase, bool dictationAttempted, bool earlyCapture = false, bool earlyStop = false) =>
@@ -22,8 +25,9 @@ internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Dura
             ? earlyStop ? DictationPhase.LoadingModel : DictationPhase.Recording
             : phase == DictationPhase.LoadingModel && !dictationAttempted ? DictationPhase.Configuring : phase;
 
-    internal bool ShouldShowTranscript(OverlayMode mode, bool enabled, bool supportsLiveTranscription) => enabled &&
-        mode != OverlayMode.Minimal && (mode != OverlayMode.Compact || Phase == DictationPhase.Recording) &&
+    /// <summary>Whether the words show. A window of its own keeps them after the recording, the overlay itself does not.</summary>
+    internal bool ShouldShowTranscript(OverlayMode mode, bool enabled, bool supportsLiveTranscription, bool floating) => enabled &&
+        mode != OverlayMode.Minimal && (floating || Phase == DictationPhase.Recording) &&
         (Phase == DictationPhase.Completed || supportsLiveTranscription &&
             Phase is DictationPhase.Recording or DictationPhase.Processing or DictationPhase.Error);
 

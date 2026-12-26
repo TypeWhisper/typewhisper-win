@@ -127,14 +127,19 @@ internal static partial class SettingsCatalog
     private static readonly SettingSearchEntry[] PageEntries =
     [
         new(SettingsPlaces.Start, "DictationModel", Loc.T("Dictation model"), Loc.T("Choose the model that understands you."), "chip", "engine default downloaded speech recognition " + Loc.T("Speech recognition")),
-        new("Appearance", "StageChoice", Loc.T("Style"), Loc.T("Choose Dictation view, Standard, Compact or Minimal."), "desktop", "waveform indicator recording overlay"),
+        // The names of the earlier styles still lead here.
+        new("Appearance", SettingsPlaces.DisplayStyle, Loc.T("Style"), Loc.T("Overlay or Minimal"), "desktop",
+            "waveform indicator recording overlay " + string.Join(' ', Loc.T("Dictation view"), Loc.T("Standard"), Loc.T("Compact"))),
+        new("Appearance", "OverlayDesign", Loc.T("Design"), Loc.T("Classic, Glass or Light"), "desktop", "appearance theme color transparent overlay"),
         new("Appearance", "LiveTextToggle", Loc.T("Live text"), Loc.T("Your words appear while you speak"), "text", "live transcription streaming"),
         new("Appearance", "DetailsToggle", Loc.T("Technical details"), Loc.T("Show audio level and render frequency."), "signal", "dB FPS"),
         new("Appearance", "OverlayPreview", Loc.T("Preview"), "", "desktop", "try overlay display while dictating"),
         new("Appearance", "OverlayAnchor", Loc.T("Position"), "", "layout", "appearance layout monitor top bottom overlay"),
         new("Appearance", "OverlayScreen", Loc.T("Screen"), "", "desktop", "appearance monitor display overlay"),
+        new("Appearance", "OverlayVisibility", Loc.T("Visibility"), Loc.T("When the display shows"), "desktop", "hide always never overlay"),
         new("Appearance", "OverlayLeft", Loc.T("Left side"), "", "layout", "appearance layout widget overlay"),
         new("Appearance", "OverlayRight", Loc.T("Right side"), "", "layout", "appearance layout widget overlay"),
+        new("Appearance", "OverlayCaptures", Loc.T("Show in screen recordings"), "", "desktop", "screenshot screen sharing capture hide overlay"),
         new("Integrations", "", Loc.T("Plugins"), Loc.T("Manage installed plugins, accounts, models and updates."), "plugin", "integrations OpenAI ChatGPT Groq ElevenLabs API key login"),
         new(SettingsPlaces.Discover, "", Loc.T("Discover plugins"), Loc.T("More speech recognition, writing services and connections to other apps."), "market", "integrations marketplace install"),
         new("Advanced", "", Loc.T("HTTP API"), Loc.T("Connect local scripts and apps, configure the port, and copy the API token."), "settings", "advanced server localhost auto-discovery automation " + Loc.T("Advanced")),

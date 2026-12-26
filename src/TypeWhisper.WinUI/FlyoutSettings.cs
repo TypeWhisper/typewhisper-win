@@ -40,7 +40,7 @@ internal static class FlyoutSettings
     {
         (SettingsPlaces.Start, "DictationModel") => FlyoutSettingKind.Model,
         ("Models", "DefaultTextModel") => FlyoutSettingKind.TextModel,
-        ("Appearance", "StageChoice") => FlyoutSettingKind.DictationView,
+        ("Appearance", SettingsPlaces.DisplayStyle) => FlyoutSettingKind.DictationView,
         (SettingsPlaces.Start, "AutostartEnabled") => FlyoutSettingKind.Autostart,
         ("Shortcuts", { Length: > 0 }) => FlyoutSettingKind.Shortcut,
         _ => null
@@ -92,17 +92,10 @@ internal static class FlyoutSettings
     internal static FlyoutSettingView TextModel(string? writer, bool loading, string? issue) => new(writer ?? (loading ? Loc.T("Getting ready…")
         : issue ?? string.Concat(ModelTexts.Writer(null, ContentLocality.Unknown, false).Select(words => words.Text))), []);
 
-    /// <summary>What shows while the user dictates. The order and the words are those of the large window.</summary>
+    /// <summary>What shows while the user dictates.</summary>
     internal static FlyoutSettingView DictationView(OverlayMode mode)
     {
-        FlyoutChoice Choice(OverlayMode choice, string title, string detail, string icon) => new(choice.ToString(), title, detail, icon, choice == mode);
-        FlyoutChoice[] choices =
-        [
-            Choice(OverlayMode.Stage, Loc.T("Dictation view"), Loc.T("Blue, beside the tray icon, with your words and a stop button"), "desktop"),
-            Choice(OverlayMode.Standard, Loc.T("Standard"), Loc.T("Waveform, status and time"), "microphone"),
-            Choice(OverlayMode.Compact, Loc.T("Compact"), Loc.T("A slim waveform with time"), "signal"),
-            Choice(OverlayMode.Minimal, Loc.T("Minimal"), Loc.T("Just an indicator at the edge"), "recorder")
-        ];
+        FlyoutChoice[] choices = [.. DictationDisplays.All.Select(display => new FlyoutChoice(display.Mode.ToString(), display.Name, display.Detail, display.Icon, display.Mode == mode))];
         return new(choices.FirstOrDefault(choice => choice.Current)?.Title ?? "", choices);
     }
 

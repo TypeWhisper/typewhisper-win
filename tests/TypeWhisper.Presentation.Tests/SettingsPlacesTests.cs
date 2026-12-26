@@ -46,6 +46,9 @@ public sealed class SettingsPlacesTests
     [InlineData("Advanced", "Advanced")]
     [InlineData("Account & about", "Account & about")]
     [InlineData("Files & recovery", "Files & recovery")]
+    [InlineData("Dictation view", "Appearance")]
+    [InlineData("Standard", "Appearance")]
+    [InlineData("Compact", "Appearance")]
     [InlineData("diagnostics", "Advanced")]
     [InlineData("statistics", "Statistics")]
     [InlineData("backup", "Sync & backup")]
@@ -65,6 +68,18 @@ public sealed class SettingsPlacesTests
     {
         Assert.Equal(expected, SettingsPlaces.PageOfRow(page, key));
         if (key is not null && page != expected) Assert.Contains(SettingsCatalog.SearchEntries, entry => entry.Category == expected && entry.Key == key);
+    }
+
+    [Theory]
+    [InlineData("StageChoice")]
+    [InlineData("standardchoice")]
+    [InlineData("CompactChoice")]
+    [InlineData("MinimalChoice")]
+    public void ALinkToAFormerStyleReachesTheStyles(string key)
+    {
+        Assert.Equal(SettingsPlaces.DisplayStyle, SettingsPlaces.RowOf(key));
+        Assert.Contains(SettingsCatalog.SearchEntries, entry => entry is { Category: "Appearance", Key: SettingsPlaces.DisplayStyle });
+        Assert.Equal("OverlayAnchor", SettingsPlaces.RowOf("OverlayAnchor"));
     }
 
     [Theory]

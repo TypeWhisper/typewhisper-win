@@ -38,8 +38,6 @@ internal sealed class FlyoutServices
     internal required Action Returned { get; init; }
     /// <summary>The window closed because something else got the focus.</summary>
     internal required Action LostFocus { get; init; }
-    /// <summary>The window closed for any reason.</summary>
-    internal required Action Closed { get; init; }
 }
 
 /// <summary>
@@ -233,7 +231,6 @@ internal sealed partial class FlyoutWindow : Window
         _records = [];
         Clear(); _steps.Reset();
         _stage.Rest();
-        _services.Closed();
     }
 
     /// <summary>The window stays while a text is on its way to another app, although that app gets the focus.</summary>

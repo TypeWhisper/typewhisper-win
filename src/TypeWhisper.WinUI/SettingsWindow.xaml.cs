@@ -237,7 +237,7 @@ public sealed partial class SettingsWindow : Window
     internal async void ShowCategory(string category, string? rowKey = null)
     {
         category = SettingsPlaces.PageOfRow(category, rowKey);
-        if (await TryShowCategoryAsync(category) && rowKey is { Length: > 0 }) RevealRow(rowKey, category, deepLink: true);
+        if (await TryShowCategoryAsync(category) && rowKey is { Length: > 0 }) RevealRow(SettingsPlaces.RowOf(rowKey), category, deepLink: true);
     }
 
     private async Task<bool> ConfirmLeaveIntegrationAsync()
