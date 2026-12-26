@@ -18,6 +18,8 @@ internal interface ISelectedTextCapturePlatform
     Task<ISelectedTextCaptureLease> BeginTemporaryAsync(string marker, CancellationToken ct);
     bool OwnsMarker(ISelectedTextCaptureLease lease);
     uint SendCopy();
+    // Must not open the clipboard: the target needs it free to answer the copy command.
+    uint ClipboardSequenceNumber { get; }
     Task<SelectedClipboardState> ReadClipboardAsync(CancellationToken ct);
     bool AcceptCopiedSequence(ISelectedTextCaptureLease lease, SelectedClipboardState state);
     // Never restore over a newer foreign clipboard sequence. This method must drain even after cancellation.
@@ -69,6 +71,12 @@ internal static class SelectedTextCaptureOperation
                     deadline.Token.ThrowIfCancellationRequested();
                     if (!platform.TargetStillCurrent)
                         throw new InvalidOperationException(Loc.T("The selected-text target changed while copying. No text was sent."));
+                    // Reading opens the clipboard. While it is open the target cannot copy, and it does not try again.
+                    if (platform.ClipboardSequenceNumber == lease.MarkerSequenceNumber)
+                    {
+                        if (attempt < attempts) await platform.DelayAsync(options.PollInterval, deadline.Token);
+                        continue;
+                    }
                     var state = await platform.ReadClipboardAsync(deadline.Token);
                     if (!platform.TargetStillCurrent)
                         throw new InvalidOperationException(Loc.T("The selected-text target changed while copying. No text was sent."));
