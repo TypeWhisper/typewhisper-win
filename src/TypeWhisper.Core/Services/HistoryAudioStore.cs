@@ -73,6 +73,20 @@ public sealed class HistoryAudioStore
         }
     }
 
+    /// <summary>Whether every named copy is still owned and present. Its content was checked when it was stored.</summary>
+    internal bool Holds(IEnumerable<string> names)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                var index = ReadIndex();
+                return names.All(name => index.Owned.ContainsKey(name) && File.Exists(SafePath(name)));
+            }
+            catch (Exception ex) when (Recoverable(ex)) { return false; }
+        }
+    }
+
     internal bool MarkDeletion(IEnumerable<string?> names)
     {
         lock (_gate)
@@ -82,8 +96,12 @@ public sealed class HistoryAudioStore
                 var index = ReadIndex();
                 foreach (var name in names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal))
                 {
-                    if (!ValidName(name!) || !index.Owned.ContainsKey(name!))
+                    if (!index.Owned.ContainsKey(name!))
+                    {
+                        // A copy that is neither recorded nor on disk is already gone. Refusing would keep its entry forever.
+                        if (ValidName(name!) && !File.Exists(SafePath(name!)) && !File.Exists(SafePath(name! + ".tmp"))) continue;
                         throw new InvalidDataException("History references audio not owned by this store.");
+                    }
                     if (!index.Pending.Contains(name!, StringComparer.Ordinal)) index.Pending.Add(name!);
                 }
                 if (index.Pending.Count > 0) WriteIndex(index);
