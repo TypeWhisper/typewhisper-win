@@ -534,7 +534,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
     internal void ApplyDownloadRule()
     {
         if (ModelDownloadRefusal?.Invoke() is not null) CancelDownload();
-        if (_lease?.Engine is IsolatedTranscriptionEngine isolated) isolated.ApplyDownloadRule();
+        if (_lease?.Engine is IsolatedTranscriptionEngine isolated) isolated.ApplyDownloadRule(PackageRefusal?.Invoke() is not null);
     }
     private void OnDeviceChanged() => Changed?.Invoke();
 

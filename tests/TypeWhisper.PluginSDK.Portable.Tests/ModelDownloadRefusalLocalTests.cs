@@ -1,4 +1,6 @@
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Moq;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Plugin.ParakeetCtc;
@@ -174,6 +176,23 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
         Assert.Equal("AmdVulkan", SavedDevice);
     }
 
+    [Fact]
+    public async Task ParakeetThatThePolicyRefusesSetsUpNoGraphicsCard()
+    {
+        new VocabularyHostServices(_root).SetSetting(LocalTranscriptionPlugin.AccelerationSetting, "AmdVulkan");
+        _rule.Value = 0;
+        await using var runtime = Parakeet();
+        await runtime.InitializeAsync();
+        var package = LocalStartLoadTests.Refused.Value = new("Not allowed");
+        _rule.Value = null;
+        runtime.ApplyDownloadRule();
+        await Task.Delay(100);
+        Assert.Equal([TranscriptionAccelerationPreference.Auto], _started);
+        package.Value = null;
+        runtime.ApplyDownloadRule();
+        await ManualTimeProvider.WaitUntilAsync(() => runtime.ActiveBackend == TranscriptionAccelerationBackend.AmdVulkan);
+    }
+
     // A workflow's own model is loaded for one dictation and the saved one again afterwards.
     [Theory]
     [InlineData(false)]
@@ -222,10 +241,20 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
     {
         var folder = Path.Combine(_root, "model");
         Directory.CreateDirectory(folder);
-        foreach (var file in files) File.WriteAllText(Path.Combine(folder, file), "damaged");
+        foreach (var file in files) File.WriteAllText(Path.Combine(folder, file), "content");
         return folder;
     }
-    private static readonly string[] BoostingFiles = ["verified-assets.json", "model.int8.onnx", "tokens.txt", "tokenizer.json"];
+    private static readonly string[] BoostingFiles = ["model.int8.onnx", "tokens.txt", "tokenizer.json"];
+    // The receipt as the plugin writes it: with a stamp for each file once it has checked them again.
+    private string InstallBoosting(bool stamps = false)
+    {
+        var folder = Install(BoostingFiles);
+        var files = BoostingFiles.ToDictionary(name => name, name => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(folder, name)))));
+        var known = stamps ? BoostingFiles.ToDictionary(name => name, name => new FileInfo(Path.Combine(folder, name)))
+            .ToDictionary(entry => entry.Key, entry => new { Size = entry.Value.Length, ModifiedTicks = entry.Value.LastWriteTimeUtc.Ticks }) : null;
+        File.WriteAllText(Path.Combine(folder, "verified-assets.json"), JsonSerializer.Serialize(new { ArchiveHash = "a", TokenizerHash = "t", Files = files, Stamps = known }));
+        return folder;
+    }
 
     [Theory]
     [InlineData(0L, false)]
@@ -263,7 +292,7 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
     public async Task InstalledBoostingFilesKeepWorkingAndTheSettingStaysUnwritten()
     {
         _rule.Value = 0;
-        var folder = Install(BoostingFiles);
+        var folder = InstallBoosting();
         IPluginHostServices? services = null;
         await using var runtime = new LocalCtcVocabulary(_root, host => { services = host; return Task.FromResult<IVocabularyPluginLease>(new Lease()); });
         Assert.Null(await runtime.SetEnabledAsync(true));
@@ -282,12 +311,65 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
         Assert.Equal("own-folder", services.GetSetting<string>("ModelDirectory"));
     }
 
-    // The published plugin: with the folder it is told it neither checks nor replaces the files, so it opens no connection.
-    [Fact]
-    public async Task ThePublishedPluginDoesNotReplaceDamagedFilesWhileRefused()
+    // The plugin would fetch these files again. While that is refused, a model that changed must not run.
+    [Theory]
+    [InlineData("model.int8.onnx", false)]
+    [InlineData("model.int8.onnx", true)]
+    [InlineData("tokenizer.json", true)]
+    [InlineData("receipt", false)]
+    [InlineData("no-hash", false)]
+    [InlineData("missing", true)]
+    public async Task DamagedBoostingFilesAreNotLoadedAndNamedAsUnavailable(string what, bool stamps)
     {
         _rule.Value = 0;
-        var folder = Install(BoostingFiles);
+        var folder = InstallBoosting(stamps);
+        var receipt = Path.Combine(folder, "verified-assets.json");
+        var loads = 0;
+        await using var runtime = new LocalCtcVocabulary(_root, _ => { loads++; return Task.FromResult<IVocabularyPluginLease>(new Lease()); });
+        Assert.Null(await runtime.SetEnabledAsync(true));
+        Assert.Null(await runtime.SetEnabledAsync(false));
+        switch (what)
+        {
+            case "receipt": File.WriteAllText(receipt, "{ \"Files\": "); break;
+            case "no-hash": File.WriteAllText(receipt, "{ \"Files\": {} }"); break;
+            case "missing": File.Delete(Path.Combine(folder, "tokens.txt")); break;
+            // As long as before, as after a bad sector.
+            default: File.WriteAllText(Path.Combine(folder, what), "c0ntent"); File.SetLastWriteTimeUtc(Path.Combine(folder, what), DateTime.UtcNow.AddMinutes(-1)); break;
+        }
+        var expected = "Dictionary boosting unavailable: " + DownloadRule.Off;
+        Assert.Equal(expected, await runtime.SetEnabledAsync(true));
+        Assert.False(runtime.Enabled);
+        Assert.Equal(1, loads);
+        // Once downloads are allowed the plugin decides itself, which replaces the files.
+        _rule.Value = null;
+        Assert.Null(await runtime.SetEnabledAsync(true));
+        Assert.Equal(2, loads);
+    }
+
+    // 126 MB are read once and not at every load, as in the plugin.
+    [Fact]
+    public async Task BoostingFilesAreReadAgainOnlyWhenTheyChanged()
+    {
+        var folder = InstallBoosting();
+        var model = Path.Combine(folder, "model.int8.onnx");
+        var written = DateTime.UtcNow.AddMinutes(-1);
+        foreach (var name in BoostingFiles) File.SetLastWriteTimeUtc(Path.Combine(folder, name), written);
+        var files = new InstalledBoostingFiles();
+        Assert.True(await files.AreIntactAsync(folder));
+        File.WriteAllText(model, "c0ntent");
+        File.SetLastWriteTimeUtc(model, written);
+        Assert.True(await files.AreIntactAsync(folder));
+        Assert.False(await new InstalledBoostingFiles().AreIntactAsync(folder));
+        File.SetLastWriteTimeUtc(model, written.AddSeconds(1));
+        Assert.False(await files.AreIntactAsync(folder));
+    }
+
+    // The published plugin: with the folder it is told it neither checks nor replaces the files, so it opens no connection.
+    [Fact]
+    public async Task ThePublishedPluginDownloadsNothingWhileRefused()
+    {
+        _rule.Value = 0;
+        var folder = InstallBoosting();
         await using var runtime = new LocalCtcVocabulary(_root, async host =>
         {
             using var plugin = new ParakeetCtcPlugin();
@@ -298,7 +380,7 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
         Assert.StartsWith("Dictionary boosting unavailable: ", error);
         Assert.EndsWith(DownloadRule.Off, error);
         Assert.False(File.Exists(Path.Combine(_root, ".ctc-assets.lock")));
-        Assert.All(BoostingFiles, file => Assert.Equal("damaged", File.ReadAllText(Path.Combine(folder, file))));
+        Assert.All(BoostingFiles, file => Assert.Equal("content", File.ReadAllText(Path.Combine(folder, file))));
     }
 
     [Theory]

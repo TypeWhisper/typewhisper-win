@@ -616,6 +616,53 @@ public sealed class TranscriptionWorkerTests : IAsyncLifetime
         Assert.NotEqual(first["pid"], last["pid"]);
     }
 
+    // The unload of a refused plugin waits for the registry. Until then its engine sets up no graphics card.
+    [Fact]
+    public async Task APluginThePolicyRefusesSetsUpNoGraphicsCardWhileItWaitsToBeUnloaded()
+    {
+        var bundles = Path.Combine(_root, "bundles");
+        WritePackage(Path.Combine(bundles, PluginId), typeof(WorkerProbePlugin));
+        using var http = new HttpClient();
+        var store = new PortablePluginStore(Path.Combine(_root, "store"), new Version(1, 1, 5), http);
+        await store.InitializeAsync(bundles);
+        var host = new LoggingHost(Path.Combine(_root, "registry-data"), _logs);
+        host.SetSetting("selectedModel", "small");
+        host.SetSetting("MissingFor", "NvidiaCuda");
+        host.SetSetting("NoGpu", true);
+        long? rule = 0;
+        var packageRefused = false;
+        var isolation = new TranscriptionIsolation(WorkerPath, [TranscriptionWorkerServer.Argument], new HashSet<string> { PluginId }, new Version(1, 1, 5))
+            { ModelDownloadRefusal = () => DownloadRule.Refusal(rule) };
+        await using var registry = new PortablePluginRuntimeRegistry(store, new Version(1, 1, 5), _ => host, null, () => packageRefused
+            ? DownloadRule.Policy(rule) with { AllowedPlugins = new HashSet<string>() } : DownloadRule.Policy(rule)) { TranscriptionIsolation = isolation };
+        Assert.Null(await registry.SetEnabledAsync(PluginId, true));
+        var limit = TimeSpan.FromSeconds(30);
+        var selection = Assert.Single(registry.TranscriptionProviders).SelectionId;
+        await registry.UseTranscriptionAsync(selection, (engine, ct) =>
+        {
+            engine.SetAccelerationPreference(TranscriptionAccelerationPreference.NvidiaCuda);
+            return ((IPcmTranscriptionEnginePlugin)engine).TranscribePcmAsync(new float[] { 0 }, null, false, ct);
+        }).WaitAsync(limit);
+
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = registry.UseTranscriptionAsync(selection, async (_, _) => { held.SetResult(); await release.Task; return 0; });
+        await held.Task.WaitAsync(limit);
+        (rule, packageRefused) = (null, true);
+        var pass = registry.ReapplyPolicyAsync();
+        try
+        {
+            // Longer than a worker takes to start and to begin its download.
+            await Task.Delay(1500);
+            Assert.False(pass.IsCompleted);
+            lock (_logs) Assert.DoesNotContain("downloading for NvidiaCuda", _logs);
+        }
+        finally { release.SetResult(); }
+        await pass.WaitAsync(limit);
+        try { await request.WaitAsync(limit); } catch (Exception ex) when (ex is not TimeoutException) { }
+        Assert.Empty(registry.TranscriptionProviders);
+    }
+
     private sealed class LoggingHost(string directory, List<string> logs) : IPluginHostServices
     {
         private readonly VocabularyHostServices _inner = new(directory);

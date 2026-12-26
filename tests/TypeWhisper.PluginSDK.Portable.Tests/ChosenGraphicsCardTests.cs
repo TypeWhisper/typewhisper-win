@@ -247,6 +247,7 @@ public sealed class ChosenGraphicsCardTests
     [InlineData("model")]
     [InlineData("device")]
     [InlineData("refusal")]
+    [InlineData("package")]
     public async Task WhatEndsTheNeedForACardEndsItsSetup(string how)
     {
         var engine = Engine(worker => worker.DownloadsOnLoad = worker.Acceleration == Device.AmdVulkan && _workers.Count == 1);
@@ -260,6 +261,7 @@ public sealed class ChosenGraphicsCardTests
             case "model": _model = "parakeet-ultra-0.6b"; await engine.LoadModelAsync(_model, default).WaitAsync(Limit); break;
             case "device": _chosen = Device.Cpu; await engine.LoadModelAsync(_model, default).WaitAsync(Limit); break;
             case "refusal": _rule = 0; engine.ApplyDownloadRule(); break;
+            case "package": engine.ApplyDownloadRule(packageRefused: true); break;
         }
         // A stopped or removed model's files are free as soon as the call returns.
         if (how is not ("unload" or "dispose")) await Until(() => !_workers[1].IsAlive);
@@ -275,6 +277,23 @@ public sealed class ChosenGraphicsCardTests
         }
         await engine.DisposeAsync();
         Assert.All(_workers, worker => Assert.False(worker.IsAlive));
+    }
+
+    // The unload of a refused plugin waits for its running request, and that request must not start a setup either.
+    [Fact]
+    public async Task ARefusedPluginStartsNoSetupWhenDownloadsAreAllowedAgain()
+    {
+        _rule = 0;
+        await using var engine = Engine();
+        await engine.LoadModelAsync(_model, default);
+        _rule = null;
+        engine.ApplyDownloadRule(packageRefused: true);
+        await engine.LoadModelAsync(_model, default);
+        await Task.Delay(100);
+        Assert.Equal([Device.Auto], Started());
+        // Allowed again before it was unloaded.
+        engine.ApplyDownloadRule();
+        await Until(() => engine.AccelerationStatus.ActiveBackend == Backend.AmdVulkan);
     }
 
     [Fact]

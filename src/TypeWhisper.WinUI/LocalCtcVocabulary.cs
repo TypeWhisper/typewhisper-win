@@ -39,6 +39,7 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
     internal static Func<string?>? ModelDownloadRefusal { get; set; }
     // Whether the load that runs now may fetch the files; the plugin does that inside its activation.
     private volatile bool _loadMayDownload;
+    private readonly InstalledBoostingFiles _installedFiles = new();
     // Raised off the UI thread when a released model could not load again for a rescoring.
     internal event Action<Exception>? LoadFailed;
 
@@ -56,7 +57,7 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
             else Publish();
         });
         _session = new(ct => LoadAsync(services => load is not null ? load(services) : VocabularyPluginLease.LoadAsync(
-            packageDirectory?.Invoke() ?? Path.Combine(AppContext.BaseDirectory, "Plugins", PluginId), services, HostVersion, ct)), idlePolicy);
+            packageDirectory?.Invoke() ?? Path.Combine(AppContext.BaseDirectory, "Plugins", PluginId), services, HostVersion, ct), ct), idlePolicy);
         // The journal shows whether the model was in memory when a dictation was rescored.
         _session.Changed += () =>
         {
@@ -78,8 +79,9 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
     }
 
     // The plugin downloads missing or damaged files while it activates, unless it is told which folder to use. While the
-    // organization refuses downloads it is told to use the installed files, or it does not load at all.
-    private async Task<IVocabularyPluginLease> LoadAsync(Func<IPluginHostServices, Task<IVocabularyPluginLease>> load)
+    // organization refuses downloads it is told to use the installed files, or it does not load at all. It does not check
+    // a folder it was told, so the host does.
+    private async Task<IVocabularyPluginLease> LoadAsync(Func<IPluginHostServices, Task<IVocabularyPluginLease>> load, CancellationToken ct)
     {
         // Set before the rule is read, so a refusal that arrives in between still stops this load.
         _loadMayDownload = true;
@@ -88,8 +90,7 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
             if (ModelDownloadRefusal?.Invoke() is not { } refused || _host.GetSetting<string>(ModelDirectorySetting) is not null) return await load(_host);
             _loadMayDownload = false;
             var installed = Path.Combine(_host.PluginAssetDirectory, "model");
-            // The plugin publishes the folder complete, with this receipt in it.
-            if (!new[] { "verified-assets.json", "model.int8.onnx", "tokens.txt" }.All(name => File.Exists(Path.Combine(installed, name))))
+            if (!await _installedFiles.AreIntactAsync(installed, ct).ConfigureAwait(false))
                 throw new ManagedPolicyDeniedException("model-download", refused);
             return await load(new InstalledFilesHost(_host, installed));
         }

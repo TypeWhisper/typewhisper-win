@@ -26,6 +26,7 @@ public sealed partial class IsolatedTranscriptionEngine
 
     private volatile DeviceSetup? _setup;
     private volatile DeviceProblem? _problem;
+    private volatile bool _packageRefused;
     // The last choice a setup was considered for.
     private TranscriptionAccelerationPreference? _considered;
 
@@ -90,14 +91,21 @@ public sealed partial class IsolatedTranscriptionEngine
     /// downloading files, stops: the request behind it goes on, as the model loads again without a download. Once they
     /// are allowed again, a graphics card that had to wait is set up between requests. A running transcription is left alone.
     /// </summary>
-    public void ApplyDownloadRule()
+    /// <param name="packageRefused">
+    /// Whether the plugin itself may no longer run. Its unload may still wait for a request, and until then no graphics
+    /// card is set up for it.
+    /// </param>
+    public void ApplyDownloadRule(bool packageRefused = false)
     {
+        // Set before the setup is read, so one that starts in between sees it.
+        _packageRefused = packageRefused;
+        if (packageRefused) _setup?.Cancel();
         if (_modelDownloadRefusal?.Invoke() is not null)
         {
             _setup?.Cancel();
             try { Volatile.Read(ref _loading)?.Cancel(); } catch (ObjectDisposedException) { }
         }
-        else if (_state is { LoadedModelId: { } modelId } && SetsUp(_inner.AccelerationPreference, modelId))
+        else if (!packageRefused && _state is { LoadedModelId: { } modelId } && SetsUp(_inner.AccelerationPreference, modelId))
             _ = Task.Run(async () =>
             {
                 await _gate.WaitAsync().ConfigureAwait(false);
@@ -134,7 +142,7 @@ public sealed partial class IsolatedTranscriptionEngine
     {
         var device = _inner.AccelerationPreference;
         _considered = device;
-        var wanted = !_disposed && !FallbackActive() && _modelDownloadRefusal?.Invoke() is null
+        var wanted = !_disposed && !_packageRefused && !FallbackActive() && _modelDownloadRefusal?.Invoke() is null
             // A graphics card this load has just tried would fail again.
             && _problem is not { OnCpu: true }
             && _state is { LoadedModelId: { } modelId } state && SetsUp(device, modelId) && state.Status.ActiveBackend != BackendOf(device) ? modelId : null;
@@ -171,7 +179,7 @@ public sealed partial class IsolatedTranscriptionEngine
         try
         {
             // A refusal that arrived before this setup could be canceled.
-            if (_modelDownloadRefusal?.Invoke() is not null) return null;
+            if (_packageRefused || _modelDownloadRefusal?.Invoke() is not null) return null;
             worker = await _start(setup.Device, ct).ConfigureAwait(false);
             var load = new TranscriptionWorkerMessage { Command = TranscriptionWorkerCommands.Load, ModelId = setup.ModelId, InBackground = true };
             var response = await worker.SendAsync(load, default, ct).ConfigureAwait(false);

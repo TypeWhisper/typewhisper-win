@@ -566,12 +566,12 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             CancelRefusedRoles();
         }
         // A worker may be downloading files for its device while it loads a model; that load starts again without them.
-        // A graphics card that had to wait for a refusal is set up once it ends.
-        foreach (var (slot, _, _) in slots)
+        // A graphics card that had to wait for a refusal is set up once it ends, unless its package is refused now.
+        foreach (var (slot, refused, _) in slots)
         {
             IsolatedTranscriptionEngine[] isolated;
             lock (slot.Isolated) isolated = slot.Isolated.Values.ToArray();
-            foreach (var engine in isolated) engine.ApplyDownloadRule();
+            foreach (var engine in isolated) engine.ApplyDownloadRule(refused is not null);
         }
         var changed = new List<string>();
         foreach (var (slot, refused, marked) in slots)
