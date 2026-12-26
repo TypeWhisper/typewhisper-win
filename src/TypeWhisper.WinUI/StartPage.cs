@@ -33,6 +33,7 @@ internal sealed class StartPage : UserControl
     private readonly SpokenLanguageEditor _languages;
     private readonly TextBlock _languageHint = Look.Caption("");
     private readonly StageKeys _keys = new(13) { VerticalAlignment = VerticalAlignment.Center };
+    private readonly Action _readStartup;
     private readonly HandCursorButton _change;
     private readonly Border _recorderPlace = new() { Visibility = Visibility.Collapsed, Background = Look.Brush("InkBrush"), CornerRadius = new CornerRadius(10), Padding = new Thickness(12) };
     private readonly HandCursorButton _allowMicrophone, _fixModel;
@@ -88,7 +89,7 @@ internal sealed class StartPage : UserControl
         _display.Set(Loc.T("Display while dictating"), control: _displays).Icon("desktop");
 
         _startup.Icon("power");
-        LiveStartupSettings.Configure(_startup, _services.ChangeStartup, _services.ApplyStartupPolicy);
+        _readStartup = LiveStartupSettings.Configure(_startup, _services.ChangeStartup, _services.ApplyStartupPolicy);
         Pickers = [_microphones, _languages.Picker, _models, _displays];
 
         var settings = new SettingsCard();
@@ -130,9 +131,13 @@ internal sealed class StartPage : UserControl
         _status = status ?? _status;
         _microphoneError = _modelError = null;
         Refresh();
+        ReadStartup();
         ListMicrophones();
         _services.Shown();
     }
+
+    /// <summary>Asks again whether TypeWhisper starts with Windows. The small window and Windows can change it, too.</summary>
+    internal void ReadStartup() => _readStartup();
 
     internal void Show(NavigationStatus status) { _status = status; Refresh(); }
 

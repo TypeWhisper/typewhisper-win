@@ -10,7 +10,8 @@ internal static class LiveStartupSettings
 {
     // The reconciler applies LaunchAtLogin and remembers the user's own choice; the row follows its outcome. Policy
     // passes run through the window's serialized entry point so the row never races the policy-change handler.
-    internal static async void Configure(SettingsRow row, Func<bool, Task<StartupPolicyOutcome?>> change, Func<Task<StartupPolicyOutcome?>> apply)
+    // The result asks Windows and the policy again: the choice can also be made elsewhere.
+    internal static Action Configure(SettingsRow row, Func<bool, Task<StartupPolicyOutcome?>> change, Func<Task<StartupPolicyOutcome?>> apply)
     {
         var toggle = AppToggleSwitch.Create(false);
         toggle.IsEnabled = false;
@@ -26,7 +27,7 @@ internal static class LiveStartupSettings
             row.State(outcome.State.Error ?? outcome.LockReason ?? outcome.Notice ?? "", problem: outcome.State.Error is not null);
             updating = false;
         }
-        async Task ApplyPolicyAsync() { if (await apply() is { } outcome) Show(outcome); }
+        async void ApplyPolicy() { if (await apply() is { } outcome) Show(outcome); }
         toggle.Toggled += async (_, _) =>
         {
             if (updating) return;
@@ -34,8 +35,8 @@ internal static class LiveStartupSettings
             if (await change(toggle.IsOn) is { } outcome) Show(outcome);
             else toggle.IsEnabled = true;
         };
-        void OnPolicyChanged(ManagedPolicySnapshot _) => row.DispatcherQueue.TryEnqueue(async () => await ApplyPolicyAsync());
+        void OnPolicyChanged(ManagedPolicySnapshot _) => row.DispatcherQueue.TryEnqueue(ApplyPolicy);
         ViewSubscriptions.Attach(row, () => WinUIManagedPolicy.Changed += OnPolicyChanged, () => WinUIManagedPolicy.Changed -= OnPolicyChanged);
-        await ApplyPolicyAsync();
+        return ApplyPolicy;
     }
 }

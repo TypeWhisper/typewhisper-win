@@ -343,6 +343,7 @@ public sealed partial class SettingsWindow : Window
 
     internal void RefreshAfterStartup()
     {
+        if (ShowsStart) _start?.ReadStartup();
         _startupRefreshPending = true;
         TryRefreshAfterStartup();
     }

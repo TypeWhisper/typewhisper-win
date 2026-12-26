@@ -110,50 +110,38 @@ internal sealed partial class ModelsView
     {
         var reason = LocalDictationSession.TranscriptionSelectionLocked ? _session.SelectionLockReason() ?? Loc.T("Managed by your organization") : null;
         if (!_session.IsReady && LoadsModel) return ([new(Loc.T("Getting ready…"), SentencePart.Plain)], reason);
-        var provider = _session.IsReady ? _session.DictationProviders.FirstOrDefault(item => item.Id == _session.ActiveProviderId) : null;
-        var model = _session.ActiveModelId is { } active ? provider?.Models.FirstOrDefault(item => item.IsNamed(active))?.Name : null;
+        var (provider, model) = SpeechInUse(_session);
         var languages = _session.AcceptsLanguageHints ? _session.SelectedLanguages : _session.Language == "auto" ? [] : [_session.Language];
-        return (ModelTexts.Speech(provider is null || model is null ? null : Full(SpeechName(provider, _session.ActiveModelId!, model), PluginTexts.Name(provider.PluginId, provider.Name), provider.Cloud), provider is null ? ContentLocality.Unknown : LocalityOf(provider, Registered(provider)),
+        return (ModelTexts.Speech(model, provider is null ? ContentLocality.Unknown : LocalityOf(provider, Registered(provider)),
             [.. languages.Select(SpokenLanguageEditor.LanguageName)]), reason);
     }
 
+    // The provider that hears the user and what its model is called, or nothing while none is ready.
+    internal static (DictationProviderOption? Provider, string? Model) SpeechInUse(LocalDictationSession session)
+    {
+        var provider = session.IsReady ? session.DictationProviders.FirstOrDefault(item => item.Id == session.ActiveProviderId) : null;
+        return provider is not null && session.ActiveModelId is { } active && provider.Models.FirstOrDefault(item => item.IsNamed(active))?.Name is { } model
+            ? (provider, Full(SpeechModels.Name(session, provider, active, model), PluginTexts.Name(provider.PluginId, provider.Name), provider.Cloud)) : (provider, null);
+    }
+
     // A model of a service is known by the service as well.
-    private static string Full(string model, string provider, bool cloud) => !cloud || model.Contains(provider, StringComparison.OrdinalIgnoreCase) ? model : Loc.T("{0} from {1}", model, provider);
+    internal static string Full(string model, string provider, bool cloud) => !cloud || model.Contains(provider, StringComparison.OrdinalIgnoreCase) ? model : Loc.T("{0} from {1}", model, provider);
 
     // Text -------------------------------------------------------------------------------------
 
-    private WorkflowLlmSelection? ReadDefault()
-    {
-        try { return _session.WorkflowDefaults.Read(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
-    }
+    private WorkflowLlmSelection? ReadDefault() => TextModels.ReadDefault(_session);
 
     // Also those that are not downloaded: the list shows them, and the sentence calls a model the same.
-    private IEnumerable<PluginModelInfo> KnownTextModels(PortableLlmProvider provider) => provider.Models.Concat(provider.LoadableModels)
-        .Concat(_localTextModels.GetValueOrDefault(provider.PluginId)?.Select(item => item.Model) ?? []);
+    private IReadOnlyList<LocalLlmModelState>? Asked(string pluginId) => _localTextModels.GetValueOrDefault(pluginId);
 
-    private string TextName(PortableLlmProvider provider, string id, string name) =>
-        ModelTexts.Name(id, name, provider.Locality == ContentLocality.Local, KnownTextModels(provider).Select(model => (model.Id, model.DisplayName)));
+    private string TextName(PortableLlmProvider provider, string id, string name) => TextModels.Name(provider, id, name, Asked(provider.PluginId));
 
-    // A plugin offers only the model it has loaded, or loads again by itself. Workflows can use no other one.
-    private static bool Offers(PortableLlmProvider provider, string modelId) => provider.Ready && provider.Models.Any(model => model.Id == modelId);
+    private static bool Offers(PortableLlmProvider provider, string modelId) => TextModels.Offers(provider, modelId);
 
-    // The chosen model with its provider while workflows can use it.
-    private (WorkflowLlmSelection Chosen, PortableLlmProvider Provider)? Writer()
-    {
-        var chosen = ReadDefault();
-        return chosen is not null && _session.LlmProviders.FirstOrDefault(item => item.SelectionId == chosen.Provider) is { } provider
-            && _session.PluginRuntime.LlmRefusal(provider.SelectionId) is null && Offers(provider, chosen.Model) ? (chosen, provider) : null;
-    }
+    private (WorkflowLlmSelection Chosen, PortableLlmProvider Provider)? Writer() => TextModels.Writer(_session);
 
     // Why the chosen model does not write.
-    private string? TextIssue()
-    {
-        if (Writer() is not null || _working is not null || _session.LocalLlmLoad is { Loading: true } || ReadDefault() is not { } chosen
-            || _session.LlmProviders.FirstOrDefault(item => item.SelectionId == chosen.Provider) is not { } provider) return null;
-        return _session.PluginRuntime.LlmRefusal(provider.SelectionId) ?? ModelTexts.NotOffered(
-            provider.LoadableModels.FirstOrDefault(model => model.Id == chosen.Model) is { } model ? TextName(provider, model.Id, model.DisplayName) : null, provider.ManagesLocalModels, provider.Ready);
-    }
+    private string? TextIssue() => _working is null ? TextModels.Issue(_session, Asked) : null;
 
     private List<ModelEntry> TextEntries()
     {
@@ -200,8 +188,8 @@ internal sealed partial class ModelsView
     private IReadOnlyList<SentenceWords> TextSentence(IReadOnlyList<ModelEntry> entries)
     {
         var choice = entries.Any(entry => entry.State == ModelState.Ready);
-        return Writer() is var (chosen, provider)
-            ? ModelTexts.Writer(Full(TextName(provider, chosen.Model, NameOf(provider, chosen.Model)), PluginTexts.Name(provider.PluginId, provider.Name), provider.Locality != ContentLocality.Local), provider.Locality, choice)
+        return Writer() is { } writer
+            ? ModelTexts.Writer(TextModels.FullName(writer, Asked(writer.Provider.PluginId)), writer.Provider.Locality, choice)
             : ModelTexts.Writer(null, ContentLocality.Unknown, choice);
     }
 
@@ -247,8 +235,11 @@ internal sealed partial class ModelsView
         _ => false
     };
 
-    private bool CanStart => _working is null && !_session.Models.Busy && !_session.RegistryModelDownload.State.IsBusy && !_session.LocalLlmDownload.State.IsBusy
-        && _session.LocalLlmLoad is not { Loading: true } && _session.CanStartPluginSettingsAction;
+    private bool CanStart => _working is null && CanChange(_session);
+
+    // Whether nothing runs that a change of the model would disturb.
+    internal static bool CanChange(LocalDictationSession session) => !session.Models.Busy && !session.RegistryModelDownload.State.IsBusy && !session.LocalLlmDownload.State.IsBusy
+        && session.LocalLlmLoad is not { Loading: true } && session.CanStartPluginSettingsAction;
 
     private void Act(Row row)
     {
@@ -280,7 +271,7 @@ internal sealed partial class ModelsView
         if (entry.CanRemove) yield return new(Loc.T("Remove from this PC…"), () => Remove(entry), CanStart);
     }
 
-    private static string Busy(ModelState state) => state switch
+    internal static string Busy(ModelState state) => state switch
     {
         ModelState.Available => Loc.T("Finish dictation and model operations before downloading a model."),
         ModelState.Removing => Loc.T("Finish dictation and model operations before removing a model."),
@@ -355,7 +346,7 @@ internal sealed partial class ModelsView
     private string? NotLoaded(string pluginId, string modelId, string name) =>
         ModelTexts.NotLoaded(pluginId, modelId, name, _session.LocalLlmLoad is { } load ? (load.PluginId, load.ModelId, load.Loaded, load.Message) : null);
 
-    private string NameOf(PortableLlmProvider provider, string modelId) => KnownTextModels(provider).FirstOrDefault(model => model.Id == modelId)?.DisplayName ?? modelId;
+    private string NameOf(PortableLlmProvider provider, string modelId) => TextModels.Known(provider, Asked(provider.PluginId)).FirstOrDefault(model => model.Id == modelId)?.DisplayName ?? modelId;
 
     private string? SaveDefault(string selectionId, string modelId)
     {
