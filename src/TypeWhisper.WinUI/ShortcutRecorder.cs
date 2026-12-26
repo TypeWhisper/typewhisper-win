@@ -15,6 +15,8 @@ public sealed class ShortcutRecorder : UserControl
 {
     private static WeakReference<ShortcutRecorder>? _active;
     internal static bool AnyEditing => _active?.TryGetTarget(out var recorder) == true && recorder.IsEditing;
+    /// <summary>Raised on the UI thread when <see cref="AnyEditing"/> may have changed.</summary>
+    internal static event Action? EditingChanged;
     // RegisterHotKey consumes the main key before XAML can capture it. Keep the
     // reservation and route its actual chord to the open editor instead of running it.
     internal static bool CaptureRegisteredShortcut(string chord)
@@ -257,6 +259,7 @@ public sealed class ShortcutRecorder : UserControl
         _editingIndex = index;
         _startingCapture = true;
         IsEditing = IsCapturing = true; _candidate = _heldModifiers = ""; _hasMainKey = _altGr = false;
+        EditingChanged?.Invoke();
         _downModifiers.Clear();
         _value.Text = Loc.T("Press shortcut…");
         _record.Visibility = Visibility.Visible;
@@ -282,6 +285,7 @@ public sealed class ShortcutRecorder : UserControl
     {
         if (!IsEditing) return;
         IsEditing = IsCapturing = false;
+        EditingChanged?.Invoke();
         _shortcuts.IsHitTestVisible = true;
         foreach (var control in _shortcuts.Children.OfType<Grid>().SelectMany(row => row.Children).OfType<Control>().Concat(_shortcuts.Children.OfType<Control>())) control.IsEnabled = true;
         _normalActions.Visibility = Visibility.Visible; _editActions.Visibility = Visibility.Collapsed;

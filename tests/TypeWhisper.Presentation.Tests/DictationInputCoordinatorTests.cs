@@ -53,6 +53,39 @@ public sealed class DictationInputCoordinatorTests
         Assert.Equal(1, marks);
     }
 
+    // The app installs the hooks for Esc and Enter from the dispatch callback and removes them when Completion ends.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AStartAlreadyCountsAsRunningWhenItIsDispatched(bool stillReady)
+    {
+        var session = new Session();
+        session.StartBarrier.SetResult();
+        DictationInputCoordinator? input = null;
+        var queued = new Queue<Action>();
+        var seen = new List<(bool Running, Task Completion)>();
+        input = session.Coordinator(action =>
+        {
+            seen.Add((input!.IsRecordingOrStarting, input.Completion));
+            queued.Enqueue(action);
+            return true;
+        });
+        using var _ = input;
+        var start = input.SubmitAsync(DictationInputAction.Start);
+        var (running, completion) = Assert.Single(seen);
+        Assert.True(running);
+        Assert.False(completion.IsCompleted);
+        Assert.Equal(0, session.Starts);
+
+        // A start that is refused after all ends the same way, so nothing stays installed.
+        session.Ready = stillReady;
+        queued.Dequeue()();
+        await start.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(completion.IsCompleted);
+        Assert.Equal(stillReady, input.IsRecordingOrStarting);
+        Assert.Equal(stillReady ? 1 : 0, session.Starts);
+    }
+
     [Fact]
     public async Task CancelDuringStartDoesNotMarkAStopBoundary()
     {

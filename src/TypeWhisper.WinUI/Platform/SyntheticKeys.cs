@@ -9,7 +9,11 @@ internal readonly struct SyntheticKeys(uint targetThread)
     // Thread 0 (target gone) falls back to this thread's layout.
     private readonly IntPtr _layout = NativeMethods.GetKeyboardLayout(targetThread);
 
-    internal NativeMethods.Input Down(ushort key) => Create(key, 0);
+    internal NativeMethods.Input Down(ushort key)
+    {
+        OwnKeyboardInput.Sending(key, InputEventTiming.Now);
+        return Create(key, 0);
+    }
     internal NativeMethods.Input Up(ushort key) => Create(key, NativeMethods.KEYEVENTF_KEYUP);
 
     private NativeMethods.Input Create(ushort key, uint flags)
