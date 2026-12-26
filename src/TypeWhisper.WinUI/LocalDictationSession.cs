@@ -683,19 +683,23 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // thread, which also serves the keyboard hooks; the steps below still follow it here, in order.
             await Task.Run(PluginRuntime.InitializeAsync);
             if (_disposed) return;
-            try { if (Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)) await _transcriptionPlugin.InitializeAsync(); }
+            // With another engine selected, dictation does not need the local model: only its list of models is awaited,
+            // and the model loads beside the first dictations, so workflows and a later switch find it ready.
+            try { if (Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)) await _transcriptionPlugin.InitializeAsync(loadInBackground: UsesRegistryProvider); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { LocalPluginError = ex.Message; }
             if (_disposed) return;
+            _ = FollowLocalStartLoadAsync();
             var prepared = await warmUp;
-            // Without dictionary terms nothing is rescored, so the model stays released until terms exist; the next
-            // dictation with terms loads it while the user speaks (PrepareTranscriptionModel), as after an idle release.
-            await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed, CancellationToken.None, load: await HasCtcTermsAsync());
+            // The rescoring model starts released, as after an idle release. The first dictation can start and even
+            // finish without it: its rescoring waits for the load below, or for the one a later recording starts.
+            await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed, CancellationToken.None, load: false);
             if (_disposed) return;
             // An enforced pair for a registry provider selects its model here; the local engine applied its own above.
             _moduleFallbackLive = true;
             await ApplySelectionPolicyCoreAsync();
             LocalPluginError ??= Models.Error;
             SetStatus(ReadyStatus(prepared));
+            _ = LoadCtcAtStartAsync();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

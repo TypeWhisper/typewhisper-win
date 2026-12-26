@@ -34,13 +34,17 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
     private readonly TranscriptionIsolation? _isolation;
     private readonly SemaphoreSlim _operations = new(1, 1);
     private CancellationTokenSource? _download;
+    private readonly CancellationTokenSource _startCancellation = new();
     private bool _disposed;
     internal event Action? Changed;
     internal bool Enabled => _lease is not null;
     internal bool Ready => Enabled && ActiveModelId is not null;
     internal bool SupportsLocalLivePreview => Ready && _lease?.Engine.SupportsLocalLivePreview == true;
     internal bool SupportsTranslation => Ready && _lease?.Engine.SupportsTranslation == true;
+    // An operation of the user's. The model load a start left in the background does not count: operations wait for it.
     internal bool Busy { get; private set; }
+    /// <summary>The model load <see cref="InitializeAsync"/> left in the background; completed when there is none.</summary>
+    internal Task StartLoad { get; private set; } = Task.CompletedTask;
     internal string? ActiveModelId { get; private set; }
     internal string? SelectedModelId => _lease?.Engine.SelectedModelId;
     internal IReadOnlyList<string> SupportedLanguages => _lease?.Engine.SupportedLanguages ?? [];
@@ -133,14 +137,37 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         throw new NotSupportedException("The local plugin does not provide PCM transcription.");
     }
 
-    internal async Task InitializeAsync()
+    // loadInBackground: returns once the engine and its model list are available and loads the model afterwards.
+    internal async Task InitializeAsync(bool loadInBackground = false)
     {
-        if (_host.GetSetting<bool?>("Enabled") != false) await SetEnabledAsync(true);
+        if (_host.GetSetting<bool?>("Enabled") != false) await SetEnabledAsync(true, loadInBackground, _startCancellation.Token);
     }
 
-    internal async Task SetEnabledAsync(bool enabled)
+    /// <summary>Ends the model load of the start, for example because the app closes; no model is active then.</summary>
+    internal void CancelStartLoad()
     {
-        if (!await _operations.WaitAsync(0)) throw new InvalidOperationException(Loc.T("Finish or cancel the current model operation first."));
+        // Callbacks are plugin code and may throw; they do not stop what ends the load.
+        try { _startCancellation.Cancel(); }
+        catch (AggregateException ex) { _host.Log(PluginLogLevel.Warning, "Could not cancel the model load cleanly: " + ex.Message); }
+    }
+
+    // Takes the slot for one model operation. A load the start left in the background is waited for, so an operation
+    // never meets a half-loaded engine and finds the model it asks for already active.
+    private async Task<bool> EnterAsync(CancellationToken ct = default)
+    {
+        if (!await _operations.WaitAsync(0, ct)) return false;
+        if (StartLoad.IsCompleted) return true;
+        Busy = true; Changed?.Invoke();
+        try { await StartLoad.WaitAsync(ct); return true; }
+        catch { Busy = false; _operations.Release(); Changed?.Invoke(); throw; }
+    }
+
+    internal Task SetEnabledAsync(bool enabled) => SetEnabledAsync(enabled, false, CancellationToken.None);
+
+    private async Task SetEnabledAsync(bool enabled, bool loadInBackground, CancellationToken loadCancellation)
+    {
+        if (!enabled) CancelStartLoad();
+        if (!await EnterAsync()) throw new InvalidOperationException(Loc.T("Finish or cancel the current model operation first."));
         Busy = true; Changed?.Invoke();
         try
         {
@@ -180,14 +207,23 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
                 Feedback = Loc.T("Choose a downloaded model or download one below.");
                 return;
             }
-            // An activation failure keeps the package available for download/retry; a policy refusal after the
-            // load already released the engine and recorded its reason. An enforced model is never saved as the
-            // user's choice.
-            try { await ActivateCoreAsync(selected, CancellationToken.None, persistSelection: policy.Enforced is null); }
-            catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException) { }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { Error = Loc.T("Could not load model: {0}", ex.Message); }
+            // An enforced model is never saved as the user's choice.
+            var load = LoadSelectedAsync(selected, persistSelection: policy.Enforced is null, loadCancellation);
+            if (loadInBackground) StartLoad = load;
+            else await load;
         }
         finally { Busy = false; _operations.Release(); Changed?.Invoke(); }
+    }
+
+    // An activation failure keeps the package available for download/retry; a policy refusal after the
+    // load already released the engine and recorded its reason.
+    private async Task LoadSelectedAsync(string modelId, bool persistSelection, CancellationToken ct)
+    {
+        try { await ActivateCoreAsync(modelId, ct, persistSelection); }
+        catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Error = Loc.T("Could not load model: {0}", ex.Message); }
+        Changed?.Invoke();
     }
 
     /// <summary>Why machine policy refuses this package as a whole, or null; the engine never loads while refused.</summary>
@@ -214,10 +250,12 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
                 return false;
             }
             CancelDownload();
+            CancelStartLoad();
             await _operations.WaitAsync();
             Busy = true; Changed?.Invoke();
             try
             {
+                await StartLoad;
                 ObjectDisposedException.ThrowIf(_disposed, this);
                 // Judged again under the gate: a policy that relaxed during the wait keeps the engine loaded.
                 if (PackageRefusal?.Invoke() is not { } refusedNow) return false;
@@ -236,7 +274,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
 
     internal async Task ActivateAsync(string modelId, CancellationToken ct = default, bool persistSelection = true)
     {
-        if (!await _operations.WaitAsync(0, ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
+        if (!await EnterAsync(ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
         Busy = true; Error = null; Feedback = null; Changed?.Invoke();
         try { ObjectDisposedException.ThrowIf(_disposed, this); await ActivateCoreAsync(modelId, ct, persistSelection); }
         catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException) { throw; }
@@ -250,7 +288,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
     {
         if (!AccelerationChoices.Contains(preference)) throw new ArgumentOutOfRangeException(nameof(preference));
         if (Acceleration == preference) return;
-        if (!await _operations.WaitAsync(0, ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
+        if (!await EnterAsync(ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
         Busy = true; Error = null;
         Feedback = preference switch
         {
@@ -360,7 +398,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
 
     internal async Task<string?> UnloadAsync(CancellationToken ct)
     {
-        if (!await _operations.WaitAsync(0, ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
+        if (!await EnterAsync(ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
         Busy = true; Error = null; Changed?.Invoke();
         try
         {
@@ -383,6 +421,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         Busy = true;
         try
         {
+            await StartLoad;
             if (activeModel is not null) await ActivateCoreAsync(activeModel, CancellationToken.None, persistSelection: false);
             else
             {
@@ -433,7 +472,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
 
     internal async Task DownloadAsync(string modelId, CancellationToken ct = default, bool propagateErrors = false)
     {
-        if (!await _operations.WaitAsync(0, ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
+        if (!await EnterAsync(ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
         _download = cancellation;
         Busy = true; Progress = 0; Error = null; Feedback = null;
@@ -465,7 +504,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
 
     internal async Task RemoveAsync(string modelId, long expectedGeneration, CancellationToken ct)
     {
-        if (!await _operations.WaitAsync(0, ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
+        if (!await EnterAsync(ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
         Busy = true; Error = null; Feedback = null;
         try
         {
@@ -564,8 +603,9 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
     {
         _disposed = true;
         CancelDownload();
+        CancelStartLoad();
         await _operations.WaitAsync();
-        try { await ReleaseAsync(); }
+        try { await StartLoad; await ReleaseAsync(); }
         finally { _operations.Release(); }
     }
 }
