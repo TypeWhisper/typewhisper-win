@@ -49,6 +49,21 @@ public sealed class ModelTextsTests : IDisposable
         Assert.False(ModelTexts.Downloads(null, null, "llm", "e4b-q8"));
     }
 
+    [Fact]
+    public async Task ARemovalStopsWhenItIsCanceled()
+    {
+        var removal = new ModelRemoval();
+        var deleted = false;
+        removal.Cancel();
+        var running = removal.RunAsync(async ct => { await Task.Delay(TimeSpan.FromSeconds(5), ct); deleted = true; });
+        removal.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running);
+        Assert.False(deleted);
+        // The next one starts afresh.
+        await removal.RunAsync(ct => { deleted = !ct.IsCancellationRequested; return Task.CompletedTask; });
+        Assert.True(deleted);
+    }
+
     [Theory]
     [InlineData(ContentLocality.Local, "", "TypeWhisper understands you with Canary on this PC and detects the language.")]
     [InlineData(ContentLocality.Local, "German", "TypeWhisper understands you with Canary on this PC in German.")]

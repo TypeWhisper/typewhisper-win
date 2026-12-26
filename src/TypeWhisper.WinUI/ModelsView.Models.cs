@@ -21,6 +21,7 @@ internal sealed partial class ModelsView
     // The row whose model is just being loaded or removed for the user.
     private (string Key, ModelState State)? _working;
     private bool _canceled;
+    private readonly ModelRemoval _removal = new();
 
     // Speech -----------------------------------------------------------------------------------
 
@@ -349,7 +350,8 @@ internal sealed partial class ModelsView
         Refresh();
         try
         {
-            if (!entry.Facts.Speech) await _session.LocalLlmDownload.CancelAndDrainAsync();
+            if (!entry.Facts.Speech && entry.State == ModelState.Removing) _removal.Cancel();
+            else if (!entry.Facts.Speech) await _session.LocalLlmDownload.CancelAndDrainAsync();
             else if (entry.ProviderId == "local" && entry.State == ModelState.Downloading) _session.Models.CancelDownload();
             else await _session.CancelRegistryModelDownloadAsync();
         }
@@ -366,11 +368,26 @@ internal sealed partial class ModelsView
                 : Loc.T("Its files are deleted from this PC. You can download it again later."), Loc.T("Remove model"), destructive: true) || !IsLoaded || !CanStart) return;
         await RunAsync(entry.Key, ModelState.Removing, async () =>
         {
-            if (!entry.Facts.Speech) { await _session.PluginRuntime.RemoveLocalLlmModelAsync(entry.PluginId, modelId); return null; }
+            if (!entry.Facts.Speech) return await RemoveTextAsync(entry.PluginId, modelId);
             if (entry.ProviderId == "local") return await _session.RemoveLocalModelAsync(modelId, generation);
             var model = _session.PluginRuntime.TranscriptionProviders.Where(provider => provider.PluginId == entry.PluginId).SelectMany(provider => provider.ModelStates).FirstOrDefault(model => model.ModelId == modelId);
             return model is null ? null : await _session.RemoveRegistryModelAsync(model);
         });
+    }
+
+    private async Task<string?> RemoveTextAsync(string pluginId, string modelId)
+    {
+        // A recording needs the plugin more than the removal does.
+        _session.RecordingStarting += _removal.Cancel;
+        try { await _removal.RunAsync(ct => _session.PluginRuntime.RemoveLocalLlmModelAsync(pluginId, modelId, ct)); return null; }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+        {
+            AppDiagnostics.WriteFailure("models.text.remove-failed", ex);
+            // It failed instead of stopping, and the user should know that some files may be gone.
+            _canceled = false;
+            return Loc.T("The model could not be removed. Refresh model status; some files may have been removed.");
+        }
+        finally { _session.RecordingStarting -= _removal.Cancel; }
     }
 
     // Words of the sentences ---------------------------------------------------------------------
