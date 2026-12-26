@@ -93,11 +93,12 @@ internal sealed partial class LocalDictationSession
             if (Models.Enabled && ProviderPolicy.PluginRefusal(LocalTranscriptionPlugin.PluginId) is not null) Models.CancelDownload();
             // Downloads that passed their check before the policy turned them off stop here; the runtime cancels its
             // own downloads in its pass.
+            Models.ApplyDownloadRule();
             if (ModelDownloadRefusal() is not null)
             {
-                Models.CancelDownload();
                 ModelDownloadsRefused?.Invoke();
                 await LocalLlmDownload.CancelAndDrainAsync();
+                await CtcVocabulary.StopRefusedDownloadAsync();
             }
             // An installation in progress that the policy refuses now is cancelled, hook included.
             Packages.Store.ReapplyPolicy();

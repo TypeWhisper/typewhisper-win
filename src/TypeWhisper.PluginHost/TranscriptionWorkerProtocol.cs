@@ -1,6 +1,10 @@
 using System.Buffers.Binary;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TypeWhisper.Core;
+using TypeWhisper.Core.Models;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Models;
 
@@ -12,6 +16,8 @@ namespace TypeWhisper.PluginHost;
 internal static class TranscriptionWorkerProtocol
 {
     internal const int Version = 1;
+    internal const string ModelDownloadRefused = "model-download-refused";
+    internal const string ConnectionFailed = "connection";
     // Responses carry the full result, including segments and token timings of long files, in the header.
     private const int MaximumHeaderBytes = 64 << 20;
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -58,6 +64,7 @@ internal static class TranscriptionWorkerProtocol
     // shows the message and some callers distinguish unsupported requests from failures.
     internal static TranscriptionWorkerError ToError(Exception exception)
     {
+        if (IsConnectionFailure(exception)) return new(ConnectionFailed, exception.Message) { HttpStatus = (int?)(exception as HttpRequestException)?.StatusCode };
         if (exception is OperationCanceledException) return new("canceled", exception.Message);
         if (AppControlBlock.Find(exception) is { } blocked) return new("app-control", Detail(blocked));
         if (MissingVisualCppRuntime.Find(exception) is { } failed) return new("missing-vc-runtime", Detail(failed));
@@ -73,11 +80,17 @@ internal static class TranscriptionWorkerProtocol
     {
         "app-control" => "Windows App Control blocked a native file: " + error.Message,
         "missing-vc-runtime" => "The Visual C++ runtime is missing: " + error.Message,
+        ConnectionFailed => "A download failed: " + error.Message,
         _ => null
     };
 
+    // HttpClient reports its own time limit as a cancellation.
+    private static bool IsConnectionFailure(Exception exception) => exception is HttpRequestException or SocketException or HttpIOException
+        or IOException { InnerException: SocketException } or OperationCanceledException { InnerException: TimeoutException };
+
     private static string KindOf(Exception exception) => exception switch
     {
+        ManagedPolicyDeniedException => ModelDownloadRefused,
         NotSupportedException => "not-supported",
         ArgumentException => "argument",
         FileNotFoundException or DirectoryNotFoundException => "file-not-found",
@@ -98,6 +111,13 @@ internal static class TranscriptionWorkerProtocol
         "unauthorized" => new UnauthorizedAccessException(error.Message),
         "io" => new IOException(error.Message),
         "timeout" => new TimeoutException(error.Message),
+        // Windows and .NET word these in English and for developers; the log keeps their text.
+        ConnectionFailed => new HttpRequestException(error.HttpStatus is { } status
+            ? Loc.T("The server answered with an error (HTTP {0}). Try again later.", status)
+            : Loc.T("The server could not be reached. Check your internet connection and try again."),
+            new InvalidOperationException(error.Message), (HttpStatusCode?)error.HttpStatus),
+        // The only rule a worker is told about is the one for downloads.
+        ModelDownloadRefused => new ManagedPolicyDeniedException("model-download", error.Message),
         // The plugin's text names the file for the log; the user is told why Windows did not load it.
         "app-control" => new AppControlBlockedException(AppControlBlock.Message, new InvalidOperationException(error.Message)),
         "missing-vc-runtime" => new MissingVisualCppRuntimeException(new InvalidOperationException(error.Message)),
@@ -165,6 +185,10 @@ internal sealed record TranscriptionWorkerMessage
     public string? AudioFormat { get; init; }
     /// <summary>In a transcription request: <see cref="TranscriptionWorkerPurposes.Dictation"/> for a dictation, otherwise null.</summary>
     public string? Purpose { get; init; }
+    /// <summary>In a load or transcription request: why the engine may not download files, or null when it may.</summary>
+    public string? ModelDownloadRefusal { get; init; }
+    /// <summary>The host's own mark for a load that may take as long as a large download. Nothing else waits for it.</summary>
+    [JsonIgnore] public bool InBackground { get; init; }
     public TranscriptionWorkerResult? Result { get; init; }
     public TranscriptionWorkerError? Error { get; init; }
     public TranscriptionWorkerState? State { get; init; }
@@ -174,7 +198,11 @@ internal sealed record TranscriptionWorkerMessage
     public TimeSpan? HeartbeatInterval { get; init; }
 }
 
-internal sealed record TranscriptionWorkerError(string Kind, string Message);
+internal sealed record TranscriptionWorkerError(string Kind, string Message)
+{
+    /// <summary>What the server answered when a download failed; null when it could not be reached.</summary>
+    public int? HttpStatus { get; init; }
+}
 
 /// <summary>The worker engine's own view after each command, so the host can report what actually ran.</summary>
 internal sealed record TranscriptionWorkerState(string? SelectedModelId, string? LoadedModelId,

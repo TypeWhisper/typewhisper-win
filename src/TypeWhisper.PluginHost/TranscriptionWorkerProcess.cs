@@ -67,7 +67,8 @@ internal sealed record TranscriptionWorkerLaunch(string ExecutablePath, IReadOnl
                 throw new ArgumentOutOfRangeException(nameof(RequestTimeout));
             return configured;
         }
-        if (request.Command == TranscriptionWorkerCommands.Load) return TimeSpan.FromMinutes(10);
+        // 705 MB take three hours at 0.5 Mbit/s. A server that stops sending ends the download long before.
+        if (request.Command == TranscriptionWorkerCommands.Load) return request.InBackground ? TimeSpan.FromHours(3) : TimeSpan.FromMinutes(10);
         if (request.Command != TranscriptionWorkerCommands.Transcribe) return TimeSpan.FromMinutes(1);
         // PCM transport is 16 kHz mono float32; the WAV path normally uses PCM16.
         // Counting WAV headers as audio only increases the budget slightly.
