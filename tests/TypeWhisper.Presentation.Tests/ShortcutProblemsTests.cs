@@ -193,8 +193,11 @@ public sealed class ShortcutProblemsTests : IDisposable
         var settings = new PersistedShortcut(_path, backend, _ => null, "Recording shortcuts");
         settings.Initialize();
         backend.Elsewhere.Clear();
-        using (File.Open(_path, FileMode.Open, FileAccess.Read, FileShare.Read)) Assert.NotNull(settings.Save("F7,F9"));
-        Assert.Equal(("F8", "F7,F8", "F7,F8"), (settings.Value, settings.Saved, File.ReadAllText(_path)));
+        // A folder in place of the file makes saving fail on every system.
+        File.Delete(_path); Directory.CreateDirectory(_path);
+        try { Assert.NotNull(settings.Save("F7,F9")); }
+        finally { Directory.Delete(_path); }
+        Assert.Equal(("F8", "F7,F8"), (settings.Value, settings.Saved));
         Assert.Equal("F7", Assert.Single(settings.Refused).Chord);
     }
 
