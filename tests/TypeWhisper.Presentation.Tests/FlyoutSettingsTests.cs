@@ -22,6 +22,8 @@ public sealed class FlyoutSettingsTests : IDisposable
     [InlineData("Shortcuts", "RecorderToggleHotkeys", (int)FlyoutSettingKind.Shortcut)]
     // Everything else only opens the large window, also what stands on the same pages.
     [InlineData("Shortcuts", "", null)]
+    [InlineData("Shortcuts", "Mode", null)]
+    [InlineData("Shortcuts", "CancellationBehavior", null)]
     [InlineData("Models", "", null)]
     [InlineData("Appearance", "LiveTextToggle", null)]
     [InlineData("General", "UiLanguage", null)]
@@ -38,13 +40,75 @@ public sealed class FlyoutSettingsTests : IDisposable
     [InlineData("SettingsCatalog.Fields.cs", "new(\"Models\", \"DefaultTextModel\"")]
     public void TheSearchStillKnowsTheseSettings(string file, string entry) => Assert.Contains(entry, Source(file), StringComparison.Ordinal);
 
-    [Fact]
-    public void ASettingIsFoundByTheWordPeopleUseForIt()
+    // Enter opens the first hit, so it has to be the one that people mean and can change right there.
+    [Theory]
+    [InlineData("en", "Display", "Display while dictating|Set up the display")]
+    [InlineData("de", "Anzeige", "Anzeige beim Diktieren|Anzeige einrichten")]
+    [InlineData("de", "Display", "Anzeige beim Diktieren")]
+    [InlineData("en", "Model", "Dictation model|Unload idle models|All models")]
+    [InlineData("de", "Modell", "Diktatmodell|Inaktive Modelle entladen|Alle Modelle")]
+    [InlineData("en", "Shortcut", "Main dictation|Cancel processing|Push to talk|Toggle recording|Hold to record|Recent transcriptions")]
+    [InlineData("de", "Kürzel", "Hauptdiktat|Verarbeitung abbrechen|Push-to-Talk|Aufnahme umschalten|Zum Aufnehmen halten|Letzte Transkriptionen")]
+    [InlineData("en", "Autostart", "Start with Windows")]
+    [InlineData("de", "Autostart", "Mit Windows starten")]
+    // The page of the large window calls the display while dictating by another name.
+    [InlineData("en", "Style", "Display while dictating")]
+    [InlineData("de", "Stil", "Anzeige beim Diktieren")]
+    // A name that fits better comes before the order of the page.
+    [InlineData("en", "Recording", "Toggle recording|Cancel processing")]
+    [InlineData("en", "Workflow", "Workflow palette|Cancel processing")]
+    public void WhatTheSmallWindowChangesComesFirst(string language, string query, string first)
     {
-        Loc.Use("de");
-        Assert.Contains("Autostart", FlyoutSettings.Words(FlyoutSettingKind.Autostart), StringComparison.Ordinal);
-        Assert.Contains("Anzeige beim Diktieren", FlyoutSettings.Words(FlyoutSettingKind.DictationView), StringComparison.Ordinal);
-        Assert.Equal("", FlyoutSettings.Words(null));
+        var found = Find(language, query);
+        var names = first.Split('|');
+        Assert.Equal(names, found.Take(names.Length).Select(entry => entry.Label));
+        Assert.InRange(found.Count, names.Length, FlyoutSettings.Shown);
+    }
+
+    [Theory]
+    [InlineData("en", "All shortcuts", "Shortcuts", "Main dictation")]
+    [InlineData("en", "  all   shortcuts ", "Shortcuts", "Main dictation")]
+    [InlineData("de", "Alle Tastenkürzel", "Shortcuts", "Hauptdiktat")]
+    // The page and the shortcut have the same name. The page stays first.
+    [InlineData("en", "Recorder", "Recorder", "Recorder")]
+    public void AnotherSettingWithExactlyThisNameStaysFirst(string language, string query, string page, string second)
+    {
+        var found = Find(language, query);
+        Assert.Equal((page, ""), (found[0].Category, found[0].Key));
+        Assert.Equal(second, found[1].Label);
+        Assert.Equal(FlyoutSettingKind.Shortcut, FlyoutSettings.KindOf(found[1].Category, found[1].Key));
+    }
+
+    [Theory]
+    [InlineData("en", "Display")]
+    [InlineData("en", "Model")]
+    [InlineData("de", "Anzeige")]
+    [InlineData("de", "Modell")]
+    [InlineData("de", "Audio")]
+    public void TheOtherSettingsKeepTheOrderOfTheLargeWindow(string language, string query)
+    {
+        var found = Find(language, query);
+        static bool OpensLarge(SettingSearchEntry entry) => FlyoutSettings.KindOf(entry.Category, entry.Key) is null or FlyoutSettingKind.TextModel;
+        var others = found.Where(OpensLarge).ToArray();
+        Assert.NotEmpty(others);
+        Assert.Equal(SettingsSearchIndex.Find(Entries(language), query).Where(OpensLarge).Take(others.Length), others);
+        Assert.Equal(found.Count - others.Length, found.TakeWhile(entry => !OpensLarge(entry)).Count());
+    }
+
+    [Theory]
+    [InlineData("en", "")]
+    [InlineData("en", "  ")]
+    [InlineData("en", "nothing is called this")]
+    public void NothingIsFoundWithoutAMatch(string language, string query) => Assert.Empty(Find(language, query));
+
+    private static IReadOnlyList<SettingSearchEntry> Find(string language, string query) => FlyoutSettings.Find(Entries(language), query);
+
+    // The names of some settings are read once. The other tests expect them in English, so they are translated here.
+    private static SettingSearchEntry[] Entries(string language)
+    {
+        _ = SettingsCatalog.SearchEntries.Count();
+        Loc.Use(language);
+        return [.. SettingsCatalog.SearchEntries.Select(entry => entry with { Label = Loc.T(entry.Label), Description = Loc.T(entry.Description) })];
     }
 
     [Theory]

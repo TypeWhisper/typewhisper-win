@@ -47,7 +47,7 @@ internal sealed class FlyoutServices
 internal sealed partial class FlyoutWindow : Window
 {
     internal const double LogicalWidth = 456, LogicalHeight = 668;
-    private const int ShownDictations = 20, FoundDictations = 12, FoundSettings = 6;
+    private const int ShownDictations = 20, FoundDictations = 12;
     private readonly FlyoutServices _services;
     private readonly Grid _root = new();
     private readonly TextBox _search = new() { IsSpellCheckEnabled = false };
@@ -303,8 +303,8 @@ internal sealed partial class FlyoutWindow : Window
             foreach (var command in commands) Add(new FlyoutRow(command.Icon, command.Title, "", () => { Hide(); command.Run(); }));
             if (records.Count > 0) Heading(Loc.T("Dictations"));
             foreach (var record in records) Add(DictationRow(record, now));
-            var settings = _services.FindSettings(query).Take(FoundSettings).ToArray();
-            if (settings.Length > 0) Heading(Loc.T("Settings"));
+            var settings = _services.FindSettings(query);
+            if (settings.Count > 0) Heading(Loc.T("Settings"));
             foreach (var entry in settings) Add(SettingRow(entry));
         }
         if (_items.Count == 0)

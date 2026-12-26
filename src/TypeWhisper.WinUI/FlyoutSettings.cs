@@ -42,16 +42,35 @@ internal static class FlyoutSettings
         ("Models", "DefaultTextModel") => FlyoutSettingKind.TextModel,
         ("Appearance", SettingsPlaces.DisplayStyle) => FlyoutSettingKind.DictationView,
         (SettingsPlaces.Start, "AutostartEnabled") => FlyoutSettingKind.Autostart,
-        ("Shortcuts", { Length: > 0 }) => FlyoutSettingKind.Shortcut,
+        ("Shortcuts", var shortcut) when shortcut.Contains("Hotkey", StringComparison.Ordinal) => FlyoutSettingKind.Shortcut,
         _ => null
     };
 
-    /// <summary>More words people look for a setting with, in the language of the app.</summary>
-    internal static string Words(FlyoutSettingKind? kind) => kind switch
+    /// <summary>How many settings the list of the search shows.</summary>
+    internal const int Shown = 6;
+
+    /// <summary>
+    /// The settings for the list of the search. One with exactly this name comes first, then the ones the small window
+    /// changes itself in the order of their page, then the others in the order of the large window.
+    /// </summary>
+    internal static IReadOnlyList<SettingSearchEntry> Find(IEnumerable<SettingSearchEntry> entries, string query)
     {
-        FlyoutSettingKind.DictationView => Loc.T("display while dictating"),
-        FlyoutSettingKind.Autostart => Loc.T("autostart startup"),
-        _ => ""
+        var name = string.Join(' ', query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var all = entries.Select(Named).ToList();
+        int Match(SettingSearchEntry entry) => SettingsSearchIndex.Match(entry, name);
+        bool Here(SettingSearchEntry entry) => Match(entry) < SettingsSearchIndex.Exact && KindOf(entry.Category, entry.Key) is not (null or FlyoutSettingKind.TextModel);
+        return [.. SettingsSearchIndex.Find(all, query)
+            .OrderBy(entry => Match(entry) == SettingsSearchIndex.Exact ? 0 : Here(entry) ? 1 : 2)
+            .ThenByDescending(entry => Here(entry) ? Match(entry) : 0)
+            .ThenBy(entry => Here(entry) ? all.IndexOf(entry) : 0).Take(Shown)];
+    }
+
+    // The setting by the name it has without its page around it, and with more words people look for it with.
+    private static SettingSearchEntry Named(SettingSearchEntry entry) => KindOf(entry.Category, entry.Key) switch
+    {
+        FlyoutSettingKind.DictationView => entry with { Label = Loc.T("Display while dictating"), Keywords = $"{entry.Keywords} display {entry.Label}" },
+        FlyoutSettingKind.Autostart => entry with { Keywords = entry.Keywords + " " + Loc.T("autostart startup") },
+        _ => entry
     };
 
     /// <summary>

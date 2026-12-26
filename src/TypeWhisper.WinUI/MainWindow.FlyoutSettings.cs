@@ -11,8 +11,7 @@ public sealed partial class MainWindow
     // Asked once for every time the window opens.
     private Task? _flyoutStartupRead;
 
-    private static IReadOnlyList<SettingSearchEntry> FindFlyoutSettings(string query) => SettingsSearchIndex.Find(SettingsWindow.SearchEntries.Select(entry =>
-        FlyoutSettings.Words(FlyoutSettings.KindOf(entry.Category, entry.Key)) is { Length: > 0 } words ? entry with { Keywords = entry.Keywords + " " + words } : entry), query);
+    private static IReadOnlyList<SettingSearchEntry> FindFlyoutSettings(string query) => FlyoutSettings.Find(SettingsWindow.SearchEntries, query);
 
     private FlyoutSetting? FlyoutSettingOf(SettingSearchEntry entry) => FlyoutSettings.KindOf(entry.Category, entry.Key) switch
     {
