@@ -73,6 +73,20 @@ public sealed class HistoryAudioStore
         }
     }
 
+    /// <summary>Whether every named copy is still owned and present. Its content was checked when it was stored.</summary>
+    internal bool Holds(IEnumerable<string> names)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                var index = ReadIndex();
+                return names.All(name => index.Owned.ContainsKey(name) && File.Exists(SafePath(name)));
+            }
+            catch (Exception ex) when (Recoverable(ex)) { return false; }
+        }
+    }
+
     internal bool MarkDeletion(IEnumerable<string?> names)
     {
         lock (_gate)
