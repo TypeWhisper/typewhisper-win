@@ -3520,5 +3520,14 @@
   "Time saved": "Gesparte Zeit",
   "Press {0} in any app to begin.": "Drücke {0} in einer beliebigen App, um zu beginnen.",
   "Show less": "Weniger anzeigen",
-  "{0} min": "{0} Min."
+  "{0} min": "{0} Min.",
+  "Authenticated Provider CLIs": "KI-Kommandozeilenprogramme",
+  "File Memory": "Gedächtnis",
+  "Filler Words": "Füllwörter",
+  "Games": "Spiele",
+  "Local LLM": "Lokales Sprachmodell",
+  "NVIDIA Nemotron Diarization": "NVIDIA Nemotron Sprechererkennung",
+  "OpenAI Compatible": "OpenAI-kompatibel",
+  "Script Runner": "Eigene Skripte",
+  "{0} (Local)": "{0} (lokal)"
 }

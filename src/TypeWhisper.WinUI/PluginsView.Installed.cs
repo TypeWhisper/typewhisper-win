@@ -58,7 +58,7 @@ public sealed partial class PluginsView
     private void RefreshInstalled()
     {
         if (!_listsPlugins || !_inventoryLoaded) return;
-        var plugins = _plugins.Where(plugin => plugin.Title.Contains(_query, StringComparison.CurrentCultureIgnoreCase) || plugin.Description.Contains(_query, StringComparison.CurrentCultureIgnoreCase)).OrderBy(plugin => plugin.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        var plugins = _plugins.Where(plugin => plugin.Matches(_query)).OrderBy(plugin => plugin.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
         // The rows stay while only what they say changes, so a click or the focus is never lost.
         var order = plugins.Select(plugin => plugin.Id + "\t" + plugin.Title).ToArray();
         if (!order.SequenceEqual(_installedOrder) || InstalledList.Children.Count == 0)

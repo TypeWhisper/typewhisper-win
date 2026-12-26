@@ -99,10 +99,10 @@ public sealed partial class PluginsView : UserControl
             var locality = TypeWhisper.PluginHost.PluginLocalityMap.ToContentLocality(manifest?.ResolvedLocality ?? TypeWhisper.PluginSDK.Models.PluginLocality.Unknown);
             var refusal = manifest is null ? null
                 : TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current).PackageRefusal(manifest.Id, locality, manifest.ResolvedCategories);
-            _plugins.Add(new(package.Directory, manifest?.Name ?? Path.GetFileName(package.Directory), manifest is null ? Loc.T("An installed plugin package could not be read.") : PluginTexts.Description(manifest.Id, manifest.Description),
+            _plugins.Add(new(package.Directory, manifest is null ? Path.GetFileName(package.Directory) : PluginTexts.Name(manifest.Id, manifest.Name), manifest is null ? Loc.T("An installed plugin package could not be read.") : PluginTexts.Description(manifest.Id, manifest.Description),
                 "plugin", "", "", manifest?.Version ?? "Unknown", manifest?.MinHostVersion ?? "0.0.0")
             {
-                Enabled = enabled, RuntimeCanToggle = state.CanToggle && (enabled || refusal is null), Author = manifest?.Author, IsLocal = manifest?.ResolvedLocality == TypeWhisper.PluginSDK.Models.PluginLocality.Local,
+                OwnName = manifest?.Name ?? "", Enabled = enabled, RuntimeCanToggle = state.CanToggle && (enabled || refusal is null), Author = manifest?.Author, IsLocal = manifest?.ResolvedLocality == TypeWhisper.PluginSDK.Models.PluginLocality.Local,
                 Refusal = refusal, Locality = locality, NeedsAttention = enabled && (error is not null || setupRequired),
                 Status = RuntimeUpdateStatus(manifest?.Id) ?? (state.Busy ? Loc.T("Getting ready…") : refusal is not null && !enabled ? Loc.T("Not allowed") : error is not null ? Loc.T("Needs attention") : setupRequired ? Loc.T("Setup required") : enabled ? Loc.T("Ready") : Loc.T("Disabled"))
             });

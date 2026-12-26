@@ -9,7 +9,11 @@ internal enum ModelState { InUse, Ready, Loading, Downloading, Removing, Availab
 /// <param name="Speech">Whether it hears, or writes.</param>
 /// <param name="Size">What the plugin says about the size of the download.</param>
 /// <param name="Model">The model that is chosen, in a row that stands for a whole service.</param>
-internal sealed record ModelFacts(bool Speech, ContentLocality Locality, int Languages = 0, string? Size = null, bool Recommended = false, string? Model = null);
+internal sealed record ModelFacts(bool Speech, ContentLocality Locality, int Languages = 0, string? Size = null, bool Recommended = false, string? Model = null)
+{
+    /// <summary>The name of the language of a model that knows only one, or null while it is unknown.</summary>
+    internal string? Language { get; init; }
+}
 
 /// <summary>A row on the page with the models: one model on this PC, or a service with all of its models.</summary>
 /// <param name="ModelId">The model, or null for a service.</param>
@@ -34,14 +38,25 @@ internal sealed record ModelEntry(string Key, string ProviderId, string PluginId
 /// <summary>What the page with the models says, apart from what the plugins say themselves.</summary>
 internal static partial class ModelTexts
 {
-    /// <summary>The name of a model without how its numbers are stored, such as “(Q4_K_M)”.</summary>
-    internal static string Name(string name) => Stored().Replace(name, "");
+    /// <summary>
+    /// The name of a model without how its numbers are stored, such as “(Q4_K_M)”. A model on this PC also leaves out
+    /// anything else in brackets at the end. For a service that can be a word that matters, such as “(free)”.
+    /// </summary>
+    internal static string Name(string name, bool local) => (local ? Added() : Stored()).Replace(name, "");
 
-    /// <summary>The name of a model among all of its provider. Two that would be called the same keep how their numbers are stored.</summary>
-    internal static string Name(string id, string name, IEnumerable<(string Id, string Name)> all)
+    /// <summary>The name of a model among all of its provider. Two that would be called the same keep what is in brackets.</summary>
+    internal static string Name(string id, string name, bool local, IEnumerable<(string Id, string Name)> all)
     {
-        var shown = Name(name);
-        return all.Any(other => other.Id != id && Name(other.Name) == shown) ? name : shown;
+        var shown = Name(name, local);
+        return all.Any(other => other.Id != id && Name(other.Name, local) == shown) ? name : shown;
+    }
+
+    /// <summary>The name of the language of a model that knows only one, or null for more of them and for a code nobody knows.</summary>
+    internal static string? OnlyLanguage(int count, IReadOnlyList<string> codes)
+    {
+        if (count != 1 || codes is not [var code]) return null;
+        try { return System.Globalization.CultureInfo.GetCultureInfo(code).DisplayName is var name && !name.Equals(code, StringComparison.OrdinalIgnoreCase) ? name : null; }
+        catch (System.Globalization.CultureNotFoundException) { return null; }
     }
 
     /// <summary>Whether the running download is that of this model. Names say nothing here: two models can share one.</summary>
@@ -95,13 +110,16 @@ internal static partial class ModelTexts
     [System.Text.RegularExpressions.GeneratedRegex(@"\s*[(\[]I?Q\d+(_\w+)*[)\]]\s*$")]
     private static partial System.Text.RegularExpressions.Regex Stored();
 
-    /// <summary>The languages, the size and the place of a model, for example "25 languages, 900 MB, on this PC".</summary>
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s+(\([^()]*\)|\[[^\[\]]*\])\s*$")]
+    private static partial System.Text.RegularExpressions.Regex Added();
+
+    /// <summary>The languages, the size and the place of a model, for example "25 languages, 900 MB, on this PC" or "Russian, 216 MB, on this PC".</summary>
     internal static string Detail(ModelFacts facts)
     {
         string?[] parts =
         [
             facts.Model,
-            facts.Languages switch { 0 => null, 1 => Loc.T("one language"), var count => Loc.T("{0} languages", count) },
+            facts.Languages switch { 0 => null, 1 => facts.Language ?? Loc.T("one language"), var count => Loc.T("{0} languages", count) },
             // The size is an estimate everywhere, which needs no sign.
             facts.Size?.TrimStart('~', '≈', ' '),
             facts.Locality switch

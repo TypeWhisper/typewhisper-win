@@ -51,6 +51,25 @@ internal static class PluginTexts
 
     internal static string PlaceIcon(ContentLocality locality) => locality == ContentLocality.Cloud ? "cloud" : "desktop";
 
+    /// <summary>The name of a plugin. One that says what the plugin does is translated, the name of a product is not.</summary>
+    internal static string Name(string id, string own) => id.StartsWith(Prefix, StringComparison.Ordinal) ? Name(own) : own;
+
+    /// <summary>The name of a plugin from the catalog of TypeWhisper.</summary>
+    internal static string Name(string own) => own switch
+    {
+        "Authenticated Provider CLIs" => Loc.T("Authenticated Provider CLIs"),
+        "File Memory" => Loc.T("File Memory"),
+        "Filler Words" => Loc.T("Filler Words"),
+        "Games" => Loc.T("Games"),
+        "Local LLM" => Loc.T("Local LLM"),
+        "NVIDIA Nemotron Diarization" => Loc.T("NVIDIA Nemotron Diarization"),
+        "OpenAI Compatible" => Loc.T("OpenAI Compatible"),
+        "Script Runner" => Loc.T("Script Runner"),
+        _ => own.EndsWith(Local, StringComparison.Ordinal) ? Loc.T("{0} (Local)", own[..^Local.Length]) : own
+    };
+
+    private const string Local = " (Local)";
+
     /// <summary>What the plugin does in one sentence, or its own description when TypeWhisper does not know it.</summary>
     internal static string Description(string id, string? own) => (id.StartsWith(Prefix, StringComparison.Ordinal) ? id[Prefix.Length..] : "") switch
     {

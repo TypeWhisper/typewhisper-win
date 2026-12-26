@@ -81,8 +81,8 @@ public sealed partial class MarketplaceView : UserControl
     // The modules' engines that would run on this PC with Premium.
     private MarketplaceItem[] PremiumItems() => _runtime is null || !OffersPremium ? [] :
         [.. _runtime.ModuleEngines.Where(engine => engine.NeedsPremium).Select(engine => engine.Manifest).Select(manifest =>
-            new MarketplaceItem(new(manifest.Id, manifest.Name, PluginTexts.Description(manifest.Id, manifest.Description), "plugin", PluginTexts.Names(["transcription"]),
-                Loc.T("Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC."), "", ""), "TypeWhisper")
+            new MarketplaceItem(new(manifest.Id, PluginTexts.Name(manifest.Id, manifest.Name), PluginTexts.Description(manifest.Id, manifest.Description), "plugin", PluginTexts.Names(["transcription"]),
+                Loc.T("Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC."), "", "") { OwnName = manifest.Name }, "TypeWhisper")
             { CategoriesIds = ["transcription"], Locality = ContentLocality.Local, Premium = true, ModuleEngine = true, PremiumLocked = true })];
 
     // A Premium engine follows the catalog entries that share the first word of its name, such as the free plugin of
@@ -135,11 +135,11 @@ public sealed partial class MarketplaceView : UserControl
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             _entries = await _runtime.Packages.Catalog.FetchAsync(timeout.Token);
             _runtime.Packages.Updates.AcceptCatalog(_entries);
-            _catalog = _entries.Select(entry => new MarketplaceItem(new(entry.Id, entry.Name, PluginTexts.Description(entry.Id, entry.Description),
+            _catalog = _entries.Select(entry => new MarketplaceItem(new(entry.Id, PluginTexts.Name(entry.Id, entry.Name), PluginTexts.Description(entry.Id, entry.Description),
                 "plugin", PluginTexts.Names(entry.Categories), Loc.T("Plugins run with your Windows user's permissions. Install only publishers you trust."),
-                entry.Version, entry.MinHostVersion), entry.Author)
+                entry.Version, entry.MinHostVersion) { OwnName = entry.Name }, entry.Author)
                 { CategoriesIds = entry.Categories, Locality = PluginLocalityMap.ToContentLocality(entry.ResolvedLocality), Supported = entry.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture),
-                  Premium = entry.RequiresPremium }).ToArray();
+                  Premium = entry.RequiresPremium }).OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
             EmptyTitle.Text = _catalog.Count == 0 ? Loc.T("No plugins published yet") : Loc.T("No matching plugins");
             EmptyDescription.Text = _catalog.Count == 0 ? Loc.T("The catalog is ready. Plugins will appear here when they are published.") : Loc.T("Try another search.");
         }
@@ -164,8 +164,7 @@ public sealed partial class MarketplaceView : UserControl
         var canDownloadPremium = CanDownloadPremium;
         var available = _catalog.Where(item => !_isInstalled(item.Plugin.Id) && (!item.Premium || canDownloadPremium || OffersPremium)).ToArray();
         bool Matches(MarketplaceItem item) => (_categoriesFilter.Length == 0 || item.CategoriesIds.Any(id => PluginTexts.Purpose(id) == _categoriesFilter))
-            && (item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || item.Categories.Contains(query, StringComparison.OrdinalIgnoreCase));
+            && (item.Plugin.Matches(query) || item.Categories.Contains(query, StringComparison.OrdinalIgnoreCase));
         var storageFailed = StorageError is not null;
         var listed = available.Where(Matches)
             .Select(item => item with { Installed = _isInstalled(item.Plugin.Id), Refusal = Refusal(item),

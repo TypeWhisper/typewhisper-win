@@ -25,19 +25,49 @@ public sealed class ModelTextsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Gemma 3 4B (Q4_K_M)", "Gemma 3 4B")]
-    [InlineData("Qwen (IQ3_XS)", "Qwen")]
-    [InlineData("GigaAM v3 (Russian, with punctuation)", "GigaAM v3 (Russian, with punctuation)")]
-    [InlineData("Canary 180M Flash", "Canary 180M Flash")]
-    public void ANameLeavesOutHowTheNumbersAreStored(string name, string shown) => Assert.Equal(shown, ModelTexts.Name(name));
+    [InlineData("en", "Russian, 216 MB, on this PC")]
+    [InlineData("de", "Russisch, 216 MB, auf diesem PC")]
+    public void AModelForOneLanguageSaysWhichOne(string language, string line)
+    {
+        Loc.Use(language);
+        Assert.Equal(line, ModelTexts.Detail(new(true, ContentLocality.Local, 1, "~216 MB") { Language = ModelTexts.OnlyLanguage(1, ["ru"]) }));
+    }
+
+    [Fact]
+    public void OnlyAKnownSingleLanguageIsNamed()
+    {
+        Assert.Null(ModelTexts.OnlyLanguage(2, ["ru", "en"]));
+        // What the plugin counts and what it lists do not fit together.
+        Assert.Null(ModelTexts.OnlyLanguage(1, ["ru", "en"]));
+        Assert.Null(ModelTexts.OnlyLanguage(25, ["ru"]));
+        Assert.Null(ModelTexts.OnlyLanguage(1, []));
+        Assert.Null(ModelTexts.OnlyLanguage(1, ["multi"]));
+        Assert.Null(ModelTexts.OnlyLanguage(1, ["not a language"]));
+    }
+
+    [Theory]
+    [InlineData("Gemma 3 4B (Q4_K_M)", "Gemma 3 4B", "Gemma 3 4B")]
+    [InlineData("Qwen (IQ3_XS)", "Qwen", "Qwen")]
+    [InlineData("GigaAM v3 (Russian, with punctuation)", "GigaAM v3", "GigaAM v3 (Russian, with punctuation)")]
+    [InlineData("Gemma 4 26B-A4B (Q4_K_M, MoE)", "Gemma 4 26B-A4B", "Gemma 4 26B-A4B (Q4_K_M, MoE)")]
+    [InlineData("Llama 4 [free]", "Llama 4", "Llama 4 [free]")]
+    [InlineData("Llama (2) 7B", "Llama (2) 7B", "Llama (2) 7B")]
+    [InlineData("(Test)", "(Test)", "(Test)")]
+    [InlineData("Canary 180M Flash", "Canary 180M Flash", "Canary 180M Flash")]
+    public void ANameLeavesOutWhatIsInBrackets(string name, string local, string service)
+    {
+        Assert.Equal(local, ModelTexts.Name(name, true));
+        Assert.Equal(service, ModelTexts.Name(name, false));
+    }
 
     [Fact]
     public void TwoModelsThatWouldBeCalledTheSameKeepHowTheirNumbersAreStored()
     {
         (string Id, string Name)[] all = [("e4b-q4", "Gemma 4 E4B (Q4_K_M)"), ("e4b-q8", "Gemma 4 E4B (Q8_0)"), ("e2b-q4", "Gemma 4 E2B (Q4_K_M)")];
-        Assert.Equal(["Gemma 4 E4B (Q4_K_M)", "Gemma 4 E4B (Q8_0)", "Gemma 4 E2B"], all.Select(model => ModelTexts.Name(model.Id, model.Name, all)));
+        Assert.Equal(["Gemma 4 E4B (Q4_K_M)", "Gemma 4 E4B (Q8_0)", "Gemma 4 E2B"], all.Select(model => ModelTexts.Name(model.Id, model.Name, true, all)));
         // The same model from two sources is no other one.
-        Assert.Equal("Gemma 4 E2B", ModelTexts.Name("e2b-q4", "Gemma 4 E2B (Q4_K_M)", [("e2b-q4", "Gemma 4 E2B")]));
+        Assert.Equal("Gemma 4 E2B", ModelTexts.Name("e2b-q4", "Gemma 4 E2B (Q4_K_M)", true, [("e2b-q4", "Gemma 4 E2B")]));
+        Assert.Equal("GigaAM v3 (Russian, with punctuation)", ModelTexts.Name("rnnt", "GigaAM v3 (Russian, with punctuation)", true, [("ctc", "GigaAM v3 (Russian)")]));
     }
 
     [Fact]
