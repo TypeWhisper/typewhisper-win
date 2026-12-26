@@ -5,8 +5,10 @@
   xmlns:uap2="http://schemas.microsoft.com/appx/manifest/uap/windows10/2"
   xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:uap7="http://schemas.microsoft.com/appx/manifest/uap/windows10/7"
+  xmlns:uap8="http://schemas.microsoft.com/appx/manifest/uap/windows10/8"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap2 uap3 uap5 rescap">
+  IgnorableNamespaces="uap uap2 uap3 uap5 uap7 uap8 rescap">
 
   <Identity
     Name="__IDENTITY_NAME__"
@@ -51,6 +53,9 @@
           Square310x310Logo="Assets\Square310x310Logo.png"
           Wide310x150Logo="Assets\Wide310x150Logo.png" />
       </uap:VisualElements>
+      <uap7:Properties>
+        <uap8:ActiveCodePage>UTF-8</uap8:ActiveCodePage>
+      </uap7:Properties>
       <Extensions>
         <uap5:Extension
           Category="windows.startupTask"
