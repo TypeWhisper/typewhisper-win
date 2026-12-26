@@ -789,7 +789,7 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
         }
     }
 
-    private async Task RetryAsync(Func<Task> action, int maxRetries, CancellationToken ct,
+    internal async Task RetryAsync(Func<Task> action, int maxRetries, CancellationToken ct,
         Action<int, Exception>? onRetry = null)
     {
         for (var attempt = 0; ; attempt++)
@@ -809,8 +809,10 @@ public sealed partial class GraniteSpeechPlugin : ITypeWhisperPlugin, IPcmTransc
         }
     }
 
-    private static bool IsTransient(Exception ex) => ex is HttpRequestException
-        or TimeoutException
-        or IOException
-        || (ex is InvalidOperationException ioe && ioe.Message.Contains("failed (exit"));
+    // A stalled download has already waited a minute for data. Trying it again would keep the user waiting twice more.
+    private static bool IsTransient(Exception ex) => ex is not IOException { InnerException: TimeoutException }
+        && (ex is HttpRequestException
+            or TimeoutException
+            or IOException
+            || (ex is InvalidOperationException ioe && ioe.Message.Contains("failed (exit")));
 }
