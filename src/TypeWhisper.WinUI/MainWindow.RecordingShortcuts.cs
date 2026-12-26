@@ -55,7 +55,7 @@ public sealed partial class MainWindow
                 registration, value => ValidateRecordingShortcut(key, value), Loc.T("Recording shortcuts"));
             _recordingShortcuts.Add(key, (registration, settings));
             var error = settings.Initialize();
-            if (ShortcutLoaded(key, settings.Value, settings.Saved, error, registration.Taken) is { } problem) ShowActivationNotice(problem.Reason);
+            if (ShortcutLoaded(key, settings.Value, settings.Saved, settings.Refused, error) is { } problem) ShowActivationNotice(problem.Reason);
         }
         // A dictation can already run while the app starts.
         UpdateDictationHooks();
@@ -74,7 +74,7 @@ public sealed partial class MainWindow
         if (_dictationInput?.IsRecordingOrStarting == true) return Loc.T("Finish recording before changing its shortcut.");
         if (!_recordingShortcuts.TryGetValue(key, out var entry)) return Loc.T("Wait for shortcut initialization to finish.");
         var error = entry.Settings.Save(WorkflowShortcutCatalog.Canonical(value));
-        ShortcutChanged(key, entry.Settings.Value, error);
+        ShortcutChanged(key, entry.Settings.Value, entry.Settings.Saved, entry.Settings.Refused, error);
         // A hook installed now, while the last dictation is still processed, would run before the Esc/Enter hook.
         UpdateDictationHooks();
         return error;

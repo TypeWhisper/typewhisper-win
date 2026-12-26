@@ -332,7 +332,7 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
         .Where(key => key is not (0x10 or 0x11 or 0x12) && (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0);
 
     /// <summary>The shortcut another app has, when that made the last change fail.</summary>
-    internal string? Taken { get; private set; }
+    public string? Taken { get; private set; }
 
     public string? TryChange(string value)
     {

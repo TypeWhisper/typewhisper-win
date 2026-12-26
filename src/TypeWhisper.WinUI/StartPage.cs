@@ -203,12 +203,15 @@ internal sealed class StartPage : UserControl
     // Only a shortcut for one way of recording starts a dictation; that one is changed with the others.
     private bool OnlyOther => _status is { MainShortcut.Length: 0, Facts.HasShortcut: true, Problem: null };
 
+    // While all shortcuts are paused, one of several that does not work is not what matters.
+    private ShortcutProblem? Problem => _status is { Facts.Paused: true, Problem.Working.Length: > 0 } ? null : _status?.Problem;
+
     private void ShowShortcut()
     {
         var facts = Facts;
-        // A saved shortcut that does not work stays visible, with the reason below it.
-        var problem = _status?.Problem;
-        _keys.Show(problem?.Chord ?? _status?.Readiness.Shortcut ?? "", "TextBrush");
+        // A saved shortcut that does not work stays visible, with the reason below it. Of several, one that works is shown.
+        var problem = Problem;
+        _keys.Show(problem is { Working.Length: 0 } ? problem.Chord : _status?.Readiness.Shortcut ?? "", "TextBrush");
         // Startup reads the shortcut; until then nothing is known to be missing.
         var missing = _status is not null && !facts.HasShortcut && !facts.Busy;
         if (problem is not null) _shortcut.State(problem.Reason, problem: true);
@@ -227,7 +230,7 @@ internal sealed class StartPage : UserControl
     private void ChangeShortcut()
     {
         if (_recording) { ShowRecorder(false); return; }
-        if (_status?.Problem is { } problem)
+        if (Problem is { } problem)
         {
             if (problem.Key == "MainDictationHotkeys") ShowRecorder(true); else Requested?.Invoke("Shortcuts");
             return;

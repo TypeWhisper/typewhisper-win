@@ -11,6 +11,7 @@ public sealed partial class MainWindow
     private Task? _workflowTask;
     private Task _workflowCancelTask = Task.CompletedTask;
     private bool _workflowShortcutsStopping;
+    private string? _workflowShortcutNotice;
     private readonly HashSet<WorkflowShortcutWindow> _workflowWindows = [];
 
     private void InitializeWorkflowShortcuts()
@@ -28,7 +29,17 @@ public sealed partial class MainWindow
         {
             if (_noticeUsesDefault) DismissWorkflowNotice();
         };
-        if (_workflowShortcuts.Initialize() is { } error) ShowNotice(new AppNotice(error));
+        LoadWorkflowShortcuts();
+    }
+
+    private void LoadWorkflowShortcuts()
+    {
+        if (_workflowShortcuts is not { } shortcuts) return;
+        var notice = shortcuts.Initialize();
+        WorkflowsView.ShowShortcutProblems();
+        // Every change through the API loads them again, which should not repeat what is known.
+        if (notice is not null && notice != _workflowShortcutNotice) ShowNotice(new AppNotice(notice));
+        _workflowShortcutNotice = notice;
     }
 
     private void RunWorkflowShortcut(string chord, bool stale)

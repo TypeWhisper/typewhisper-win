@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         var (_, label, standard) = SettingsCatalog.ShortcutBindings([]).First(binding => binding.Key == key);
         return new()
         {
-            Read = () => FlyoutSettings.Shortcut(_settingsValues.GetValueOrDefault(key, standard), ShortcutKeys.LayoutCharacter, _shortcutProblems.Of(key)?.Reason),
+            Read = () => FlyoutSettings.Shortcut(_settingsValues.GetValueOrDefault(key, standard), ShortcutKeys.LayoutCharacter, _shortcutProblems.Of(key)),
             Recorder = () => new ShortcutRecorder(key, label, standard, _settingsValues, () => SettingsCatalog.ShortcutBindings(_settingsValues), value =>
             {
                 var error = ChangeGlobalShortcut(key, value);

@@ -48,16 +48,16 @@ public sealed partial class MainWindow
     private readonly ShortcutProblems _shortcutProblems = new();
 
     // The settings go on showing a saved shortcut that could not be used, so it does not look lost.
-    private ShortcutProblem? ShortcutLoaded(string key, string registered, string saved, string? error, string? taken)
+    private ShortcutProblem? ShortcutLoaded(string key, string registered, string saved, IReadOnlyList<RefusedShortcut> refused, string? error)
     {
-        var problem = _shortcutProblems.Loaded(key, saved, error, taken);
+        var problem = _shortcutProblems.Loaded(key, saved, refused, error);
         _settingsValues[key] = _shortcutProblems.Shown(key, registered);
         return problem;
     }
 
-    private void ShortcutChanged(string key, string registered, string? error)
+    private void ShortcutChanged(string key, string registered, string saved, IReadOnlyList<RefusedShortcut> refused, string? error)
     {
-        if (error is null) _shortcutProblems.Solved(key);
+        _shortcutProblems.Changed(key, saved, refused, error);
         _settingsValues[key] = _shortcutProblems.Shown(key, registered);
     }
 

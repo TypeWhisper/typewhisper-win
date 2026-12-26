@@ -12,22 +12,26 @@ public sealed class ShortcutProblemsTests : IDisposable
     private sealed class Backend(params string[] taken) : IShortcutRegistrationBackend
     {
         internal HashSet<string> Elsewhere { get; } = [.. taken];
-        internal string? Taken { get; private set; }
+        public string? Taken { get; private set; }
+        internal string? Broken { get; init; }
         public string Value { get; private set; } = "";
         public string? TryChange(string value)
         {
             Taken = value.Split(',').FirstOrDefault(Elsewhere.Contains);
             if (Taken is not null) return Refused;
+            if (value.Split(',').Contains(Broken)) return "The mouse cannot be used.";
             Value = value;
             return null;
         }
     }
 
+    private static RefusedShortcut[] TakenOnes(params string[] chords) => [.. chords.Select(chord => new RefusedShortcut(chord, Refused, true))];
+
     [Fact]
     public void ATakenShortcutStaysVisibleAndNamesTheOtherApp()
     {
         var problems = new ShortcutProblems();
-        problems.Loaded(GlobalShortcuts.MainDictation, "Ctrl+Shift+D", Refused, "CTRL+SHIFT+D");
+        problems.Loaded(GlobalShortcuts.MainDictation, "Ctrl+Shift+D", TakenOnes("CTRL+SHIFT+D"), Refused);
         Assert.Equal("CTRL+SHIFT+D", problems.Shown(GlobalShortcuts.MainDictation, ""));
         var problem = Assert.IsType<ShortcutProblem>(problems.Blocking);
         Assert.Equal("CTRL+SHIFT+D", problem.Chord);
@@ -40,10 +44,13 @@ public sealed class ShortcutProblemsTests : IDisposable
     public void OfSeveralShortcutsTheTakenOneIsNamed()
     {
         var problems = new ShortcutProblems();
-        var problem = problems.Loaded(GlobalShortcuts.MainDictation, "F9,CTRL+ALT+K", Refused, "CTRL+ALT+K")!;
-        Assert.Equal("F9,CTRL+ALT+K", problem.Saved);
+        var problem = problems.Loaded(GlobalShortcuts.MainDictation, "F9,CTRL+ALT+K", TakenOnes("CTRL+ALT+K"), Refused)!;
+        Assert.Equal(("F9,CTRL+ALT+K", "F9"), (problem.Saved, problem.Working));
+        Assert.Equal("F9,CTRL+ALT+K", problems.Shown(GlobalShortcuts.MainDictation, "F9"));
         Assert.Equal("CTRL+ALT+K", problem.Chord);
-        Assert.StartsWith("Ctrl + Alt + K ", problem.Reason);
+        Assert.Equal("Ctrl + Alt + K is used by another app.", problem.Reason);
+        problem = problems.Loaded(GlobalShortcuts.MainDictation, "F9,CTRL+ALT+K,F8", TakenOnes("F9", "F8"), Refused)!;
+        Assert.Equal(("F9", "CTRL+ALT+K", "Used by other apps: F9, F8."), (problem.Chord, problem.Working, problem.Reason));
     }
 
     [Theory]
@@ -53,7 +60,7 @@ public sealed class ShortcutProblemsTests : IDisposable
     public void TextThatIsNoShortcutIsNotShownAsOne(string saved)
     {
         var problems = new ShortcutProblems();
-        var problem = problems.Loaded(GlobalShortcuts.PushToTalk, saved, "Could not be loaded.", null)!;
+        var problem = problems.Loaded(GlobalShortcuts.PushToTalk, saved, [], "Could not be loaded.")!;
         Assert.Equal(("", "", "Could not be loaded."), (problem.Saved, problem.Chord, problem.Reason));
         Assert.Equal("", problems.Shown(GlobalShortcuts.PushToTalk, ""));
     }
@@ -62,10 +69,10 @@ public sealed class ShortcutProblemsTests : IDisposable
     public void WhileAnotherShortcutWorksOnlyTheMainOneIsMentionedOnTheStartPage()
     {
         var problems = new ShortcutProblems();
-        problems.Loaded(GlobalShortcuts.HoldOnly, "F8", Refused, "F8");
+        problems.Loaded(GlobalShortcuts.HoldOnly, "F8", TakenOnes("F8"), Refused);
         Assert.Equal(GlobalShortcuts.HoldOnly, problems.ForStart(anotherWorks: false)?.Key);
         Assert.Null(problems.ForStart(anotherWorks: true));
-        problems.Loaded(GlobalShortcuts.MainDictation, "F9", Refused, "F9");
+        problems.Loaded(GlobalShortcuts.MainDictation, "F9", TakenOnes("F9"), Refused);
         Assert.Equal(GlobalShortcuts.MainDictation, problems.ForStart(anotherWorks: true)?.Key);
         Assert.Equal(GlobalShortcuts.MainDictation, problems.Blocking?.Key);
         Assert.Equal(["F8 is used by another app."], problems.Others);
@@ -75,12 +82,15 @@ public sealed class ShortcutProblemsTests : IDisposable
     public void AShortcutThatStartsNoDictationDoesNotBlockOne()
     {
         var problems = new ShortcutProblems();
-        problems.Loaded(GlobalShortcuts.WorkflowPalette, "CTRL+ALT+P", Refused, "CTRL+ALT+P");
+        problems.Loaded(GlobalShortcuts.WorkflowPalette, "CTRL+ALT+P", TakenOnes("CTRL+ALT+P"), Refused);
         Assert.Null(problems.Blocking);
         Assert.Null(problems.ForStart(anotherWorks: false));
         Assert.Equal("CTRL+ALT+P", problems.Shown(GlobalShortcuts.WorkflowPalette, ""));
         Assert.Single(problems.Others);
-        problems.Solved(GlobalShortcuts.WorkflowPalette);
+        // A refused choice changes nothing, one that applies does.
+        problems.Changed(GlobalShortcuts.WorkflowPalette, "CTRL+ALT+P", TakenOnes("CTRL+ALT+P"), Refused);
+        Assert.Single(problems.Others);
+        problems.Changed(GlobalShortcuts.WorkflowPalette, "", [], null);
         Assert.Empty(problems.Others);
         Assert.Equal("", problems.Shown(GlobalShortcuts.WorkflowPalette, ""));
     }
@@ -116,8 +126,91 @@ public sealed class ShortcutProblemsTests : IDisposable
         Assert.Equal("Choose another", ReadinessTexts.Action(view.State));
         Assert.Equal("No shortcut yet", ReadinessTexts.Why(new(DictationReadiness.NoShortcut)));
 
-        var small = FlyoutSettings.Shortcut("CTRL+SHIFT+D", problem: reason);
+        var small = FlyoutSettings.Shortcut("CTRL+SHIFT+D", problem: ShortcutProblem.Of("", ["CTRL+SHIFT+D"], TakenOnes("CTRL+SHIFT+D")));
         Assert.Equal((reason, true), (small.Value, small.Problem));
         Assert.NotEqual(small, FlyoutSettings.Shortcut("CTRL+SHIFT+D"));
+        var partly = FlyoutSettings.Shortcut("CTRL+SHIFT+D,F9", problem: ShortcutProblem.Of("", ["CTRL+SHIFT+D", "F9"], TakenOnes("CTRL+SHIFT+D")));
+        Assert.Equal("F9\n" + reason, partly.Value);
+    }
+
+    [Theory]
+    [InlineData("F7", "F8,F9")]
+    [InlineData("F8", "F7,F9")]
+    [InlineData("F9", "F7,F8")]
+    [InlineData("F7,F9", "F8")]
+    [InlineData("F7,F8,F9", "")]
+    public void TheOtherShortcutsOfAnActionWork(string taken, string working)
+    {
+        File.WriteAllText(_path, "F7,F8,F9");
+        var written = File.GetLastWriteTimeUtc(_path);
+        var settings = new PersistedShortcut(_path, new Backend(taken.Split(',')), _ => null, "Recording shortcuts");
+        Assert.Equal(Refused, settings.Initialize());
+        Assert.Equal((working, "F7,F8,F9"), (settings.Value, settings.Saved));
+        Assert.Equal(taken.Split(','), settings.Refused.Select(refused => refused.Chord));
+        Assert.Equal(("F7,F8,F9", written), (File.ReadAllText(_path), File.GetLastWriteTimeUtc(_path)));
+    }
+
+    [Fact]
+    public void ATakenShortcutStaysSavedUntilTheUserRemovesIt()
+    {
+        File.WriteAllText(_path, "F7,F8");
+        var backend = new Backend("F7", "F10");
+        var settings = new PersistedShortcut(_path, backend, _ => null, "Recording shortcuts");
+        settings.Initialize();
+        Assert.Null(settings.Save("F7,F8,F9"));
+        Assert.Equal(("F8,F9", "F7,F8,F9"), (settings.Value, File.ReadAllText(_path)));
+        // A new one that is taken as well makes the whole change fail.
+        Assert.Equal(Refused, settings.Save("F7,F8,F10"));
+        Assert.Equal(("F8,F9", "F7,F8,F9"), (settings.Value, File.ReadAllText(_path)));
+        Assert.Equal("F7", Assert.Single(settings.Refused).Chord);
+        Assert.Null(settings.Save("F8,F9"));
+        Assert.Equal(("F8,F9", "F8,F9"), (settings.Value, File.ReadAllText(_path)));
+        Assert.Empty(settings.Refused);
+    }
+
+    [Fact]
+    public void ATakenShortcutWorksAgainWithTheNextChangeOnceTheOtherAppIsClosed()
+    {
+        File.WriteAllText(_path, "F7,F8");
+        var backend = new Backend("F7");
+        var settings = new PersistedShortcut(_path, backend, _ => null, "Recording shortcuts");
+        settings.Initialize();
+        // Choosing the same keys asks once more.
+        Assert.Equal(Refused, settings.Save("F7,F8"));
+        Assert.Equal(("F8", "F7,F8"), (settings.Value, File.ReadAllText(_path)));
+        backend.Elsewhere.Clear();
+        Assert.Equal("F8", settings.Value);
+        Assert.Null(settings.Save("F7,F8"));
+        Assert.Equal("F7,F8", settings.Value);
+        Assert.Empty(settings.Refused);
+    }
+
+    [Fact]
+    public void AFailedSaveLeavesTheTakenShortcutAsItWas()
+    {
+        File.WriteAllText(_path, "F7,F8");
+        var backend = new Backend("F7");
+        var settings = new PersistedShortcut(_path, backend, _ => null, "Recording shortcuts");
+        settings.Initialize();
+        backend.Elsewhere.Clear();
+        using (File.Open(_path, FileMode.Open, FileAccess.Read, FileShare.Read)) Assert.NotNull(settings.Save("F7,F9"));
+        Assert.Equal(("F8", "F7,F8", "F7,F8"), (settings.Value, settings.Saved, File.ReadAllText(_path)));
+        Assert.Equal("F7", Assert.Single(settings.Refused).Chord);
+    }
+
+    // The main shortcut keeps its own file, and loads again only with a change.
+    [Fact]
+    public void LoadingKeepsWhatWorksAndEndsWhatIsNoLongerWanted()
+    {
+        var backend = new Backend("F9") { Broken = "MOUSE4" };
+        var shortcuts = new SavedShortcuts(backend);
+        shortcuts.Load("F7,F8");
+        Assert.Equal(("F7,F8", "F7,F8"), (shortcuts.Registered, shortcuts.Value));
+        shortcuts.Load("MOUSE4,F8,F9,F10");
+        Assert.Equal(("F8,F10", "MOUSE4,F8,F9,F10"), (shortcuts.Registered, shortcuts.Value));
+        Assert.Equal([("MOUSE4", false), ("F9", true)], shortcuts.Refused.Select(refused => (refused.Chord, refused.Taken)));
+        shortcuts.Load("");
+        Assert.Equal(("", ""), (shortcuts.Registered, shortcuts.Value));
+        Assert.Empty(shortcuts.Refused);
     }
 }

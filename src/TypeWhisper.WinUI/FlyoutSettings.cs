@@ -149,10 +149,12 @@ internal static class FlyoutSettings
     internal static string? AutostartNote(StartupPolicyOutcome outcome) => outcome.State.Error ?? outcome.LockReason ?? outcome.Notice;
 
     /// <summary>The keys of a shortcut, or that it has none.</summary>
-    /// <param name="problem">Why the saved keys do not work, or null. That names them too, so it takes their place.</param>
-    internal static FlyoutSettingView Shortcut(string value, Func<int, char?>? layout = null, string? problem = null) => problem is not null
-        ? new(problem, []) { Problem = true }
-        : new(ShortcutRules.Split(value) is { Length: > 0 } chords ? string.Join(", ", chords.Select(chord => ShortcutKeys.Display(chord, layout))) : Loc.T("Not set"), []);
+    /// <param name="problem">Why saved keys do not work, or null. That names them too, so it follows only the keys that do work.</param>
+    internal static FlyoutSettingView Shortcut(string value, Func<int, char?>? layout = null, ShortcutProblem? problem = null) => problem is null
+        ? new(ShortcutRules.Split(value) is { Length: > 0 } ? Keys(value, layout) : Loc.T("Not set"), [])
+        : new(problem.Working.Length == 0 ? problem.Reason : Keys(problem.Working, layout) + "\n" + problem.Reason, []) { Problem = true };
+
+    private static string Keys(string value, Func<int, char?>? layout) => string.Join(", ", ShortcutRules.Split(value).Select(chord => ShortcutKeys.Display(chord, layout)));
 }
 
 /// <summary>
