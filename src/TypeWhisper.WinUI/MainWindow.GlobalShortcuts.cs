@@ -53,7 +53,7 @@ public sealed partial class MainWindow
         if (_closing || _profileRestoreClosing) return null;
         var shortcut = new ActionShortcut(this, key, () => { SuppressStartupWhatsNew(); callback(); }, idBase, fileName, displayName, name, ShortcutConflict);
         var error = shortcut.Initialize();
-        if (ShortcutLoaded(key, shortcut.Value, shortcut.Saved, shortcut.Refused, error) is { } problem) ShowActivationNotice(problem.Reason);
+        ShortcutLoaded(key, shortcut.Value, shortcut.Saved, shortcut.Refused, error);
         return shortcut;
     }
 

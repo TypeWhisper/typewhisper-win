@@ -32,14 +32,16 @@ public sealed partial class MainWindow
         LoadWorkflowShortcuts();
     }
 
-    private void LoadWorkflowShortcuts()
+    /// <returns>What does not work, when that is new.</returns>
+    private string? LoadWorkflowShortcuts()
     {
-        if (_workflowShortcuts is not { } shortcuts) return;
+        if (_workflowShortcuts is not { } shortcuts) return null;
         var notice = shortcuts.Initialize();
         WorkflowsView.ShowShortcutProblems();
         // Every change through the API loads them again, which should not repeat what is known.
-        if (notice is not null && notice != _workflowShortcutNotice) ShowNotice(new AppNotice(notice));
+        var known = notice == _workflowShortcutNotice;
         _workflowShortcutNotice = notice;
+        return known ? null : notice;
     }
 
     private void RunWorkflowShortcut(string chord, bool stale)

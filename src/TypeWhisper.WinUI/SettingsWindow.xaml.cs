@@ -494,8 +494,9 @@ public sealed partial class SettingsWindow : Window
         {
             var button = new LinkRow(new IconTile(result.Icon), result.Label) { Tag = result };
             // The page first, because the user learns there where to find it next time.
-            button.State(string.Join(" · ", new[] { DisplayName(result.Category), result.Description }
-                .Where(part => part.Length > 0 && part != result.Label)));
+            var problem = ShortcutProblem?.Invoke(result.Key)?.Reason;
+            button.State(string.Join(" · ", new[] { DisplayName(result.Category), problem ?? result.Description }
+                .Where(part => part.Length > 0 && part != result.Label)), problem is not null);
             AutomationProperties.SetName(button, Loc.T("Open {0} in {1}", result.Label, DisplayName(result.Category)));
             button.Click += (_, _) => OpenSearchResult(result);
             button.KeyDown += (_, key) =>
