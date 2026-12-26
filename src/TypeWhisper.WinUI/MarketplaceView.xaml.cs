@@ -407,6 +407,7 @@ public sealed partial class MarketplaceView : UserControl
             }
         }
         catch (OperationCanceledException) { }
+        catch (DownloadStalledException) { _error = Loc.T("The download stopped because no more data arrived. Check your internet connection and try again."); }
         catch (PremiumPluginDownloadException ex)
         {
             _error = ex.SessionEnded ? Loc.T("Your Premium account session has ended. Sign in again to install this plugin.")
