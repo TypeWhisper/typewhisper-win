@@ -8,6 +8,7 @@
     <Compile Include="../shared/PluginLocalization.cs" Link="Shared/PluginLocalization.cs" />
     <Compile Include="../shared/PortableLocalization.cs" Link="Shared/PortableLocalization.cs" />
     <Compile Include="../shared/ResumableModelDownloader.cs" Link="Shared/ResumableModelDownloader.cs" />
+    <Compile Include="../shared/StalledDownloadHandler.cs" Link="Shared/StalledDownloadHandler.cs" />
     <Using Include="TypeWhisper.Plugin.Shared" />
     <InternalsVisibleTo Include="TypeWhisper.Plugin.GemmaLocal.Portable.Tests" />
     <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />

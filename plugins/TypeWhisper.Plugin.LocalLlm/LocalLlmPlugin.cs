@@ -50,7 +50,7 @@ public sealed partial class LocalLlmPlugin : ILlmProviderPlugin, ILocalLlmModelM
     public LocalLlmPlugin() : this(DefaultModels) { }
     internal LocalLlmPlugin(IReadOnlyList<LocalLlmModelDefinition> models) => Models = models;
 
-    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromHours(2) };
+    private readonly HttpClient _httpClient = new(new StalledDownloadHandler()) { Timeout = TimeSpan.FromHours(2) };
     private readonly SemaphoreSlim _inferenceLock = new(1, 1);
     private IPluginHostServices? _host;
     private string? _selectedModelId;
@@ -76,7 +76,7 @@ public sealed partial class LocalLlmPlugin : ILlmProviderPlugin, ILocalLlmModelM
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.0.2";
+    public string PluginVersion => "1.0.3";
 
     /// <summary>
     /// Activates the plugin and loads any persisted configuration.

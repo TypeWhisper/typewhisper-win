@@ -37,7 +37,7 @@ public sealed partial class GemmaLocalPlugin : ILlmProviderPlugin, ILocalLlmMode
     public GemmaLocalPlugin() : this(DefaultModels) { }
     internal GemmaLocalPlugin(IReadOnlyList<GemmaModelDefinition> models) => Models = models;
 
-    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromHours(2) };
+    private readonly HttpClient _httpClient = new(new StalledDownloadHandler()) { Timeout = TimeSpan.FromHours(2) };
     private readonly SemaphoreSlim _inferenceLock = new(1, 1);
     private IPluginHostServices? _host;
     private string? _selectedModelId;
