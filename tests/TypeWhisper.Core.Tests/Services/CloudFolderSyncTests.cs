@@ -1418,6 +1418,7 @@ public sealed class CloudFolderSyncTests : IDisposable
         var json = CloudFolderSyncJson.Serialize(legacy);
         Assert.DoesNotContain("isRegex", json);
         File.WriteAllText(Path.Combine(folder, "legacy.json"), json);
+        WritePeerOperation(VersionOneRegex(entry));
         var store = new InMemoryUserDataSyncStore(dictionaryEntries: [entry]);
         var state = new CloudFolderSyncState { DeviceId = "windows" };
         var entitlement = new PaidEntitlements(true);
@@ -1442,8 +1443,9 @@ public sealed class CloudFolderSyncTests : IDisposable
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
+    [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task WhitespaceLegacyUpdateRequiresKnownRegexAndMissingMode(bool hasRegex, bool explicitMode)
+    public async Task WhitespaceLegacyUpdateRequiresKnownRegexMissingModeAndVersionOneRegexFile(bool hasRegex, bool explicitMode)
     {
         var entry = DictionaryEntry(" ", Date(10), UserDataSyncDictionaryEntryType.Correction, "original") with { IsRegex = true };
         var incoming = entry with { IsRegex = false, IsRegexFieldPresent = explicitMode, Replacement = "rejected", UpdatedAt = Date(20) };
@@ -1458,6 +1460,131 @@ public sealed class CloudFolderSyncTests : IDisposable
         if (hasRegex) Assert.Equal(entry, Assert.Single(store.DictionaryEntries));
         else Assert.Empty(store.DictionaryEntries);
         Assert.DoesNotContain(operation.OperationId, state.AppliedOperationIds);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task CorrectionWithoutAModeStaysApartFromTheRegexWithItsText(bool regexEnabled, bool hasVersionOneRegexFile)
+    {
+        var regex = DictionaryEntry(@"\d", Date(10), UserDataSyncDictionaryEntryType.Correction, "regex")
+            with { IsRegex = true, IsEnabled = regexEnabled };
+        if (hasVersionOneRegexFile) WritePeerOperation(VersionOneRegex(regex));
+        var store = new InMemoryUserDataSyncStore(dictionaryEntries: [regex]);
+        var state = new CloudFolderSyncState { DeviceId = "windows" };
+        var entitlement = new PaidEntitlements(true);
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(11));
+
+        WritePeerOperation(WithoutMode(regex with { IsEnabled = true, Replacement = "literal", CreatedAt = Date(12), UpdatedAt = Date(12) }));
+        var received = await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(20));
+
+        Assert.Multiple(
+            () => Assert.Equal(regex, Assert.Single(store.DictionaryEntries, entry => entry.IsRegex)),
+            () => Assert.Equal(("literal", true), Assert.Single(store.DictionaryEntries.Where(entry => !entry.IsRegex)
+                .Select(entry => (entry.Replacement, entry.IsEnabled)))),
+            () => Assert.Equal(0, received.HeldForReview));
+
+        // The other devices learn the mode of the new correction once. The regex did not change, so it is not sent again.
+        Assert.Equal(1, (await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(30))).OperationsWritten);
+        Assert.Equal(0, (await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(40))).OperationsWritten);
+        var published = OperationFiles("windows").Select(File.ReadAllText).ToArray();
+        Assert.Equal(2, published.Length);
+        Assert.Single(published, json => json.Contains("\"isRegex\": true") && json.Contains("\"replacement\": \"regex\""));
+        Assert.Single(published, json => json.Contains("\"isRegex\": false") && json.Contains("\"replacement\": \"literal\""));
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1000, true)]
+    [InlineData(-1000, true)]
+    [InlineData(1001, false)]
+    [InlineData(-1001, false)]
+    public async Task EditWithoutAModeReachesTheRegexOnlyWithTheCreationDateOfItsVersionOneFile(int milliseconds, bool reachesRegex)
+    {
+        var regex = DictionaryEntry(@"\d", Date(10), UserDataSyncDictionaryEntryType.Correction, "regex")
+            with { IsRegex = true, CreatedAt = Date(5) };
+        WritePeerOperation(VersionOneRegex(regex));
+        var store = new InMemoryUserDataSyncStore(dictionaryEntries: [regex]);
+        var state = new CloudFolderSyncState { DeviceId = "windows" };
+        var entitlement = new PaidEntitlements(true);
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(11));
+
+        WritePeerOperation(WithoutMode(regex with
+        {
+            Replacement = "edited", CreatedAt = regex.CreatedAt.AddMilliseconds(milliseconds), UpdatedAt = Date(20)
+        }));
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(25));
+
+        if (reachesRegex)
+        {
+            var edited = Assert.Single(store.DictionaryEntries);
+            Assert.True(edited.IsRegex);
+            Assert.Equal("edited", edited.Replacement);
+            // As every changed regex from another device, it waits for review.
+            Assert.False(edited.IsEnabled);
+            return;
+        }
+        Assert.Equal(2, store.DictionaryEntries.Count);
+        Assert.Equal(regex, Assert.Single(store.DictionaryEntries, entry => entry.IsRegex));
+        Assert.Equal("edited", Assert.Single(store.DictionaryEntries, entry => !entry.IsRegex).Replacement);
+    }
+
+    [Fact]
+    public async Task EditWithoutAModeBecomesItsOwnCorrectionWhileTheVersionOneRegexFileIsMissing()
+    {
+        var regex = DictionaryEntry(@"\d", Date(10), UserDataSyncDictionaryEntryType.Correction, "regex") with { IsRegex = true };
+        var versionOne = VersionOneRegex(regex);
+        WritePeerOperation(versionOne);
+        var store = new InMemoryUserDataSyncStore(dictionaryEntries: [regex]);
+        var state = new CloudFolderSyncState { DeviceId = "windows" };
+        var entitlement = new PaidEntitlements(true);
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(11));
+
+        File.Delete(Assert.Single(OperationFiles("peer")));
+        WritePeerOperation(WithoutMode(regex with { Replacement = "edited", UpdatedAt = Date(20) }));
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(25));
+        AssertBothKept();
+
+        // The file coming back later changes neither of them.
+        WritePeerOperation(versionOne);
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(30));
+        AssertBothKept();
+
+        void AssertBothKept()
+        {
+            Assert.Equal(2, store.DictionaryEntries.Count);
+            Assert.Equal(regex, Assert.Single(store.DictionaryEntries, entry => entry.IsRegex));
+            Assert.Equal("edited", Assert.Single(store.DictionaryEntries, entry => !entry.IsRegex).Replacement);
+        }
+    }
+
+    [Fact]
+    public async Task CorrectionThatAnEarlierVersionMissedArrivesWithItsNextChange()
+    {
+        // What an earlier version left behind: it put the replacement of the other device's correction into the regex,
+        // turned the regex off for review and remembered the operation as applied.
+        var regex = DictionaryEntry(@"\d", Date(12), UserDataSyncDictionaryEntryType.Correction, "literal")
+            with { IsRegex = true, IsEnabled = false };
+        var literal = regex with { IsRegex = false, IsEnabled = true, CreatedAt = Date(12) };
+        var missed = WithoutMode(literal);
+        WritePeerOperation(missed);
+        var store = new InMemoryUserDataSyncStore(dictionaryEntries: [regex]);
+        var state = new CloudFolderSyncState { DeviceId = "windows", AppliedOperationIds = [missed.OperationId] };
+        var entitlement = new PaidEntitlements(true);
+
+        foreach (var now in new[] { Date(20), Date(30) })
+        {
+            Assert.Equal(0, (await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, now)).MutationsApplied);
+            Assert.Equal(regex, Assert.Single(store.DictionaryEntries));
+        }
+
+        WritePeerOperation(WithoutMode(literal with { Replacement = "changed", UpdatedAt = Date(40) }));
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(50));
+        Assert.Equal(2, store.DictionaryEntries.Count);
+        Assert.Equal(regex, Assert.Single(store.DictionaryEntries, entry => entry.IsRegex));
+        Assert.Equal("changed", Assert.Single(store.DictionaryEntries, entry => !entry.IsRegex).Replacement);
     }
 
     public static TheoryData<string> ReviewedEntries => ["regex", "escaped-line-break", "line-break", "clipboard-snippet", "multi-line-snippet"];
@@ -1475,6 +1602,15 @@ public sealed class CloudFolderSyncTests : IDisposable
 
     private static CloudFolderSyncOperation Upsert(UserDataSyncDictionaryEntry entry, string device = "peer") =>
         CloudFolderSyncOperation.UpsertDictionary(entry, UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex), device);
+
+    // As Windows before 1.2.0 sent a regex, under the ID of a literal with the same text.
+    private static CloudFolderSyncOperation VersionOneRegex(UserDataSyncDictionaryEntry regex) =>
+        CloudFolderSyncOperation.UpsertDictionary(regex, UserDataSyncIdentity.DictionaryItemId(regex.EntryType, regex.Original), "peer")
+            with { SchemaVersion = 1 };
+
+    // As a device without regex support sends a correction.
+    private static CloudFolderSyncOperation WithoutMode(UserDataSyncDictionaryEntry entry) =>
+        Upsert(entry with { IsRegex = false, IsRegexFieldPresent = false });
 
     private static CloudFolderSyncOperation UpsertSnippet(UserDataSyncSnippet snippet, string device = "peer") =>
         CloudFolderSyncOperation.UpsertSnippet(snippet, UserDataSyncIdentity.SnippetItemId(snippet.Trigger), device);

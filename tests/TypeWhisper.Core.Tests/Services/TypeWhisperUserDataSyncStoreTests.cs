@@ -150,6 +150,36 @@ public sealed class TypeWhisperUserDataSyncStoreTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public void CorrectionWithoutAModeIsStoredNextToTheRegexWithItsText(bool fallback)
+    {
+        var dictionary = new DictionaryService(_dictionaryPath);
+        dictionary.AddEntry(new DictionaryEntry { Id = "regex", EntryType = DictionaryEntryType.Correction,
+            Original = @"\d", Replacement = "regex", IsRegex = true });
+        var regex = Assert.Single(dictionary.Entries);
+        var adapter = new Moq.Mock<TypeWhisper.Core.Interfaces.IDictionaryService>();
+        adapter.SetupGet(value => value.Entries).Returns(() => dictionary.Entries);
+        adapter.Setup(value => value.AddEntry(Moq.It.IsAny<DictionaryEntry>())).Callback<DictionaryEntry>(dictionary.AddEntry);
+        adapter.Setup(value => value.UpdateEntry(Moq.It.IsAny<DictionaryEntry>())).Callback<DictionaryEntry>(dictionary.UpdateEntry);
+        var store = new TypeWhisperUserDataSyncStore(fallback ? adapter.Object : dictionary, new SnippetService(_snippetsPath));
+        var now = DateTime.UtcNow;
+        var correction = new UserDataSyncDictionaryEntry(UserDataSyncDictionaryEntryType.Correction,
+            @"\d", "literal", false, true, now, now) { IsRegexFieldPresent = false };
+
+        store.Apply([new UserDataSyncMutation.UpsertDictionary(correction)]);
+
+        Assert.Equal(2, dictionary.Entries.Count);
+        Assert.Equal(regex, Assert.Single(dictionary.Entries, entry => entry.IsRegex));
+        Assert.Equal("literal", Assert.Single(dictionary.Entries, entry => !entry.IsRegex).Replacement);
+
+        // An update that the sync engine matched to the regex still changes it.
+        store.Apply([new UserDataSyncMutation.UpsertDictionary(correction with { IsRegex = true, Replacement = "edited" })]);
+        Assert.Equal("edited", Assert.Single(dictionary.Entries, entry => entry.IsRegex).Replacement);
+        Assert.Equal("literal", Assert.Single(dictionary.Entries, entry => !entry.IsRegex).Replacement);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public void MissingSimilarityKeepsTheStoredOneAndNullClearsIt(bool fallback)
     {
         var dictionary = new DictionaryService(_dictionaryPath);

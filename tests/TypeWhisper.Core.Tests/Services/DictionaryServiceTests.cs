@@ -47,7 +47,9 @@ public class DictionaryServiceTests : IDisposable
         Assert.Equal(2, _sut.Entries.Count);
         var legacy = other with { IsRegex = false, IsRegexFieldPresent = false, Replacement = "updated" };
         _sut.ApplyUserDataSyncMutations([new UserDataSyncMutation.UpsertDictionary(legacy)]);
-        Assert.True(Assert.Single(_sut.Entries, entry => entry.Original == @"\D").IsRegex);
+        Assert.Equal("#", Assert.Single(_sut.Entries, entry => entry.Original == @"\D" && entry.IsRegex).Replacement);
+        Assert.Equal("updated", Assert.Single(_sut.Entries, entry => !entry.IsRegex).Replacement);
+        // Literals ignore case, so this one replaces the literal \D.
         _sut.ApplyUserDataSyncMutations([new UserDataSyncMutation.UpsertDictionary(literal)]);
         Assert.Equal(3, _sut.Entries.Count);
         _sut.ApplyUserDataSyncMutations([new UserDataSyncMutation.DeleteDictionary(
