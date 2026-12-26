@@ -593,7 +593,6 @@
   "Default LLM settings could not be loaded. Open Default LLM in Workflows and save the selection again.": "无法加载默认 LLM 设置。请在“工作流”中打开“默认 LLM”，并重新保存所选项。",
   "Default LLM settings could not open: {0}": "无法打开默认 LLM 设置：{0}",
   "Default LLM: {0} · {1} · input is sent to this provider when you run": "默认 LLM：{0} · {1} · 运行时输入内容将发送给此提供商",
-  "Default profile": "默认配置文件",
   "Default workflow LLM": "工作流默认 LLM",
   "Default workflow LLM model": "工作流默认 LLM 模型",
   "Default workflow LLM provider": "工作流默认 LLM 提供商",

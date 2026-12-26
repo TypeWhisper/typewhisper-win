@@ -6,7 +6,7 @@ namespace TypeWhisper.WinUI;
 // with Copy to clipboard is Completed with CopyChosen, so it is handled and coloured like any finished dictation.
 internal enum DictationPhase { Idle, Recording, Processing, Error, Configuring, Completed, LoadingModel, Copied }
 internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Duration, string Message, string TargetApp, uint TargetProcessId = 0,
-    RecordingMode RecordingMode = RecordingMode.Hybrid, string? CancelWarning = null, bool Cancelled = false, bool CopyChosen = false)
+    RecordingMode RecordingMode = RecordingMode.Hybrid, string? CancelWarning = null, bool Cancelled = false, bool CopyChosen = false, string Workflow = "")
 {
     // A pending Escape warning replaces the phase label until it is confirmed or expires. The owner clears it
     // once nothing is cancellable, so it also shows while capture is still starting from an earlier phase.

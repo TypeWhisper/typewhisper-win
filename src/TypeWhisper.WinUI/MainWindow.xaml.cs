@@ -265,14 +265,16 @@ public sealed partial class MainWindow : Window
         _completedRecordingId = Guid.Empty;
         _completedPreviewExpired = true;
         HideOverlayPreview();
-        _liveOverlay ??= new OverlayWindow(false, () => _dictation.IsRecording ? _dictation.CurrentLevel : 0,
-            () => _dictation.OverlayState, () => _dictation.LivePreviewText);
+        _liveOverlay ??= CreateLiveOverlay(false);
+        _liveOverlay.Resting = false;
         _liveOverlay.SetLayout(OverlayPreferences);
         _liveOverlay.ShowCorrectionFeedback(corrections, ResolveOverlayDisplayArea());
     }
     private void HideLearnedCorrections()
     {
-        if (_liveOverlay?.IsCorrectionFeedbackVisible == true) _liveOverlay.HidePreview();
+        if (_liveOverlay?.IsCorrectionFeedbackVisible != true) return;
+        _liveOverlay.HidePreview();
+        RefreshOverlay();
     }
 
     private void UpdateLiveDictation()
@@ -299,11 +301,11 @@ public sealed partial class MainWindow : Window
         if (_liveOverlay?.IsCorrectionFeedbackVisible == true &&
             _dictation.OverlayState.Phase is not (DictationPhase.Recording or DictationPhase.Processing or DictationPhase.Error or DictationPhase.Copied or DictationPhase.LoadingModel)) return;
         if (_dictation.OverlayState.Phase != DictationPhase.Completed) _completedPreviewExpired = false;
-        else if (_completedPreviewExpired) return;
+        else if (_completedPreviewExpired) { RestOverlay(); return; }
         else if (OverlayPreferences.PreviewBubbleAutoHideMilliseconds == 0)
         {
             _completedPreviewExpired = true;
-            _liveOverlay?.HidePreview();
+            RestOverlay();
             return;
         }
         if (_dictation.OverlayState.Phase is DictationPhase.Recording or DictationPhase.Processing or DictationPhase.Error or DictationPhase.Copied or DictationPhase.Completed or DictationPhase.LoadingModel
@@ -311,10 +313,10 @@ public sealed partial class MainWindow : Window
         {
             HideOverlayPreview();
             var showTranscript = _dictation.OverlayState.ShouldShowTranscript(_overlayMode, _transcriptPreviewEnabled, _dictation.SupportsLiveTranscription, OverlayPreferences.FloatingLiveText);
-            if (_liveOverlay is null)
-                _liveOverlay = new OverlayWindow(showTranscript, () => _dictation.IsRecording ? _dictation.CurrentLevel : 0, () => _dictation.OverlayState, () => _dictation.LivePreviewText);
+            _liveOverlay ??= CreateLiveOverlay(showTranscript);
             // Apply before showing a reused overlay, so a cloud recording cannot flash its old text window.
             _liveOverlay.SetTranscriptPreviewEnabled(showTranscript);
+            _liveOverlay.Resting = false;
             _liveOverlay.SetLayout(OverlayPreferences);
             _liveOverlay.DisplayProvider = ResolveOverlayDisplayArea;
             _liveOverlay.SetMode(_overlayMode, ResolveOverlayDisplayArea());
@@ -324,8 +326,42 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            _liveOverlay?.HidePreview();
+            RestOverlay();
         }
+    }
+    private OverlayWindow CreateLiveOverlay(bool showTranscript)
+    {
+        var overlay = new OverlayWindow(showTranscript, () => _dictation.IsRecording ? _dictation.CurrentLevel : 0,
+            () => _dictation.OverlayState, () => _dictation.LivePreviewText);
+        overlay.CorrectionFeedbackEnded += RefreshOverlay;
+        return overlay;
+    }
+
+    // After something other than the dictation changed. An error that had its time does not come back.
+    private void RefreshOverlay()
+    {
+        if (_liveOverlay is { IsPreviewVisible: true, Resting: false } || _dictation.OverlayState.Phase is DictationPhase.Recording or DictationPhase.Processing) UpdateLiveDictation();
+        else RestOverlay();
+    }
+
+    // Between two dictations the overlay goes, or waits where the user always wants to see it.
+    private void RestOverlay()
+    {
+        if (OverlayPreferences.Visibility != OverlayVisibility.Always || _closing || _profileRestoreClosing || _overlay?.IsPreviewVisible == true)
+        {
+            _liveOverlay?.HidePreview();
+            return;
+        }
+        // The notice about learned words ends by itself and calls this again.
+        if (_liveOverlay?.IsCorrectionFeedbackVisible == true) return;
+        _liveOverlay ??= CreateLiveOverlay(false);
+        _liveOverlay.Resting = true;
+        _liveOverlay.SetTranscriptPreviewEnabled(false);
+        _liveOverlay.SetTechnicalDetailsEnabled(false);
+        _liveOverlay.SetLayout(OverlayPreferences);
+        _liveOverlay.DisplayProvider = ResolveOverlayDisplayArea;
+        _liveOverlay.SetMode(_overlayMode, ResolveOverlayDisplayArea());
+        _liveOverlay.ActivateWithoutTakingFocus();
     }
     private int _overlayRevision;
     // What the last overlay update saw, so a window switch updates the overlay only when the app's display comes or goes.
@@ -340,13 +376,13 @@ public sealed partial class MainWindow : Window
         if (_completedRecordingId == recordingId && _dictation.OverlayState.Phase == DictationPhase.Completed)
         {
             _completedPreviewExpired = true;
-            _liveOverlay?.HidePreview();
+            RestOverlay();
         }
     }
     private async Task HideErrorOverlayAsync(int revision)
     {
         await Task.Delay(5000);
-        if (_overlayRevision == revision) _liveOverlay?.HidePreview();
+        if (_overlayRevision == revision) RestOverlay();
     }
     private OverlayWindow? _overlay;
     private SettingsWindow? _settingsWindow;
@@ -496,6 +532,7 @@ public sealed partial class MainWindow : Window
             _overlay.SetTranscriptPreviewEnabled(_transcriptPreviewEnabled);
             _overlay.SetTechnicalDetailsEnabled(_technicalDetailsEnabled);
             _overlay.ActivateWithoutTakingFocus();
+            if (_liveOverlay?.Resting == true) _liveOverlay.HidePreview();
             UpdateOverlayControls();
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -633,7 +670,7 @@ public sealed partial class MainWindow : Window
                 _overlayMode = preferences.Mode;
                 _transcriptPreviewEnabled = preferences.LiveText;
                 _technicalDetailsEnabled = preferences.TechnicalDetails;
-                if (_liveOverlay?.IsPreviewVisible == true) UpdateLiveDictation();
+                RefreshOverlay();
                 if (_overlay?.IsPreviewVisible == true)
                 {
                     // Position changes use the selected display and anchor.
@@ -692,6 +729,7 @@ public sealed partial class MainWindow : Window
     {
         HideOverlayPreview();
         UpdateOverlayControls();
+        RefreshOverlay();
     }
 
     private void UpdateOverlayControls()

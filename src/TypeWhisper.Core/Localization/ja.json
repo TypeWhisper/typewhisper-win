@@ -593,7 +593,6 @@
   "Default LLM settings could not be loaded. Open Default LLM in Workflows and save the selection again.": "デフォルトLLMの設定を読み込めませんでした。「ワークフロー」で「デフォルトLLM」を開き、選択を保存し直してください。",
   "Default LLM settings could not open: {0}": "デフォルトのLLM設定を開けませんでした: {0}",
   "Default LLM: {0} · {1} · input is sent to this provider when you run": "デフォルトのLLM: {0} · {1} · 実行時に入力がこのプロバイダーへ送信されます",
-  "Default profile": "デフォルトのプロフィール",
   "Default workflow LLM": "ワークフローのデフォルトLLM",
   "Default workflow LLM model": "ワークフローのデフォルトLLMモデル",
   "Default workflow LLM provider": "ワークフローのデフォルトLLMプロバイダー",

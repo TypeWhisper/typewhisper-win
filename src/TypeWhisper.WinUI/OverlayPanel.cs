@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using global::Windows.Foundation;
@@ -32,6 +33,8 @@ internal sealed class OverlayPanel : UserControl
     private const double Inset = 20, TextInset = 14, Radius = 24, IconSize = 18, Lines = 5;
     // The spring of the macOS indicator: response 0.38 s, damping 0.78.
     private const double SpringPeriod = 0.38, SpringDamping = 0.78;
+    // Lines that are laid out although only the last ones show. More would cost time with every new word.
+    private const int KeptLines = 24;
     private static readonly Color Red = Color.FromArgb(255, 255, 69, 58), Amber = Color.FromArgb(255, 244, 188, 106), Green = Color.FromArgb(255, 50, 190, 90);
 
     private readonly Grid _shell = new() { Width = Narrow, Height = BarHeight };
@@ -52,9 +55,12 @@ internal sealed class OverlayPanel : UserControl
     private readonly Border _savedTime = new() { Height = 2, CornerRadius = new CornerRadius(1), Margin = new Thickness(0, 5, 0, 0), RenderTransformOrigin = new Point(0, 0.5) };
     private readonly ScaleTransform _savedLeft = new();
     private readonly SolidColorBrush _ink = new(Microsoft.UI.Colors.White);
+    private readonly RectangleGeometry _contentClip = new(), _textClip = new();
     private OverlayContent _shown = new(OverlayMark.None);
     private ImageSource? _icon;
     private bool _atTop;
+    private string _said = "";
+    private int _gone;
     private Spring _width = new(Narrow), _height = new(BarHeight);
     private long _stepped;
 
@@ -78,6 +84,7 @@ internal sealed class OverlayPanel : UserControl
         AutomationProperties.SetLiveSetting(_saved, AutomationLiveSetting.Polite);
         _saved.Children.Add(_savedTitle); _saved.Children.Add(_savedText); _saved.Children.Add(_savedTime);
         _textHost.Children.Add(_text);
+        _content.Clip = _contentClip; _textHost.Clip = _textClip;
         _content.RowDefinitions.Add(new()); _content.RowDefinitions.Add(new());
         _content.Children.Add(_textHost); _content.Children.Add(_bar); _content.Children.Add(_saved);
         Grid.SetRowSpan(_saved, 2);
@@ -172,7 +179,7 @@ internal sealed class OverlayPanel : UserControl
             _end.Visibility = Seen(!message && (content.Busy || content.Status.Length > 0));
         }
         // The last words stay readable while the pill closes.
-        if (words && content.Transcript.Length > 0) _text.Text = content.Transcript;
+        if (words && content.Transcript.Length > 0) Say(content.Transcript);
         _shown = content;
         Arrange();
     }
@@ -192,6 +199,9 @@ internal sealed class OverlayPanel : UserControl
         Arrange();
     }
 
+    /// <summary>Whether nobody calls <see cref="Step"/>, so a new size applies at once.</summary>
+    internal bool Still { private get; set; }
+
     internal double SavedTimeLeft { set => _savedLeft.ScaleX = value; }
 
     /// <summary>How loud the voice is, from 0 to 1. Called once per frame while something is recorded.</summary>
@@ -199,6 +209,29 @@ internal sealed class OverlayPanel : UserControl
 
     /// <summary>Whether the bars move. Paused bars rest as dots.</summary>
     internal bool Listening { set => _left.Listening = _right.Listening = value; }
+
+    // Leaves out lines that went out at the top long ago. The cut is where a line starts, so the ones that show break as before.
+    private void Say(string text)
+    {
+        if (_gone > text.Length || !text.AsSpan(0, _gone).SequenceEqual(_said.AsSpan(0, _gone))) _gone = 0;
+        var line = _text.LineHeight * TextScale;
+        if (_text.ActualHeight > KeptLines * line && _text.Text.AsSpan().IndexOfAny('\n', '\r') < 0)
+        {
+            var above = _text.ActualHeight - (Lines + 2.5) * line;
+            var (low, high) = (0, _text.Text.Length);
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                // The text starts one position after the start of the block.
+                if (_text.ContentStart.GetPositionAtOffset(middle + 1, LogicalDirection.Forward)?.GetCharacterRect(LogicalDirection.Forward).Top >= above) high = middle;
+                else low = middle + 1;
+            }
+            // Not what was corrected since.
+            if (_gone + low <= text.Length && text.AsSpan(0, _gone + low).SequenceEqual(_said.AsSpan(0, _gone + low))) _gone += low;
+        }
+        _said = text;
+        _text.Text = text[_gone..];
+    }
 
     // The size the content needs. The first words open the text; from then on it grows line by line.
     private void Arrange()
@@ -228,7 +261,7 @@ internal sealed class OverlayPanel : UserControl
             _textHost.Padding = default;
         }
         _width.Target = width; _height.Target = height;
-        if (!Look.Motion || !_open) { _width.Rest(); _height.Rest(); Resize(); }
+        if (!Look.Motion || !_open || Still) { _width.Rest(); _height.Rest(); Resize(); }
     }
 
     private static double TextScale => new global::Windows.UI.ViewManagement.UISettings().TextScaleFactor;
@@ -241,7 +274,7 @@ internal sealed class OverlayPanel : UserControl
         {
             _open = value;
             _width.Rest(); _height.Rest(); Resize();
-            if (!value) { _shown = new(OverlayMark.None); _text.Text = ""; _busy.IsActive = false; Listening = false; return; }
+            if (!value) { _shown = new(OverlayMark.None); _text.Text = _said = ""; _gone = 0; _busy.IsActive = false; Listening = false; return; }
             Appear();
         }
     }
@@ -259,11 +292,11 @@ internal sealed class OverlayPanel : UserControl
     {
         _shell.Width = _width.Value; _shell.Height = _height.Value;
         // The text keeps its own width and is cut at the pill, so no line breaks differently while it grows.
-        _content.Clip = new RectangleGeometry { Rect = new(0, 0, _width.Value, _height.Value) };
+        _contentClip.Rect = new(0, 0, _width.Value, _height.Value);
         var room = Math.Max(0, _height.Value - _bar.DesiredSize.Height);
         _textHost.Opacity = Math.Clamp(room / 30, 0, 1);
         // Lines that no longer fit go out at the top.
-        _textHost.Clip = new RectangleGeometry { Rect = new(0, _atTop ? 0 : TextInset - 2, Wide, Math.Max(0, room - (_atTop ? 0 : TextInset - 2))) };
+        _textClip.Rect = new(0, _atTop ? 0 : TextInset - 2, Wide, Math.Max(0, room - (_atTop ? 0 : TextInset - 2)));
     }
 
     private void Appear()

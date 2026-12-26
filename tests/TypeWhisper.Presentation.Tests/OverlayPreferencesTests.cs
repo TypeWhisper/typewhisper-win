@@ -50,6 +50,20 @@ public sealed class OverlayPreferencesTests : IDisposable
         }
     }
 
+    // The blue view showed no widgets. Whoever saw them in Standard or Compact, or changed them, keeps them.
+    [Theory]
+    [InlineData("\"Mode\":0,\"Stage\":true", 2, 3, true)]
+    [InlineData("\"Mode\":0,\"Stage\":true", 4, 3, false)]
+    [InlineData("\"Mode\":0,\"Stage\":false", 2, 3, false)]
+    [InlineData("\"Mode\":0", 2, 3, false)]
+    [InlineData("\"Mode\":1", 2, 3, false)]
+    public void OnlyUntouchedSidesOfTheBlueViewBecomeTheNewOnes(string saved, int left, int right, bool renewed)
+    {
+        Write($"{{{saved},\"LiveText\":true,\"TechnicalDetails\":false,\"Left\":{left},\"Right\":{right}}}");
+        var loaded = OverlayPreferencesStore.Read(FilePath);
+        Assert.Equal(renewed ? (OverlayWidget.Timer, OverlayWidget.Waveform) : ((OverlayWidget)left, (OverlayWidget)right), (loaded.Left, loaded.Right));
+    }
+
     [Fact]
     public void UnknownLooksFallBackAndKeepTheRest()
     {

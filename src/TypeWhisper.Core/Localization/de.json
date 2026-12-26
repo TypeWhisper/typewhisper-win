@@ -593,7 +593,6 @@
   "Default LLM settings could not be loaded. Open Default LLM in Workflows and save the selection again.": "Die Einstellungen für das Standard-LLM konnten nicht geladen werden. Öffne „Standard-LLM“ unter „Workflows“ und speichere die Auswahl erneut.",
   "Default LLM settings could not open: {0}": "Die Standard-LLM-Einstellungen konnten nicht geöffnet werden: {0}",
   "Default LLM: {0} · {1} · input is sent to this provider when you run": "Standard-LLM: {0} · {1} · die Eingabe wird beim Ausführen an diesen Anbieter gesendet",
-  "Default profile": "Standardprofil",
   "Default workflow LLM": "Standard-LLM für Workflows",
   "Default workflow LLM model": "Standard-LLM-Modell für Workflows",
   "Default workflow LLM provider": "Standard-LLM-Anbieter für Workflows",
