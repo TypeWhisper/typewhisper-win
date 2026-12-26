@@ -151,7 +151,7 @@ public sealed partial class SetupWizard
         else if (refusal is not null) Main(Loc.T("Continue"), null, refusal);
         else if (option.Engine is { } chosen)
             Main(latest?.State == SetupInstallation.Stage.Failed ? Loc.T("Try again") : downloaded ? Loc.T("Use {0}", option.Name) : Loc.T("Download and set up"), () => Install(chosen));
-        else if (option.Provider is { Ready: true } provider) Main(Loc.T("Use {0}", provider.Name), () => _ = UseProviderAsync(provider));
+        else if (option.Provider is { Ready: true } provider) Main(Loc.T("Use {0}", PluginTexts.Name(provider.PluginId, provider.Name)), () => _ = UseProviderAsync(provider));
         else Main(Loc.T("Continue"), null, option.Provider?.Status);
     }
 
@@ -253,7 +253,7 @@ public sealed partial class SetupWizard
         var choices = SetupEngine.All.Select(engine => new Choice(EnginePrefix + engine.PluginId, engine.Name,
                 Loc.T("{0} languages", engine.Languages.Count) + " · " + Size(engine)) { PluginId = engine.PluginId })
             .Concat(providers.Where(provider => SetupEngine.All.All(engine => engine.PluginId != provider.PluginId))
-                .Select(provider => new Choice(ProviderPrefix + provider.Id, provider.Name,
+                .Select(provider => new Choice(ProviderPrefix + provider.Id, PluginTexts.Name(provider.PluginId, provider.Name),
                     provider.Refusal ?? (provider.Cloud ? Loc.T("{0} - cloud", provider.Status) : Loc.T("{0} - on device", provider.Status)),
                     provider.Refusal is null) { PluginId = provider.PluginId }))
             .Append(new(MorePlugins, Loc.T("More in Plugins…"), Loc.T("Such as Groq, OpenAI or Deepgram")) { Icon = "market" }).ToArray();

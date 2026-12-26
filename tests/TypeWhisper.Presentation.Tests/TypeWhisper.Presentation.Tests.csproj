@@ -55,6 +55,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/PageSentences.cs" Link="PageSentences.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/RailGroup.cs" Link="RailGroup.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PluginInstallation.cs" Link="PluginInstallation.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/Plugin.cs" Link="Plugin.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PluginTexts.cs" Link="PluginTexts.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/HistoryDeletionSync.cs" Link="HistoryDeletionSync.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModuleHotkeys.cs" Link="ModuleHotkeys.cs" />

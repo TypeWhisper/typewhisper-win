@@ -657,7 +657,7 @@ public sealed partial class WorkflowsView : UserControl
         var models = (_session?.DictationProviders ?? []).Where(provider => provider.Enabled && provider.Configured && provider.Refusal is null
                 && (provider.Id == "local" || provider.SelectedModelId is not null))
             .SelectMany(provider => provider.Models.Where(item => item.Ready).Select(item =>
-                new Choice(provider.Id + ":" + item.Id, item.Name, provider.Name) { PluginId = provider.PluginId }));
+                new Choice(provider.Id + ":" + item.Id, item.Name, PluginTexts.Name(provider.PluginId, provider.Name)) { PluginId = provider.PluginId }));
         Choice[] options = [new("", Loc.T("Use selected model"), Loc.T("Use the transcription model selected under Speech recognition")), .. models];
         ConfigTranscriptionModel.SetOptions(options, model, Loc.T("{0} (unavailable)", model));
         // A workflow's own model is ignored while policy fixes the dictation selection.

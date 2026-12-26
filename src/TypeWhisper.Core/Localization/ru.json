@@ -3520,5 +3520,14 @@
   "Time saved": "Сэкономленное время",
   "Press {0} in any app to begin.": "Нажмите {0} в любом приложении, чтобы начать.",
   "Show less": "Показать меньше",
-  "{0} min": "{0} мин"
+  "{0} min": "{0} мин",
+  "Authenticated Provider CLIs": "ИИ для командной строки",
+  "File Memory": "Память",
+  "Filler Words": "Слова-паразиты",
+  "Games": "Игры",
+  "Local LLM": "Локальная LLM",
+  "NVIDIA Nemotron Diarization": "NVIDIA Nemotron: распознавание говорящих",
+  "OpenAI Compatible": "Совместимые с OpenAI",
+  "Script Runner": "Свои скрипты",
+  "{0} (Local)": "{0} (локально)"
 }

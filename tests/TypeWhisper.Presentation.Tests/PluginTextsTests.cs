@@ -1,10 +1,17 @@
+using TypeWhisper.Core;
 using TypeWhisper.WinUI;
 using Xunit;
 
 namespace TypeWhisper.Presentation.Tests;
 
-public sealed class PluginTextsTests
+[Collection(ModelDownloadRequirementLanguageCollection.Name)]
+public sealed class PluginTextsTests : IDisposable
 {
+    private readonly string _language = Loc.Language;
+
+    public PluginTextsTests() => Loc.Use("en");
+    public void Dispose() => Loc.Use(_language);
+
     private const string Own = "Words of the developer";
 
     private static string PluginFolder([System.Runtime.CompilerServices.CallerFilePath] string file = "") =>
@@ -41,12 +48,48 @@ public sealed class PluginTextsTests
     [Fact]
     public void PluginsOfThisRepositoryAreDescribedInTheLanguageOfTheApp()
     {
-        var undescribed = Directory.EnumerateFiles(PluginFolder(), "manifest.json", SearchOption.AllDirectories)
-            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
-            .Select(file => System.Text.Json.JsonDocument.Parse(File.ReadAllText(file)).RootElement)
-            .Where(manifest => !(manifest.TryGetProperty("isInternalDependency", out var inner) && inner.GetBoolean()))
-            .Select(manifest => manifest.GetProperty("id").GetString()!)
-            .Where(id => PluginTexts.Description(id, Own) == Own).ToArray();
-        Assert.Empty(undescribed);
+        Assert.All(Manifests(), plugin => Assert.NotEqual(Own, PluginTexts.Description(plugin.Id, Own)));
     }
+
+    private static (string Id, string Name)[] Manifests() => [.. Directory.EnumerateFiles(PluginFolder(), "manifest.json", SearchOption.AllDirectories)
+        .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") && !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}"))
+        .Select(file => System.Text.Json.JsonDocument.Parse(File.ReadAllText(file)).RootElement)
+        .Where(manifest => !(manifest.TryGetProperty("isInternalDependency", out var inner) && inner.GetBoolean()))
+        .Select(manifest => (manifest.GetProperty("id").GetString()!, manifest.GetProperty("name").GetString()!))];
+
+    // Names of products and services stay as they are. A new plugin is either one of them or needs a translated name.
+    private static readonly string[] Products =
+    [
+        "AssemblyAI", "Cerebras", "Claude", "Cloudflare Workers AI", "Cohere", "Deepgram", "ElevenLabs", "Fireworks AI", "Fish Audio",
+        "GigaAM", "GitHub Copilot", "Gladia", "Google Gemini", "Groq", "Linear", "Meta", "Microsoft AI", "Mistral", "NVIDIA Parakeet",
+        "Obsidian", "OpenAI / ChatGPT", "OpenRouter", "Reson8", "Smallest AI", "Soniox", "Speechify", "Speechmatics", "Supertonic TTS",
+        "Webhook", "xAI / Grok", "Zoom Scribe"
+    ];
+
+    [Theory]
+    [InlineData("de"), InlineData("ja"), InlineData("ru"), InlineData("zh-Hans")]
+    public void PluginsNamedAfterWhatTheyDoAreNamedInTheLanguageOfTheApp(string language)
+    {
+        Loc.Use(language);
+        Assert.Equal(Products, Manifests().Where(plugin => PluginTexts.Name(plugin.Id, plugin.Name) == plugin.Name).Select(plugin => plugin.Name).Order(StringComparer.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void InEnglishEveryPluginKeepsItsName() =>
+        Assert.All(Manifests(), plugin => Assert.Equal(plugin.Name, PluginTexts.Name(plugin.Id, plugin.Name)));
+
+    [Fact]
+    public void ThePlaceInANameIsTranslatedAndTheProductIsNot()
+    {
+        Loc.Use("de");
+        Assert.Equal("Füllwörter", PluginTexts.Name("com.typewhisper.filler-words", "Filler Words"));
+        Assert.Equal("Whisper (lokal)", PluginTexts.Name("com.typewhisper.whisper-cpp", "Whisper (Local)"));
+        // Somebody else's plugin keeps the name its developer gave it.
+        Assert.Equal("Games", PluginTexts.Name("com.example.games", "Games"));
+    }
+
+    [Theory]
+    [InlineData("füllw", true), InlineData("filler", true), InlineData("ähm", true), InlineData("groq", false)]
+    public void ASearchFindsBothNames(string query, bool found) =>
+        Assert.Equal(found, new Plugin("com.typewhisper.filler-words", "Füllwörter", "Entfernt Füllwörter wie „ähm“ und „äh“.", "plugin", "", "", "1.0.0", "1.0.0") { OwnName = "Filler Words" }.Matches(query));
 }

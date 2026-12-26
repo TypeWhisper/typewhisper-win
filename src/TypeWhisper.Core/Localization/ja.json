@@ -3520,5 +3520,14 @@
   "Time saved": "節約した時間",
   "Press {0} in any app to begin.": "任意のアプリで {0} を押して開始します。",
   "Show less": "表示を減らす",
-  "{0} min": "{0}分"
+  "{0} min": "{0}分",
+  "Authenticated Provider CLIs": "AI コマンドラインツール",
+  "File Memory": "記憶",
+  "Filler Words": "つなぎ言葉",
+  "Games": "ゲーム",
+  "Local LLM": "ローカル LLM",
+  "NVIDIA Nemotron Diarization": "NVIDIA Nemotron 話者識別",
+  "OpenAI Compatible": "OpenAI 互換",
+  "Script Runner": "自分のスクリプト",
+  "{0} (Local)": "{0}(ローカル)"
 }

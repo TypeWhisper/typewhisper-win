@@ -8,8 +8,8 @@ internal static class PluginUpdateStatus
     /// <summary>The update progress or outcome worth showing, in the interface language.</summary>
     internal static string? Text(PortablePluginUpdates updates) =>
         updates.Busy ? updates.Progress is { } progress
-            ? Loc.T("Updating {0} ({1}/{2})…", progress.Name, progress.Index, progress.Total) : Loc.T("Preparing updates…")
-        : updates.Failed.Count > 0 ? Loc.T("{0} updated. Could not update: {1}. Try again.", updates.Updated, string.Join(", ", updates.Failed))
+            ? Loc.T("Updating {0} ({1}/{2})…", PluginTexts.Name(progress.Name), progress.Index, progress.Total) : Loc.T("Preparing updates…")
+        : updates.Failed.Count > 0 ? Loc.T("{0} updated. Could not update: {1}. Try again.", updates.Updated, string.Join(", ", updates.Failed.Select(PluginTexts.Name)))
         : updates.RestartRequired ? Loc.T("Updates ready. Restart TypeWhisper to apply them.")
         : updates.CheckFailed ? Loc.T("Plugin updates could not be checked. Check your connection and try again.")
         : null;

@@ -84,7 +84,7 @@ internal sealed partial class ModelsView
             var key = "speech:" + provider.Id;
             // The sentence names the model, so without a known one nothing is in use.
             var standing = ModelTexts.Standing(provider.Id == _session.ActiveProviderId, provider.SelectedModelId is { } used && provider.Models.Any(model => model.Ready && model.IsNamed(used)));
-            entries.Add(new(key, provider.Id, provider.PluginId, null, provider.Name, provider.Name,
+            entries.Add(new(key, provider.Id, provider.PluginId, null, PluginTexts.Name(provider.PluginId, provider.Name), provider.Name,
                 new(true, locality, Model: provider.Ready ? provider.Models.FirstOrDefault(model => model.Id == provider.PreferredModelId)?.Name : null),
                 provider.Refusal is not null ? ModelState.Refused : _working is { } work && work.Key == key ? work.State : provider.Ready ? standing : Setup(provider.PluginId))
             { Note = provider.Refusal ?? _notes.GetValueOrDefault(key) });
@@ -120,7 +120,7 @@ internal sealed partial class ModelsView
         var provider = _session.IsReady ? _session.DictationProviders.FirstOrDefault(item => item.Id == _session.ActiveProviderId) : null;
         var model = _session.ActiveModelId is { } active ? provider?.Models.FirstOrDefault(item => item.IsNamed(active))?.Name : null;
         var languages = _session.AcceptsLanguageHints ? _session.SelectedLanguages : _session.Language == "auto" ? [] : [_session.Language];
-        return (ModelTexts.Speech(provider is null || model is null ? null : Full(SpeechName(provider, _session.ActiveModelId!, model), provider.Name, provider.Cloud), provider is null ? ContentLocality.Unknown : LocalityOf(provider, Registered(provider)),
+        return (ModelTexts.Speech(provider is null || model is null ? null : Full(SpeechName(provider, _session.ActiveModelId!, model), PluginTexts.Name(provider.PluginId, provider.Name), provider.Cloud), provider is null ? ContentLocality.Unknown : LocalityOf(provider, Registered(provider)),
             [.. languages.Select(SpokenLanguageEditor.LanguageName)]), reason);
     }
 
@@ -196,7 +196,7 @@ internal sealed partial class ModelsView
             }
             var row = "text:" + provider.SelectionId;
             var writes = isChosen && Offers(provider, chosen!.Model);
-            entries.Add(new(row, provider.SelectionId, provider.PluginId, null, provider.Name, provider.Name,
+            entries.Add(new(row, provider.SelectionId, provider.PluginId, null, PluginTexts.Name(provider.PluginId, provider.Name), provider.Name,
                 new(false, provider.Locality, Model: writes ? provider.Models.First(model => model.Id == chosen!.Model).DisplayName : null),
                 refused is not null ? ModelState.Refused : !provider.Ready ? Setup(provider.PluginId) : ModelTexts.Standing(isChosen, writes))
             { Note = refused ?? _notes.GetValueOrDefault(row) });
@@ -208,7 +208,7 @@ internal sealed partial class ModelsView
     {
         var choice = entries.Any(entry => entry.State == ModelState.Ready);
         return Writer() is var (chosen, provider)
-            ? ModelTexts.Writer(Full(TextName(provider, chosen.Model, NameOf(provider, chosen.Model)), provider.Name, provider.Locality != ContentLocality.Local), provider.Locality, choice)
+            ? ModelTexts.Writer(Full(TextName(provider, chosen.Model, NameOf(provider, chosen.Model)), PluginTexts.Name(provider.PluginId, provider.Name), provider.Locality != ContentLocality.Local), provider.Locality, choice)
             : ModelTexts.Writer(null, ContentLocality.Unknown, choice);
     }
 
@@ -283,7 +283,7 @@ internal sealed partial class ModelsView
 
     private IEnumerable<EntryActionMenu.Action> MenuOf(ModelEntry entry)
     {
-        yield return new(Loc.T("Settings of {0}", entry.Provider), () => PluginRequested?.Invoke(entry.PluginId));
+        yield return new(Loc.T("Settings of {0}", PluginTexts.Name(entry.PluginId, entry.Provider)), () => PluginRequested?.Invoke(entry.PluginId));
         if (entry.CanRemove) yield return new(Loc.T("Remove from this PC…"), () => Remove(entry), CanStart);
     }
 
@@ -480,12 +480,12 @@ internal sealed partial class ModelsView
 
     private Choice[] SpeechChoices(string? providerId = null) => [.. _session.DictationProviders.Where(provider => provider is { Ready: true, Refusal: null } && (providerId is null || provider.Id == providerId))
         .SelectMany(provider => provider.Models.Where(model => model.Ready).Select(model => new Choice(Id(true, provider.Id, model.Id), SpeechName(provider, model.Id, model.Name),
-            providerId is null ? provider.Name + ", " + PlaceName(LocalityOf(provider, Registered(provider))) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
+            providerId is null ? PluginTexts.Name(provider.PluginId, provider.Name) + ", " + PlaceName(LocalityOf(provider, Registered(provider))) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
 
     private Choice[] TextChoices(string? providerId = null) => [.. _session.LlmProviders.Where(provider => (provider.Ready || provider.LoadableModels.Count > 0)
             && (providerId is null || provider.SelectionId == providerId) && _session.PluginRuntime.LlmRefusal(provider.SelectionId) is null)
         .SelectMany(provider => provider.Models.Concat(provider.LoadableModels).DistinctBy(model => model.Id).Select(model => new Choice(Id(false, provider.SelectionId, model.Id), TextName(provider, model.Id, model.DisplayName),
-            providerId is null ? provider.Name + ", " + PlaceName(provider.Locality) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
+            providerId is null ? PluginTexts.Name(provider.PluginId, provider.Name) + ", " + PlaceName(provider.Locality) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
 
     private static string PlaceName(ContentLocality locality) => locality switch
     {
