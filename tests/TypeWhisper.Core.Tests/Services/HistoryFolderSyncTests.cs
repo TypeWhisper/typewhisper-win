@@ -325,7 +325,7 @@ public sealed class HistoryFolderSyncTests : IDisposable
         if (!OperatingSystem.IsWindows()) return;
         WriteMacOperation("historyContent", MacContent(Now.AddMinutes(-10)), Now.AddMinutes(-10));
         var outside = Path.Join(_folder, "outside");
-        Directory.Move(Path.Join(Package, "ops", MacTransport), outside);
+        FreshFolder.Move(Path.Join(Package, "ops", MacTransport), outside);
         using var link = CloudFolderSyncTests.CreateJunction(Path.Join(Package, "ops", MacTransport), outside);
         Assert.Equal(0, Sync(_folder, "windows-transport", new HistorySyncState { Enabled = true }, []).ChangesApplied);
     }

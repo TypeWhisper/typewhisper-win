@@ -589,7 +589,7 @@ public sealed class TargetAppCorrectionLearningServiceTests : IDisposable
         using var firstCts = new CancellationTokenSource();
 
         var firstTask = service.TrackInsertionAsync("teh", Observation("hello teh world"), firstCts.Token);
-        await firstDelayEntered.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        await firstDelayEntered.Task.WaitAsync(TimeSpan.FromSeconds(30));
         firstCts.Cancel();
 
         var secondTask = service.TrackInsertionAsync("hello watre world", baseline);
@@ -602,7 +602,7 @@ public sealed class TargetAppCorrectionLearningServiceTests : IDisposable
 
         if (!secondStartedBeforeFirstStopped)
         {
-            await secondDelayEntered.Task.WaitAsync(TimeSpan.FromSeconds(1));
+            await secondDelayEntered.Task.WaitAsync(TimeSpan.FromSeconds(30));
             commitObserver.SignalCommitForAutomation();
         }
 

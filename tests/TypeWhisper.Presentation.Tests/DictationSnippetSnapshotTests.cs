@@ -56,7 +56,10 @@ public sealed class DictationSnippetSnapshotTests : IDisposable
         Assert.Null(store.Save(new(Guid.NewGuid(), LexiconKind.Snippet, "disabled", "Hidden", Enabled: false)));
         var snapshot = DictationSnippetSnapshot.Load(FilePath);
         Assert.Equal("Grüße\nMarco $1", snapshot.Apply("MY SIGNATURE!").Text);
-        Assert.Equal(DateTime.Now.ToString("yyyy-MM-dd"), snapshot.Apply("today").Text);
+        // The day can change during the call.
+        var before = DateTime.Now.ToString("yyyy-MM-dd");
+        var today = snapshot.Apply("today").Text;
+        Assert.Contains(today, new[] { before, DateTime.Now.ToString("yyyy-MM-dd") });
         Assert.Equal("url disabled", snapshot.Apply("url disabled").Text);
         Assert.Equal("https://example.com", snapshot.Apply("URL").Text);
     }
