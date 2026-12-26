@@ -287,7 +287,7 @@ internal sealed class DisplayPage : UserControl
         OverlayWidget.Waveform => Loc.T("Waveform"),
         OverlayWidget.Timer => Loc.T("Timer"),
         OverlayWidget.Clock => Loc.T("Clock"),
-        OverlayWidget.Profile => Loc.T("Profile"),
+        OverlayWidget.Profile => Loc.T("Workflow"),
         _ => widget.ToString()
     };
 

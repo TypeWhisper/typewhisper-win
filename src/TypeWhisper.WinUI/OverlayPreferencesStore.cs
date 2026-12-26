@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using TypeWhisper.Core.Services;
 
 namespace TypeWhisper.WinUI;
@@ -8,7 +9,8 @@ internal static class OverlayPreferencesStore
     internal static OverlayPreferences Read(string path)
     {
         if (!File.Exists(path)) return OverlayPreferences.Default;
-        var preferences = JsonSerializer.Deserialize<OverlayPreferences>(File.ReadAllText(path));
+        var text = File.ReadAllText(path);
+        var preferences = JsonSerializer.Deserialize<OverlayPreferences>(text);
         // Standard, Compact and the blue view are the overlay now. A look from a later version must not cost the user
         // the other choices.
         if (preferences is not null)
@@ -18,6 +20,10 @@ internal static class OverlayPreferencesStore
                 Design = Enum.IsDefined(preferences.Design) ? preferences.Design : OverlayDesign.Classic,
                 Visibility = Enum.IsDefined(preferences.Visibility) ? preferences.Visibility : OverlayVisibility.DuringActivity
             };
+        // The blue view, saved with this mark, showed no widgets, so nobody chose the sides that were the default then.
+        if (preferences is { Left: OverlayWidget.Waveform, Right: OverlayWidget.Timer }
+            && JsonNode.Parse(text)?["Stage"] is JsonValue mark && mark.TryGetValue(out bool stage) && stage)
+            preferences = preferences with { Left = OverlayPreferences.Default.Left, Right = OverlayPreferences.Default.Right };
         return preferences?.IsValid == true ? preferences : throw new JsonException(Loc.T("Invalid overlay preferences."));
     }
 

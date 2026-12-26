@@ -49,6 +49,7 @@ public sealed class SettingsPlacesTests
     [InlineData("Dictation view", "Appearance")]
     [InlineData("Standard", "Appearance")]
     [InlineData("Compact", "Appearance")]
+    [InlineData("Profile", "Appearance")]
     [InlineData("diagnostics", "Advanced")]
     [InlineData("statistics", "Statistics")]
     [InlineData("backup", "Sync & backup")]

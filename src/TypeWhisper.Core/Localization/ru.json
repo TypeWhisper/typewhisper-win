@@ -565,7 +565,6 @@
   "Default LLM settings could not be loaded. Open Default LLM in Workflows and save the selection again.": "Не удалось загрузить настройки LLM по умолчанию. Откройте «LLM по умолчанию» в разделе «Сценарии» и сохраните выбор заново.",
   "Default LLM settings could not open: {0}": "Не удалось открыть настройки LLM по умолчанию: {0}",
   "Default LLM: {0} · {1} · input is sent to this provider when you run": "LLM по умолчанию: {0} · {1} · входные данные отправляются этому провайдеру при запуске",
-  "Default profile": "Профиль по умолчанию",
   "Default workflow LLM": "LLM по умолчанию для сценариев",
   "Default workflow LLM model": "Модель LLM по умолчанию для сценариев",
   "Default workflow LLM provider": "Провайдер LLM по умолчанию для сценариев",

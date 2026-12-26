@@ -52,6 +52,15 @@ public sealed partial class OverlayWindow : Window
     // Picks the frame source for the display the indicator is on; called again when it moves to another display.
     private void StartFrameLoop()
     {
+        if (Resting)
+        {
+            StopFrameLoop();
+            // Only follows the user to another display.
+            _restTimer ??= RestTimer();
+            _restTimer.Start();
+            return;
+        }
+        _restTimer?.Stop();
         _stepPerTick = NativeMethods.RefreshRateOf(WinRT.Interop.WindowNative.GetWindowHandle(this)) > FrameTimerAboveHz;
         if (_stepPerTick)
         {
@@ -79,8 +88,18 @@ public sealed partial class OverlayWindow : Window
         }
     }
 
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _restTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer RestTimer()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(500);
+        timer.Tick += (_, _) => FollowDisplay();
+        return timer;
+    }
+
     private void StopFrameLoop()
     {
+        _restTimer?.Stop();
         _frameTimer?.Stop();
         DetachRendering();
     }
@@ -149,6 +168,10 @@ public sealed partial class OverlayWindow : Window
         StartFrameLoop();
         FadeIn();
     }
+    /// <summary>Whether the overlay only waits for the next dictation. Then nothing moves and nothing is drawn.</summary>
+    internal bool Resting { get; set { if (field == value) return; field = _panel.Still = value; Array.Clear(_levels); if (_sessionStarted) StartFrameLoop(); } }
+    /// <summary>The notice about learned words is over.</summary>
+    internal event Action? CorrectionFeedbackEnded;
     internal bool IsPaused => _paused;
     internal bool IsPreviewVisible => _previewVisible;
 
@@ -275,16 +298,16 @@ public sealed partial class OverlayWindow : Window
         if (_runtimeState is not null)
         {
             var state = _runtimeState();
-            LoadIcon(state.TargetProcessId);
-            var notice = HasNotice(state);
+            LoadIcon(Resting ? (uint)Environment.ProcessId : state.TargetProcessId);
+            var notice = !Resting && HasNotice(state);
             WaveformCanvas.Visibility = notice ? Visibility.Collapsed : Visibility.Visible;
             NoticeText.Visibility = notice ? Visibility.Visible : Visibility.Collapsed;
             NoticeText.Text = notice ? state.AccessibleMessage : "";
             NoticeText.Foreground = state.ShowsCancelWarning
                 ? new SolidColorBrush(Color.FromArgb(255, 244, 188, 106)) : (Brush)Application.Current.Resources["TextBrush"];
             ShowPanel();
-            AutomationProperties.SetName(OverlayRoot, $"{ModeLabel()} · {state.AccessibleMessage}");
-            ToolTipService.SetToolTip(MinimalRoot, state.AccessibleMessage);
+            AutomationProperties.SetName(OverlayRoot, $"{ModeLabel()} · {(Resting ? Loc.T("Ready") : state.AccessibleMessage)}");
+            ToolTipService.SetToolTip(MinimalRoot, Resting ? Loc.T("Ready") : state.AccessibleMessage);
             return;
         }
         LoadIcon((uint)Environment.ProcessId);
@@ -298,6 +321,12 @@ public sealed partial class OverlayWindow : Window
     private void ShowPanel()
     {
         if (_mode == OverlayMode.Minimal || IsCorrectionFeedbackVisible) return;
+        if (Resting)
+        {
+            _panel.Show(new(OverlayMark.App, Status: Loc.T("Ready")));
+            _panel.Listening = false;
+            return;
+        }
         var state = _runtimeState?.Invoke() ?? new DictationOverlayState(DictationPhase.Recording, _duration.Elapsed, "", "");
         var recording = state.Phase == DictationPhase.Recording && !HasNotice(state);
         ShowSlots(state);
@@ -318,7 +347,7 @@ public sealed partial class OverlayWindow : Window
         MinimalRoot.Visibility = minimal ? Visibility.Visible : Visibility.Collapsed;
         _panel.Visibility = minimal ? Visibility.Collapsed : Visibility.Visible;
         MinimalRoot.CornerRadius = _layout.AtTop ? new CornerRadius(0, 0, 9, 9) : new CornerRadius(9, 9, 0, 0);
-        var logicalWidth = !minimal ? WindowWidth : _runtimeState?.Invoke() is { } state && HasNotice(state) ? 280 : MinimalWidth;
+        var logicalWidth = !minimal ? WindowWidth : !Resting && _runtimeState?.Invoke() is { } state && HasNotice(state) ? 280 : MinimalWidth;
         var logicalHeight = minimal ? MinimalHeight : WindowHeight;
 
         var work = area.WorkArea;
@@ -345,7 +374,7 @@ public sealed partial class OverlayWindow : Window
         UpdateStateAppearance();
         if (minimal) WaveformCanvas.Invalidate();
         // The indicator can be on another display now, so a running loop picks its source again.
-        if (_renderingAttached || _frameTimer?.IsRunning == true) StartFrameLoop();
+        if (_renderingAttached || _frameTimer?.IsRunning == true || _restTimer?.IsRunning == true) StartFrameLoop();
     }
 
     internal void SetTranscriptPreviewEnabled(bool enabled)
@@ -403,7 +432,7 @@ public sealed partial class OverlayWindow : Window
         OverlayWidget.Timer => $"{(int)state.Duration.TotalMinutes}:{state.Duration.Seconds:00}",
         // The regional short time, so 12-hour regions read "10:05 PM".
         OverlayWidget.Clock => DateTime.Now.ToString("t", CultureInfo.CurrentCulture),
-        OverlayWidget.Profile => _runtimeState is null ? Loc.T("Default profile") : "Parakeet",
+        OverlayWidget.Profile => _runtimeState is null ? Loc.T("Workflow") : state.Workflow,
         OverlayWidget.HotkeyMode => _runtimeState is null ? Loc.T("Toggle") : state.RecordingModeLabel,
         OverlayWidget.AppName => state.TargetApp.Length > 0 ? Loc.T(state.TargetApp) : "Notepad",
         OverlayWidget.Indicator => _paused ? Loc.T("Paused") : Loc.T("Recording"),
@@ -427,25 +456,23 @@ public sealed partial class OverlayWindow : Window
     internal Func<DisplayArea>? DisplayProvider { get; set; }
     private readonly Stopwatch _displayCheck = Stopwatch.StartNew();
 
+    private void FollowDisplay()
+    {
+        if (!_previewVisible || IsCorrectionFeedbackVisible || DisplayProvider is null) return;
+        _displayCheck.Restart();
+        var area = DisplayProvider();
+        if (DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.None)?.DisplayId != area.DisplayId) SetMode(_mode, area);
+    }
+
     private void OnFrame()
     {
-        if (_previewVisible && !IsCorrectionFeedbackVisible && DisplayProvider is not null && _displayCheck.ElapsedMilliseconds >= 250)
-        {
-            _displayCheck.Restart();
-            var area = DisplayProvider();
-            var current = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.None);
-            if (current?.DisplayId != area.DisplayId)
-            {
-                SetMode(_mode, area);
-                AnchorTranscript();
-            }
-        }
+        if (_displayCheck.ElapsedMilliseconds >= 250) FollowDisplay();
         if (IsCorrectionFeedbackVisible)
         {
             var remaining = Math.Clamp(1 - _feedbackClock.Elapsed.TotalSeconds / 12, 0, 1);
             _panel.SavedTimeLeft = remaining;
             _panel.Step();
-            if (remaining == 0) HidePreview();
+            if (remaining == 0) { HidePreview(); CorrectionFeedbackEnded?.Invoke(); }
             return;
         }
         if (_mode != OverlayMode.Minimal) _panel.Step();
@@ -505,7 +532,7 @@ public sealed partial class OverlayWindow : Window
 
     private void WaveformCanvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
     {
-        if (_runtimeState?.Invoke() is { Phase: DictationPhase.Processing or DictationPhase.Error or DictationPhase.Copied or DictationPhase.Completed or DictationPhase.LoadingModel } state)
+        if (!Resting && _runtimeState?.Invoke() is { Phase: DictationPhase.Processing or DictationPhase.Error or DictationPhase.Copied or DictationPhase.Completed or DictationPhase.LoadingModel } state)
         {
             var color = state.Phase == DictationPhase.Error ? Color.FromArgb(255, 255, 120, 130)
                 : state.Phase == DictationPhase.Completed ? Color.FromArgb(255, 96, 210, 140) : Color.FromArgb(255, 244, 188, 106);
