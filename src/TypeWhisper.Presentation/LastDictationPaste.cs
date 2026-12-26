@@ -36,10 +36,13 @@ public static class LastDictationPaste
 /// <summary>Decides which foreground windows may receive text pasted from the tray.</summary>
 public static class PasteTargetFilter
 {
-    // Taskbar, tray overflow, desktop and menu windows gain the foreground while the tray menu opens.
-    private static readonly HashSet<string> ShellClasses = new(StringComparer.Ordinal)
+    private static readonly HashSet<string> TaskbarClasses = new(StringComparer.Ordinal)
     {
-        "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland",
+        "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "NotifyIconOverflowWindow", "TopLevelWindowForOverflowXamlIsland"
+    };
+    // Taskbar, tray overflow, desktop and menu windows gain the foreground while the tray menu opens.
+    private static readonly HashSet<string> ShellClasses = new(TaskbarClasses, StringComparer.Ordinal)
+    {
         "XamlExplorerHostIslandWindow", "Progman", "WorkerW", "#32768"
     };
     // Start, Search, notifications and the touch keyboard or emoji panel. Their windows share the CoreWindow class
@@ -48,6 +51,9 @@ public static class PasteTargetFilter
     {
         "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "SearchApp", "TextInputHost"
     };
+
+    /// <summary>Whether a window is the taskbar or the list of hidden icons, which come to the front with a click on a tray icon.</summary>
+    public static bool IsTaskbar(string? className) => className is not null && TaskbarClasses.Contains(className);
 
     /// <summary>Whether a foreground window belongs to another app and can hold a text field.</summary>
     public static bool IsEligible(string? className, string? processName, uint processId, uint ownProcessId) =>

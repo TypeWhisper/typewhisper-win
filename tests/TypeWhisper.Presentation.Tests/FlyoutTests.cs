@@ -105,6 +105,30 @@ public sealed class FlyoutTests
     }
 
     [Fact]
+    public void AChoiceCountsForTheDictationTheFieldStandsFor()
+    {
+        var field = new FlyoutWorkflow();
+        Assert.False(field.StandFor(recording: false));
+        Assert.True(field.Choose("mail", _ => throw new InvalidOperationException("no dictation runs")));
+        Assert.Equal("mail", field.NextId);
+
+        // The list was open while the dictation started or ended, so what it shows no longer counts.
+        Assert.True(field.StandFor(recording: true));
+        Assert.False(field.StandFor(recording: true));
+        var chosen = new List<string?>();
+        Assert.True(field.Choose("note", id => { chosen.Add(id); return true; }));
+        Assert.True(field.Choose(FlyoutWorkflow.Automatic, id => { chosen.Add(id); return true; }));
+        Assert.Equal(["note", null], chosen);
+        // The dictation has just ended and takes nothing more. The next one keeps its own choice.
+        Assert.False(field.Choose("note", _ => false));
+        Assert.Equal("mail", field.NextId);
+
+        Assert.True(field.StandFor(recording: false));
+        Assert.True(field.Choose(FlyoutWorkflow.Automatic, _ => false));
+        Assert.Null(field.NextId);
+    }
+
+    [Fact]
     public async Task AHeldEnterInsertsOnce()
     {
         var (delivery, released, started) = (new SingleDelivery(), new TaskCompletionSource(), 0);
