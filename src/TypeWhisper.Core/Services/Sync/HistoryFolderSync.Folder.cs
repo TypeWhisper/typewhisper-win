@@ -1,4 +1,5 @@
 using System.Globalization;
+using TypeWhisper.Core.Models;
 
 namespace TypeWhisper.Core.Services.Sync;
 
@@ -37,18 +38,21 @@ public static partial class HistoryFolderSync
     {
         private readonly string _ownDeviceId;
         private readonly DateTime _now;
+        private readonly HistorySyncState _state;
+        private readonly Lazy<HashSet<Guid>> _present;
         private readonly IReadOnlyList<HistorySyncOperation> _files;
         private readonly Dictionary<Guid, FolderEntry> _entries = [];
         private ILookup<(Guid, string?, DateTime), HistorySyncOperation>? _versions;
         private ILookup<Guid, HistorySyncOperation>? _deletions, _ownTexts;
 
-        public FolderContents(string ownDeviceId, IReadOnlyList<HistorySyncOperation> files, DateTime now)
+        public FolderContents(string ownDeviceId, IReadOnlyList<HistorySyncOperation> files, HistorySyncState state, IReadOnlyList<TranscriptionRecord> records, DateTime now)
         {
-            (_ownDeviceId, _files, _now) = (ownDeviceId, files, now);
+            (_ownDeviceId, _files, _state, _now) = (ownDeviceId, files, state, now);
+            _present = new(() => records.Where(record => !AwaitsText(record)).Select(SyncId).ToHashSet());
             foreach (var file in files) Add(file);
         }
 
-        /// <summary>Entries whose deletion is in the folder, but dated slightly ahead and not applied yet.</summary>
+        /// <summary>Entries whose deletion is in the folder, but dated ahead and not carried out here.</summary>
         public HashSet<Guid> HeldDeletions { get; } = [];
 
         /// <summary>The changes that count now.</summary>
@@ -59,7 +63,7 @@ public static partial class HistoryFolderSync
         {
             // Changes dated implausibly far ahead would win every later conflict, and a deletion would remove the entry
             // everywhere. They are ignored, and not marked as read, until the local clock reaches them.
-            if (!IsPlausible(operation, _now))
+            if (!IsPlausible(operation, _now) && !IsCarriedOut(operation))
             {
                 if (operation.Kind == "delete" && !ChangeDate.IsFarAhead(operation.UpdatedAt, _now)) HeldDeletions.Add(RecordUuid(operation.ItemId)!.Value);
                 return;
@@ -79,11 +83,22 @@ public static partial class HistoryFolderSync
         }
 
         /// <summary>
+        /// Whether this PC made or applied a deletion dated ahead already, because its clock was ahead then. It counts at
+        /// once, or an older change that arrives now would bring the entry back on this PC alone. If the entry was brought
+        /// back here, the deletion waits for its date like any other.
+        /// </summary>
+        private bool IsCarriedOut(HistorySyncOperation operation) =>
+            IsKnownDeletion(operation) && !ChangeDate.IsFarAhead(operation.UpdatedAt, _now) && !_present.Value.Contains(RecordUuid(operation.ItemId)!.Value);
+
+        private bool IsKnownDeletion(HistorySyncOperation file) =>
+            file.Kind == "delete" && (file.DeviceId == _ownDeviceId || _state.AppliedOperationIds.Contains(file.OperationId));
+
+        /// <summary>
         /// The newest deletion of an entry that was made or handled here, even while its own date still holds it back.
         /// </summary>
-        public HistorySyncOperation? KnownDeletion(Guid id, HistorySyncState state)
+        public HistorySyncOperation? KnownDeletion(Guid id)
         {
-            _deletions ??= Trusted(file => file.Kind == "delete" && (file.DeviceId == _ownDeviceId || state.AppliedOperationIds.Contains(file.OperationId)));
+            _deletions ??= Trusted(IsKnownDeletion);
             return Newest(_deletions[id]);
         }
 
@@ -141,7 +156,7 @@ public static partial class HistoryFolderSync
             if (LastDeletion(state, id) is { } last && last >= deletedAt && !ChangeDate.IsFarAhead(last, now)) return;
             // The entry can have come back after a deletion this PC knows, which this one has to exceed. One made here that
             // is not remembered comes from a pass that ended early.
-            if (folder.KnownDeletion(id, state) is { } known)
+            if (folder.KnownDeletion(id) is { } known)
                 deletedAt = known.DeviceId == deviceId && known.UpdatedAt >= deletedAt ? known.UpdatedAt : ChangeDate.Next(deletedAt, known.UpdatedAt);
             // A pass that ended early can also have sent the text with a later date than the entry here shows.
             if (isGone && folder.NewestOwnText(id) is { } sent) deletedAt = ChangeDate.Next(deletedAt, sent.UpdatedAt);

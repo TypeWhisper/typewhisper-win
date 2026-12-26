@@ -101,7 +101,7 @@ public static partial class HistoryFolderSync
         Directory.CreateDirectory(ownOperations);
         WriteDevice(package, transportDeviceId, state.HistoryDeviceId, deviceName, appVersion, now);
         ReadDevices(package, state);
-        var folder = new FolderContents(transportDeviceId, ReadOperations(Path.Join(package, "ops"), cancellationToken, cache), now);
+        var folder = new FolderContents(transportDeviceId, ReadOperations(Path.Join(package, "ops"), cancellationToken, cache), state, records, now);
         var outbox = new Outbox(ownOperations, transportDeviceId, state, folder, now);
 
         var exported = new Dictionary<string, string>(state.ExportedVersions, StringComparer.Ordinal);
@@ -142,7 +142,7 @@ public static partial class HistoryFolderSync
             // Unknown entries are new, and unchanged ones keep their date.
             if (record.ContentUpdatedAt is not { } editedAt || !state.ExportedVersions.TryGetValue(ItemId(SyncId(record)) + "#content", out var exported)
                 || exported == Version(editedAt)) continue;
-            var deletion = folder.KnownDeletion(SyncId(record), state);
+            var deletion = folder.KnownDeletion(SyncId(record));
             // An earlier pass can have sent the edit and ended before it was saved here with its new date.
             var sent = folder.NewestOwnText(SyncId(record));
             if ((sent?.UpdatedAt > deletion?.UpdatedAt ? sent : deletion ?? sent) is not { } newest || TextDate(record) > newest.UpdatedAt) continue;
