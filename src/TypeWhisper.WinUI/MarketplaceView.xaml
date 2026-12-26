@@ -59,7 +59,7 @@
                 <local:TypeWhisperGlyph Kind="search" Width="28" Height="28" />
                 <TextBlock x:Name="EmptyTitle" Text="No matching plugins" FontSize="18" FontWeight="SemiBold" />
                 <TextBlock x:Name="EmptyDescription" FontSize="13" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="420" />
-                <local:HandCursorButton x:Name="ResetFiltersButton" Content="Reset filters" Click="Reset_Click" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Center" AutomationProperties.Name="Reset marketplace filters" />
+                <local:HandCursorButton x:Name="ResetFiltersButton" Click="Reset_Click" Style="{StaticResource SecondaryButtonStyle}" HorizontalAlignment="Center" />
             </StackPanel>
         </Grid>
         <ScrollViewer Padding="{StaticResource VerticalScrollGutter}" x:Name="MarketDetailPage" Grid.Row="2" Margin="12,0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
