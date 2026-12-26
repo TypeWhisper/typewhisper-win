@@ -157,6 +157,40 @@ public sealed class CloudFolderSyncDeletionTests : IDisposable
         Assert.Equal(["one", "two"], Words("b"));
     }
 
+    // A PC starts over in a folder it returns to, so it meets its own earlier deletion there like one of another device.
+    [Theory]
+    [InlineData("term")]
+    [InlineData("correction")]
+    [InlineData("snippet")]
+    public async Task EntryDeletedInAFolderIsDeletedAgainAfterItCameBackFromAnother(string kind)
+    {
+        var other = Path.Combine(_root, "other"); Directory.CreateDirectory(other);
+        var pc = Client("pc", other); Put("pc"); await pc.SyncAsync(() => true);
+        pc.Configure(Folder, true); await pc.SyncAsync(() => true);
+        var mac = Client("mac"); await mac.SyncAsync(() => true);
+        Assert.True(Has("mac"));
+
+        File.WriteAllText(CatalogOf("pc"), "[]"); await pc.SyncAsync(() => true);
+        pc.Configure(other, true); await pc.SyncAsync(() => true);
+        Assert.True(Has("pc"));
+        pc.Configure(Folder, true);
+        for (var pass = 0; pass < 2; pass++)
+        {
+            await pc.SyncAsync(() => true); await mac.SyncAsync(() => true);
+            Assert.Equal((false, false), (Has("pc"), Has("mac")));
+        }
+
+        string CatalogOf(string device) => kind == "snippet" ? Path.Combine(_root, device, "snippets.json") : Catalog(device);
+        bool Has(string device) => JsonDocument.Parse(File.ReadAllText(CatalogOf(device))).RootElement.GetArrayLength() == 1;
+        void Put(string device)
+        {
+            var at = DateTime.UtcNow.AddHours(-1);
+            if (kind == "snippet")
+                File.WriteAllText(CatalogOf(device), JsonSerializer.Serialize(new[] { new Snippet { Id = "snippet", Trigger = "word", Replacement = "text", CreatedAt = at, UpdatedAt = at } }));
+            else Save(device, kind == "term" ? Word("word", at) : Word("word", at) with { EntryType = DictionaryEntryType.Correction, Replacement = "text" });
+        }
+    }
+
     [Fact]
     public async Task FolderCannotChangeWhileFilesAreWritten()
     {
