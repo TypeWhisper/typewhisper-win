@@ -173,7 +173,7 @@ public sealed partial class GemmaLocalPlugin : ILlmProviderPlugin, ILocalLlmMode
                 var maxOutputTokens = RequireOutputBudget(
                     LlmOutputTokenBudget.Calculate(systemPrompt, userText), promptTokens.Length, checked((int)_context.ContextSize));
 
-                // StatelessExecutor 0.26 does not forward cancellation to prompt prefill.
+                // LLamaSharp executors do not forward cancellation to prompt prefill.
                 // Use bounded batches so cancellation waits for at most one small native decode.
                 // Inference is serialized: reset the loaded context instead of allocating
                 // a second native KV/cache alongside the already resident context.
@@ -199,7 +199,7 @@ public sealed partial class GemmaLocalPlugin : ILlmProviderPlugin, ILocalLlmMode
                 for (var generated = 0; generated < maxOutputTokens; generated++)
                 {
                     ct.ThrowIfCancellationRequested();
-                    // LLamaSharp 0.26 Sample calls llama_sampler_sample, which also accepts
+                    // LLamaSharp Sample calls llama_sampler_sample, which also accepts
                     // the token. Calling Accept again would update sampler history twice.
                     var token = sampling.Sample(context.NativeHandle, batch.TokenCount - 1);
                     if (token.IsEndOfGeneration(_weights.Vocab)) { endOfGeneration = true; break; }
