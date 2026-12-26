@@ -917,6 +917,7 @@
   "Floating live-text height": "Höhe des schwebenden Live-Texts",
   "Floating live-text width": "Breite des schwebenden Live-Texts",
   "Focus a text field in another app, then press {0}.": "Setze den Fokus in ein Textfeld einer anderen App und drücke dann {0}.",
+  "Focus a text field in another app, then press your shortcut.": "Setze den Fokus in ein Textfeld einer anderen App und drücke dann dein Tastenkürzel.",
   "Focus a text field in another app. Press this shortcut to start recording and press again to stop. The transcript is processed by this workflow using your dictation paste and History settings.": "Setze den Fokus in ein Textfeld einer anderen App. Drücke dieses Tastenkürzel, um die Aufnahme zu starten, und erneut, um sie zu stoppen. Das Transkript wird von diesem Workflow mit deinen Einfüge- und Verlaufseinstellungen für Diktate verarbeitet.",
   "Folder": "Ordner",
   "Folder progress could not be saved. Watching stopped to prevent duplicate processing.": "Der Ordnerfortschritt konnte nicht gespeichert werden. Die Überwachung wurde gestoppt, um doppelte Verarbeitung zu vermeiden.",
@@ -3565,6 +3566,5 @@
   "When the display shows": "Wann die Anzeige erscheint",
   "font size": "textgröße schriftgrad",
   "appearance look": "aussehen",
-  "command line console": "kommandozeile befehlszeile konsole",
-  "Focus a text field in another app, then press your shortcut.": "Setze den Fokus in ein Textfeld einer anderen App und drücke dann dein Tastenkürzel."
+  "command line console": "kommandozeile befehlszeile konsole"
 }
