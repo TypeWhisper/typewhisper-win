@@ -37,6 +37,7 @@ public sealed partial class MainWindow
         };
         page.ActionRequested += TakeMissingStep;
         page.SearchCleared += () => _settingsWindow?.RefreshSearch();
+        page.StepChanged += () => _settingsWindow?.RefreshSearch();
         page.SettingsSearchRequested += text => _settingsWindow?.SearchSettings(text);
         page.WordLearned += () => _lexicon?.RefreshApiData();
         WinUICloudSync.HistoryDevicesChanged += () => page.DispatcherQueue.TryEnqueue(page.RefreshDevices);

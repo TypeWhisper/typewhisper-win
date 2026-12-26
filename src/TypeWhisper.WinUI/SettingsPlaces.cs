@@ -112,6 +112,9 @@ internal static class SettingsPlaces
     internal static string PageOfRow(string page, string? key) => key is not null && Moved.TryGetValue(key, out var move) && move[0] == page ? move[1] : page;
 }
 
+/// <summary>What a step back does: clear the search of the settings, close what is open on the page, or go to the page before.</summary>
+internal enum BackStep { None, Search, Inside, Page }
+
 /// <summary>The pages the user came through, so that each step back leads to the one before and the last to the start page.</summary>
 internal sealed class PageTrail<TPlace> where TPlace : class
 {
@@ -119,6 +122,11 @@ internal sealed class PageTrail<TPlace> where TPlace : class
 
     /// <summary>Where a step back leads, or null on the start page.</summary>
     internal string? Previous(string current) => current is SettingsPlaces.Start or "" ? null : _steps.Count == 0 ? SettingsPlaces.Start : _steps[^1].Page;
+
+    /// <summary>What a step back does now. The arrow, the keys and the mouse all follow this.</summary>
+    /// <param name="searching">Whether found settings cover the page.</param>
+    /// <param name="open">Whether something is open on the page, such as an entry of its list.</param>
+    internal BackStep Next(string current, bool searching, bool open) => searching ? BackStep.Search : open ? BackStep.Inside : Previous(current) is null ? BackStep.None : BackStep.Page;
 
     /// <summary>The user goes to another page.</summary>
     /// <param name="from">What on the open page led there.</param>

@@ -222,7 +222,7 @@ public sealed partial class HistoryView
             if (await _actions.DeleteAsync(ids))
             {
                 // A row deleted from its menu can differ from the open entry; keep that entry and its edits.
-                if (_editedId is { } edited && ids.Contains(edited)) { _editing = false; _editor = null; _editedId = null; }
+                if (_editedId is { } edited && ids.Contains(edited)) { Editing = false; _editor = null; _editedId = null; }
                 _selection.RemoveAll(id => ids.Contains(id));
                 if (_selection.Count == 0 && next is not null) { _selection.Add(next); _anchor = next; _follow = false; }
                 message = ids.Length == 1 ? Loc.T("Entry deleted.") : Loc.T("Deleted {0} entries.", ids.Length);

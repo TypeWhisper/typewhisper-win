@@ -600,6 +600,7 @@ public sealed partial class MainWindow : Window
             _ = _dictation.Packages.Updates.RefreshAsync();
             _settingsWindow.CreateStartPage = CreateStartPage;
             _settingsWindow.ShowsDetail = SettingsPageDetail;
+            _settingsWindow.ShowsStep = SettingsPageStep;
             _settingsWindow.NavigateIntegrationBack = NavigateIntegrationSettingsBack;
             _settingsWindow.CanLeaveIntegrationAsync = async () => await PluginsView.CanLeaveSettingsAsync() && (_history is null || await _history.CanLeaveAsync());
             _settingsWindow.SearchOf = SearchOf;

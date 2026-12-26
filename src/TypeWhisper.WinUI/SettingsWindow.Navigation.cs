@@ -37,6 +37,9 @@ public sealed partial class SettingsWindow
     internal Func<string, PageSearch?>? SearchOf { get; set; }
     /// <summary>Whether a page shows one entry of its list, such as a workflow that is being edited.</summary>
     internal Func<string, bool>? ShowsDetail { get; set; }
+    /// <summary>Whether something is open on a page that a step back closes first, such as an entry or the result of a file.</summary>
+    internal Func<string, bool>? ShowsStep { get; set; }
+    private BackStep NextStep => _trail.Next(_currentCategory, _searchActive, ShowsStep?.Invoke(_currentCategory) == true);
     private PageSearch? Searched => WorkspaceHost.Visibility == Visibility.Visible || IntegrationsHost.Visibility == Visibility.Visible ? SearchOf?.Invoke(_currentCategory) : null;
     private bool Detail => !_searchActive && ShowsDetail?.Invoke(_currentCategory) == true;
 
@@ -96,7 +99,7 @@ public sealed partial class SettingsWindow
         BackButton.Visibility = start ? Visibility.Collapsed : Visibility.Visible;
         if (_trail.Previous(page) is { } previous)
         {
-            BackName.Text = SettingsPlaces.Name(detail ? page : previous);
+            BackName.Text = SettingsPlaces.Name(NextStep == BackStep.Page ? previous : page);
             AutomationProperties.SetName(BackButton, Loc.T("Back to {0}", BackName.Text));
             ToolTipService.SetToolTip(BackButton, Loc.T("Back to {0}", BackName.Text) + "\n" + ShortcutKeys.Display("Alt+Left", ShortcutKeys.LayoutCharacter));
         }
@@ -174,17 +177,17 @@ public sealed partial class SettingsWindow
 
     private void Back_Click(object sender, RoutedEventArgs e) => GoBack();
 
-    /// <summary>One step back: from an entry to its list, then to the page before, and in the end to the start page.</summary>
+    /// <summary>One step back: from the found settings to the page, from an entry to its list, then to the page before, and in the end to the start page.</summary>
     internal void GoBack()
     {
         if (SetupHost.Child is not null) return;
-        if (Detail)
+        switch (NextStep)
         {
-            if (IntegrationsHost.Visibility == Visibility.Visible) NavigateIntegrationBack?.Invoke();
-            else WorkspaceBack?.Invoke(_currentCategory);
+            case BackStep.Search: ClearSearch_Click(this, new RoutedEventArgs()); break;
+            case BackStep.Inside when IntegrationsHost.Visibility == Visibility.Visible: NavigateIntegrationBack?.Invoke(); break;
+            case BackStep.Inside: WorkspaceBack?.Invoke(_currentCategory); break;
+            case BackStep.Page: ShowCategory(_trail.Previous(_currentCategory)!); break;
         }
-        else if (_trail.Previous(_currentCategory) is { } page) ShowCategory(page);
-        else if (_searchActive) ClearSearch_Click(this, new RoutedEventArgs());
     }
 
     private static bool IsBackKey(KeyRoutedEventArgs e) => e.Key == VirtualKey.GoBack

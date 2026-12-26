@@ -110,6 +110,7 @@ public sealed partial class MainWindow
     private Grid CreateBackupPage()
     {
         _backup = new SyncBackupView();
+        _backup.StepChanged += () => _settingsWindow?.RefreshSearch();
         _backup.ConnectRestore(RestoreProfile);
         _backup.ConnectDeleteAllData(DeleteAllData);
         var page = _backupPage = new Grid();
@@ -135,6 +136,16 @@ public sealed partial class MainWindow
     // Whether a page shows one entry of its list, which has a title of its own and leads back to the list.
     private bool SettingsPageDetail(string category) => category == "Workflows" ? WorkflowsView.IsDetail
         : _openPlugin is null && _discoverSettings && MarketplaceView.IsDetail && SettingsPlaces.PageOf(category) == "Integrations";
+
+    // Whether something is open on a page that a step back closes before it leaves the page. Lists of choices and a search
+    // within the page do not count: they are closed or cleared with Esc.
+    private bool SettingsPageStep(string category) => SettingsPageDetail(category) || category switch
+    {
+        "Home" => _history?.Editing == true,
+        "File transcription" => _fileTranscription?.ShowsResult == true,
+        "Sync & backup" => _backup?.ShowsPreview == true,
+        _ => false
+    };
 
     // Esc first leaves a page's detail view; on its top level it closes Settings as usual.
     private bool SettingsPageBack(string category)
@@ -195,6 +206,7 @@ public sealed partial class MainWindow
         if (_fileTranscription is not null) return;
         _fileTranscription = new FileTranscriptionView();
         _fileTranscription.Connect(_dictation);
+        _fileTranscription.StepChanged += () => _settingsWindow?.RefreshSearch();
         _fileTranscription.ExitRequested += () => _settingsPageExited = true;
     }
 

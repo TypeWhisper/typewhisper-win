@@ -37,6 +37,11 @@ public sealed partial class FileTranscriptionView : UserControl
     // Module option content, created once when the queue first shows it. Content that failed is left out.
     private List<UIElement>? _moduleOptions;
     internal event Action? ExitRequested;
+    /// <summary>A result was opened or closed, so a step back leads somewhere else.</summary>
+    internal event Action? StepChanged;
+    /// <summary>Whether the text of a file is open. A step back leads to the list of files first.</summary>
+    internal bool ShowsResult => (_watchTab ? (object?)_watchResult : _result) is not null;
+    private bool _showedResult;
 
     public FileTranscriptionView()
     {
@@ -106,6 +111,7 @@ public sealed partial class FileTranscriptionView : UserControl
         var previousName = focused is FrameworkElement element ? AutomationProperties.GetName(element) : "";
         _primaryHost.Child = null;
         RenderContent();
+        if (_showedResult != ShowsResult) { _showedResult = ShowsResult; StepChanged?.Invoke(); }
         // Without a file there is nothing to start yet, only something to choose.
         _footer.Visibility = _watchTab || _result is not null || _queue.Jobs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var primary = _actions.Children.OfType<HandCursorButton>().LastOrDefault(button =>

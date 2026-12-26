@@ -92,6 +92,29 @@ public sealed class SettingsPlacesTests
     }
 
     [Fact]
+    public void AStepBackClosesWhatIsOpenBeforeItLeavesThePage()
+    {
+        var trail = new PageTrail<string>();
+        trail.Go("", SettingsPlaces.Start, null);
+        Assert.Equal(BackStep.None, trail.Next(SettingsPlaces.Start, searching: false, open: false));
+        Assert.Equal(BackStep.Search, trail.Next(SettingsPlaces.Start, searching: true, open: false));
+        trail.Go(SettingsPlaces.Start, "File transcription", null);
+        // Found settings cover the result of a file, and that covers the list.
+        Assert.Equal(BackStep.Search, trail.Next("File transcription", searching: true, open: true));
+        Assert.Equal(BackStep.Inside, trail.Next("File transcription", searching: false, open: true));
+        Assert.Equal(BackStep.Page, trail.Next("File transcription", searching: false, open: false));
+        Assert.Equal(SettingsPlaces.Start, trail.Previous("File transcription"));
+    }
+
+    // Pages where Esc closes something first. The arrow, Alt+Left and the mouse have to know the same ones.
+    [Theory]
+    [InlineData("\"Home\" => _history?.Editing == true")]
+    [InlineData("\"File transcription\" => _fileTranscription?.ShowsResult == true")]
+    [InlineData("\"Sync & backup\" => _backup?.ShowsPreview == true")]
+    [InlineData("category == \"Workflows\" ? WorkflowsView.IsDetail")]
+    public void EveryPageWithAStepOfItsOwnTellsAboutIt(string part) => Assert.Contains(part, Source("MainWindow.SettingsPages.cs"), StringComparison.Ordinal);
+
+    [Fact]
     public void APageOpenedDirectlyLeadsBackToTheStart()
     {
         var trail = new PageTrail<string>();
@@ -132,5 +155,12 @@ public sealed class SettingsPlacesTests
         Assert.Equal("None active", StartPageCounts.Workflows(3, 0));
         Assert.Equal("2 active", StartPageCounts.Workflows(3, 2));
         Assert.Equal("1 entry", StartPageCounts.Words(1));
+    }
+
+    private static string Source(string file)
+    {
+        for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+            if (Path.Join(folder.FullName, "src", "TypeWhisper.WinUI", file) is var path && File.Exists(path)) return File.ReadAllText(path);
+        throw new FileNotFoundException(file);
     }
 }
