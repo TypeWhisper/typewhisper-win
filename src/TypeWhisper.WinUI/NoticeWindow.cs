@@ -163,6 +163,16 @@ internal sealed class NoticeWindow : Window
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Fit);
     }
 
+    /// <summary>Starts the time of the visible notice anew. Returns false when it is gone.</summary>
+    internal bool Extend()
+    {
+        if (!IsShowing) return false;
+        _elapsedBeforePause = TimeSpan.Zero;
+        // Under the pointer the time stands still.
+        if (_clock.IsRunning) _clock.Restart();
+        return true;
+    }
+
     // The card fills the window, so measure it without a height limit and size the window to fit.
     private void Fit()
     {

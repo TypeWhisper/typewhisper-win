@@ -3565,5 +3565,6 @@
   "When the display shows": "何时显示",
   "font size": "字体大小 字号",
   "appearance look": "外观 主题",
-  "command line console": "命令行 控制台"
+  "command line console": "命令行 控制台",
+  "Focus a text field in another app, then press your shortcut.": "请将焦点置于其他应用的文本框中，然后按快捷键。"
 }

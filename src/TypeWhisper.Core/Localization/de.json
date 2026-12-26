@@ -3565,5 +3565,6 @@
   "When the display shows": "Wann die Anzeige erscheint",
   "font size": "textgröße schriftgrad",
   "appearance look": "aussehen",
-  "command line console": "kommandozeile befehlszeile konsole"
+  "command line console": "kommandozeile befehlszeile konsole",
+  "Focus a text field in another app, then press your shortcut.": "Setze den Fokus in ein Textfeld einer anderen App und drücke dann dein Tastenkürzel."
 }

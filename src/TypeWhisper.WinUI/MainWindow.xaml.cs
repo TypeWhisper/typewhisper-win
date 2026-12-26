@@ -284,6 +284,7 @@ public sealed partial class MainWindow : Window
         var revision = ++_overlayRevision;
         _settingsWindow?.SetLiveTranscriptionAvailability(_dictation.SupportsLiveTranscription);
         DictationChanged?.Invoke(_dictation.Status, _dictation.IsRecording);
+        _noTargetHint?.Observe(_dictation.IsRecording);
         // A plugin that took the dictation over, such as a game's add-on, can show recording and transcribing in its
         // app. Errors, copies (also a chosen copy instead of pasting) and the Escape warning still show here, since the
         // app's own display cannot say what happened to the text.
@@ -461,6 +462,7 @@ public sealed partial class MainWindow : Window
         InitializeSettingsPages();
         InitializeNavigationStatus();
         _dictation.ReviewRequested += ShowOutputReview;
+        InitializeNoTargetHint();
         _dictation.OutputWarning += message => DispatcherQueue.TryEnqueue(() =>
         {
             if (!_closing) ShowNotice(new AppNotice(message, Loc.T("Dictation delivered with a warning")));

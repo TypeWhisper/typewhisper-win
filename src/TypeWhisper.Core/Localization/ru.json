@@ -3565,5 +3565,6 @@
   "When the display shows": "Когда появляется индикатор",
   "font size": "размер шрифта кегль",
   "appearance look": "внешний вид тема",
-  "command line console": "командная строка консоль"
+  "command line console": "командная строка консоль",
+  "Focus a text field in another app, then press your shortcut.": "Установите фокус в текстовое поле другого приложения и нажмите сочетание клавиш."
 }

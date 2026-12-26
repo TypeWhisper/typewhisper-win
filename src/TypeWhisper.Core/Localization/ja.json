@@ -3565,5 +3565,6 @@
   "When the display shows": "表示が出るタイミング",
   "font size": "フォントサイズ 文字の大きさ",
   "appearance look": "外観 見た目",
-  "command line console": "コマンドライン コンソール"
+  "command line console": "コマンドライン コンソール",
+  "Focus a text field in another app, then press your shortcut.": "別のアプリのテキストフィールドにフォーカスを移してから、ショートカットを押してください。"
 }

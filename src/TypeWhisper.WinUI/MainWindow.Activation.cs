@@ -16,6 +16,7 @@ public sealed partial class MainWindow
         // A new notice replaces the card, so a later workflow fix must not close it.
         _noticeWorkflowId = null;
         _noticeUsesDefault = false;
+        _noTargetHint?.Replaced();
         try
         {
             if (_notice is null)
@@ -31,6 +32,18 @@ public sealed partial class MainWindow
         {
             AppDiagnostics.Write("notice.show.failed", ex);
         }
+    }
+
+    private NoTargetHint? _noTargetHint;
+
+    private void InitializeNoTargetHint()
+    {
+        _noTargetHint = new(text => ShowNotice(new AppNotice(text, IsError: false)), () => _notice?.Extend() == true, () => _notice?.Dismiss());
+        _dictation.TargetMissing += text => DispatcherQueue.TryEnqueue(() =>
+        {
+            // Setup says itself where the text goes.
+            if (!_closing && _settingsWindow?.ShowsSetup != true) _noTargetHint.Missed(text);
+        });
     }
 
     private void ShowActivationNotice(string message, string? workflowId = null)

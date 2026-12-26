@@ -31,6 +31,7 @@ public sealed partial class SettingsWindow : Window
     internal bool ShowsPage(string category, IntPtr window) => WinRT.Interop.WindowNative.GetWindowHandle(this) == window
         && _currentCategory == category && !_searchActive && SetupHost.Child is null
         && FocusManager.GetFocusedElement(SettingsRoot.XamlRoot) is not (TextBox or PasswordBox or RichEditBox);
+    internal bool ShowsSetup => SetupHost.Child is not null;
     // Fetched and drawn as soon as it is in the window, so that waits until the user goes there.
     private UIElement? _integrationsContent;
     internal void SetIntegrationsContent(UIElement content) => _integrationsContent = content;

@@ -211,6 +211,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     internal bool HasActiveUserWork => _fileBusy || _recorderReserved || _workflowReserved || IsRecording || _phase == DictationPhase.Processing;
     internal event Action? DictationRequested;
     internal event Action? RecordingStarting;
+    /// <summary>Raised with what to do when the user asks for a dictation and no other app is in front to get the text.</summary>
+    internal event Action<string>? TargetMissing;
     /// <summary>Raised when the model download policy turned downloads off; running downloads stop.</summary>
     internal event Action? ModelDownloadsRefused;
     internal bool CanSelectModel => !_disposed && !_fileBusy && !_recorderReserved && !_workflowReserved && !IsRecording && _phase is not (DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel) && !Models.Busy && Models.Enabled && !PluginRuntime.IsBusy;
@@ -954,7 +956,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 if (_target == IntPtr.Zero || (processId == Environment.ProcessId && !StaysInTypeWhisper))
                 {
                     AppDiagnostics.Write("dictation.no-target");
-                    SetStatus(Loc.T("Focus a text field in another app, then press {0}.", ShownShortcut));
+                    // A workflow can have been started with keys of its own.
+                    var hint = NoTargetHint.Text(workflow is null && Shortcut != "No shortcut assigned" ? ShownShortcut : "");
+                    SetStatus(hint);
+                    // A start through the API tells its caller.
+                    if (captureStarted is null) TargetMissing?.Invoke(hint);
                     return;
                 }
                 // Capture the microphone before field inspection, workflow lookup or provider setup.
