@@ -24,6 +24,9 @@ public sealed class ActivityView : UserControl
     private bool _loading;
     private bool _refreshAgain;
     private string? _loadError;
+    // What the page shows, and the last page asked for.
+    private object? _shown;
+    private int _turn;
     private DateOnly _rangeStart = DateOnly.FromDateTime(DateTime.Today).AddDays(-29);
     private DateOnly _rangeEnd = DateOnly.FromDateTime(DateTime.Today);
     private DateRangePicker? _rangePicker;
@@ -67,9 +70,9 @@ public sealed class ActivityView : UserControl
             do
             {
                 _refreshAgain = false;
-                var records = await _reader.ReadAsync();
-                changed |= !records.SequenceEqual(_records);
-                _records = records;
+                // Thousands of entries are read and put in order in the background.
+                var records = await Task.Run(() => _reader.ReadAsync());
+                if (!records.SequenceEqual(_records)) { _records = records; changed = true; }
                 _loadError = null;
             } while (_refreshAgain);
         }
@@ -92,15 +95,24 @@ public sealed class ActivityView : UserControl
         if (_rangePicker?.IsOpen != true) return false;
         _rangePicker.Close(); return true;
     }
-    private void Render()
+    private async void Render()
     {
+        var turn = ++_turn;
+        _rangePicker?.Close();
+        var (records, chosen, start, end, now) = (_records, _period, _rangeStart, _rangeEnd, DateTime.UtcNow);
+        var waiting = _loading && records.Count == 0;
+        // Coming back to the page needs no new one while it would show the same. Entries of a clock that runs ahead
+        // count as soon as their time has come.
+        var shown = (records, chosen, start, end, DateOnly.FromDateTime(DateTime.Today), records.Count(record => record.Timestamp > now),
+            _historySavingEnabled(), waiting, _loadError, _reader is null, Look.Color("TextBrush"));
+        if (shown.Equals(_shown)) { _scroll.ChangeView(null, 0, null, true); return; }
+        // Every word of the history is counted, which takes a moment for thousands of texts. The page stays as it is until then.
+        var summary = records.Count == 0 ? Summarize() : await Task.Run(Summarize);
+        if (turn != _turn) return;
+        _shown = shown;
         _rangePicker?.Close(); _rangePicker = null;
         _body.Children.Clear(); _periods.Children.Clear(); _responsive.Clear();
-        var data = new UsageData(_records);
-        var summary = _period == UsagePeriod.Custom
-            ? data.SummarizeRange(_rangeStart, _rangeEnd)
-            : data.Summarize(_period);
-        SentenceBlock.Show(_title, _loading && _records.Count == 0 || _loadError is not null ? [new(Loc.T("Statistics"), SentencePart.Plain)] : PageSentences.Usage(summary.Words, _period switch
+        SentenceBlock.Show(_title, waiting || _loadError is not null ? [new(Loc.T("Statistics"), SentencePart.Plain)] : PageSentences.Usage(summary.Words, _period switch
         {
             UsagePeriod.Week => PageSentences.Period(7), UsagePeriod.Month => PageSentences.Period(30),
             UsagePeriod.Custom => PageSentences.Period(Short(_rangeStart), Short(_rangeEnd)), _ => PageSentences.Period(null)
@@ -116,7 +128,7 @@ public sealed class ActivityView : UserControl
             _rangePicker.Applied += (start, end) => { _rangeStart = start; _rangeEnd = end; _period = UsagePeriod.Custom; Render(); };
             _periods.Children.Add(_rangePicker);
         }
-        if (_reader is null || _loading && _records.Count == 0 || _loadError is not null)
+        if (_reader is null || waiting || _loadError is not null)
         {
             _body.Children.Add(Text(_loadError ?? (_reader is null ? Loc.T("Activity is not connected to history.") : Loc.T("Loading local history…")), 14));
             if (_loadError is not null) _body.Children.Add(Button(Loc.T("Retry"), () => _ = RefreshAsync()));
@@ -127,6 +139,12 @@ public sealed class ActivityView : UserControl
         if (!_historySavingEnabled()) _body.Children.Add(Text(Loc.T("History saving is off. New dictations will not appear in these statistics. Existing saved entries are still included."), 12, true));
         foreach (var resize in _responsive) resize(Math.Max(0, ActualWidth - 24));
         _scroll.ChangeView(null, 0, null, true);
+
+        UsageSummary Summarize()
+        {
+            var data = new UsageData(records);
+            return chosen == UsagePeriod.Custom ? data.SummarizeRange(start, end) : data.Summarize(chosen);
+        }
     }
 
     private void RenderEmpty()
@@ -205,11 +223,7 @@ public sealed class ActivityView : UserControl
             button.Padding = new Thickness(0); button.MinWidth = 0; button.MinHeight = 0; button.VerticalContentAlignment = VerticalAlignment.Stretch; button.HorizontalContentAlignment = HorizontalAlignment.Stretch; button.HorizontalAlignment = HorizontalAlignment.Stretch;
             var dates = day.End == day.Date ? Short(day.Date) : $"{Short(day.Date)} – {Short(day.End)}";
             var value = day.Words == 1 ? Loc.T("1 word") : Loc.T("{0:N0} words", day.Words);
-            var tooltipContent = new StackPanel { Spacing = 5 };
-            tooltipContent.Children.Add(Text(dates, 11, true)); tooltipContent.Children.Add(Text(value, 14));
-            var tooltip = new ToolTip { Content = tooltipContent, Style = (Style)Application.Current.Resources["HeatmapToolTipStyle"] };
-            ToolTipService.SetToolTip(button, tooltip);
-            ToolTipService.SetPlacement(button, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top);
+            var tooltip = new ChartTip(button, dates, value);
             AutomationProperties.SetName(button, $"{dates}: {value}");
             var over = false;
             void Update()
@@ -220,7 +234,8 @@ public sealed class ActivityView : UserControl
             button.PointerEntered += (_, _) => { over = true; Update(); };
             button.PointerExited += (_, _) => { over = false; Update(); };
             button.GotFocus += (_, _) => Update(); button.LostFocus += (_, _) => Update();
-            button.Unloaded += (_, _) => tooltip.IsOpen = false;
+            // The page can come back as it is, but not with the pointer still over this bar.
+            button.Unloaded += (_, _) => { over = false; Update(); };
             button.KeyDown += (_, e) =>
             {
                 if (e.Key == global::Windows.System.VirtualKey.Escape && tooltip.IsOpen)
@@ -273,12 +288,7 @@ public sealed class ActivityView : UserControl
                 cell.CornerRadius = new CornerRadius(2);
                 cell.HorizontalAlignment = HorizontalAlignment.Stretch; cell.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 cell.IsTabStop = cells.Count == 0;
-                var tooltipContent = new StackPanel { Spacing = 5 };
-                tooltipContent.Children.Add(Text($"{names[day]} · {hour:00}:00–{hour:00}:59", 11, true));
-                tooltipContent.Children.Add(Text(transcriptions, 14));
-                var tooltip = new ToolTip { Content = tooltipContent, Style = (Style)Application.Current.Resources["HeatmapToolTipStyle"] };
-                ToolTipService.SetToolTip(cell, tooltip);
-                ToolTipService.SetPlacement(cell, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top);
+                var tooltip = new ChartTip(cell, $"{names[day]} · {hour:00}:00–{hour:00}:59", transcriptions);
                 var over = false;
                 void Update()
                 {
@@ -291,7 +301,7 @@ public sealed class ActivityView : UserControl
                 cell.PointerExited += (_, _) => { over = false; Update(); };
                 cell.GotFocus += (_, _) => { foreach (var item in cells) item.IsTabStop = ReferenceEquals(item, cell); Update(); };
                 cell.LostFocus += (_, _) => Update();
-                cell.Unloaded += (_, _) => tooltip.IsOpen = false;
+                cell.Unloaded += (_, _) => { over = false; Update(); };
                 var index = cells.Count;
                 cell.KeyDown += (_, e) =>
                 {
@@ -314,6 +324,27 @@ public sealed class ActivityView : UserControl
         }
         AutomationProperties.SetName(grid, Loc.T("Hourly activity, Monday to Sunday, 00:00 to 23:00. Darker cells mean less activity."));
         body.Children.Add(grid); body.Children.Add(Text(Loc.T("Less  ░ ▒ ▓  More · local time"), 10, true)); return Card(body);
+    }
+    // The page has hundreds of bars and squares and hardly any of their tips is ever looked at, so each is made when it first opens.
+    private sealed class ChartTip(FrameworkElement owner, string when, string what)
+    {
+        private ToolTip? _tip;
+
+        internal bool IsOpen
+        {
+            get => _tip?.IsOpen == true;
+            set
+            {
+                if (_tip is null)
+                {
+                    if (!value) return;
+                    _tip = new ToolTip { Content = new StackPanel { Spacing = 5, Children = { Text(when, 11, true), Text(what, 14) } }, Style = (Style)Application.Current.Resources["HeatmapToolTipStyle"] };
+                    ToolTipService.SetToolTip(owner, _tip);
+                    ToolTipService.SetPlacement(owner, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top);
+                }
+                _tip.IsOpen = value;
+            }
+        }
     }
     private static Border Card(UIElement child, double padding = 18) => new() { Child = child, Padding = new Thickness(padding), Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12) };
     private static HandCursorButton Button(string label, Action click, bool primary = false)
