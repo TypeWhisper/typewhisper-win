@@ -3584,5 +3584,6 @@
   "Plugins not loaded yet": "Plugins noch nicht geladen",
   "You can load the list of plugins yourself.": "Du kannst die Liste der Plugins selbst laden.",
   "Load plugins": "Plugins laden",
-  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "Automatische Online-Prüfungen sind von deiner Organisation deaktiviert. Deshalb wurden diese Plugins nicht installiert: {0}. Ihre Einstellungen und Modelle sind erhalten; installiere sie unter „Plugins“."
+  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "Automatische Online-Prüfungen sind von deiner Organisation deaktiviert. Deshalb wurden diese Plugins nicht installiert: {0}. Ihre Einstellungen und Modelle sind erhalten; installiere sie unter „Plugins“.",
+  "TypeWhisper could not check this license with the licensing service. The license stays as it is. Try again later.": "TypeWhisper konnte diese Lizenz nicht beim Lizenzdienst prüfen. Die Lizenz bleibt unverändert. Versuche es später noch einmal."
 }

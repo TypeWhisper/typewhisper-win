@@ -3584,5 +3584,6 @@
   "Plugins not loaded yet": "尚未加载插件",
   "You can load the list of plugins yourself.": "你可以自行加载插件列表。",
   "Load plugins": "加载插件",
-  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "你的组织已关闭自动联网检查，因此未安装以下插件：{0}。其设置和模型已保留；请在“插件”中安装。"
+  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "你的组织已关闭自动联网检查，因此未安装以下插件：{0}。其设置和模型已保留；请在“插件”中安装。",
+  "TypeWhisper could not check this license with the licensing service. The license stays as it is. Try again later.": "TypeWhisper 无法通过许可证服务检查此许可证。许可证保持不变。请稍后重试。"
 }
