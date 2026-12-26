@@ -431,6 +431,7 @@ public sealed partial class MainWindow : Window
         _historyService.RecordsChanged += () => DispatcherQueue.TryEnqueue(async () =>
         {
             _flyout?.RefreshRecords();
+            if (_settingsWindow?.ShowsStart == true) CountForStart();
             await RefreshSettingsPagesAsync();
         });
         PluginsView.ConfigureRuntime(_dictation);
@@ -557,8 +558,10 @@ public sealed partial class MainWindow : Window
         {
             _settingsWindow = new SettingsWindow(OverlayPreferences, _settingsValues, () => _dictation.CurrentLevel);
             _settingsWindow.SetIntegrationsContent(_integrationSettingsHost!);
-            // The bar marks waiting plugin updates.
+            // The start page tells about waiting plugin updates.
             _ = _dictation.Packages.Updates.RefreshAsync();
+            _settingsWindow.CreateStartPage = CreateStartPage;
+            _settingsWindow.ShowsDetail = SettingsPageDetail;
             _settingsWindow.NavigateIntegrationBack = NavigateIntegrationSettingsBack;
             _settingsWindow.CanLeaveIntegrationAsync = async () => await PluginsView.CanLeaveSettingsAsync() && (_history is null || await _history.CanLeaveAsync());
             _settingsWindow.SearchOf = SearchOf;
@@ -571,12 +574,11 @@ public sealed partial class MainWindow : Window
             _settingsWindow.CreateSetupWizard = (exit, step) => new SetupWizard(_settingsValues, exit,
                 value => _closing || _profileRestoreClosing ? Loc.T("The app is shutting down.") : ChangeDictationHotkeys(value),
                 _dictation, () => _ = _dictationInput?.SubmitAsync(TypeWhisper.Presentation.DictationInputAction.Toggle), step);
-            var dictationSettings = new LiveDictationSettings(_dictation, () => OpenSettingsPage("Models"));
+            var dictationSettings = new LiveDictationSettings(_dictation, _httpApi);
             DictationRecoveryView? recoveryView = null;
             _settingsWindow.ConfigureLiveSettings = (category, content, pickers) =>
             {
                 dictationSettings.Configure(category, content, pickers);
-                LiveStartupSettings.Configure(category, content, pickers, ChangeStartupFromUserAsync, ApplyStartupPolicyAsync);
                 LiveLanguageSettings.Configure(category, content, pickers, AppLanguage.Store, RestartWhenIdleAsync);
                 LiveThemeSettings.Configure(category, content, pickers, AppTheme.Store, RestartWhenIdleAsync);
                 LiveApplicationUpdateSettings.Configure(category, content, pickers, ApplicationUpdates,
@@ -586,10 +588,6 @@ public sealed partial class MainWindow : Window
                     var account = content.Children.OfType<AccountView>().Single();
                     account.OpenWhatsNew = OpenWhatsNew;
                     account.OpenPremium = () => _settingsWindow?.ShowCategory("Premium");
-                }
-                if (category == "Advanced")
-                {
-                    AdvancedSettingsPage.Render(content, pickers, _dictation, _httpApi);
                 }
                 if (category == "Shortcuts" && _cancelProcessingShortcut?.Error is { } shortcutError)
                     content.Children.Add(new TextBlock { Text = shortcutError, TextWrapping = TextWrapping.Wrap });
@@ -662,6 +660,8 @@ public sealed partial class MainWindow : Window
         _settingsWindow.SetPreferences(OverlayPreferences);
         _settingsWindow.SetPreviewVisible(OverlayPreviewVisible, _overlay?.IsPaused == true);
         _settingsWindow.ShowOn(ResolveInvocationDisplayArea());
+        // Whoever opens the window mostly asks for a page right after this.
+        _settingsWindow.ShowStartUnlessAsked();
     }
 
     internal void OpenAccount()

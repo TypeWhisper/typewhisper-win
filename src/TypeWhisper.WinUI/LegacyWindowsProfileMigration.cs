@@ -185,7 +185,7 @@ internal static class LegacyWindowsProfileMigration
         if (unreadable.Count > 0)
             notes.Add(Loc.T("Saved settings for {0} could not be read and were reset.", string.Join(", ", unreadable)));
         if (settings is not null && selected is null && settings.SelectedModelId is not null)
-            notes.Add(Loc.T("The previous model selection could not be mapped. Select a model under Speech recognition."));
+            notes.Add(Loc.T("The previous model selection could not be mapped. Select a model under All models."));
         notes.Add(Loc.T("History was imported as text. Archived audio, recordings, recovery audio and account sign-ins remain in the previous profile."));
         // Plugin identifiers and fixed notes only: never keys, exception text or transcript content.
         await File.WriteAllTextAsync(Path.Combine(stage, ReportName), JsonSerializer.Serialize(new

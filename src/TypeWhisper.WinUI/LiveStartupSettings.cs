@@ -10,15 +10,12 @@ internal static class LiveStartupSettings
 {
     // The reconciler applies LaunchAtLogin and remembers the user's own choice; the row follows its outcome. Policy
     // passes run through the window's serialized entry point so the row never races the policy-change handler.
-    internal static async void Configure(string category, StackPanel content, List<ChoicePicker> pickers,
-        Func<bool, Task<StartupPolicyOutcome?>> change, Func<Task<StartupPolicyOutcome?>> apply)
+    internal static async void Configure(SettingsRow row, Func<bool, Task<StartupPolicyOutcome?>> change, Func<Task<StartupPolicyOutcome?>> apply)
     {
-        if (category != "General") return;
-        var row = SettingsRow.Require(content, "AutostartEnabled").Reset(pickers);
         var toggle = AppToggleSwitch.Create(false);
         toggle.IsEnabled = false;
         AutomationProperties.SetName(toggle, Loc.T("Start TypeWhisper with Windows"));
-        row.Set(Loc.T("Start with Windows"), Loc.T("Open TypeWhisper when you sign in to Windows."),
+        row.Set(Loc.T("Start with Windows"), "",
             Loc.T("Starts in the tray when you sign in. Windows can also disable it in Startup apps."), toggle);
         var updating = false;
         void Show(StartupPolicyOutcome outcome)
@@ -26,7 +23,7 @@ internal static class LiveStartupSettings
             updating = true;
             toggle.IsOn = outcome.State.IsEnabled;
             toggle.IsEnabled = outcome.State.CanChange && !outcome.Locked;
-            row.Status = outcome.State.Error ?? outcome.LockReason ?? outcome.Notice ?? "";
+            row.State(outcome.State.Error ?? outcome.LockReason ?? outcome.Notice ?? "", problem: outcome.State.Error is not null);
             updating = false;
         }
         async Task ApplyPolicyAsync() { if (await apply() is { } outcome) Show(outcome); }

@@ -6,7 +6,7 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-// App views shown as pages of the settings window, following the macOS settings sidebar.
+// App views shown as pages of the settings window.
 public sealed partial class MainWindow
 {
     private readonly RecorderView RecorderView = new();
@@ -24,6 +24,7 @@ public sealed partial class MainWindow
 
     private void InitializeSettingsPages()
     {
+        SettingsWindow.InstalledEntries = InstalledSearchEntries;
         // A dictation that starts on the history shows its text there. The view of a module takes its own.
         _dictation.PageTarget = window => _settingsWindow?.ShowsPage("Home", window) == true && _history?.ShowsModule != true ? _pageDictation : null;
         WorkflowsView.ClearSearchRequested += (_, _) => { SearchWorkflows(""); _settingsWindow?.RefreshSearch(); };
@@ -113,7 +114,6 @@ public sealed partial class MainWindow
         _backup.ConnectDeleteAllData(DeleteAllData);
         var page = _backupPage = new Grid();
         var body = new StackPanel { Spacing = 20 };
-        body.Children.Add(SettingsCard.PageTitle(Loc.T("Sync & backup")));
         body.Children.Add(_backup);
         page.Children.Add(new ScrollViewer { Content = body, Padding = new Thickness(12, 4, 12, 16),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -131,6 +131,10 @@ public sealed partial class MainWindow
         _afterSettingsPageShown = null;
         after.Run();
     }
+
+    // Whether a page shows one entry of its list, which has a title of its own and leads back to the list.
+    private bool SettingsPageDetail(string category) => category == "Workflows" ? WorkflowsView.IsDetail
+        : _openPlugin is null && _discoverSettings && MarketplaceView.IsDetail && SettingsPlaces.PageOf(category) == "Integrations";
 
     // Esc first leaves a page's detail view; on its top level it closes Settings as usual.
     private bool SettingsPageBack(string category)

@@ -86,7 +86,7 @@
         <Grid Margin="12,0,12,14" MinHeight="32" ColumnSpacing="16">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <StackPanel Spacing="3" VerticalAlignment="Center">
-                <TextBlock x:Name="WorkflowPageTitle" Text="What happens to your text" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock x:Name="WorkflowPageTitle" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
                 <TextBlock x:Name="WorkflowSummary" Text="Click a blue word to change it." FontSize="13" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
             <local:HandCursorButton x:Name="NewWorkflowButton" Grid.Column="1" Content="+  New sentence" Click="NewWorkflow_Click" VerticalAlignment="Center"

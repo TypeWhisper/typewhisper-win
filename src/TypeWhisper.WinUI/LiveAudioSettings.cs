@@ -14,19 +14,17 @@ internal sealed class LiveAudioSettings(LocalDictationSession session)
     internal void Render(StackPanel content, List<ChoicePicker> pickers)
     {
         content.Children.Clear();
-        var title = SettingsCard.PageTitle(SettingsWindow.DisplayName("Audio"), Loc.T("Audio preferences are saved automatically and used by dictation."));
-        content.Children.Add(title);
+        var input = new SettingsCard();
         // The HTTP API can change these settings while the page is open; show the saved values again.
-        void Rerender() => title.DispatcherQueue.TryEnqueue(() =>
+        void Rerender() => input.DispatcherQueue.TryEnqueue(() =>
         {
-            if (!title.IsLoaded) return;
+            if (!input.IsLoaded) return;
             pickers.Clear();
             Render(content, pickers);
         });
-        title.Loaded += (_, _) => session.AudioSettingsChanged += Rerender;
-        title.Unloaded += (_, _) => session.AudioSettingsChanged -= Rerender;
-        var input = new SettingsCard();
-        var microphones = new MicrophonePriorityEditor(session);
+        input.Loaded += (_, _) => session.AudioSettingsChanged += Rerender;
+        input.Unloaded += (_, _) => session.AudioSettingsChanged -= Rerender;
+        var microphones = new MicrophonePriorityEditor(session) { Tag = "MicrophonePriorityList" };
         input.Add(microphones);
         input.Add(new MicrophoneTestControl(session));
         content.Children.Add(input);
@@ -34,6 +32,13 @@ internal sealed class LiveAudioSettings(LocalDictationSession session)
         var output = new SettingsCard();
         content.Children.Add(output);
         var preferences = session.AudioPreferences;
+        AddToggle("WhisperModeEnabled", Loc.T("Whisper mode"), Loc.T("Boost quiet speech automatically."), preferences.WhisperModeEnabled,
+            value => session.AudioPreferences with { WhisperModeEnabled = value }, input,
+            Loc.T("Automatically raises quiet microphone input before transcription. Helps with low-gain microphones, but very noisy rooms may sound louder too."));
+        AddToggle("MicrophonePrerollEnabled", Loc.T("Microphone pre-roll"), Loc.T("Keeps the microphone on between dictations and holds the last half-second in memory to preserve the first word. Off while locked, asleep, or using Remote Desktop."), preferences.MicrophonePrerollEnabled,
+            value => session.AudioPreferences with { MicrophonePrerollEnabled = value }, input);
+        input.Add(new SettingsRow("TranscribeShortQuietClipsAggressively"));
+        LiveShortClipSettings.Configure(input, session);
         // A saved device needs its name right away; the default output does not.
         var devices = _outputs ??= string.IsNullOrEmpty(preferences.OutputDeviceId) ? [DefaultOutput()] : OutputDevices();
 
@@ -67,11 +72,11 @@ internal sealed class LiveAudioSettings(LocalDictationSession session)
         }
 
         // Keys are the settings search keys, so search results and --page deep links find the rows.
-        void AddToggle(string? key, string title, string hint, bool value, Func<bool, DictationAudioPreferences> next)
+        void AddToggle(string? key, string title, string hint, bool value, Func<bool, DictationAudioPreferences> next, SettingsCard? card = null, string help = "")
         {
             var toggle = AppToggleSwitch.Create(value);
             AutomationProperties.SetName(toggle, title); AutomationProperties.SetHelpText(toggle, hint);
-            var row = new SettingsRow(key).Set(title, hint, toggle);
+            var row = help.Length > 0 ? new SettingsRow(key).Set(title, hint, help, toggle) : new SettingsRow(key).Set(title, hint, toggle);
             row.Status = session.AudioPreferencesError ?? "";
             var restoring = false;
             toggle.Toggled += (_, _) =>
@@ -81,7 +86,7 @@ internal sealed class LiveAudioSettings(LocalDictationSession session)
                 row.Status = error ?? "";
                 if (error is not null) { restoring = true; toggle.IsOn = !toggle.IsOn; restoring = false; }
             };
-            output.Children.Add(row);
+            (card ?? output).Children.Add(row);
         }
         Action<IReadOnlyList<Choice>> AddPicker(string? key, string title, string hint, IReadOnlyList<Choice> options, string selected, Func<string, DictationAudioPreferences> next)
         {

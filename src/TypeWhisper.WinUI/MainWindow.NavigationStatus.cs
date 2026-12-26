@@ -2,7 +2,7 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-// What the sidebar of the settings window says: whether dictation works, and how things stand on some of its pages.
+// What the large window says about how things stand: whether dictation works, and what needs a look on its pages.
 public sealed partial class MainWindow
 {
     // Asking Windows for the microphones takes a moment and can wait for a recording that starts, so it happens in the
@@ -36,7 +36,7 @@ public sealed partial class MainWindow
         LookForMicrophone();
     }
 
-    // Several things change at once, and a download reports many times a second. The sidebar draws the outcome once.
+    // Several things change at once, and a download reports many times a second. The window draws the outcome once.
     private void QueueNavigationStatus()
     {
         if (!ShowsStatus || Interlocked.Exchange(ref _navigationStatusQueued, 1) == 1) return;
@@ -76,7 +76,6 @@ public sealed partial class MainWindow
             ModelReady = _dictationStarted && DictationFacts.HasModel(ready, LocalDictationSession.TranscriptionSelectionLocked,
                 ready ? null : NextWorkflow()?.Snapshot.TranscriptionModel), HasShortcut = shortcut.Length > 0, Paused = DictationHotkeysPaused
         };
-        var updates = _dictation.Packages.Updates.Available.Count;
         _readiness = new(facts.Readiness, shortcut, facts.Readiness == DictationReadiness.Installing ? SetupWizard.InstallationText(setup!) : "", setup?.Progress);
 #if DEBUG
         // Opt-in visual fixture: shows a state without a model or a microphone.
@@ -85,15 +84,7 @@ public sealed partial class MainWindow
 #endif
         _history?.ShowReadiness(_readiness);
         RefreshFlyoutStatus();
-        _settingsWindow?.ShowStatus(new(
-            _readiness,
-            ready ? (_dictation.ActiveModelName, false) : setup is not null || busy ? (Loc.T("Getting ready…"), false) : (Loc.T("Not ready"), true),
-            shortcut.Length == 0 ? _dictationStarted ? Loc.T("Not set") : "" : ShortcutKeys.Display(shortcut, ShortcutKeys.LayoutCharacter),
-            microphone.Blocked ? (Loc.T("Blocked"), true) : microphone.Name is null ? (Loc.T("Not connected"), true)
-                : (_dictation.SelectedMicrophoneId == "default" ? Loc.T("System default") : microphone.Name, false),
-            updates == 0 ? "" : updates == 1 ? Loc.T("{0} update", updates) : Loc.T("{0} updates", updates),
-            PremiumView.Access.Current.Any ? Loc.T("Active") : "",
-            ApplicationUpdates.Offer is { IsDowngrade: false } ? Loc.T("Update available") : ""));
+        _settingsWindow?.ShowStatus(new(_readiness, facts, main, microphone.Name, Notices()));
     }
 
     private static string[] Shortcuts(string value) => value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -123,8 +114,8 @@ public sealed partial class MainWindow
             case DictationReadiness.MicrophoneBlocked:
                 await global::Windows.System.Launcher.LaunchUriAsync(new Uri("ms-settings:privacy-microphone"));
                 break;
-            case DictationReadiness.NoMicrophone: _settingsWindow?.ShowSetting("Audio", "SelectedMicrophoneDevice"); break;
-            case DictationReadiness.NoShortcut: _settingsWindow?.ShowSetting("Shortcuts", "MainDictationHotkeys"); break;
+            case DictationReadiness.NoMicrophone: _settingsWindow?.ShowSetting(SettingsPlaces.Start, "SelectedMicrophoneDevice"); break;
+            case DictationReadiness.NoShortcut: _settingsWindow?.ShowSetting(SettingsPlaces.Start, "MainDictationHotkeys"); break;
             case DictationReadiness.Paused: ToggleDictationHotkeyPause(); break;
             case DictationReadiness.NoSpeechRecognition:
                 // A cloud service that lacks its key gets it on its own page. Everything else is what setup does anyway.

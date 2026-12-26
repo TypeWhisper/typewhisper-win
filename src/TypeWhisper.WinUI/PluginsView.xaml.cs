@@ -21,6 +21,9 @@ public sealed partial class PluginsView : UserControl
     // The modules' engine names the page lists (see ModuleEngineNames).
     private string? _listedEngineNames;
 
+    /// <summary>The plugins that are installed, by identifier, and what the user calls them.</summary>
+    internal IEnumerable<(string Id, string Title)> Installed => _plugins.Select(plugin => (Path.GetFileName(plugin.Id), plugin.Title));
+
     internal void ConfigureRuntime(LocalDictationSession runtime)
     {
         _runtime = runtime;

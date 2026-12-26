@@ -59,7 +59,7 @@ public sealed partial class FileTranscriptionView
         _watchStatus = Text(_watcher.Error ?? _watcher.Status, 14);
         AutomationProperties.SetLiveSetting(_watchStatus, AutomationLiveSetting.Polite);
         _body.Children.Add(_watchStatus);
-        _notice.Text = Loc.T("Uses the model selected under Speech recognition. Cloud models upload each file automatically while watching. Originals are kept.");
+        _notice.Text = Loc.T("Uses the model selected under All models. Cloud models upload each file automatically while watching. Originals are kept.");
         if (_watcher.Settings is null || _watchEditing)
         {
             _watchEditing = true;

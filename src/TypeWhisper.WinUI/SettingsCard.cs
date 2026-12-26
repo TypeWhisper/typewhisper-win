@@ -120,6 +120,7 @@ internal sealed class SettingsRow : StackPanel
         _header.Children.Add(_lead);
         _description.Visibility = _status.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(_description, AutomationLiveSetting.Polite);
         SizeChanged += (_, e) => Arrange(e.NewSize.Width);
         // The whole row opens its choices, not only the value on the right.
         _header.Tapped += (_, e) =>
@@ -148,6 +149,13 @@ internal sealed class SettingsRow : StackPanel
     {
         get => _description.Text;
         set { _description.Text = value; _description.Visibility = value.Length == 0 ? Visibility.Collapsed : Visibility.Visible; }
+    }
+
+    /// <summary>Shows how things stand under the title; a problem in red.</summary>
+    internal void State(string text, bool problem = false)
+    {
+        Description = text;
+        _description.Foreground = Look.Brush(problem ? "DangerBrush" : "MutedBrush");
     }
 
     // For errors and states that need attention. A successful save shows nothing.

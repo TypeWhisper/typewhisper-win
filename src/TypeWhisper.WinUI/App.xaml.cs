@@ -461,9 +461,9 @@ public partial class App : Application
             var report = modulesSettled ? await Task.Run(UserDataDeletion.FinishPending) : new ProfileErasureReport(0, 1, false);
             if (startupError is not null || cliError is not null)
             {
-                var leftovers = cliError is null ? Loc.T("turn off Start with Windows under General")
-                    : startupError is null ? Loc.T("remove the command line tool under Advanced")
-                    : Loc.T("turn off Start with Windows under General and remove the command line tool under Advanced");
+                var leftovers = cliError is null ? Loc.T("turn off Start with Windows under Settings")
+                    : startupError is null ? Loc.T("remove the command line tool under For developers")
+                    : Loc.T("turn off Start with Windows under Settings and remove the command line tool under For developers");
                 ShowProfileFailure(report.Complete
                     ? Loc.T("Your data was deleted, but not everything outside it could be undone. Reopen TypeWhisper and {0}.", leftovers)
                     : Loc.T("Not all data could be deleted yet, and not everything outside it could be undone. Reopen TypeWhisper to finish deleting your data, then {0}.", leftovers),

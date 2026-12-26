@@ -54,7 +54,12 @@
     <Compile Include="../../src/TypeWhisper.WinUI/ModelTexts.cs" Link="ModelTexts.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModelRemoval.cs" Link="ModelRemoval.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PageSentences.cs" Link="PageSentences.cs" />
-    <Compile Include="../../src/TypeWhisper.WinUI/RailGroup.cs" Link="RailGroup.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/ReadinessTexts.cs" Link="ReadinessTexts.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/SettingsPlaces.cs" Link="SettingsPlaces.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/SettingsSearchIndex.cs" Link="SettingsSearchIndex.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/SettingsCatalog.Fields.cs" Link="SettingsCatalog.Fields.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/NavigationStatus.cs" Link="NavigationStatus.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/StartPageCounts.cs" Link="StartPageCounts.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PluginInstallation.cs" Link="PluginInstallation.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Plugin.cs" Link="Plugin.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PluginTexts.cs" Link="PluginTexts.cs" />

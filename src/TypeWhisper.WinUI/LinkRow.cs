@@ -41,12 +41,12 @@ internal sealed partial class LinkRow : Button
     /// <summary>How many lines a long title may take.</summary>
     internal int TitleLines { set => _title.MaxLines = value; }
 
-    /// <summary>Shows how things stand; a problem in red.</summary>
-    internal void State(string text, bool problem = false)
+    /// <summary>Shows how things stand; a problem in red, and something new in the accent color.</summary>
+    internal void State(string text, bool problem = false, bool news = false)
     {
         _state.Text = text;
         _state.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        _state.Foreground = Look.Brush(problem ? "DangerBrush" : "MutedBrush");
+        _state.Foreground = Look.Brush(problem ? "DangerBrush" : news ? "AccentBrush" : "MutedBrush");
         AutomationProperties.SetItemStatus(this, text);
     }
 

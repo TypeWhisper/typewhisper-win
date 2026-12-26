@@ -31,15 +31,9 @@ internal sealed partial class ModelsView
 
     private bool LoadsModel => _session.OverlayState.Phase == DictationPhase.LoadingModel;
 
-    // The session names one provider differently from its plugin.
-    private PortableTranscriptionProvider? Registered(DictationProviderOption provider)
-    {
-        var all = _session.PluginRuntime.TranscriptionProviders.Where(item => item.PluginId == provider.PluginId).ToArray();
-        return all.FirstOrDefault(item => item.SelectionId == provider.Id) ?? all.FirstOrDefault();
-    }
+    private PortableTranscriptionProvider? Registered(DictationProviderOption provider) => SpeechModels.Registered(_session, provider);
 
-    private static ContentLocality LocalityOf(DictationProviderOption provider, PortableTranscriptionProvider? registered) =>
-        !provider.Cloud ? ContentLocality.Local : registered?.Locality is ContentLocality.Configurable or ContentLocality.Unknown ? ContentLocality.Configurable : ContentLocality.Cloud;
+    private static ContentLocality LocalityOf(DictationProviderOption provider, PortableTranscriptionProvider? registered) => SpeechModels.LocalityOf(provider, registered);
 
     private List<ModelEntry> SpeechEntries()
     {
@@ -92,8 +86,7 @@ internal sealed partial class ModelsView
         return entries;
     }
 
-    private string SpeechName(DictationProviderOption provider, string id, string name) => ModelTexts.Name(id, name, LocalityOf(provider, Registered(provider)) == ContentLocality.Local, provider.Models.Select(model => (model.Id, model.Name))
-        .Concat(provider.Id == "local" ? _session.Models.Models.Select(item => (item.Model.Id, item.Model.DisplayName)) : Registered(provider)?.ModelStates.Select(model => (model.ModelId, model.DisplayName)) ?? []));
+    private string SpeechName(DictationProviderOption provider, string id, string name) => SpeechModels.Name(_session, provider, id, name);
 
     private ModelEntry Speech(DictationProviderOption provider, ContentLocality locality, PluginModelInfo model, bool downloaded, ModelState? state, double? progress, bool requires, string? downloadRefusal)
     {
@@ -338,11 +331,7 @@ internal sealed partial class ModelsView
         ReadTextModels();
     }
 
-    private async Task<string?> UseSpeechAsync(string providerId, string modelId)
-    {
-        await SetupInstallation.GiveWayAsync();
-        return await _session.SelectProviderModelAsync(providerId, modelId);
-    }
+    private Task<string?> UseSpeechAsync(string providerId, string modelId) => SpeechModels.UseAsync(_session, providerId, modelId);
 
     private async Task<string?> UseTextAsync(string selectionId, string modelId)
     {
@@ -475,24 +464,15 @@ internal sealed partial class ModelsView
 
     // Words of the sentences ---------------------------------------------------------------------
 
-    private static string Id(bool speech, string provider, string model) => (speech ? "s" : "t") + "\n" + provider + "\n" + model;
+    private static string Id(bool speech, string provider, string model) => speech ? SpeechModels.Id(provider, model) : "t\n" + provider + "\n" + model;
     private static (bool Speech, string Provider, string Model) Parts(string id) => id.Split('\n', 3) is [var kind, var provider, var model] ? (kind == "s", provider, model) : default;
 
-    private Choice[] SpeechChoices(string? providerId = null) => [.. _session.DictationProviders.Where(provider => provider is { Ready: true, Refusal: null } && (providerId is null || provider.Id == providerId))
-        .SelectMany(provider => provider.Models.Where(model => model.Ready).Select(model => new Choice(Id(true, provider.Id, model.Id), SpeechName(provider, model.Id, model.Name),
-            providerId is null ? PluginTexts.Name(provider.PluginId, provider.Name) + ", " + PlaceName(LocalityOf(provider, Registered(provider))) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
+    private Choice[] SpeechChoices(string? providerId = null) => SpeechModels.Choices(_session, providerId);
 
     private Choice[] TextChoices(string? providerId = null) => [.. _session.LlmProviders.Where(provider => (provider.Ready || provider.LoadableModels.Count > 0)
             && (providerId is null || provider.SelectionId == providerId) && _session.PluginRuntime.LlmRefusal(provider.SelectionId) is null)
         .SelectMany(provider => provider.Models.Concat(provider.LoadableModels).DistinctBy(model => model.Id).Select(model => new Choice(Id(false, provider.SelectionId, model.Id), TextName(provider, model.Id, model.DisplayName),
-            providerId is null ? PluginTexts.Name(provider.PluginId, provider.Name) + ", " + PlaceName(provider.Locality) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
-
-    private static string PlaceName(ContentLocality locality) => locality switch
-    {
-        ContentLocality.Local => Loc.T("on this PC"),
-        ContentLocality.Cloud => Loc.T("in the cloud"),
-        _ => Loc.T("where you set it up")
-    };
+            providerId is null ? PluginTexts.Name(provider.PluginId, provider.Name) + ", " + SpeechModels.PlaceName(provider.Locality) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
 
     private static ChoicePicker Pick(string heading, IReadOnlyList<Choice> choices, string selected, Action<Choice> chosen)
     {

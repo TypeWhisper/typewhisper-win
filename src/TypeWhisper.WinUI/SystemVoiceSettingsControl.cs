@@ -42,7 +42,7 @@ internal sealed class SystemVoiceSettingsControl : UserControl
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             voices = [];
-            feedback.Below(Label(Loc.T("Installed Windows voices could not be read. Reopen Microphone & sound after checking Windows speech settings.")));
+            feedback.Below(Label(Loc.T("Installed Windows voices could not be read. Reopen Memory and reading aloud after checking Windows speech settings.")));
         }
         if (voices.Count == 0) feedback.Below(Label(Loc.T("No installed Windows voice is available. Install a voice through Windows settings before testing.")));
         var options = new List<Choice> { new("", Loc.T("Windows default voice"), Loc.T("Uses the Windows voice; no automatic language switch")) };

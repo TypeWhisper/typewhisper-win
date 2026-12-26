@@ -16,17 +16,14 @@ internal static partial class SettingsCatalog
             return card;
         }
 
-        var language = Card(Loc.T("Language"), "Language", "TranscriptionTask", "TranslationTargetLanguage");
-        // LiveDictationSettings says here which model is used and leads to the page with the models.
-        language.Children.Insert(1, new SettingsRow("DictationModel"));
-        Card(Loc.T("Recording"), "Mode", "AutoPaste", "LockPasteToFocusedField", "PreserveClipboard");
+        Card(Loc.T("Pasting"), "AutoPaste", "LockPasteToFocusedField", "PreserveClipboard");
         var text = Card(Loc.T("Text"), "TranscriptionNumberNormalizationEnabled", "ShortUtterancePunctuationEnabled",
             "EnglishOutputVariant", "GermanOutputVariant");
 
         var vocabularyToggle = AppToggleSwitch.Create(DictionaryBoostingPreferences.Load());
         AutomationProperties.SetName(vocabularyToggle, Loc.T("Vocabulary boosting"));
         var vocabulary = new SettingsRow("VocabularyBoostingEnabled").Set(Loc.T("Vocabulary boosting"), "",
-            Loc.T("Uses text-based matching. Manage words and Term packs in Settings > Dictionary. Acoustic vocabulary support depends on the selected plugin."),
+            Loc.T("Uses text-based matching. Manage words and Term packs under Words. Acoustic vocabulary support depends on the selected plugin."),
             vocabularyToggle);
         var restoringVocabulary = false;
         vocabularyToggle.Toggled += (_, _) =>
@@ -38,5 +35,6 @@ internal static partial class SettingsCatalog
         };
         text.Children.Add(vocabulary);
         RenderFields(Fields.Where(field => field.Key == "SpokenFormattingProfiles"), text, values, pickers, null);
+        Card(Loc.T("Translation"), "TranscriptionTask", "TranslationTargetLanguage");
     }
 }

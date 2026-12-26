@@ -99,7 +99,7 @@ public sealed partial class MainWindow
             OpenSetting = entry => { OpenSettings(); _settingsWindow?.OpenSearchResult(entry); },
             Stage = PressFlyoutStage,
             OpenWindow = () => { _flyout?.Hide(); OpenSettingsPage("Home"); },
-            OpenSettings = () => { _flyout?.Hide(); OpenSettingsPage("General"); },
+            OpenSettings = () => { _flyout?.Hide(); OpenSettingsPage(SettingsPlaces.Start); },
             Level = () => _dictation.CurrentLevel,
             Returned = () => { ReturnFocus(); FlyoutLeft(); },
             LostFocus = () => { _flyoutToggle.LostFocus(Environment.TickCount64); FlyoutLeft(); }

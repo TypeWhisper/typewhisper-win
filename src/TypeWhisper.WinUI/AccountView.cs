@@ -7,7 +7,7 @@ namespace TypeWhisper.WinUI;
 // About information reflects this build; Premium owns access state.
 internal sealed class AccountView : UserControl
 {
-    internal const string WhatsNewSettingKey = "WhatsNew";
+    internal const string WhatsNewSettingKey = SettingsCatalog.WhatsNewKey;
     internal Func<string?>? OpenWhatsNew { get; set; }
     internal Action? OpenPremium { get; set; }
     // LiveApplicationUpdateSettings fills this with the update cards.

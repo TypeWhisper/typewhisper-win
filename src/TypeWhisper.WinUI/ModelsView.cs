@@ -49,8 +49,8 @@ internal sealed partial class ModelsView : UserControl
         var more = new LinkRow(new IconTile("plugin", 24), Loc.T("Find more models"));
         more.State(Loc.T("Plugins bring services and models for this PC."));
         more.Click += (_, _) => PageRequested?.Invoke(SettingsWindow.DiscoverCategory);
-        var options = new LinkRow(new IconTile("sliders", 24), Loc.T("Language, recording and text"));
-        options.State(Loc.T("How TypeWhisper listens and what it does with your words."));
+        var options = new LinkRow(new IconTile("sliders", 24), Loc.T("Text and pasting"));
+        options.State(Loc.T("How your words are written and where they go."));
         options.Click += (_, _) => PageRequested?.Invoke("Dictation");
         _page.Children.Add(sentences); _page.Children.Add(_speech); _page.Children.Add(_text); _page.Children.Add(_nothingFound);
         _page.Children.Add(new StackPanel { Margin = new Thickness(0, 24, 0, 0), Children = { more, options } });

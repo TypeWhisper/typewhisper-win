@@ -118,6 +118,8 @@ public sealed class TypeWhisperGlyph : UserControl
         "paste" => "\uE77F",
         "cancel" => "\uE711",
         "power" => "\uE7E8",
+        "shield" => "\uEA18",
+        "code" => "\uE943",
         "add" => "\uE710",
         "edit" => "\uE70F",
         "delete" => "\uE74D",

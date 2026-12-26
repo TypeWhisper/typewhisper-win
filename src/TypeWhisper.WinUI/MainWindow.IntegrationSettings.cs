@@ -12,9 +12,7 @@ public sealed partial class MainWindow
     private readonly MarketplaceView MarketplaceView = new();
     private Grid? _integrationSettingsHost;
     private StackPanel? _integrationHeader;
-    private HandCursorButton? _integrationBack;
     private TabBar? _integrationTabs;
-    private TextBlock? _integrationTitle;
     private string _pluginQuery = "";
     private bool _discoverSettings;
     private string? _openPlugin;
@@ -28,13 +26,9 @@ public sealed partial class MainWindow
         var tabs = _integrationTabs = new TabBar { Segmented = true };
         tabs.SetItems([new(InstalledTab, Loc.T("Installed")), new(DiscoverTab, Loc.T("Discover"))], InstalledTab);
         tabs.SelectionChanged += id => _settingsWindow?.ShowCategory(id == DiscoverTab ? SettingsWindow.DiscoverCategory : "Integrations");
-        var header = _integrationHeader = new StackPanel { Spacing = 14, Margin = new Thickness(12, 0, 12, 0) };
-        header.Children.Add(tabs); header.Children.Add(_integrationTitle = Look.Title(""));
-        var back = _integrationBack = Look.Button("← " + SettingsWindow.DisplayName("Integrations"), "QuietButtonStyle", () => NavigateIntegrationSettingsBack());
-        back.HorizontalAlignment = HorizontalAlignment.Left; back.Margin = new Thickness(0, 0, 0, 0);
-        AutomationProperties.SetName(back, Loc.T("Back to {0}", SettingsWindow.DisplayName("Integrations")));
-        AutomationProperties.SetAutomationId(back, "BackToPlugins");
-        host.Children.Add(header); host.Children.Add(back);
+        var header = _integrationHeader = new StackPanel { Margin = new Thickness(12, 0, 12, 0) };
+        header.Children.Add(tabs);
+        host.Children.Add(header);
         MarketplaceView.ClearSearchRequested += (_, _) => { SearchPlugins(""); _settingsWindow?.RefreshSearch(); };
         MarketplaceView.DetailModeChanged += _ => { ShowIntegrationHeader(list: !MarketplaceView.IsDetail); _settingsWindow?.RefreshSearch(); };
         PluginsView.OpenRequested += id => _settingsWindow?.ShowCategory("plugin:" + id);
@@ -48,12 +42,8 @@ public sealed partial class MainWindow
         ShowIntegrationHeader(list: true);
     }
 
-    // The list pages have a title and tabs, a page behind them has the way back.
-    private void ShowIntegrationHeader(bool list)
-    {
-        _integrationHeader!.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
-        _integrationBack!.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
-    }
+    // The list pages have tabs. The page of one plugin has the way back in the title bar.
+    private void ShowIntegrationHeader(bool list) => _integrationHeader!.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>What the search field in the title bar finds while a list of plugins is shown.</summary>
     private PageSearch? PluginSearch => _openPlugin is not null || _discoverSettings && MarketplaceView.IsDetail ? null
@@ -75,13 +65,12 @@ public sealed partial class MainWindow
     private async void ShowIntegrationPage(string category)
     {
         var plugin = category.StartsWith("plugin:", StringComparison.Ordinal) ? category["plugin:".Length..] : null;
-        var (left, followFocus) = (_openPlugin, Look.HasFocus(_integrationSettingsHost!));
+        var left = _openPlugin;
         _openPlugin = plugin;
         // Without any plugin the list would be empty, so the page starts with what can be installed.
         _discoverSettings = plugin is null && (category == SettingsWindow.DiscoverCategory || !PluginsView.HasInstalled);
         if (_discoverSettings && MarketplaceView.IsDetail && !MarketplaceView.IsInstalling) MarketplaceView.ResetNavigation();
         _integrationTabs!.SetSelected(_discoverSettings ? DiscoverTab : InstalledTab);
-        _integrationTitle!.Text = _discoverSettings ? Loc.T("Discover plugins") : Loc.T("Your plugins");
         ShowIntegrationHeader(list: plugin is null && !(_discoverSettings && MarketplaceView.IsDetail));
         _settingsWindow?.RefreshSearch();
         PluginsView.Visibility = _discoverSettings ? Visibility.Collapsed : Visibility.Visible;
@@ -92,24 +81,22 @@ public sealed partial class MainWindow
         {
             PluginsView.Filter(_pluginQuery);
             var shown = PluginsView.ShowInstalledAsync();
-            if (followFocus && left is not null) PluginsView.FocusInstalled(left);
+            if (left is not null) PluginsView.FocusInstalled(left);
             await shown;
         }
         else
         {
-            var shown = PluginsView.OpenProviderSettingsAsync(plugin);
-            if (followFocus) _integrationBack!.Focus(FocusState.Programmatic);
-            await shown;
+            await PluginsView.OpenProviderSettingsAsync(plugin);
         }
     }
 
-    // Esc and the button at the top: from a plugin to the list it was opened from.
+    // Esc: from a plugin to the page it was opened from.
     private bool NavigateIntegrationSettingsBack()
     {
         if (_discoverSettings && MarketplaceView.IsDetail) { MarketplaceView.GoBack(); return true; }
         if (_pluginQuery.Length > 0 && _openPlugin is null) { SearchPlugins(""); _settingsWindow?.RefreshSearch(); return true; }
-        if (_discoverSettings || _integrationBack!.Visibility == Visibility.Collapsed) return false;
-        _settingsWindow?.ShowCategory("Integrations");
+        if (_openPlugin is null) return false;
+        _settingsWindow?.GoBack();
         return true;
     }
 }
