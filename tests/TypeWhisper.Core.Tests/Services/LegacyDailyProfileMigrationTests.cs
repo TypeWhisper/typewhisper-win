@@ -190,7 +190,7 @@ public sealed class LegacyDailyProfileMigrationTests : IDisposable
         var real = Path.Combine(_root, "elsewhere");
         Directory.CreateDirectory(real);
         Seed();
-        Directory.Move(Source, Path.Combine(real, "legacy"));
+        FreshFolder.Move(Source, Path.Combine(real, "legacy"));
         var linked = Path.Combine(_root, "linked");
         Link(linked, ancestor ? real : Path.Combine(real, "legacy"));
         var root = ancestor ? Path.Combine(linked, "legacy") : linked;
@@ -216,7 +216,7 @@ public sealed class LegacyDailyProfileMigrationTests : IDisposable
     {
         Seed();
         var outside = Path.Combine(_root, "outside");
-        Directory.Move(Path.Combine(Source, "Data"), outside);
+        FreshFolder.Move(Path.Combine(Source, "Data"), outside);
         Link(Path.Combine(Source, "Data"), outside);
         var error = await Assert.ThrowsAsync<LegacyImportLinkException>(() => LegacyDailyProfileMigration.ImportAsync(Source, Destination));
         Assert.Contains("linked file or folder", LegacyDailyProfileMigration.DescribeFailure(error));
