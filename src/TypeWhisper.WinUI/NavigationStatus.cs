@@ -4,8 +4,9 @@ namespace TypeWhisper.WinUI;
 
 /// <summary>How things stand, for the title bar, the start page and the page with everything else.</summary>
 /// <param name="MainShortcut">The shortcut the start page changes, or empty when only another one starts a dictation.</param>
+/// <param name="Problem">The saved shortcut the start page has to say something about, because it could not be used.</param>
 /// <param name="Microphone">The microphone in use, null without one, or empty until Windows has answered.</param>
-internal sealed record NavigationStatus(ReadinessView Readiness, DictationFacts Facts, string MainShortcut, string? Microphone, IReadOnlyList<PlaceNotice> Notices);
+internal sealed record NavigationStatus(ReadinessView Readiness, DictationFacts Facts, string MainShortcut, ShortcutProblem? Problem, string? Microphone, IReadOnlyList<PlaceNotice> Notices);
 
 /// <summary>How things stand on a page behind "Advanced".</summary>
 /// <param name="Page">The page where the user can do something about it.</param>

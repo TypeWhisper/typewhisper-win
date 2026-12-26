@@ -74,9 +74,15 @@ public sealed partial class MainWindow
             MicrophoneBlocked = microphone.Blocked, HasMicrophone = microphone.Name is not null,
             // The model can be loaded before startup has read the shortcut, and then nothing starts a dictation yet.
             ModelReady = _dictationStarted && DictationFacts.HasModel(ready, LocalDictationSession.TranscriptionSelectionLocked,
-                ready ? null : NextWorkflow()?.Snapshot.TranscriptionModel), HasShortcut = shortcut.Length > 0, Paused = DictationHotkeysPaused
+                ready ? null : NextWorkflow()?.Snapshot.TranscriptionModel), HasShortcut = shortcut.Length > 0,
+            ShortcutRefused = _shortcutProblems.Blocking is not null, Paused = DictationHotkeysPaused
         };
-        _readiness = new(facts.Readiness, shortcut, facts.Readiness == DictationReadiness.Installing ? SetupWizard.InstallationText(setup!) : "", setup?.Progress);
+        _readiness = new(facts.Readiness, shortcut, facts.Readiness switch
+        {
+            DictationReadiness.Installing => SetupWizard.InstallationText(setup!),
+            DictationReadiness.ShortcutUnavailable => _shortcutProblems.Blocking!.Reason,
+            _ => ""
+        }, setup?.Progress);
 #if DEBUG
         // Opt-in visual fixture: shows a state without a model or a microphone.
         if (WinUIProfile.IsTestProfile && Enum.TryParse<DictationReadiness>(Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_READINESS_FIXTURE"), out var shown))
@@ -85,7 +91,7 @@ public sealed partial class MainWindow
         if (_liveOverlay is { Resting: true } waiting) waiting.RestingText = ReadinessTexts.Waiting(_readiness.State, _dictation.LoadsModel);
         _history?.ShowReadiness(_readiness);
         RefreshFlyoutStatus();
-        _settingsWindow?.ShowStatus(new(_readiness, facts, main, microphone.Name, Notices()));
+        _settingsWindow?.ShowStatus(new(_readiness, facts, main, _shortcutProblems.ForStart(facts.HasShortcut), microphone.Name, Notices()));
     }
 
     private static string[] Shortcuts(string value) => value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -117,6 +123,8 @@ public sealed partial class MainWindow
                 break;
             case DictationReadiness.NoMicrophone: _settingsWindow?.ShowSetting(SettingsPlaces.Start, "SelectedMicrophoneDevice"); break;
             case DictationReadiness.NoShortcut: _settingsWindow?.ShowSetting(SettingsPlaces.Start, "MainDictationHotkeys"); break;
+            case DictationReadiness.ShortcutUnavailable when _shortcutProblems.Blocking is { Key: not GlobalShortcuts.MainDictation } other: _settingsWindow?.ShowSetting("Shortcuts", other.Key); break;
+            case DictationReadiness.ShortcutUnavailable: _settingsWindow?.ShowSetting(SettingsPlaces.Start, "MainDictationHotkeys"); break;
             case DictationReadiness.Paused: ToggleDictationHotkeyPause(); break;
             case DictationReadiness.NoSpeechRecognition:
                 // A cloud service that lacks its key gets it on its own page. Everything else is what setup does anyway.

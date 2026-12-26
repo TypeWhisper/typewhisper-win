@@ -15,6 +15,8 @@ public sealed partial class SettingsWindow : Window
     private OverlayPreferences _preferences;
     internal Func<Action<string>, int?, SetupWizard>? CreateSetupWizard { get; set; }
     internal Func<string, string, string?>? CommitShortcut { get; set; }
+    /// <summary>Why the saved shortcut of a setting does not work, or null.</summary>
+    internal Func<string, ShortcutProblem?>? ShortcutProblem { get; set; }
     internal Action<string, StackPanel, List<ChoicePicker>>? ConfigureLiveSettings { get; set; }
     // Pages that host an app view instead of catalog settings. The same view instance
     // moves into whichever settings window is open.
@@ -301,7 +303,7 @@ public sealed partial class SettingsWindow : Window
         {
             _catalogPickers.Clear();
             CatalogContent.MaxWidth = WidthOf(category);
-            SettingsCatalog.Render(category, CatalogContent, _values, _catalogPickers, () => ShowCategory(category), CommitShortcut);
+            SettingsCatalog.Render(category, CatalogContent, _values, _catalogPickers, () => ShowCategory(category), CommitShortcut, ShortcutProblem);
             ConfigureLiveSettings?.Invoke(category, CatalogContent, _catalogPickers);
             if (category == "General" && CatalogContent.Children.OfType<SettingsCard>().FirstOrDefault() is { } general)
             {

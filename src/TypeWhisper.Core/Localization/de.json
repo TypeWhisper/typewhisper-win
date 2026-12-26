@@ -3565,5 +3565,8 @@
   "When the display shows": "Wann die Anzeige erscheint",
   "font size": "textgröße schriftgrad",
   "appearance look": "aussehen",
-  "command line console": "kommandozeile befehlszeile konsole"
+  "command line console": "kommandozeile befehlszeile konsole",
+  "Shortcut unavailable": "Tastenkürzel nicht verfügbar",
+  "{0} is used by another app.": "{0} wird von einer anderen App verwendet.",
+  "Choose another": "Anderes wählen"
 }

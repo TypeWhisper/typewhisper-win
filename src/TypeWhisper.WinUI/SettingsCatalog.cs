@@ -26,10 +26,10 @@ internal static partial class SettingsCatalog
         .Select(action => new Field("Shortcuts", ModuleHotkeys.SettingsKey(action.Id), action.Title, "", action.Subtitle ?? ""));
 
     /// <summary>Lets the user change the keys of the main shortcut, without its name.</summary>
-    internal static ShortcutRecorder MainShortcut(Dictionary<string, string> values, Func<string, string?> commit) => new("MainDictationHotkeys", Loc.T("Main dictation"),
-        LocalDictationSession.DefaultShortcut, values, () => ShortcutBindings(values), commit, compact: true);
+    internal static ShortcutRecorder MainShortcut(Dictionary<string, string> values, Func<string, string?> commit, Func<string, ShortcutProblem?> problem) => new("MainDictationHotkeys", Loc.T("Main dictation"),
+        LocalDictationSession.DefaultShortcut, values, () => ShortcutBindings(values), commit, compact: true, problem: problem);
 
-    internal static void Render(string category, StackPanel target, Dictionary<string, string> values, List<ChoicePicker> pickers, Action? refresh = null, Func<string, string, string?>? commitShortcut = null)
+    internal static void Render(string category, StackPanel target, Dictionary<string, string> values, List<ChoicePicker> pickers, Action? refresh = null, Func<string, string, string?>? commitShortcut = null, Func<string, ShortcutProblem?>? shortcutProblem = null)
     {
         target.Children.Clear();
         // Filled by their live settings.
@@ -82,7 +82,7 @@ internal static partial class SettingsCatalog
                     var item = new StackPanel { Tag = field.Key };
                     Func<string, string?>? commit = commitShortcut is null ? null : value => commitShortcut(field.Key, value);
                     item.Children.Add(new ShortcutRecorder(field.Key, field.Label, field.Value, values,
-                        () => shortcutFields.Select(f => (f.Key, f.Label, values.GetValueOrDefault(f.Key, f.Value))), commit, field.Hint) { IsEnabled = commit is not null });
+                        () => shortcutFields.Select(f => (f.Key, f.Label, values.GetValueOrDefault(f.Key, f.Value))), commit, field.Hint, problem: shortcutProblem) { IsEnabled = commit is not null });
                     rows.Children.Add(item);
                 }
                 section.Children.Add(new Border

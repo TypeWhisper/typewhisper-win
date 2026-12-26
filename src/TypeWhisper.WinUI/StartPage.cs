@@ -12,8 +12,9 @@ namespace TypeWhisper.WinUI;
 /// <param name="TakeStep">Does what is missing for a dictation, such as opening the microphone settings of Windows.</param>
 /// <param name="ChooseDisplay">Shows dictations in another way from now on.</param>
 /// <param name="Shown">Called whenever the page appears, so that its counts are read again.</param>
+/// <param name="Problem">Why the saved shortcut of a setting does not work, or null.</param>
 internal sealed record StartServices(LocalDictationSession Session, Dictionary<string, string> Values, Func<string, string?> CommitShortcut, Action<DictationReadiness> TakeStep,
-    Action<OverlayMode> ChooseDisplay, Func<bool, Task<StartupPolicyOutcome?>> ChangeStartup, Func<Task<StartupPolicyOutcome?>> ApplyStartupPolicy, Action Shown);
+    Action<OverlayMode> ChooseDisplay, Func<bool, Task<StartupPolicyOutcome?>> ChangeStartup, Func<Task<StartupPolicyOutcome?>> ApplyStartupPolicy, Action Shown, Func<string, ShortcutProblem?> Problem);
 
 /// <summary>
 /// The first page of the large window: four tiles with the content, and the few settings that most people change.
@@ -200,15 +201,18 @@ internal sealed class StartPage : UserControl
     private DictationFacts Facts => _status?.Facts ?? new() { Busy = true, HasMicrophone = true, HasShortcut = true };
 
     // Only a shortcut for one way of recording starts a dictation; that one is changed with the others.
-    private bool OnlyOther => _status is { MainShortcut.Length: 0, Facts.HasShortcut: true };
+    private bool OnlyOther => _status is { MainShortcut.Length: 0, Facts.HasShortcut: true, Problem: null };
 
     private void ShowShortcut()
     {
         var facts = Facts;
-        _keys.Show(_status?.Readiness.Shortcut ?? "", "TextBrush");
+        // A saved shortcut that does not work stays visible, with the reason below it.
+        var problem = _status?.Problem;
+        _keys.Show(problem?.Chord ?? _status?.Readiness.Shortcut ?? "", "TextBrush");
         // Startup reads the shortcut; until then nothing is known to be missing.
         var missing = _status is not null && !facts.HasShortcut && !facts.Busy;
-        if (missing) _shortcut.State(Loc.T("No shortcut yet"), problem: true);
+        if (problem is not null) _shortcut.State(problem.Reason, problem: true);
+        else if (missing) _shortcut.State(Loc.T("No shortcut yet"), problem: true);
         else if (facts.Paused) _shortcut.State(Loc.T("Shortcut paused"));
         else _shortcut.State(OnlyOther ? "" : Session.RecordingModePreferences.Current switch
         {
@@ -216,13 +220,18 @@ internal sealed class StartPage : UserControl
             RecordingMode.Hybrid => Loc.T("Press it, or hold it while you speak"),
             _ => Loc.T("Press once to start, once more to stop")
         });
-        _change.Content = _recording ? Loc.T("Done") : facts.Paused ? Loc.T("Turn on again") : missing ? Loc.T("Choose") : Loc.T("Change");
-        AutomationProperties.SetName(_change, _recording || facts.Paused ? (string)_change.Content : Loc.T("Change the shortcut"));
+        _change.Content = _recording ? Loc.T("Done") : problem is not null ? Loc.T("Choose another") : facts.Paused ? Loc.T("Turn on again") : missing ? Loc.T("Choose") : Loc.T("Change");
+        AutomationProperties.SetName(_change, _recording || facts.Paused && problem is null ? (string)_change.Content : Loc.T("Change the shortcut"));
     }
 
     private void ChangeShortcut()
     {
         if (_recording) { ShowRecorder(false); return; }
+        if (_status?.Problem is { } problem)
+        {
+            if (problem.Key == "MainDictationHotkeys") ShowRecorder(true); else Requested?.Invoke("Shortcuts");
+            return;
+        }
         if (Facts.Paused) { _services.TakeStep(DictationReadiness.Paused); return; }
         if (OnlyOther) { Requested?.Invoke("Shortcuts"); return; }
         ShowRecorder(true);
@@ -245,7 +254,7 @@ internal sealed class StartPage : UserControl
                 var error = _services.CommitShortcut(value);
                 if (error is null) DispatcherQueue.TryEnqueue(() => { if (_recording) { ShowRecorder(false); _change.Focus(FocusState.Programmatic); } });
                 return error;
-            });
+            }, _services.Problem);
         _recording = open;
         if (!open) _recorder.Cancel(false);
         Unfold.Run(open ? _recorderPlace : null, open ? null : _recorderPlace);

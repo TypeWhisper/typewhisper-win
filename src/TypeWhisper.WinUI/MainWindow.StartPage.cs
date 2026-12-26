@@ -12,7 +12,7 @@ public sealed partial class MainWindow
             var error = ChangeGlobalShortcut(GlobalShortcuts.MainDictation, value);
             QueueNavigationStatus();
             return error;
-        }, TakeMissingStep, mode => _settingsWindow?.ChooseDisplay(mode), ChangeStartupFromUserAsync, ApplyStartupPolicyAsync, CountForStart));
+        }, TakeMissingStep, mode => _settingsWindow?.ChooseDisplay(mode), ChangeStartupFromUserAsync, ApplyStartupPolicyAsync, CountForStart, _shortcutProblems.Of));
 
     // Reads the files in the background. The page is there before, with room for the numbers.
     private void CountForStart()
@@ -45,13 +45,20 @@ public sealed partial class MainWindow
             yield return new(ModuleContributionCatalog.SettingsCategory(section.Page), ModuleContributionCatalog.SettingsSectionKey(section.Id), section.Title, "", "plugin");
     }
 
-    // Shortcuts from the profile that could not be used, by their key, and why. A new choice that is refused does not
-    // count, because the one before it still works.
-    private readonly Dictionary<string, string> _shortcutErrors = [];
+    private readonly ShortcutProblems _shortcutProblems = new();
 
-    private void ShortcutLoaded(string key, string? error)
+    // The settings go on showing a saved shortcut that could not be used, so it does not look lost.
+    private ShortcutProblem? ShortcutLoaded(string key, string registered, string saved, string? error, string? taken)
     {
-        if (error is null) _shortcutErrors.Remove(key); else _shortcutErrors[key] = error;
+        var problem = _shortcutProblems.Loaded(key, saved, error, taken);
+        _settingsValues[key] = _shortcutProblems.Shown(key, registered);
+        return problem;
+    }
+
+    private void ShortcutChanged(string key, string registered, string? error)
+    {
+        if (error is null) _shortcutProblems.Solved(key);
+        _settingsValues[key] = _shortcutProblems.Shown(key, registered);
     }
 
     // Everything on the pages behind "Advanced" that the user should know about before opening them.
@@ -64,7 +71,7 @@ public sealed partial class MainWindow
         if (name is not null) notices.Add(new("Integrations", Loc.T("{0} does not work", name), NoticeMood.Problem));
         else if (broken.Length == 1) notices.Add(new("Integrations", Loc.T("A plugin does not work"), NoticeMood.Problem));
         else if (broken.Length > 1) notices.Add(new("Integrations", Loc.T("{0} plugins do not work", broken.Length), NoticeMood.Problem));
-        if (_shortcutErrors.Count > 0) notices.Add(new("Shortcuts", Loc.T("A shortcut does not work"), NoticeMood.Problem));
+        if (_shortcutProblems.Others.Count > 0) notices.Add(new("Shortcuts", Loc.T("A shortcut does not work"), NoticeMood.Problem));
         var updates = _dictation.Packages.Updates;
         if (updates.RestartRequired) notices.Add(new("Integrations", Loc.T("Plugin updates are ready. Restart to use them."), NoticeMood.News));
         else if (updates.Available.Count is > 0 and var count)

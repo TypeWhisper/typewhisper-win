@@ -3565,5 +3565,8 @@
   "When the display shows": "表示が出るタイミング",
   "font size": "フォントサイズ 文字の大きさ",
   "appearance look": "外観 見た目",
-  "command line console": "コマンドライン コンソール"
+  "command line console": "コマンドライン コンソール",
+  "Shortcut unavailable": "ショートカットを使用できません",
+  "{0} is used by another app.": "{0} は別のアプリが使用しています。",
+  "Choose another": "別のものを選択"
 }

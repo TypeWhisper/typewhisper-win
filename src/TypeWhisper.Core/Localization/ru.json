@@ -3565,5 +3565,8 @@
   "When the display shows": "Когда появляется индикатор",
   "font size": "размер шрифта кегль",
   "appearance look": "внешний вид тема",
-  "command line console": "командная строка консоль"
+  "command line console": "командная строка консоль",
+  "Shortcut unavailable": "Горячая клавиша недоступна",
+  "{0} is used by another app.": "{0} уже использует другое приложение.",
+  "Choose another": "Выбрать другую"
 }

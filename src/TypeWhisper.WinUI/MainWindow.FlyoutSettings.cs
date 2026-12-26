@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         var (_, label, standard) = SettingsCatalog.ShortcutBindings([]).First(binding => binding.Key == key);
         return new()
         {
-            Read = () => FlyoutSettings.Shortcut(_settingsValues.GetValueOrDefault(key, standard), ShortcutKeys.LayoutCharacter),
+            Read = () => FlyoutSettings.Shortcut(_settingsValues.GetValueOrDefault(key, standard), ShortcutKeys.LayoutCharacter, _shortcutProblems.Of(key)?.Reason),
             Recorder = () => new ShortcutRecorder(key, label, standard, _settingsValues, () => SettingsCatalog.ShortcutBindings(_settingsValues), value =>
             {
                 var error = ChangeGlobalShortcut(key, value);
@@ -84,7 +84,7 @@ public sealed partial class MainWindow
                 // The field still records at this moment, and the large window waits for that to end.
                 DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (!_closing) _settingsWindow?.RefreshAfterStartup(); });
                 return error;
-            }, compact: true)
+            }, compact: true, problem: _shortcutProblems.Of)
         };
     }
 }
