@@ -6,7 +6,7 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-// App views shown as pages of the settings window, following the macOS settings sidebar.
+// App views shown as pages of the settings window.
 public sealed partial class MainWindow
 {
     private readonly RecorderView RecorderView = new();
@@ -24,6 +24,7 @@ public sealed partial class MainWindow
 
     private void InitializeSettingsPages()
     {
+        SettingsWindow.InstalledEntries = InstalledSearchEntries;
         // A dictation that starts on the history shows its text there. The view of a module takes its own.
         _dictation.PageTarget = window => _settingsWindow?.ShowsPage("Home", window) == true && _history?.ShowsModule != true ? _pageDictation : null;
         WorkflowsView.ClearSearchRequested += (_, _) => { SearchWorkflows(""); _settingsWindow?.RefreshSearch(); };
@@ -109,11 +110,11 @@ public sealed partial class MainWindow
     private Grid CreateBackupPage()
     {
         _backup = new SyncBackupView();
+        _backup.StepChanged += () => _settingsWindow?.RefreshSearch();
         _backup.ConnectRestore(RestoreProfile);
         _backup.ConnectDeleteAllData(DeleteAllData);
         var page = _backupPage = new Grid();
         var body = new StackPanel { Spacing = 20 };
-        body.Children.Add(SettingsCard.PageTitle(Loc.T("Sync & backup")));
         body.Children.Add(_backup);
         page.Children.Add(new ScrollViewer { Content = body, Padding = new Thickness(12, 4, 12, 16),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -131,6 +132,20 @@ public sealed partial class MainWindow
         _afterSettingsPageShown = null;
         after.Run();
     }
+
+    // Whether a page shows one entry of its list, which has a title of its own and leads back to the list.
+    private bool SettingsPageDetail(string category) => category == "Workflows" ? WorkflowsView.IsDetail
+        : _openPlugin is null && _discoverSettings && MarketplaceView.IsDetail && SettingsPlaces.PageOf(category) == "Integrations";
+
+    // Whether something is open on a page that a step back closes before it leaves the page. Lists of choices and a search
+    // within the page do not count: they are closed or cleared with Esc.
+    private bool SettingsPageStep(string category) => SettingsPageDetail(category) || category switch
+    {
+        "Home" => _history?.Editing == true,
+        "File transcription" => _fileTranscription?.ShowsResult == true,
+        "Sync & backup" => _backup?.ShowsPreview == true,
+        _ => false
+    };
 
     // Esc first leaves a page's detail view; on its top level it closes Settings as usual.
     private bool SettingsPageBack(string category)
@@ -191,6 +206,7 @@ public sealed partial class MainWindow
         if (_fileTranscription is not null) return;
         _fileTranscription = new FileTranscriptionView();
         _fileTranscription.Connect(_dictation);
+        _fileTranscription.StepChanged += () => _settingsWindow?.RefreshSearch();
         _fileTranscription.ExitRequested += () => _settingsPageExited = true;
     }
 

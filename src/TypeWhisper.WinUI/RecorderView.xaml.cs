@@ -48,7 +48,9 @@ public sealed partial class RecorderView : UserControl
         EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(_libraryOpen ? ContextActionsFooter : SessionActions));
         ((TypeWhisperGlyph)_audioSourceHelp.Content).Foreground = Look.Brush("OnStageBrush");
         AudioSourceHelp.Child = _audioSourceHelp;
-        SentenceHost.Child = _sentence;
+        SentenceHost.Child = _sentence; SentenceHost.Tag = SettingsPlaces.RecorderSources;
+        // The search can lead to a setting while the list of recordings is open.
+        RecordingContent.Tag = (Action)(() => { if (_libraryOpen) ShowLibrary(false); });
         WaveHost.Child = _wave;
         Stage.BorderThickness = new Thickness(Look.HighContrast ? 1 : 0);
         PrimaryButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _mark, _action } };

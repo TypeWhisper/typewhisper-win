@@ -16,7 +16,7 @@ public sealed partial class MainWindow
     // Chosen in the small window for the next dictation, however that starts, or for the one that records.
     private readonly FlyoutWorkflow _flyoutWorkflow = new();
     // What the field says about the dictation that records, or null while it stands for the next one.
-    private StageWorkflowView? _flyoutRunning;
+    private (string? Rule, string Workflows, string? ChosenId)? _flyoutRunning;
     private Func<double, ScreenRect>? _flyoutPlace;
 
     /// <summary>Where the tray icon is, or null when Windows does not say.</summary>
@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         if (!keepNews) SuppressStartupWhatsNewForNavigation();
         var flyout = _flyout ??= CreateFlyout();
         _flyoutTarget = target;
-        _stage?.Hide();
+        _flyoutStartupRead = null;
         _flyoutPlace = scale => PlaceAtIcon(area, FlyoutWindow.LogicalWidth, FlyoutWindow.LogicalHeight, scale);
         // What is known shows at once. The microphones are asked for in the background.
         _flyoutLanguage!.Refresh();
@@ -72,9 +72,6 @@ public sealed partial class MainWindow
         _flyout?.Hide();
         ReturnFocus();
     }
-
-    // The dictation view takes the place back while a dictation runs.
-    private void FlyoutClosed() { if (ShowsStage && (_dictation.IsRecording || _dictation.OverlayState.Phase == DictationPhase.Processing)) UpdateLiveDictation(); }
 
     // Something else that gets the focus closes the window, so an open one with the focus in this app is in front.
     private bool FlyoutInFront => _flyout is { IsOpen: true } && ForegroundWindowHistory.ProcessOf(NativeMethods.GetForegroundWindow()) == Environment.ProcessId;
@@ -97,19 +94,19 @@ public sealed partial class MainWindow
         {
             Records = () => _historyService?.Records ?? [],
             Commands = FlyoutCommands,
-            FindSettings = query => SettingsSearchIndex.Find(SettingsWindow.SearchEntries, query),
+            FindSettings = FindFlyoutSettings,
             Insert = InsertFromFlyout,
             Copy = record => ClipboardText.TrySet(record.DisplayText),
             OpenLarge = record => OpenHistory(record.Id),
             OpenSetting = entry => { OpenSettings(); _settingsWindow?.OpenSearchResult(entry); },
+            Setting = FlyoutSettingOf,
+            Failed = error => { if (!_closing) ShowNotice(new AppNotice(error)); },
             Stage = PressFlyoutStage,
             OpenWindow = () => { _flyout?.Hide(); OpenSettingsPage("Home"); },
-            OpenSettings = () => { _flyout?.Hide(); OpenSettingsPage("General"); },
+            OpenSettings = () => { _flyout?.Hide(); OpenSettingsPage(SettingsPlaces.Start); },
             Level = () => _dictation.CurrentLevel,
             Returned = ReturnFocus,
-            LostFocus = () => _flyoutToggle.LostFocus(Environment.TickCount64),
-            // First the focus goes where it belongs, which also decides the display.
-            Closed = () => DispatcherQueue.TryEnqueue(FlyoutClosed)
+            LostFocus = () => _flyoutToggle.LostFocus(Environment.TickCount64)
         }, _flyoutLanguage.Picker);
         flyout.Workflow.SelectionChanged += ChooseFlyoutWorkflow;
         flyout.Microphone.SelectionChanged += id =>
@@ -117,7 +114,9 @@ public sealed partial class MainWindow
             flyout.ShowNotice(_dictation.SelectMicrophone(id) ?? "");
             ListFlyoutMicrophones(); LookForMicrophone();
         };
-        flyout.WhenClosed(() => _flyout = null);
+        // The end of loading a text model is no change of the dictation.
+        _dictation.LocalLlmLoadChanged += QueueNavigationStatus;
+        flyout.WhenClosed(() => { _dictation.LocalLlmLoadChanged -= QueueNavigationStatus; _flyout = null; });
         return flyout;
     }
 
@@ -133,10 +132,11 @@ public sealed partial class MainWindow
             new(Loc.T("History"), "history", ShowHistoryFromTray)
         };
         foreach (var item in ModuleTrayItems()) commands.Add(new(item.Title, "plugin", item.Run));
-        if (CanToggleRecorder) commands.Add(new(RecorderRecording ? Loc.T("Stop recorder") : Loc.T("Start recorder"), "recorder", ToggleRecorderFromTray));
+        if (CanToggleRecorder) commands.Add(new(RecorderRecording ? Loc.T("Stop recorder") : Loc.T("Start recorder"), "recordings", ToggleRecorderFromTray));
         commands.Add(new(Loc.T("Transcribe file…"), "file", OpenFilesFromTray));
         if (CanChangeDictationHotkeyPause)
-            commands.Add(new(DictationHotkeysPaused ? Loc.T("Resume dictation hotkeys") : Loc.T("Pause dictation hotkeys"), "pause", ToggleDictationHotkeyPause));
+            commands.Add(DictationHotkeysPaused ? new(Loc.T("Resume dictation hotkeys"), "pause", ToggleDictationHotkeyPause)
+                : new(Loc.T("Pause dictation hotkeys"), "pause", ToggleDictationHotkeyPause, "pause", AfterSettings: true));
         commands.Add(new(Loc.T("Paste last transcription"), "paste", () => _ = PasteLastTranscriptionAsync(_flyoutTarget, activate: true)));
         commands.Add(new(Loc.T("Copy last transcription"), "copy", CopyLastTranscriptionFromTray));
         commands.Add(new(Loc.T("Read back last transcription"), "speaker", ReadLastTranscriptionFromTray));
@@ -198,7 +198,6 @@ public sealed partial class MainWindow
         if (_closing || _profileRestoreClosing || _flyoutPlace is not { } place) return;
         var message = !ClipboardText.TrySet(text) ? Loc.T("The text could not be inserted or copied. Try again.")
             : target is null ? Loc.T("Copied to the clipboard.") : Loc.T("The text could not be inserted, so it was copied to the clipboard.");
-        _stage?.Hide();
         flyout.Open(place, message);
         ShowNavigationStatus();
     }
@@ -213,6 +212,7 @@ public sealed partial class MainWindow
     {
         if (_flyout is not { IsOpen: true } flyout || _readiness is not { } readiness) return;
         flyout.Show(readiness);
+        flyout.RefreshSettings();
         _flyoutLanguage?.Refresh();
         var recording = _dictation.IsRecording;
         var changed = _flyoutWorkflow.StandFor(recording);
@@ -272,8 +272,8 @@ public sealed partial class MainWindow
             var running = _dictation.WorkflowChoice;
             var rule = running.ChosenId is null ? _dictation.WorkflowNameAtStart : running.StartName;
             // The status is refreshed often, and a screen reader would hear every new value.
-            var view = new StageWorkflowView(rule, StageWorkflows(running.Workflows), running.ChosenId);
-            if (view.Equals(_flyoutRunning)) return;
+            var view = (rule, string.Join('\n', running.Workflows.Select(workflow => workflow.Id + " " + workflow.Name)), running.ChosenId);
+            if (_flyoutRunning == view) return;
             _flyoutRunning = view;
             flyout.Workflow.Configure(name, "workflow", name);
             flyout.Workflow.SetOptions(WorkflowChoices(running.Workflows, rule), running.ChosenId ?? FlyoutWorkflow.Automatic);

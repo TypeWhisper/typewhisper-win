@@ -79,8 +79,10 @@ public sealed partial class SetupWizard
             _shownShortcut = _session.Shortcut;
             _keys.Show(HasShortcut ? _shownShortcut : "");
         }
-        _keysHint.Text = !HasShortcut ? Loc.T("Choose a shortcut to dictate with.") : _shortcutWorked ? Loc.T("That works.") : Loc.T("Press it once to try it.");
-        _keysHint.Foreground = Look.Brush(_shortcutWorked ? "SuccessBrush" : "MutedBrush");
+        // The keys of a saved shortcut another app has would not do anything here, so the hint names them.
+        var problem = HasShortcut ? null : _shortcutProblem()?.Reason;
+        _keysHint.Text = problem ?? (!HasShortcut ? Loc.T("Choose a shortcut to dictate with.") : _shortcutWorked ? Loc.T("That works.") : Loc.T("Press it once to try it."));
+        _keysHint.Foreground = Look.Brush(problem is not null ? "DangerBrush" : _shortcutWorked ? "SuccessBrush" : "MutedBrush");
         Main(Loc.T("Continue"), HasShortcut ? () => Move(SetupState.Dictation) : null, HasShortcut ? null : _keysHint.Text);
     }
 
@@ -168,7 +170,7 @@ public sealed partial class SetupWizard
         if (_levelTimer is null)
         {
             _levelTimer = DispatcherQueue.CreateTimer();
-            _levelTimer.Interval = TimeSpan.FromMilliseconds(60);
+            _levelTimer.Interval = TimeSpan.FromMilliseconds(30);
             _levelTimer.Tick += (_, _) => { if (_session.IsRecording) _bars.Level(LogoBars.Loudness(_session.CurrentLevel)); else Listen(false); };
         }
         _levelTimer.Start();

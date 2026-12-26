@@ -67,5 +67,5 @@ public sealed partial class MainWindow
     // The first chord bound to a module action, as the tray shows it, or null.
     private string? ModuleShortcutDisplay(string actionId) =>
         _moduleShortcuts.GetValueOrDefault(actionId)?.Value is { Length: > 0 } value && ShortcutRules.Split(value) is [var first, ..]
-            ? ShortcutKeys.Display(first) : null;
+            ? ShortcutKeys.Display(first, ShortcutKeys.LayoutCharacter) : null;
 }

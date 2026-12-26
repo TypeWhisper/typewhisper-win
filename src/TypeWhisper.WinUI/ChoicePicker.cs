@@ -40,6 +40,8 @@ public sealed class ChoicePicker : UserControl
     // The place under the row where the choices unfold; null for a picker with a flyout.
     private Border? _fold;
     private bool _inRow, _tile;
+    // Stands under the choices, such as the order of several chosen ones.
+    private UIElement? _footer;
     // Opened at another element, which gets the focus back from the flyout.
     private bool _elsewhere;
 
@@ -161,6 +163,9 @@ public sealed class ChoicePicker : UserControl
         return _fold = new Border { Visibility = Visibility.Collapsed, Background = Look.Brush("InkBrush"), CornerRadius = new CornerRadius(10), Padding = new Thickness(4) };
     }
 
+    /// <summary>Shows something under the choices of a picker in a settings row while the row is open.</summary>
+    internal void Footer(UIElement element) => _footer = element;
+
     /// <summary>Opens or closes the choices, like a click on the picker.</summary>
     internal void Toggle()
     {
@@ -175,7 +180,8 @@ public sealed class ChoicePicker : UserControl
         if (_unfolded?.TryGetTarget(out open) == true && ReferenceEquals(open, this)) open = null;
         _unfolded = new(this);
         if (open is { IsPopupOpen: true }) open.MarkClosed(); else open = null;
-        _fold.Child = _list;
+        if (_footer is null) _fold.Child = _list;
+        else if (_fold.Child is null) _fold.Child = new StackPanel { Children = { _list, _footer } };
         Unfold.Turn(_chevron, true);
         Unfold.Run(_fold, open?._fold);
         DispatcherQueue.TryEnqueue(() => { if (IsPopupOpen) _list.FocusFirst(_keyboard ? FocusState.Keyboard : FocusState.Programmatic); });

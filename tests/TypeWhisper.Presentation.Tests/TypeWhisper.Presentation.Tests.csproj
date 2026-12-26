@@ -19,6 +19,8 @@
     <Compile Include="../../src/TypeWhisper.WinUI/FlyoutPlacement.cs" Link="FlyoutPlacement.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/FlyoutInput.cs" Link="FlyoutInput.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/FlyoutContents.cs" Link="FlyoutContents.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/DictationDisplays.cs" Link="DictationDisplays.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/FlyoutSettings.cs" Link="FlyoutSettings.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/WorkflowDraft.cs" Link="WorkflowDraft.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/LiveTextPlacement.cs" Link="LiveTextPlacement.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/TranscriptScrollFollow.cs" Link="TranscriptScrollFollow.cs" />
@@ -54,7 +56,12 @@
     <Compile Include="../../src/TypeWhisper.WinUI/ModelTexts.cs" Link="ModelTexts.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModelRemoval.cs" Link="ModelRemoval.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PageSentences.cs" Link="PageSentences.cs" />
-    <Compile Include="../../src/TypeWhisper.WinUI/RailGroup.cs" Link="RailGroup.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/ReadinessTexts.cs" Link="ReadinessTexts.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/SettingsPlaces.cs" Link="SettingsPlaces.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/SettingsSearchIndex.cs" Link="SettingsSearchIndex.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/SettingsCatalog.Fields.cs" Link="SettingsCatalog.Fields.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/NavigationStatus.cs" Link="NavigationStatus.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/StartPageCounts.cs" Link="StartPageCounts.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PluginInstallation.cs" Link="PluginInstallation.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Plugin.cs" Link="Plugin.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PluginTexts.cs" Link="PluginTexts.cs" />
@@ -104,6 +111,8 @@
     <Compile Include="../../src/TypeWhisper.WinUI/DictationLexiconSnapshot.cs" Link="DictationLexiconSnapshot.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ShortcutRules.cs" Link="ShortcutRules.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ShortcutKeys.cs" Link="ShortcutKeys.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/ShortcutProblems.cs" Link="ShortcutProblems.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/ShortcutStartNotice.cs" Link="ShortcutStartNotice.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/MouseShortcutPresses.cs" Link="MouseShortcutPresses.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/DictationProviderOption.cs" Link="DictationProviderOption.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/VulkanLayerPolicy.cs" Link="VulkanLayerPolicy.cs" />

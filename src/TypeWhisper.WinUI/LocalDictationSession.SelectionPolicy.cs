@@ -217,7 +217,7 @@ internal sealed partial class LocalDictationSession
             if (!_disposed && before != (_providerId, ActiveModelId))
             {
                 AppDiagnostics.Write($"policy.selection.applied provider={_providerId} model={ActiveModelId}");
-                SetStatus(IsReady ? ModelReadyStatus() : SelectionLockReason() ?? Loc.T("Choose and configure a transcription provider under Speech recognition."), DictationPhase.Idle);
+                SetStatus(IsReady ? ModelReadyStatus() : SelectionLockReason() ?? Loc.T("Choose and configure a transcription provider under All models."), DictationPhase.Idle);
                 Changed?.Invoke();
             }
         }

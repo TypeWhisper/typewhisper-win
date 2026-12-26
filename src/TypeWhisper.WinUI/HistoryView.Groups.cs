@@ -171,7 +171,7 @@ public sealed partial class HistoryView
     {
         if (_groupView is { } shown && shown.Group == group.Id && shown.Entry == _groupEntry) return;
         _groupView = (group.Id, _groupEntry);
-        _shownDetail = null; _editor = null; _editing = false;
+        _shownDetail = null; _editor = null; Editing = false;
         if (_groupEntry is not { } id)
         {
             _detailHost.Child = EmptyState("file", Loc.T("Select an Entry"), Loc.T("Choose an entry to open it."));

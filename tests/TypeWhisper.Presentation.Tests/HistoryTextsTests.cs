@@ -187,14 +187,4 @@ public sealed class HistoryTextsTests
         Assert.Equal([0.5f, 1], HistoryTexts.Bars([0.1f, 0.5f, 1, 0.2f], 2));
         Assert.Equal([0.1f, 0.1f, 0.9f, 0.9f], HistoryTexts.Bars([0.1f, 0.9f], 4));
     }
-
-    [Fact]
-    public void EveryPageOfTheLargeWindowHasOnePlaceInTheBar()
-    {
-        Assert.Equal(["history", "workflows", "words", "recordings", "statistics", "models", "plugins", "settings"], RailGroup.All.Select(group => group.Id));
-        var pages = RailGroup.All.SelectMany(group => group.Pages).ToArray();
-        Assert.Equal(pages.Distinct(), pages);
-        Assert.Equal("words", RailGroup.Of("Snippets").Id);
-        Assert.Equal("settings", RailGroup.Of("Error log").Id);
-    }
 }

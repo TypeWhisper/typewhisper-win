@@ -23,7 +23,8 @@ internal sealed partial class LinkRow : Button
         _title.Text = title;
         _title.TextTrimming = _state.TextTrimming = TextTrimming.CharacterEllipsis;
         _state.MaxLines = 2;
-        var row = new Grid { ColumnSpacing = 12 };
+        // As far from a tile as on the other rows with one.
+        var row = new Grid { ColumnSpacing = lead is IconTile ? 14 : 12 };
         if (lead is not null) row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
@@ -41,12 +42,12 @@ internal sealed partial class LinkRow : Button
     /// <summary>How many lines a long title may take.</summary>
     internal int TitleLines { set => _title.MaxLines = value; }
 
-    /// <summary>Shows how things stand; a problem in red.</summary>
-    internal void State(string text, bool problem = false)
+    /// <summary>Shows how things stand; a problem in red, and something new in the accent color.</summary>
+    internal void State(string text, bool problem = false, bool news = false)
     {
         _state.Text = text;
         _state.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        _state.Foreground = Look.Brush(problem ? "DangerBrush" : "MutedBrush");
+        _state.Foreground = Look.Brush(problem ? "DangerBrush" : news ? "AccentBrush" : "MutedBrush");
         AutomationProperties.SetItemStatus(this, text);
     }
 

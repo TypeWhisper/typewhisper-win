@@ -43,20 +43,20 @@ public sealed class DictationOverlayStateTests
     public void TranscriptWindowRespectsLiveCapabilityWithoutHidingCompletedOutput(int phase, bool enabled, bool supported, bool visible)
     {
         var state = new DictationOverlayState((DictationPhase)phase, TimeSpan.Zero, "Status", "Notepad");
-        Assert.Equal(visible, state.ShouldShowTranscript(OverlayMode.Standard, enabled, supported));
+        Assert.Equal(visible, state.ShouldShowTranscript(OverlayMode.Overlay, enabled, supported, floating: true));
     }
 
     [Theory]
     [InlineData(true, true, true)]
     [InlineData(false, true, false)]
     [InlineData(true, false, false)]
-    public void CompactTranscriptHidesWhenRecordingStops(bool enabled, bool supported, bool visibleWhileRecording)
+    public void WordsInTheOverlayHideWhenRecordingStops(bool enabled, bool supported, bool visibleWhileRecording)
     {
         var state = new DictationOverlayState(DictationPhase.Recording, TimeSpan.Zero, "Recording", "Notepad");
-        Assert.Equal(visibleWhileRecording, state.ShouldShowTranscript(OverlayMode.Compact, enabled, supported));
+        Assert.Equal(visibleWhileRecording, state.ShouldShowTranscript(OverlayMode.Overlay, enabled, supported, floating: false));
 
         foreach (var phase in Enum.GetValues<DictationPhase>().Where(phase => phase != DictationPhase.Recording))
-            Assert.False((state with { Phase = phase }).ShouldShowTranscript(OverlayMode.Compact, enabled, supported));
+            Assert.False((state with { Phase = phase }).ShouldShowTranscript(OverlayMode.Overlay, enabled, supported, floating: false));
     }
 
     [Fact]
@@ -65,8 +65,17 @@ public sealed class DictationOverlayStateTests
         foreach (var phase in Enum.GetValues<DictationPhase>())
         {
             var state = new DictationOverlayState(phase, TimeSpan.Zero, "Status", "Notepad");
-            Assert.False(state.ShouldShowTranscript(OverlayMode.Minimal, true, true));
+            Assert.False(state.ShouldShowTranscript(OverlayMode.Minimal, true, true, floating: true));
         }
+    }
+
+    [Fact]
+    public void ErrorsCopiesAndTheEscapeWarningShowWithTheOverlaySwitchedOff()
+    {
+        var state = new DictationOverlayState(DictationPhase.Recording, TimeSpan.Zero, "Status", "Notepad");
+        Assert.True((state with { CancelWarning = "Press Esc again" }).IsImportant);
+        foreach (var phase in Enum.GetValues<DictationPhase>())
+            Assert.Equal(phase is DictationPhase.Error or DictationPhase.Copied, (state with { Phase = phase }).IsImportant);
     }
 
     [Theory]
@@ -104,12 +113,63 @@ public sealed class DictationOverlayStateTests
         Assert.Equal("COPIED", state.Label);
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(7)]
+    public void AMessageWhoseTimeIsOverMakesWayForTheWaitingOverlayAndDoesNotComeBack(int phase)
+    {
+        // The session keeps the phase until the next dictation, the overlay shows the message for five seconds only.
+        var state = new DictationOverlayState((DictationPhase)phase, TimeSpan.Zero, "Not inserted", "Notepad");
+        Assert.Equal(OverlayPresence.Waiting, DictationOverlayState.PresenceBetweenDictations(OverlayVisibility.Always));
+        Assert.Equal(OverlayPresence.Waiting, state.PresenceAfterChange(OverlayVisibility.Always, onScreen: false));
+        Assert.Equal(OverlayPresence.Hidden, state.PresenceAfterChange(OverlayVisibility.DuringActivity, onScreen: false));
+        Assert.Equal(OverlayPresence.Hidden, state.PresenceAfterChange(OverlayVisibility.Never, onScreen: false));
+        // A setting changed while it is still readable must not take it away.
+        foreach (var visibility in Enum.GetValues<OverlayVisibility>())
+            Assert.Equal(OverlayPresence.Dictation, state.PresenceAfterChange(visibility, onScreen: true));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(6)]
+    public void TurningTheOverlayOnShowsARunningDictationAtOnce(int phase)
+    {
+        var state = new DictationOverlayState((DictationPhase)phase, TimeSpan.Zero, "", "Notepad");
+        Assert.Equal(OverlayPresence.Dictation, state.PresenceAfterChange(OverlayVisibility.DuringActivity, onScreen: false));
+        Assert.Equal(OverlayPresence.Dictation, state.PresenceAfterChange(OverlayVisibility.Always, onScreen: false));
+        Assert.Equal(OverlayPresence.Hidden, state.PresenceAfterChange(OverlayVisibility.Never, onScreen: true));
+        Assert.Equal(OverlayPresence.Dictation, (state with { CancelWarning = "Press Esc again" }).PresenceAfterChange(OverlayVisibility.Never, onScreen: false));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    public void NothingToSayLeavesOnlyTheWaitingOverlay(int phase)
+    {
+        var state = new DictationOverlayState((DictationPhase)phase, TimeSpan.Zero, "", "Notepad");
+        Assert.Equal(OverlayPresence.Waiting, state.PresenceAfterChange(OverlayVisibility.Always, onScreen: false));
+        Assert.Equal(OverlayPresence.Hidden, state.PresenceAfterChange(OverlayVisibility.DuringActivity, onScreen: false));
+    }
+
+    [Fact]
+    public void TheWaitingOverlaySaysReadyOnlyWhenADictationWouldStart()
+    {
+        Assert.Equal("Ready", ReadinessTexts.Waiting(DictationReadiness.Ready, loadingModel: false));
+        // Another model can load while the one in use still works.
+        Assert.Equal("Ready", ReadinessTexts.Waiting(DictationReadiness.Ready, loadingModel: true));
+        Assert.Equal("Loading model…", ReadinessTexts.Waiting(DictationReadiness.Starting, loadingModel: true));
+        Assert.Equal("Getting ready…", ReadinessTexts.Waiting(DictationReadiness.Starting, loadingModel: false));
+        foreach (var state in Enum.GetValues<DictationReadiness>().Where(state => state != DictationReadiness.Ready))
+            Assert.DoesNotContain("Ready", ReadinessTexts.Waiting(state, loadingModel: false));
+    }
+
     [Fact]
     public void AChosenCopyIsACompletedDictationLabelledCopied()
     {
         var chosen = new DictationOverlayState(DictationPhase.Completed, TimeSpan.Zero, "Copied to clipboard", "Notepad", CopyChosen: true);
         Assert.Equal("COPIED", chosen.Label);
         Assert.Equal("DONE", (chosen with { CopyChosen = false }).Label);
-        Assert.True(chosen.ShouldShowTranscript(OverlayMode.Standard, true, false));
+        Assert.True(chosen.ShouldShowTranscript(OverlayMode.Overlay, true, false, floating: true));
     }
 }

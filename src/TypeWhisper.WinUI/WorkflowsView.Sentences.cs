@@ -24,7 +24,7 @@ public sealed partial class WorkflowsView
 
     private SentenceNames Names => new(AppName,
         id => _session?.PluginRuntime.Actions.FirstOrDefault(action => action.PluginId == id)?.Name ?? id,
-        chord => ShortcutKeys.Display(chord));
+        chord => ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter));
 
     // Without a better name, "outlook" at least looks like one.
     private string AppName(string process) => _appNames.GetValueOrDefault(process) ?? WorkflowSentence.Capitalized(process);
@@ -126,7 +126,7 @@ public sealed partial class WorkflowsView
         row.CornerRadius = selected ? Look.CardRadius : new CornerRadius(0);
         row.BorderBrush = selected && !Look.HighContrast ? null : Look.Brush("HairlineBrush");
         row.BorderThickness = selected && Look.HighContrast ? new Thickness(1) : new Thickness(0, 0, 0, 1);
-        AutomationProperties.SetName(row, workflow.Title + ": " + SentenceText(workflow));
+        ShowProblem(row, content, workflow);
         // A recycled row keeps its controls, so their names follow the workflow now shown.
         foreach (var toggle in content.Children.OfType<ToggleSwitch>()) NameRowAction(toggle, workflow);
         if (content.FindName("RowSentence") is TextBlock sentence) ShowSentence(sentence, workflow);
@@ -134,6 +134,22 @@ public sealed partial class WorkflowsView
         detail.Children.Clear();
         detail.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         if (selected) FillDetail(detail, workflow);
+    }
+
+    /// <summary>Says at each workflow which of its shortcuts another app uses.</summary>
+    internal void ShowShortcutProblems()
+    {
+        foreach (var workflow in FilteredWorkflows)
+            if (WorkflowList.ContainerFromItem(workflow) is ListViewItem { ContentTemplateRoot: Grid content } row) ShowProblem(row, content, workflow);
+    }
+
+    private void ShowProblem(ListViewItem row, Grid content, WorkflowDraft workflow)
+    {
+        var reason = Shortcuts?.ProblemOf(workflow.Id)?.Reason ?? "";
+        AutomationProperties.SetName(row, string.Join(" ", new[] { workflow.Title + ": " + SentenceText(workflow), reason }.Where(text => text.Length > 0)));
+        if (content.FindName("RowProblem") is not TextBlock problem) return;
+        problem.Text = reason;
+        problem.Visibility = reason.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ShowSentence(TextBlock sentence, WorkflowDraft workflow)
@@ -364,6 +380,7 @@ public sealed partial class WorkflowsView
         if (Shortcuts is { } shortcuts) shortcuts.Save(stored);
         else if (stored.Trigger.Kind == WorkflowTriggerKind.Hotkey) throw new InvalidOperationException(Loc.T("Wait for workflow shortcuts to initialize."));
         else _store.Save(stored, allowAutomatic: true);
+        ShowShortcutProblems();
         return WorkflowDraft.FromStored(stored);
     }
 

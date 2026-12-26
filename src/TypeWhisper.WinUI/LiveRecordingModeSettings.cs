@@ -9,7 +9,7 @@ internal static class LiveRecordingModeSettings
     internal static void Configure(string category, StackPanel content, List<ChoicePicker> pickers,
         LocalDictationSession session)
     {
-        if (category != "Dictation") return;
+        if (category != "Shortcuts") return;
         var row = SettingsRow.Require(content, "Mode").Reset(pickers);
         var picker = new ChoicePicker();
         picker.Configure(Loc.T("Recording mode"), "microphone", Loc.T("Recording mode"));

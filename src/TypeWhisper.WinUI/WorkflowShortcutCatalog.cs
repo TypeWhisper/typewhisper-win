@@ -7,16 +7,35 @@ namespace TypeWhisper.WinUI;
 internal sealed class WorkflowShortcutCatalog(ManualWorkflowStore store, IShortcutRegistrationBackend backend,
     Func<string, string?> reservedConflict)
 {
+    private readonly SavedShortcuts _shortcuts = new(backend);
+    // Also the shortcuts that do not work: one can work again after a change.
     private Dictionary<string, Workflow> _active = new(StringComparer.Ordinal);
     internal string? Error { get; private set; }
     internal string ActiveValue => backend.Value;
     internal static string Canonical(string value) => string.Join(",", ShortcutRules.Split(value)
         .Select(ShortcutRules.Normalize).Distinct(StringComparer.Ordinal));
 
+    /// <summary>Registers the saved shortcuts. One that another app uses does not keep the others from working.</summary>
+    /// <returns>Null, or what does not work and in which workflow.</returns>
     internal string? Initialize()
     {
-        try { Apply(store.Read(), () => { }); return null; }
+        try { Apply(store.Read(), () => { }, load: true); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return Error = Loc.T("Workflow shortcuts are unavailable. {0}", ex.Message); }
+        var problems = Problems;
+        return problems.Count == 0 ? null : string.Join("\n", problems.Select(item => item.Name + ": " + item.Problem.Reason));
+    }
+
+    /// <summary>What is wrong with the saved shortcuts of workflows, by their names.</summary>
+    internal IReadOnlyList<(string Name, ShortcutProblem Problem)> Problems => [.. _active.Values.DistinctBy(workflow => workflow.Id)
+        .Select(workflow => (workflow.Name, Problem: ProblemOf(workflow.Id)!)).Where(item => item.Problem is not null)];
+
+    /// <summary>What is wrong with the saved shortcuts of a workflow, or null when all work.</summary>
+    /// <param name="value">The shortcuts it is about, when the user is just changing them.</param>
+    internal ShortcutProblem? ProblemOf(string id, string? value = null)
+    {
+        var saved = _active.Where(binding => binding.Value.Id == id).Select(binding => binding.Key).ToArray();
+        if (value is not null) saved = [.. saved.Intersect(ShortcutRules.Split(Canonical(value)))];
+        return ShortcutProblem.Of(GlobalShortcuts.Workflows, saved, [.. _shortcuts.Refused.Where(refused => saved.Contains(refused.Chord))]);
     }
 
     internal Workflow? Resolve(string chord) => _active.TryGetValue(ShortcutRules.Normalize(chord), out var workflow)
@@ -58,15 +77,16 @@ internal sealed class WorkflowShortcutCatalog(ManualWorkflowStore store, IShortc
     internal void Delete(string id) => Apply(store.Read().Where(w => w.Id != id).ToArray(),
         () => store.Delete(id, allowAutomatic: true));
 
-    private void Apply(IReadOnlyList<Workflow> items, Action persist)
+    private void Apply(IReadOnlyList<Workflow> items, Action persist, bool load = false)
     {
         var next = Build(items);
         var previous = backend.Value;
         var requested = string.Join(",", next.Keys);
         try
         {
-            if (backend.TryChange(requested) is { } error) throw new InvalidOperationException(error);
-            if (!SameBindings(backend.Value, requested)) throw new InvalidOperationException(Loc.T("Native shortcut registration was incomplete."));
+            if (load) _shortcuts.Load(requested);
+            else if (_shortcuts.TryChange(requested) is { } error) throw new InvalidOperationException(error);
+            if (!SameBindings(_shortcuts.Value, requested)) throw new InvalidOperationException(Loc.T("Native shortcut registration was incomplete."));
             persist();
             _active = next;
             Error = null;
@@ -74,7 +94,7 @@ internal sealed class WorkflowShortcutCatalog(ManualWorkflowStore store, IShortc
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             string? rollback;
-            try { rollback = backend.TryChange(previous); }
+            try { rollback = _shortcuts.RollBack(previous); }
             catch (Exception rollbackError) when (rollbackError is not OutOfMemoryException)
             { rollback = "Native shortcut registration could not be restored."; }
             if (rollback is not null || !SameBindings(backend.Value, previous))
@@ -100,7 +120,7 @@ internal sealed class WorkflowShortcutCatalog(ManualWorkflowStore store, IShortc
             foreach (var chord in ShortcutRules.Split(Canonical(value)))
             {
                 if (reservedConflict(chord) is { } conflict) throw new InvalidOperationException(workflow.Name + ": " + conflict);
-                if (!result.TryAdd(chord, snapshot)) throw new InvalidOperationException(Loc.T("{0} is assigned to more than one enabled workflow.", chord));
+                if (!result.TryAdd(chord, snapshot)) throw new InvalidOperationException(Loc.T("{0} is assigned to more than one enabled workflow.", ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter)));
                 if (result.Count > 128) throw new InvalidOperationException(Loc.T("At most 128 workflow shortcuts can be active."));
             }
         }

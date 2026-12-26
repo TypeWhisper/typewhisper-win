@@ -6,29 +6,31 @@ namespace TypeWhisper.WinUI;
 
 internal static class OverlayPreferencesStore
 {
-    // An earlier version refuses a file with a mode it does not know and drops every other choice with it. It ignores
-    // this property and shows Standard.
-    private const string StageProperty = "Stage";
-
     internal static OverlayPreferences Read(string path)
     {
         if (!File.Exists(path)) return OverlayPreferences.Default;
         var text = File.ReadAllText(path);
         var preferences = JsonSerializer.Deserialize<OverlayPreferences>(text);
-        if (preferences?.IsValid != true) throw new JsonException(Loc.T("Invalid overlay preferences."));
-        return preferences.Mode == OverlayMode.Standard && JsonNode.Parse(text)?[StageProperty] is JsonValue value && value.TryGetValue(out bool stage) && stage
-            ? preferences with { Mode = OverlayMode.Stage } : preferences;
+        // Standard, Compact and the blue view are the overlay now. A look from a later version must not cost the user
+        // the other choices.
+        if (preferences is not null)
+            preferences = preferences with
+            {
+                Mode = preferences.Mode == OverlayMode.Minimal ? OverlayMode.Minimal : OverlayMode.Overlay,
+                Design = Enum.IsDefined(preferences.Design) ? preferences.Design : OverlayDesign.Classic,
+                Visibility = Enum.IsDefined(preferences.Visibility) ? preferences.Visibility : OverlayVisibility.DuringActivity
+            };
+        // The blue view, saved with this mark, showed no widgets, so nobody chose the sides that were the default then.
+        if (preferences is { Left: OverlayWidget.Waveform, Right: OverlayWidget.Timer }
+            && JsonNode.Parse(text)?["Stage"] is JsonValue mark && mark.TryGetValue(out bool stage) && stage)
+            preferences = preferences with { Left = OverlayPreferences.Default.Left, Right = OverlayPreferences.Default.Right };
+        return preferences?.IsValid == true ? preferences : throw new JsonException(Loc.T("Invalid overlay preferences."));
     }
 
     internal static void Save(string path, OverlayPreferences preferences)
     {
         if (!preferences.IsValid) throw new ArgumentException("Invalid overlay preferences.", nameof(preferences));
-        var saved = JsonSerializer.SerializeToNode(preferences)!.AsObject();
-        if (preferences.Mode == OverlayMode.Stage)
-        {
-            saved[nameof(OverlayPreferences.Mode)] = (int)OverlayMode.Standard;
-            saved[StageProperty] = true;
-        }
-        AtomicFileWriter.WriteAllText(path, saved.ToJsonString());
+        // An earlier version ignores the design, which it does not know, and shows the overlay as Standard.
+        AtomicFileWriter.WriteAllText(path, JsonSerializer.Serialize(preferences));
     }
 }

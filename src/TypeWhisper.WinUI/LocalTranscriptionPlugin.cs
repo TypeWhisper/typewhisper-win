@@ -360,13 +360,16 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         finally { Busy = false; _operations.Release(); Changed?.Invoke(); }
     }
 
+    /// <summary>What the engine itself threw when a model did not load. Its words are not TypeWhisper's own.</summary>
+    internal Exception? LoadFailure { get; private set; }
+
     private async Task ActivateCoreAsync(string modelId, CancellationToken ct, bool persistSelection = true)
     {
         var engine = _lease?.Engine ?? throw new InvalidOperationException(Loc.T("Enable the local plugin in Plugins first."));
         if (!Models.Any(m => m.Model.Id == modelId && m.Downloaded)) throw new InvalidOperationException(Loc.T("Download this model before selecting it."));
         if (ActiveModelId == modelId) return;
         var previous = ActiveModelId;
-        ActiveModelId = null;
+        ActiveModelId = null; LoadFailure = null;
         try
         {
             await engine.LoadModelAsync(modelId, ct);
@@ -375,8 +378,9 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
             ActiveModelId = modelId;
             Feedback = ReadyFeedback();
         }
-        catch
+        catch (Exception error)
         {
+            LoadFailure = error;
             // A package the policy refuses by now is released instead of rolled back: the rollback would run its code.
             if (PackageRefusal?.Invoke() is { } refusedDuringLoad)
             {

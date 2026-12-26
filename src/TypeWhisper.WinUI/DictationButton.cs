@@ -12,7 +12,7 @@ internal sealed class DictationButton : UserControl
     private readonly HandCursorButton _button = Look.Button("", "PrimaryButtonStyle");
     private readonly TypeWhisperGlyph _microphone = new() { Kind = "microphone", Width = 15, Height = 15, Foreground = Look.Brush("OnSelectionBrush") };
     private readonly Border _stop = new() { Width = 11, Height = 11, CornerRadius = new CornerRadius(2), Background = Look.Brush(Look.HighContrast ? "TextBrush" : "RecordBrush") };
-    // Says the state to a screen reader. It has no width, because the bar at the left and the dictation view show it.
+    // Says the state to a screen reader. It has no width, because the bar at the left and the overlay show it.
     private readonly TextBlock _spoken = new() { Width = 0, Height = 0, IsHitTestVisible = false };
     private ReadinessView? _shown;
 
@@ -51,11 +51,11 @@ internal sealed class DictationButton : UserControl
         _button.Opacity = waiting && !Look.HighContrast ? 0.55 : 1;
         var name = recording ? Loc.T("Stop") : Loc.T("Start dictation");
         var shortcut = view.Shortcut.Length == 0 ? "" : ShortcutKeys.Display(view.Shortcut, ShortcutKeys.LayoutCharacter);
-        var detail = waiting ? ReadinessTexts.Title(view.State) : shortcut;
+        var detail = waiting ? ReadinessTexts.Why(view) : shortcut;
         AutomationProperties.SetName(_button, name);
         AutomationProperties.SetHelpText(_button, detail);
         ToolTipService.SetToolTip(_button, detail.Length == 0 ? name : name + "\n" + detail);
-        _spoken.Text = ReadinessTexts.Title(view.State);
+        _spoken.Text = ReadinessTexts.Why(view);
         if (moved && IsLoaded) Look.Announce(_spoken);
     }
 }

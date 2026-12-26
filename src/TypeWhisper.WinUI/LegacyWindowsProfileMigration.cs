@@ -31,20 +31,15 @@ internal static class LegacyWindowsProfileMigration
             LegacyApplicationSettings.Write(stage, settings);
             // Match widget names rather than numeric values: Timer and Waveform changed enum positions.
             var overlay = new OverlayPreferences(
-                settings.IndicatorStyle switch
-                {
-                    IndicatorStyle.CompactBadge => OverlayMode.Compact,
-                    IndicatorStyle.EdgeDock => OverlayMode.Minimal,
-                    _ => OverlayMode.Standard
-                }, settings.LiveTranscriptionEnabled, false,
+                settings.IndicatorStyle == IndicatorStyle.EdgeDock ? OverlayMode.Minimal : OverlayMode.Overlay, settings.LiveTranscriptionEnabled, false,
                 settings.OverlayPosition == OverlayPosition.Top ? OverlayAnchor.TopCenter : OverlayAnchor.BottomCenter,
                 Enum.Parse<OverlayWidget>(settings.OverlayLeftWidget.ToString()),
                 Enum.Parse<OverlayWidget>(settings.OverlayRightWidget.ToString()),
                 AppSettings.NormalizeLiveTranscriptionFontSize(settings.LiveTranscriptionFontSize),
                 AppSettings.NormalizePreviewBubbleAutoHideMilliseconds(settings.PreviewBubbleAutoHideMilliseconds));
-            // Someone who never changed the old indicator gets the dictation view, like a new user.
+            // Someone who never changed the old indicator gets the same overlay as a new user.
             OverlayPreferencesStore.Save(Path.Combine(stage, "overlay.json"),
-                overlay == OverlayPreferences.Default with { Mode = OverlayMode.Standard } ? OverlayPreferences.Default : overlay);
+                overlay == new OverlayPreferences(OverlayMode.Overlay, true, false) ? OverlayPreferences.Default : overlay);
         }
         // The license format and user-scoped DPAPI entropy are unchanged. Activation IDs are preserved.
         foreach (var name in new[] { "licenses.dat", "license.json" })
@@ -185,7 +180,7 @@ internal static class LegacyWindowsProfileMigration
         if (unreadable.Count > 0)
             notes.Add(Loc.T("Saved settings for {0} could not be read and were reset.", string.Join(", ", unreadable)));
         if (settings is not null && selected is null && settings.SelectedModelId is not null)
-            notes.Add(Loc.T("The previous model selection could not be mapped. Select a model under Speech recognition."));
+            notes.Add(Loc.T("The previous model selection could not be mapped. Select a model under All models."));
         notes.Add(Loc.T("History was imported as text. Archived audio, recordings, recovery audio and account sign-ins remain in the previous profile."));
         // Plugin identifiers and fixed notes only: never keys, exception text or transcript content.
         await File.WriteAllTextAsync(Path.Combine(stage, ReportName), JsonSerializer.Serialize(new

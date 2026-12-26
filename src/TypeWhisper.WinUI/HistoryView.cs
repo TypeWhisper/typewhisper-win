@@ -64,6 +64,8 @@ public sealed partial class HistoryView : UserControl
     internal event Action<DictationReadiness>? ActionRequested;
     /// <summary>Raised when the page emptied its search by itself.</summary>
     internal event Action? SearchCleared;
+    /// <summary>The text of an entry was opened for changes or closed, so a step back leads somewhere else.</summary>
+    internal event Action? StepChanged;
     /// <summary>Asks to look for the text in the settings instead.</summary>
     internal event Action<string>? SettingsSearchRequested;
 
@@ -141,7 +143,7 @@ public sealed partial class HistoryView : UserControl
     /// <summary>The page comes into view with the newest entry, unless the user is still editing one.</summary>
     internal void Present()
     {
-        if (!_editing && _pendingReveal is null) _follow = true;
+        if (!Editing && _pendingReveal is null) _follow = true;
         _ = RefreshAsync();
     }
 
@@ -182,7 +184,7 @@ public sealed partial class HistoryView : UserControl
     private async void ShowDictated()
     {
         if (_dictated.Latest is not { } latest) { _follow = true; await RefilterAsync(); return; }
-        if (_editing || _group is not null) { await RefilterAsync(); return; }
+        if (Editing || _group is not null) { await RefilterAsync(); return; }
         if (_dictated.Saved) { Notify(""); Reveal(latest.Id); return; }
         _selection.Clear(); _selection.Add(latest.Id);
         _anchor = latest.Id; _follow = false; _detailMode = "final";
@@ -241,7 +243,7 @@ public sealed partial class HistoryView : UserControl
         if (_query.Length == 0) _beforeSearch = _selection is [var open] ? open : null;
         _query = query;
         var back = query.Length == 0 && _follow ? _beforeSearch : null;
-        if (back is not null && !_editing && Find(back) is not null) { _selection.Clear(); _selection.Add(back); _follow = false; }
+        if (back is not null && !Editing && Find(back) is not null) { _selection.Clear(); _selection.Add(back); _follow = false; }
         await RefilterAsync();
         if (query.Length == 0 && _selection is [var id]) BringIntoView(id);
     }
@@ -249,7 +251,7 @@ public sealed partial class HistoryView : UserControl
     /// <summary>What Esc does before it closes the window. False when nothing is left to do here.</summary>
     internal bool GoBack()
     {
-        if (_editing) { LeaveEdit(); return true; }
+        if (Editing) { LeaveEdit(); return true; }
         if (_query.Length > 0) { SearchFor(""); SearchCleared?.Invoke(); return true; }
         if (_selection.Count < 2) return false;
         _selection.RemoveRange(0, _selection.Count - 1);
@@ -274,7 +276,7 @@ public sealed partial class HistoryView : UserControl
         if (turn != _filter) return;
         _visible = visible; _lines = lines;
         _selection.RemoveAll(id => Find(id) is null);
-        if (!_editing && _selection.Count < 2) ChooseEntry();
+        if (!Editing && _selection.Count < 2) ChooseEntry();
         ShowHeader();
         ShowList();
         ShowDetail();

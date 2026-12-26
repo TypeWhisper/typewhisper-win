@@ -380,7 +380,9 @@ public sealed partial class WorkflowsView : UserControl
         var list = page == Page.List;
         WorkflowListPage.Visibility = list ? Visibility.Visible : Visibility.Collapsed;
         WorkflowConfigurationPage.Visibility = ConfigurationValidation.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
-        WorkflowPageTitle.Text = list ? Loc.T("What happens to your text") : _creating ? Loc.T("New workflow") : _opened?.Title ?? Loc.T("Edit workflow");
+        // The window has the title of the list.
+        WorkflowPageTitle.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
+        WorkflowPageTitle.Text = list ? "" : _creating ? Loc.T("New workflow") : _opened?.Title ?? Loc.T("Edit workflow");
         WorkflowSummary.Text = list && _workflows.Count > 0 ? Loc.T("Click a blue word to change it.") : "";
         if (_loadError is not null) WorkflowSummary.Text = _loadError;
         else if (Shortcuts?.Error is { } shortcutError) WorkflowSummary.Text = shortcutError;
@@ -456,6 +458,7 @@ public sealed partial class WorkflowsView : UserControl
             RequireUnchangedApiWorkflow(workflow);
             var updated = WorkflowDraft.FromStored(Shortcuts is { } shortcuts
                 ? shortcuts.SetEnabled(workflow.Id, enabled) : _store.SetEnabled(workflow.Id, enabled));
+            ShowShortcutProblems();
             Replace(workflow, updated, row => (row.ContentTemplateRoot as Grid)?.Children.OfType<ToggleSwitch>().FirstOrDefault());
             WorkflowSummary.Text = updated.IsEnabled ? Loc.T("Workflow enabled") : Loc.T("Workflow disabled");
         }
@@ -604,7 +607,7 @@ public sealed partial class WorkflowsView : UserControl
             new("Website", Loc.T("Website"), Loc.T("Apply to dictation on matching browser domains")),
             new("Global", Loc.T("Global fallback"), Loc.T("Apply when no app or website rule matches"))], activation ?? _opened.ActivationId);
         ConfigTask.SetOptions([
-            new("", Loc.T("Use global setting"), Loc.T("Use the transcription task selected under Speech recognition")),
+            new("", Loc.T("Use global setting"), Loc.T("Use the transcription task selected under Text and pasting")),
             new("transcribe", Loc.T("Transcribe"), Loc.T("Keep speech in its original language")),
             new("translate", Loc.T("Translate to English"), Loc.T("Use the transcription model's native English translation"))], string.IsNullOrWhiteSpace(_opened.SelectedTask) ? "" : _opened.SelectedTask);
         ConfigureTranscriptionModels(_opened.TranscriptionModel ?? "");
@@ -618,7 +621,7 @@ public sealed partial class WorkflowsView : UserControl
                 _shortcutDraft["WorkflowSelectedTextHotkeys"] = WorkflowShortcutCatalog.Canonical(value);
                 DispatcherQueue.TryEnqueue(UpdateConfigurationState);
                 return null;
-            }));
+            }, problem: _ => Shortcuts?.ProblemOf(_opened?.Id ?? "", DraftHotkeys)));
         ConfigWebsiteDomains.Text = _opened.WebsiteDomains;
         ConfigContextMode.SetOptions([new("All", Loc.T("Match all"), Loc.T("App AND website")), new("Any", Loc.T("Match any"), Loc.T("App OR website"))], _opened.ContextMatchMode.ToString());
         ConfigPriority.Text = _opened.Priority.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -647,7 +650,7 @@ public sealed partial class WorkflowsView : UserControl
             .OrderBy(choice => detects ? choice.Label : "", StringComparer.CurrentCulture);
         // Like the Dictation picker, Automatic is offered only for models that detect the language.
         Choice[] automatic = _languagesForWorkflowModel || _session?.DetectsLanguage != false ? [new("auto", Loc.T("Automatic"), Loc.T("Language detection by the model"))] : [];
-        Choice[] options = [new("", Loc.T("Use global setting"), Loc.T("Use the spoken language selected under Speech recognition")), .. automatic, .. languages];
+        Choice[] options = [new("", Loc.T("Use global setting"), Loc.T("Use the spoken language selected under Settings")), .. automatic, .. languages];
         ConfigLanguage.SetOptions(options, language, Loc.T("{0} (unavailable)", SpokenLanguageEditor.LanguageName(language)));
     }
 
@@ -658,7 +661,7 @@ public sealed partial class WorkflowsView : UserControl
                 && (provider.Id == "local" || provider.SelectedModelId is not null))
             .SelectMany(provider => provider.Models.Where(item => item.Ready).Select(item =>
                 new Choice(provider.Id + ":" + item.Id, item.Name, PluginTexts.Name(provider.PluginId, provider.Name)) { PluginId = provider.PluginId }));
-        Choice[] options = [new("", Loc.T("Use selected model"), Loc.T("Use the transcription model selected under Speech recognition")), .. models];
+        Choice[] options = [new("", Loc.T("Use selected model"), Loc.T("Use the transcription model selected under All models")), .. models];
         ConfigTranscriptionModel.SetOptions(options, model, Loc.T("{0} (unavailable)", model));
         // A workflow's own model is ignored while policy fixes the dictation selection.
         ConfigTranscriptionModel.IsEnabled = !LocalDictationSession.TranscriptionSelectionLocked;
@@ -704,12 +707,12 @@ public sealed partial class WorkflowsView : UserControl
         ConfigTaskSection.Visibility = ConfigUsesRecordingTask ? Visibility.Visible : Visibility.Collapsed;
         ConfigTaskSection.Description = Loc.T("Applies only to this recording. Native translation outputs English and requires a compatible transcription model. With Dictation Only, no LLM is needed; local models work offline.")
             + (ConfigTask.SelectedId == "translate" && ConfigSelectedTranscriptionModel is null && _session?.SupportsTranslation != true
-                ? " " + Loc.T("The current model cannot translate to English. Choose a compatible model under Speech recognition before running this workflow.") : "");
+                ? " " + Loc.T("The current model cannot translate to English. Choose a compatible model under All models before running this workflow.") : "");
         ConfigLanguageSection.Visibility = ConfigTaskSection.Visibility;
         ConfigTranscriptionModelSection.Visibility = ConfigUsesTranscriptionModel ? Visibility.Visible : Visibility.Collapsed;
         if ((ConfigSelectedTranscriptionModel is not null) != _languagesForWorkflowModel) ConfigureLanguages(ConfigLanguage.SelectedId);
         ConfigLanguageSection.Description = Loc.T("Applies only to this recording. Use it for a shortcut per language; the global spoken language stays unchanged.")
-            + (ConfigLanguageUnsupported ? " " + Loc.T("The current transcription model does not support this language. Choose another language, or another model under Speech recognition, before running this workflow.") : "");
+            + (ConfigLanguageUnsupported ? " " + Loc.T("The current transcription model does not support this language. Choose another language, or another model under All models, before running this workflow.") : "");
         ConfigShortcutSection.Visibility = ConfigTrigger.SelectedId is "Hotkey" or "DictationHotkey" ? Visibility.Visible : Visibility.Collapsed;
         ConfigAppSection.Visibility = ConfigWebsiteSection.Visibility = contextual ? Visibility.Visible : Visibility.Collapsed;
         ConfigContextSection.Visibility = contextual && !string.IsNullOrWhiteSpace(ConfigAppProcesses.Text) && !string.IsNullOrWhiteSpace(ConfigWebsiteDomains.Text) ? Visibility.Visible : Visibility.Collapsed;
@@ -816,6 +819,7 @@ public sealed partial class WorkflowsView : UserControl
             RequireUnchangedApiWorkflow(workflow);
             if (Shortcuts is { } shortcuts) shortcuts.Delete(workflow.Id);
             else _store.Delete(workflow.Id, allowAutomatic: true);
+            ShowShortcutProblems();
             _workflows.RemoveAll(w => w.Id == workflow.Id);
             _drafts.Remove(workflow.Id);
             if (_opened?.Id == workflow.Id) _opened = null;
