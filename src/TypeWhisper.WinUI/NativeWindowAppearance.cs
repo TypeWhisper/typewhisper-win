@@ -39,6 +39,9 @@ internal static class NativeWindowAppearance
     private const long WsPopup = unchecked((long)0x80000000L);
     private const long WsExToolwindow = 0x00000080L;
     private const long WsExNoactivate = 0x08000000L;
+    private const long WsExTransparent = 0x00000020L;
+    private const long WsExLayered = 0x00080000L;
+    private const uint LwaAlpha = 0x0002;
     private const uint SwpNosize = 0x0001;
     private const uint SwpNomove = 0x0002;
     private const uint SwpNozorder = 0x0004;
@@ -52,11 +55,13 @@ internal static class NativeWindowAppearance
 
     // Keeps a floating window such as the overlay or a notice out of the taskbar and
     // Alt+Tab, and stops it from taking focus away from the app the user works in.
-    internal static void MakeNonActivatingToolWindow(Window window)
+    internal static void MakeNonActivatingToolWindow(Window window, bool clicksPassThrough = false)
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         var style = NativeMethods.GetWindowLongPtr(hwnd, GwlExstyle).ToInt64();
-        _ = NativeMethods.SetWindowLongPtr(hwnd, GwlExstyle, new IntPtr(style | WsExNoactivate | WsExToolwindow));
+        _ = NativeMethods.SetWindowLongPtr(hwnd, GwlExstyle, new IntPtr((clicksPassThrough ? style | WsExTransparent | WsExLayered : style & ~WsExTransparent) | WsExNoactivate | WsExToolwindow));
+        // Windows shows a layered window only after its opacity is set.
+        if (clicksPassThrough) _ = SetLayeredWindowAttributes(hwnd, 0, 255, LwaAlpha);
     }
 
     /// <summary>A small window without a caption that floats over other apps and stays out of the taskbar and Alt+Tab.</summary>
@@ -142,6 +147,10 @@ internal static class NativeWindowAppearance
         int width,
         int height,
         uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetLayeredWindowAttributes(IntPtr window, uint colorKey, byte alpha, uint flags);
 
     [DllImport("user32.dll")]
     private static extern int SetWindowRgn(

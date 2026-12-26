@@ -41,31 +41,16 @@
                 </StackPanel>
                 <StackPanel Spacing="10">
                     <TextBlock x:Name="RecordingOverlayHeading" Text="RECORDING OVERLAY" FontSize="10" CharacterSpacing="70" Foreground="{ThemeResource MutedBrush}" />
-                    <Grid ColumnSpacing="10" RowSpacing="10">
+                    <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-                        <local:HandCursorButton x:Name="StageChoice" Tag="Stage" Click="Mode_Click" Padding="14" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.Name="Settings dictation view">
-                            <StackPanel Spacing="9">
-                                <local:TypeWhisperGlyph Kind="desktop" Width="23" Height="23" HorizontalAlignment="Left" />
-                                <TextBlock x:Name="StageChoiceTitle" Text="Dictation view" FontSize="14" FontWeight="SemiBold" />
-                                <TextBlock x:Name="StageChoiceDescription" Text="Blue, beside the tray icon, with your words and a stop button" FontSize="12" FontWeight="Normal" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </local:HandCursorButton>
-                        <local:HandCursorButton x:Name="StandardChoice" Grid.Column="1" Tag="Standard" Click="Mode_Click" Padding="14" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.Name="Settings standard overlay">
+                        <local:HandCursorButton x:Name="OverlayChoice" Tag="Overlay" Click="Mode_Click" Padding="14" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.Name="Settings overlay">
                             <StackPanel Spacing="9">
                                 <local:TypeWhisperGlyph Kind="microphone" Width="23" Height="23" HorizontalAlignment="Left" />
-                                <TextBlock x:Name="StandardChoiceTitle" Text="Standard" FontSize="14" FontWeight="SemiBold" />
-                                <TextBlock x:Name="StandardChoiceDescription" Text="Waveform, status and time" FontSize="12" FontWeight="Normal" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+                                <TextBlock x:Name="OverlayChoiceTitle" Text="Overlay" FontSize="14" FontWeight="SemiBold" />
+                                <TextBlock x:Name="OverlayChoiceDescription" Text="A small bar with time, voice and your words" FontSize="12" FontWeight="Normal" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
                             </StackPanel>
                         </local:HandCursorButton>
-                        <local:HandCursorButton x:Name="CompactChoice" Grid.Row="1" Tag="Compact" Click="Mode_Click" Padding="14" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.Name="Settings compact overlay">
-                            <StackPanel Spacing="9">
-                                <local:TypeWhisperGlyph Kind="signal" Width="23" Height="23" HorizontalAlignment="Left" />
-                                <TextBlock x:Name="CompactChoiceTitle" Text="Compact" FontSize="14" FontWeight="SemiBold" />
-                                <TextBlock x:Name="CompactChoiceDescription" Text="A slim waveform with time" FontSize="12" FontWeight="Normal" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
-                            </StackPanel>
-                        </local:HandCursorButton>
-                        <local:HandCursorButton x:Name="MinimalChoice" Grid.Row="1" Grid.Column="1" Tag="Minimal" Click="Mode_Click" Padding="14" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.Name="Settings minimal overlay">
+                        <local:HandCursorButton x:Name="MinimalChoice" Grid.Column="1" Tag="Minimal" Click="Mode_Click" Padding="14" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top" Style="{StaticResource SecondaryButtonStyle}" AutomationProperties.Name="Settings minimal overlay">
                             <StackPanel Spacing="9">
                                 <Border Width="34" Height="4" Background="{ThemeResource AccentBrush}" CornerRadius="2" HorizontalAlignment="Left" Margin="0,9,0,10" />
                                 <TextBlock x:Name="MinimalChoiceTitle" Text="Minimal" FontSize="14" FontWeight="SemiBold" />
@@ -73,6 +58,7 @@
                             </StackPanel>
                         </local:HandCursorButton>
                     </Grid>
+                    <local:ChoicePicker x:Name="DesignPicker" />
                 </StackPanel>
                 <Border Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="12" Padding="18,2">
                     <StackPanel>

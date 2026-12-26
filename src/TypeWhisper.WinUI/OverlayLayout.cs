@@ -1,8 +1,9 @@
 namespace TypeWhisper.WinUI;
 
 internal enum OverlayScreen { ActiveScreen, PrimaryScreen }
-// Stage is the blue dictation view beside the tray icon. Earlier versions do not know it, see OverlayPreferencesStore.
-internal enum OverlayMode { Standard, Compact, Minimal, Stage }
+// The numbers are those of earlier versions, where 0 was Standard and 1 Compact. See OverlayPreferencesStore.
+internal enum OverlayMode { Overlay = 0, Minimal = 2 }
+internal enum OverlayDesign { Classic, Glass, Light }
 internal enum OverlayAnchor { TopLeft, TopCenter, TopRight, BottomLeft, BottomCenter, BottomRight }
 internal enum OverlayWidget { None, Indicator, Waveform, Timer, Clock, Profile, HotkeyMode, AppName, AppIcon }
 
@@ -13,11 +14,12 @@ internal sealed record OverlayPreferences(OverlayMode Mode, bool LiveText, bool 
     double LiveTranscriptionFontSize = TypeWhisper.Core.Models.AppSettings.DefaultLiveTranscriptionFontSize,
     int PreviewBubbleAutoHideMilliseconds = TypeWhisper.Core.Models.AppSettings.DefaultPreviewBubbleAutoHideMilliseconds,
     OverlayScreen Screen = OverlayScreen.ActiveScreen,
-    bool FloatingLiveText = false)
+    bool FloatingLiveText = false,
+    OverlayDesign Design = OverlayDesign.Classic)
 {
     /// <summary>What applies until the user changes something.</summary>
-    internal static OverlayPreferences Default { get; } = new(OverlayMode.Stage, true, false);
-    internal bool IsValid => Enum.IsDefined(Screen) && Enum.IsDefined(Mode) && Enum.IsDefined(Anchor) && Enum.IsDefined(Left) && Enum.IsDefined(Right)
+    internal static OverlayPreferences Default { get; } = new(OverlayMode.Overlay, true, false, Left: OverlayWidget.Timer, Right: OverlayWidget.Waveform);
+    internal bool IsValid => Enum.IsDefined(Screen) && Enum.IsDefined(Mode) && Enum.IsDefined(Design) && Enum.IsDefined(Anchor) && Enum.IsDefined(Left) && Enum.IsDefined(Right)
         && double.IsFinite(LiveTranscriptionFontSize) && LiveTranscriptionFontSize is >= 10 and <= 18
         && PreviewBubbleAutoHideMilliseconds is >= 0 and <= 5000;
     internal bool AtTop => Anchor is OverlayAnchor.TopLeft or OverlayAnchor.TopCenter or OverlayAnchor.TopRight;

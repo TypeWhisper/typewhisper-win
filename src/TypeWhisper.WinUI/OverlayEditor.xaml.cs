@@ -7,7 +7,7 @@ namespace TypeWhisper.WinUI;
 
 public sealed partial class OverlayEditor : UserControl
 {
-    private OverlayPreferences _preferences = new(OverlayMode.Standard, true, false);
+    private OverlayPreferences _preferences = OverlayPreferences.Default;
     private bool _dragging;
     private bool _dragLeft;
     private bool _slotDragging;
@@ -20,7 +20,7 @@ public sealed partial class OverlayEditor : UserControl
             OverlayWidget.AppIcon => Loc.T("Sample app icon in this preview"),
             OverlayWidget.HotkeyMode => Loc.T("Sample recording mode in this preview"),
             OverlayWidget.None => Loc.T("Leave this slot empty"),
-            _ => Loc.T("Shown in Standard and Compact")
+            _ => Loc.T("Shown in the overlay")
         })).ToArray();
 
     public OverlayEditor()
@@ -75,17 +75,12 @@ public sealed partial class OverlayEditor : UserControl
         LeftLabel.Text = Label(preferences.Left);
         RightLabel.Text = Label(preferences.Right);
         var minimal = preferences.Mode == OverlayMode.Minimal;
-        var stage = preferences.Mode == OverlayMode.Stage;
-        var fixedContent = minimal || stage;
-        // The dictation view stands beside the tray icon; only its display can be chosen.
-        EdgePicker.IsEnabled = AlignmentPicker.IsEnabled = !stage;
-        WidgetSlots.IsHitTestVisible = !fixedContent;
-        WidgetSlots.Opacity = fixedContent ? 0.45 : 1;
-        LeftWidgetPicker.IsEnabled = RightWidgetPicker.IsEnabled = SwapButton.IsEnabled = !fixedContent;
-        ContentHint.Text = stage ? Loc.T("The dictation view has no widgets. Your left and right widgets and the position are remembered for the other layouts.")
-            : minimal ? Loc.T("Minimal keeps only its indicator. Your left and right widgets are remembered for the other layouts.")
+        WidgetSlots.IsHitTestVisible = !minimal;
+        WidgetSlots.Opacity = minimal ? 0.45 : 1;
+        LeftWidgetPicker.IsEnabled = RightWidgetPicker.IsEnabled = SwapButton.IsEnabled = !minimal;
+        ContentHint.Text = minimal ? Loc.T("Minimal keeps only its indicator. Your left and right widgets are remembered for the overlay.")
             : Loc.T("Drag a slot across to swap it, or choose a widget. The recording indicator stays visible.");
-        ThumbText.Text = fixedContent ? "● ━━━━━" : $"{ShortLabel(preferences.Left)}  ·  {ShortLabel(preferences.Right)}";
+        ThumbText.Text = minimal ? "● ━━━━━" : $"{ShortLabel(preferences.Left)}  ·  {ShortLabel(preferences.Right)}";
         PositionSummary.Text = Loc.T("{0} · {1} · snaps to six screen positions", preferences.AtTop ? Loc.T("Top") : Loc.T("Bottom"), new[] { Loc.T("Left"), Loc.T("Center"), Loc.T("Right") }[preferences.HorizontalIndex]);
         PositionThumb();
     }
@@ -157,7 +152,7 @@ public sealed partial class OverlayEditor : UserControl
     private void Swap_Click(object sender, RoutedEventArgs e) => Swap();
     private void Reset_Click(object sender, RoutedEventArgs e) => Publish(_preferences with
     {
-        Screen = OverlayScreen.ActiveScreen, Anchor = OverlayAnchor.BottomCenter, Left = OverlayWidget.Waveform, Right = OverlayWidget.Timer
+        Screen = OverlayScreen.ActiveScreen, Anchor = OverlayAnchor.BottomCenter, Left = OverlayPreferences.Default.Left, Right = OverlayPreferences.Default.Right
     });
     internal bool CloseOpenPicker()
     {

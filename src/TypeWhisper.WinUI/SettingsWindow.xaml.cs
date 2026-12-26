@@ -100,6 +100,8 @@ public sealed partial class SettingsWindow : Window
         AppToggleSwitch.Configure(DetailsToggle);
         OverlayEditor.Changed += Publish;
         SettingsCatalog.RenderLiveTextOptions(LiveTextOptions, _values, _appearancePickers);
+        DesignPicker.Configure(Loc.T("Design"), "appearance", Loc.T("Overlay design"));
+        DesignPicker.SelectionChanged += value => { if (!_updating) Publish(_preferences with { Design = Enum.Parse<OverlayDesign>(value) }); };
         foreach (var picker in _appearancePickers)
         {
             if (picker.Tag is "LiveTranscriptionFontSize") picker.SelectionChanged += value =>
@@ -158,15 +160,9 @@ public sealed partial class SettingsWindow : Window
         AppearanceTitle.Text = DisplayName("Appearance");
         AppearanceSubtitle.Text = Loc.T("Choose how much you want to see while you speak.");
         RecordingOverlayHeading.Text = Loc.T("RECORDING OVERLAY");
-        AutomationProperties.SetName(StandardChoice, Loc.T("Settings standard overlay"));
-        StandardChoiceTitle.Text = Loc.T("Standard");
-        StandardChoiceDescription.Text = Loc.T("Waveform, status and time");
-        AutomationProperties.SetName(StageChoice, Loc.T("Settings dictation view"));
-        StageChoiceTitle.Text = Loc.T("Dictation view");
-        StageChoiceDescription.Text = Loc.T("Blue, beside the tray icon, with your words and a stop button");
-        AutomationProperties.SetName(CompactChoice, Loc.T("Settings compact overlay"));
-        CompactChoiceTitle.Text = Loc.T("Compact");
-        CompactChoiceDescription.Text = Loc.T("A slim waveform with time");
+        AutomationProperties.SetName(OverlayChoice, Loc.T("Settings overlay"));
+        OverlayChoiceTitle.Text = Loc.T("Overlay");
+        OverlayChoiceDescription.Text = Loc.T("A small bar with time, voice and your words");
         AutomationProperties.SetName(MinimalChoice, Loc.T("Settings minimal overlay"));
         MinimalChoiceTitle.Text = Loc.T("Minimal");
         MinimalChoiceDescription.Text = Loc.T("Just an indicator at the edge");
@@ -212,7 +208,7 @@ public sealed partial class SettingsWindow : Window
         _appearancePickers.FirstOrDefault(p => p.Tag is "PreviewBubbleAutoHideMilliseconds")?.SetOptions(
             DurationChoices.Select(c => new Choice(c.Label, Loc.T(c.Label), Loc.T("After successful paste; errors remain visible for five seconds"))).ToArray(), duration, Loc.T("{0} milliseconds", preferences.PreviewBubbleAutoHideMilliseconds));
         OverlayEditor.SetPreferences(preferences);
-        foreach (var button in new[] { StageChoice, StandardChoice, CompactChoice, MinimalChoice })
+        foreach (var button in new[] { OverlayChoice, MinimalChoice })
         {
             var selected = (string)button.Tag == preferences.Mode.ToString();
             button.Style = (Style)Application.Current.Resources[selected ? "PrimaryButtonStyle" : "SecondaryButtonStyle"];
@@ -230,24 +226,20 @@ public sealed partial class SettingsWindow : Window
         LiveTextToggle.IsOn = _liveTranscriptionAvailable && preferences.LiveText;
         DetailsToggle.IsOn = preferences.TechnicalDetails;
         var minimal = preferences.Mode == OverlayMode.Minimal;
-        var standard = preferences.Mode == OverlayMode.Standard;
-        var stage = preferences.Mode == OverlayMode.Stage;
         LiveTextToggle.IsEnabled = !minimal && _liveTranscriptionAvailable;
-        DetailsToggle.IsEnabled = standard;
+        DetailsToggle.IsEnabled = !minimal;
+        DesignPicker.SetOptions([new("Classic", Loc.T("Classic"), Loc.T("Black in the light and the dark app")), new("Glass", Loc.T("Glass"), Loc.T("Lets the app behind shine through")), new("Light", Loc.T("Light"), "")], preferences.Design.ToString());
+        DesignPicker.IsEnabled = !minimal;
         LiveTextDescription.Text = !_liveTranscriptionAvailable
             ? Loc.T("Unavailable for the selected provider or task. Text arrives after recording stops. Your live-text preference is kept for supported models.")
             : minimal
-            ? Loc.T("Hidden in Minimal. Your preference is kept for Standard and Compact.")
-            : stage ? Loc.T("Show your words in the dictation view while you speak.")
+            ? Loc.T("Hidden in Minimal. Your preference is kept for the overlay.")
             : preferences.FloatingLiveText
             ? Loc.T("Show live text in a floating window. Drag its header to move it or its edges to resize it. Longer text scrolls.")
-            : Loc.T("Show streaming text beside the recording block. Longer text scrolls.");
-        DetailsDescription.Text = standard
-            ? Loc.T("Show the audio level in dBFS and measured render frequency. Off by default.")
-            : Loc.T("Available in Standard only. Your preference is kept when switching layouts.");
-        LayoutDescription.Text = stage ? Loc.T("The dictation view opens beside the tray icon. You can still choose the display.")
-            : Loc.T("Choose screen position and arrange the left and right widgets.");
-        if (_appearancePickers.FirstOrDefault(p => p.Tag is "LiveTextPlacement") is { } textPlacement) textPlacement.IsEnabled = !stage;
+            : Loc.T("Show your words in the overlay while you speak. Longer text scrolls.");
+        DetailsDescription.Text = minimal
+            ? Loc.T("Available in the overlay only. Your preference is kept when switching layouts.")
+            : Loc.T("Show the audio level in dBFS and measured render frequency. Off by default.");
         UpdatePreviewSizeControls();
         _updating = false;
     }
@@ -265,12 +257,12 @@ public sealed partial class SettingsWindow : Window
 
     private void UpdatePreviewSizeControls()
     {
-        PreviewSizeSection.Visibility = _preferences.FloatingLiveText && _preferences.Mode != OverlayMode.Stage ? Visibility.Visible : Visibility.Collapsed;
+        PreviewSizeSection.Visibility = _preferences.FloatingLiveText ? Visibility.Visible : Visibility.Collapsed;
         PreviewWidth.IsEnabled = PreviewHeight.IsEnabled = _previewVisible && _preferences.LiveText && _preferences.Mode != OverlayMode.Minimal;
         FloatingPositionLabel.Text = _previewVisible ? Loc.T("POSITION ON SCREEN") : Loc.T("LAST PREVIEW POSITION");
         PreviewSizeHint.Text = PreviewWidth.IsEnabled
             ? Loc.T("Changes are saved automatically. Size uses display-independent pixels and is limited to your screen's work area.")
-            : Loc.T("Start the preview with live text enabled in Standard or Compact to adjust its width and height.");
+            : Loc.T("Start the preview of the overlay with live text enabled to adjust its width and height.");
     }
 
     internal void SetFloatingPlacement(LiveTextPreviewFrame? frame)
@@ -644,7 +636,7 @@ public sealed partial class SettingsWindow : Window
 
     private static readonly SettingSearchEntry[] AppearanceSearchEntries =
     [
-        new("Appearance", "StandardChoice", Loc.T("Recording overlay"), Loc.T("Choose Dictation view, Standard, Compact or Minimal."), "desktop", "waveform indicator"),
+        new("Appearance", "OverlayChoice", Loc.T("Recording overlay"), Loc.T("Choose the overlay or Minimal, and a design."), "desktop", "waveform indicator"),
         new("Appearance", "LiveTextToggle", Loc.T("Live transcription"), Loc.T("Show streaming text beside the recording block."), "text"),
         new("Appearance", "DetailsToggle", Loc.T("Technical details"), Loc.T("Show audio level and render frequency."), "signal", "dB FPS"),
         new(Loc.Mark("Overlay editor"), "", Loc.T("Customize layout"), Loc.T("Choose screen position and arrange the left and right widgets."), "layout", "appearance monitor top bottom drag"),

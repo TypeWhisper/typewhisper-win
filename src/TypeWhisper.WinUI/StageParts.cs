@@ -1,3 +1,6 @@
+using System.Numerics;
+using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -80,9 +83,78 @@ internal sealed class StageLevel
         if (_timer is null)
         {
             _timer = _owner.DispatcherQueue.CreateTimer();
-            _timer.Interval = TimeSpan.FromMilliseconds(60);
+            _timer.Interval = TimeSpan.FromMilliseconds(30);
             _timer.Tick += (_, _) => { if (_owner.XamlRoot?.IsHostVisible == true) _bars.Level(LogoBars.Loudness(_level())); };
         }
         _timer.Start();
+    }
+}
+
+/// <summary>The voice of the last seconds as bars that move to the left and fade there.</summary>
+internal sealed class StageWave : UserControl
+{
+    private const int Bars = 36;
+    private const float Thickness = 4, Step = 7, Tall = 44;
+    private readonly float[] _levels = new float[Bars];
+    private readonly CompositionRoundedRectangleGeometry[] _bars = new CompositionRoundedRectangleGeometry[Bars];
+    private ShapeVisual? _visual;
+
+    internal StageWave()
+    {
+        Width = Bars * Step - (Step - Thickness); Height = Tall; HorizontalAlignment = HorizontalAlignment.Left;
+        IsHitTestVisible = false; IsTabStop = false;
+        // Content of its own keeps the element in the tree with this size; the bars hang on its visual.
+        Content = new Grid();
+        AutomationProperties.SetAccessibilityView(this, AccessibilityView.Raw);
+        Loaded += (_, _) => Build();
+    }
+
+    /// <summary>Starting over forgets the voice of the last dictation.</summary>
+    internal bool Running
+    {
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Array.Clear(_levels);
+            Draw();
+        }
+    }
+
+    internal void Add(float level)
+    {
+        Array.Copy(_levels, 1, _levels, 0, Bars - 1);
+        _levels[^1] = Math.Clamp(level, 0, 1);
+        Draw();
+    }
+
+    private void Build()
+    {
+        if (_visual is not null) return;
+        var compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
+        _visual = compositor.CreateShapeVisual();
+        _visual.Size = new Vector2((float)Width, Tall);
+        var color = Look.Color("OnStageBrush");
+        for (var i = 0; i < Bars; i++)
+        {
+            _bars[i] = compositor.CreateRoundedRectangleGeometry();
+            _bars[i].CornerRadius = new Vector2(Thickness / 2);
+            var shape = compositor.CreateSpriteShape(_bars[i]);
+            shape.FillBrush = compositor.CreateColorBrush(color with { A = (byte)(90 + 165 * i / (Bars - 1)) });
+            _visual.Shapes.Add(shape);
+        }
+        ElementCompositionPreview.SetElementChildVisual(this, _visual);
+        Draw();
+    }
+
+    private void Draw()
+    {
+        if (_visual is null) return;
+        for (var i = 0; i < Bars; i++)
+        {
+            var height = Math.Max(Thickness, Tall * _levels[i]);
+            _bars[i].Size = new Vector2(Thickness, height);
+            _bars[i].Offset = new Vector2(i * Step, (Tall - height) / 2);
+        }
     }
 }

@@ -30,8 +30,6 @@ public sealed partial class MainWindow
     {
         var opens = _flyoutToggle.Opens(Environment.TickCount64);
         if (_flyout?.IsOpen == true) { CloseFlyout(); return; }
-        // The dictation view stands at the same place and must not lose the app the text goes to.
-        if (ShowsStage && _dictation.IsRecording) return;
         if (!opens) return;
         var icon = TrayIconBounds();
         var area = icon is { } bounds ? DisplayArea.GetFromPoint(new(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2), DisplayAreaFallback.Nearest)
@@ -54,7 +52,6 @@ public sealed partial class MainWindow
         if (!keepNews) SuppressStartupWhatsNewForNavigation();
         var flyout = _flyout ??= CreateFlyout();
         _flyoutTarget = target;
-        _stage?.Hide();
         _flyoutPlace = scale => PlaceAtIcon(area, FlyoutWindow.LogicalWidth, FlyoutWindow.LogicalHeight, scale);
         // What is known shows at once. The microphones are asked for in the background.
         _flyoutLanguage!.Refresh();
@@ -70,11 +67,7 @@ public sealed partial class MainWindow
     {
         _flyout?.Hide();
         ReturnFocus();
-        FlyoutLeft();
     }
-
-    // The dictation view takes the place back while a dictation runs.
-    private void FlyoutLeft() { if (ShowsStage && _dictation.IsRecording) UpdateLiveDictation(); }
 
     private void ReturnFocus()
     {
@@ -101,8 +94,8 @@ public sealed partial class MainWindow
             OpenWindow = () => { _flyout?.Hide(); OpenSettingsPage("Home"); },
             OpenSettings = () => { _flyout?.Hide(); OpenSettingsPage("General"); },
             Level = () => _dictation.CurrentLevel,
-            Returned = () => { ReturnFocus(); FlyoutLeft(); },
-            LostFocus = () => { _flyoutToggle.LostFocus(Environment.TickCount64); FlyoutLeft(); }
+            Returned = ReturnFocus,
+            LostFocus = () => _flyoutToggle.LostFocus(Environment.TickCount64)
         }, _flyoutLanguage.Picker);
         flyout.Workflow.SelectionChanged += ChooseNextWorkflow;
         flyout.Microphone.SelectionChanged += id =>

@@ -43,20 +43,20 @@ public sealed class DictationOverlayStateTests
     public void TranscriptWindowRespectsLiveCapabilityWithoutHidingCompletedOutput(int phase, bool enabled, bool supported, bool visible)
     {
         var state = new DictationOverlayState((DictationPhase)phase, TimeSpan.Zero, "Status", "Notepad");
-        Assert.Equal(visible, state.ShouldShowTranscript(OverlayMode.Standard, enabled, supported));
+        Assert.Equal(visible, state.ShouldShowTranscript(OverlayMode.Overlay, enabled, supported, floating: true));
     }
 
     [Theory]
     [InlineData(true, true, true)]
     [InlineData(false, true, false)]
     [InlineData(true, false, false)]
-    public void CompactTranscriptHidesWhenRecordingStops(bool enabled, bool supported, bool visibleWhileRecording)
+    public void WordsInTheOverlayHideWhenRecordingStops(bool enabled, bool supported, bool visibleWhileRecording)
     {
         var state = new DictationOverlayState(DictationPhase.Recording, TimeSpan.Zero, "Recording", "Notepad");
-        Assert.Equal(visibleWhileRecording, state.ShouldShowTranscript(OverlayMode.Compact, enabled, supported));
+        Assert.Equal(visibleWhileRecording, state.ShouldShowTranscript(OverlayMode.Overlay, enabled, supported, floating: false));
 
         foreach (var phase in Enum.GetValues<DictationPhase>().Where(phase => phase != DictationPhase.Recording))
-            Assert.False((state with { Phase = phase }).ShouldShowTranscript(OverlayMode.Compact, enabled, supported));
+            Assert.False((state with { Phase = phase }).ShouldShowTranscript(OverlayMode.Overlay, enabled, supported, floating: false));
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class DictationOverlayStateTests
         foreach (var phase in Enum.GetValues<DictationPhase>())
         {
             var state = new DictationOverlayState(phase, TimeSpan.Zero, "Status", "Notepad");
-            Assert.False(state.ShouldShowTranscript(OverlayMode.Minimal, true, true));
+            Assert.False(state.ShouldShowTranscript(OverlayMode.Minimal, true, true, floating: true));
         }
     }
 
@@ -110,6 +110,6 @@ public sealed class DictationOverlayStateTests
         var chosen = new DictationOverlayState(DictationPhase.Completed, TimeSpan.Zero, "Copied to clipboard", "Notepad", CopyChosen: true);
         Assert.Equal("COPIED", chosen.Label);
         Assert.Equal("DONE", (chosen with { CopyChosen = false }).Label);
-        Assert.True(chosen.ShouldShowTranscript(OverlayMode.Standard, true, false));
+        Assert.True(chosen.ShouldShowTranscript(OverlayMode.Overlay, true, false, floating: true));
     }
 }
