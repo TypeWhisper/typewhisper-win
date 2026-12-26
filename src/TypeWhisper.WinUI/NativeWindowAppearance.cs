@@ -42,6 +42,7 @@ internal static class NativeWindowAppearance
     private const long WsExTransparent = 0x00000020L;
     private const long WsExLayered = 0x00080000L;
     private const uint LwaAlpha = 0x0002;
+    private const uint WdaExcludeFromCapture = 0x11;
     private const uint SwpNosize = 0x0001;
     private const uint SwpNomove = 0x0002;
     private const uint SwpNozorder = 0x0004;
@@ -63,6 +64,10 @@ internal static class NativeWindowAppearance
         // Windows shows a layered window only after its opacity is set.
         if (clicksPassThrough) _ = SetLayeredWindowAttributes(hwnd, 0, 255, LwaAlpha);
     }
+
+    /// <summary>Whether screenshots, recordings and shared screens show the window. The user always sees it.</summary>
+    internal static void ShowInCaptures(Window window, bool visible) =>
+        _ = SetWindowDisplayAffinity(WinRT.Interop.WindowNative.GetWindowHandle(window), visible ? 0u : WdaExcludeFromCapture);
 
     /// <summary>A small window without a caption that floats over other apps and stays out of the taskbar and Alt+Tab.</summary>
     internal static void MakeFloatingPanel(Window window)
@@ -151,6 +156,10 @@ internal static class NativeWindowAppearance
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetLayeredWindowAttributes(IntPtr window, uint colorKey, byte alpha, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
 
     [DllImport("user32.dll")]
     private static extern int SetWindowRgn(

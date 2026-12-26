@@ -51,11 +51,12 @@ public sealed class OverlayPreferencesTests : IDisposable
     }
 
     [Fact]
-    public void AnUnknownDesignShowsClassicAndKeepsTheRest()
+    public void UnknownLooksFallBackAndKeepTheRest()
     {
-        Write("{\"Mode\":0,\"LiveText\":false,\"TechnicalDetails\":false,\"Anchor\":1,\"Design\":9}");
+        Write("{\"Mode\":0,\"LiveText\":false,\"TechnicalDetails\":false,\"Anchor\":1,\"Design\":9,\"Visibility\":9,\"ShowInCaptures\":false}");
         var loaded = OverlayPreferencesStore.Read(FilePath);
-        Assert.Equal((OverlayDesign.Classic, OverlayAnchor.TopCenter, false), (loaded.Design, loaded.Anchor, loaded.LiveText));
+        Assert.Equal((OverlayDesign.Classic, OverlayVisibility.DuringActivity), (loaded.Design, loaded.Visibility));
+        Assert.Equal((OverlayAnchor.TopCenter, false, false), (loaded.Anchor, loaded.LiveText, loaded.ShowInCaptures));
     }
 
     // Older versions refuse a file with a mode above 2 and drop every choice with it.
@@ -64,7 +65,8 @@ public sealed class OverlayPreferencesTests : IDisposable
     [InlineData(2)]
     public void AnEarlierVersionCanReadTheFile(int mode)
     {
-        var expected = OverlayPreferences.Default with { Mode = (OverlayMode)mode, Design = OverlayDesign.Glass, LiveTranscriptionFontSize = 16 };
+        var expected = OverlayPreferences.Default with { Mode = (OverlayMode)mode, Design = OverlayDesign.Glass, LiveTranscriptionFontSize = 16,
+            Visibility = OverlayVisibility.Always, ShowInCaptures = false };
         OverlayPreferencesStore.Save(FilePath, expected);
         Assert.Equal(expected, OverlayPreferencesStore.Read(FilePath));
         using var file = JsonDocument.Parse(File.ReadAllText(FilePath));

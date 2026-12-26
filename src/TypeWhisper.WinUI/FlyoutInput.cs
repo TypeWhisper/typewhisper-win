@@ -74,6 +74,41 @@ internal sealed class SingleDelivery
     }
 }
 
+/// <summary>
+/// The workflow in the small window. While a dictation records, the field stands for that dictation, otherwise for the
+/// next one. A choice for one of them never changes the other.
+/// </summary>
+internal sealed class FlyoutWorkflow
+{
+    /// <summary>The entry that leaves the choice to the rules.</summary>
+    internal const string Automatic = "auto";
+
+    /// <summary>The workflow the next dictation starts with, or null when the rules decide.</summary>
+    internal string? NextId { get; set; }
+
+    /// <summary>Whether the field stands for the dictation that records.</summary>
+    internal bool Running { get; private set; }
+
+    /// <summary>Says for which dictation the field stands now. True when that changed, so an open list no longer counts.</summary>
+    internal bool StandFor(bool recording)
+    {
+        var changed = Running != recording;
+        Running = recording;
+        return changed;
+    }
+
+    /// <summary>Takes a choice for the dictation the field stands for.</summary>
+    /// <param name="running">Hands the running dictation to a workflow, or with null back to its rule.</param>
+    /// <returns>False when the running dictation does not take it, for example because it has just ended.</returns>
+    internal bool Choose(string id, Func<string?, bool> running)
+    {
+        var chosen = id == Automatic ? null : id;
+        if (Running) return running(chosen);
+        NextId = chosen;
+        return true;
+    }
+}
+
 /// <summary>Puts text into another app after a key press chose it.</summary>
 internal static class ReleasedInsertion
 {

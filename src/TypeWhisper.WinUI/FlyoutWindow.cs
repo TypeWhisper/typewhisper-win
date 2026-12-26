@@ -79,7 +79,6 @@ internal sealed partial class FlyoutWindow : Window
         Title = WinUIProfile.DisplayName;
         _stage = new FlyoutStage(services.Level);
         _stage.Requested += services.Stage;
-        Workflow.Configure(Loc.T("Workflow for the next dictation"), "workflow", Loc.T("Workflow for the next dictation"));
         Microphone.Configure(Loc.T("Microphone"), "headset", Loc.T("Microphone"));
         Workflow.UseTile(Loc.T("Workflow")); language.UseTile(Loc.T("Language")); Microphone.UseTile(Loc.T("Microphone"));
         var tiles = new Grid { ColumnSpacing = 8 };

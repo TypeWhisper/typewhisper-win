@@ -260,7 +260,7 @@ public sealed partial class MainWindow : Window
 
     private void ShowLearnedCorrections(IReadOnlyList<TypeWhisper.Core.Models.LearnedDictionaryCorrection> corrections)
     {
-        if (_closing || _dictation.IsRecording || _dictation.OverlayState.Phase == DictationPhase.Processing) return;
+        if (_closing || _dictation.IsRecording || _dictation.OverlayState.Phase == DictationPhase.Processing || OverlayPreferences.Visibility == OverlayVisibility.Never) return;
         ++_overlayRevision;
         _completedRecordingId = Guid.Empty;
         _completedPreviewExpired = true;
@@ -287,6 +287,11 @@ public sealed partial class MainWindow : Window
         _targetIndicatorShown = _dictation.ShowsTargetIndicator;
         if (_targetIndicatorShown && _dictation.OverlayState is { ShowsCancelWarning: false, ShowsCancelled: false, CopyChosen: false } targetState
             && targetState.Phase is DictationPhase.Recording or DictationPhase.Processing or DictationPhase.LoadingModel or DictationPhase.Completed)
+        {
+            _liveOverlay?.HidePreview();
+            return;
+        }
+        if (OverlayPreferences.Visibility == OverlayVisibility.Never && !_dictation.OverlayState.IsImportant)
         {
             _liveOverlay?.HidePreview();
             return;

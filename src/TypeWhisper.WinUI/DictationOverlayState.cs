@@ -15,6 +15,9 @@ internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Dura
     internal bool ShowsCancelled => Cancelled && Phase == DictationPhase.Idle;
     internal string AccessibleMessage => ShowsCancelWarning ? CancelWarning! : ShowsCancelled ? Loc.T("Cancelled") : Message;
 
+    /// <summary>Whether the user has to hear about it even with the overlay switched off.</summary>
+    internal bool IsImportant => ShowsCancelWarning || Phase is DictationPhase.Error or DictationPhase.Copied;
+
     // Capture that starts while the model loads shows as recording until the user finishes speaking,
     // then as loading until the model can transcribe it.
     internal static DictationPhase VisiblePhase(DictationPhase phase, bool dictationAttempted, bool earlyCapture = false, bool earlyStop = false) =>

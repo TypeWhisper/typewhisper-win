@@ -69,6 +69,15 @@ public sealed class DictationOverlayStateTests
         }
     }
 
+    [Fact]
+    public void ErrorsCopiesAndTheEscapeWarningShowWithTheOverlaySwitchedOff()
+    {
+        var state = new DictationOverlayState(DictationPhase.Recording, TimeSpan.Zero, "Status", "Notepad");
+        Assert.True((state with { CancelWarning = "Press Esc again" }).IsImportant);
+        foreach (var phase in Enum.GetValues<DictationPhase>())
+            Assert.Equal(phase is DictationPhase.Error or DictationPhase.Copied, (state with { Phase = phase }).IsImportant);
+    }
+
     [Theory]
     [InlineData(RecordingMode.Hybrid, "Hybrid")]
     [InlineData(RecordingMode.Toggle, "Toggle")]

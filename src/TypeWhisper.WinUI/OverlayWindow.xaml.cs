@@ -113,6 +113,8 @@ public sealed partial class OverlayWindow : Window
         _transcriptWindow?.SetTextSize(preferences.LiveTranscriptionFontSize);
         _panel.TextSize = preferences.LiveTranscriptionFontSize;
         _panel.ApplyDesign(preferences.Design);
+        NativeWindowAppearance.ShowInCaptures(this, preferences.ShowInCaptures);
+        if (_transcriptWindow is { } transcript) NativeWindowAppearance.ShowInCaptures(transcript, preferences.ShowInCaptures);
         if (floating) SetTranscriptPreviewEnabled(_transcriptPreviewEnabled);
     }
 
@@ -376,6 +378,7 @@ public sealed partial class OverlayWindow : Window
             _transcriptWindow.FloatingPlacementChanged += frame => FloatingPlacementChanged?.Invoke(frame);
             _transcriptWindow.SetTextSize(_layout.LiveTranscriptionFontSize);
             _transcriptWindow.WhenClosed(() => _transcriptWindow = null);
+            NativeWindowAppearance.ShowInCaptures(_transcriptWindow, _layout.ShowInCaptures);
             AnchorTranscript();
             _transcriptWindow.ShowWithoutTakingFocus(AppWindow.Position);
         }

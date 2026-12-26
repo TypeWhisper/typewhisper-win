@@ -13,8 +13,10 @@ public sealed partial class MainWindow
     // The app that was in front before the window opened: texts go there, and the focus goes back there.
     private PasteTarget? _flyoutTarget;
     private SpokenLanguageEditor? _flyoutLanguage;
-    // Chosen in the small window for the next dictation, however that starts.
-    private string? _nextWorkflowId;
+    // Chosen in the small window for the next dictation, however that starts, or for the one that records.
+    private readonly FlyoutWorkflow _flyoutWorkflow = new();
+    // What the field says about the dictation that records, or null while it stands for the next one.
+    private (string? Rule, string Workflows, string? ChosenId)? _flyoutRunning;
     private Func<double, ScreenRect>? _flyoutPlace;
 
     /// <summary>Where the tray icon is, or null when Windows does not say.</summary>
@@ -55,7 +57,8 @@ public sealed partial class MainWindow
         _flyoutPlace = scale => PlaceAtIcon(area, FlyoutWindow.LogicalWidth, FlyoutWindow.LogicalHeight, scale);
         // What is known shows at once. The microphones are asked for in the background.
         _flyoutLanguage!.Refresh();
-        ShowNextWorkflow();
+        _flyoutWorkflow.StandFor(_dictation.IsRecording);
+        ShowFlyoutWorkflow();
         ShowFlyoutMicrophones(null);
         flyout.Open(_flyoutPlace, message ?? FlyoutNotice());
         ShowNavigationStatus();
@@ -69,6 +72,9 @@ public sealed partial class MainWindow
         ReturnFocus();
     }
 
+    // Something else that gets the focus closes the window, so an open one with the focus in this app is in front.
+    private bool FlyoutInFront => _flyout is { IsOpen: true } && ForegroundWindowHistory.ProcessOf(NativeMethods.GetForegroundWindow()) == Environment.ProcessId;
+
     private void ReturnFocus()
     {
         if (_flyoutTarget is { IsCurrent: true } target) NativeMethods.SetForegroundWindow(target.Window);
@@ -80,7 +86,9 @@ public sealed partial class MainWindow
 
     private FlyoutWindow CreateFlyout()
     {
-        _flyoutLanguage = new SpokenLanguageEditor(_dictation, "language", Loc.T("Spoken language"), () => true, error => _flyout?.ShowNotice(error ?? ""));
+        _dictation.CoveredTarget ??= new(() => FlyoutInFront, () => _flyout?.Hide(),
+            () => FlyoutKeys.Held(key => (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0), () => Task.Delay(25));
+        _flyoutLanguage = new SpokenLanguageEditor(_dictation, "language", Loc.T("Spoken language"), () => !_dictation.IsRecording, error => _flyout?.ShowNotice(error ?? ""));
         var flyout = new FlyoutWindow(new()
         {
             Records = () => _historyService?.Records ?? [],
@@ -97,7 +105,7 @@ public sealed partial class MainWindow
             Returned = ReturnFocus,
             LostFocus = () => _flyoutToggle.LostFocus(Environment.TickCount64)
         }, _flyoutLanguage.Picker);
-        flyout.Workflow.SelectionChanged += ChooseNextWorkflow;
+        flyout.Workflow.SelectionChanged += ChooseFlyoutWorkflow;
         flyout.Microphone.SelectionChanged += id =>
         {
             flyout.ShowNotice(_dictation.SelectMicrophone(id) ?? "");
@@ -140,7 +148,11 @@ public sealed partial class MainWindow
             switch (state)
             {
                 case DictationReadiness.Recording:
-                    if (_dictationInput is { } running) await running.SubmitAsync(DictationInputAction.Stop);
+                    if (_dictationInput is not { } running) break;
+                    // The recording ends with the press. The app the text goes to comes back right away, not only for the text.
+                    var stopped = running.SubmitAsync(DictationInputAction.Stop);
+                    await _dictation.ReturnToTargetAsync();
+                    await stopped;
                     break;
                 case DictationReadiness.Ready:
                     // The text goes to the app in use before, so that one comes to the front before the recording starts.
@@ -195,7 +207,13 @@ public sealed partial class MainWindow
         if (_flyout is not { IsOpen: true } flyout || _readiness is not { } readiness) return;
         flyout.Show(readiness);
         _flyoutLanguage?.Refresh();
-        flyout.Workflow.IsEnabled = flyout.Microphone.IsEnabled = !_dictation.IsRecording;
+        var recording = _dictation.IsRecording;
+        var changed = _flyoutWorkflow.StandFor(recording);
+        if (changed) flyout.Workflow.ClosePopup();
+        // The workflows for the running dictation are known once it is set up.
+        if (changed || recording) ShowFlyoutWorkflow();
+        flyout.Workflow.IsEnabled = !recording || _dictation.WorkflowChoice.Workflows.Count > 0;
+        flyout.Microphone.IsEnabled = !recording;
     }
 
     private void ShowFlyoutMicrophones(IReadOnlyList<Choice>? found)
@@ -238,20 +256,43 @@ public sealed partial class MainWindow
         catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
     }
 
-    private void ShowNextWorkflow()
+    private void ShowFlyoutWorkflow()
     {
         if (_flyout is not { } flyout) return;
+        var name = _flyoutWorkflow.Running ? Loc.T("Workflow for this dictation") : Loc.T("Workflow for the next dictation");
+        if (_flyoutWorkflow.Running)
+        {
+            var running = _dictation.WorkflowChoice;
+            var rule = running.ChosenId is null ? _dictation.WorkflowNameAtStart : running.StartName;
+            // The status is refreshed often, and a screen reader would hear every new value.
+            var view = (rule, string.Join('\n', running.Workflows.Select(workflow => workflow.Id + " " + workflow.Name)), running.ChosenId);
+            if (_flyoutRunning == view) return;
+            _flyoutRunning = view;
+            flyout.Workflow.Configure(name, "workflow", name);
+            flyout.Workflow.SetOptions(WorkflowChoices(running.Workflows, rule), running.ChosenId ?? FlyoutWorkflow.Automatic);
+            // The rule of the start says more than that it was found automatically.
+            if (running.ChosenId is null && rule is { Length: > 0 }) flyout.Workflow.ShowValue(rule);
+            return;
+        }
+        _flyoutRunning = null;
+        flyout.Workflow.Configure(name, "workflow", name);
         var workflows = ReadWorkflows().Where(workflow => workflow.IsEnabled && DictationSnapshot(workflow) is not null).ToArray();
-        if (workflows.All(workflow => workflow.Id != _nextWorkflowId)) _nextWorkflowId = null;
-        flyout.Workflow.SetOptions([new("auto", Loc.T("Automatic"), Loc.T("Your rules for apps and websites decide")) { Icon = "sparkle" },
-            .. workflows.Select(workflow => new Choice(workflow.Id, workflow.Name, "") { Icon = WorkflowIcons.Normalize(workflow.Icon) })], _nextWorkflowId ?? "auto");
+        if (workflows.All(workflow => workflow.Id != _flyoutWorkflow.NextId)) _flyoutWorkflow.NextId = null;
+        flyout.Workflow.SetOptions(WorkflowChoices(workflows, null), _flyoutWorkflow.NextId ?? FlyoutWorkflow.Automatic);
     }
 
-    private void ChooseNextWorkflow(string id)
+    private static Choice[] WorkflowChoices(IEnumerable<Workflow> workflows, string? rule) =>
+        [new(FlyoutWorkflow.Automatic, Loc.T("Automatic"), rule is { Length: > 0 } ? rule : Loc.T("Your rules for apps and websites decide")) { Icon = "sparkle" },
+            .. workflows.Select(workflow => new Choice(workflow.Id, workflow.Name, "") { Icon = WorkflowIcons.Normalize(workflow.Icon) })];
+
+    private void ChooseFlyoutWorkflow(string id)
     {
-        _nextWorkflowId = id == "auto" ? null : id;
-        var error = _nextWorkflowId is not null && ReadWorkflows().FirstOrDefault(workflow => workflow.Id == id) is { } workflow ? WorkflowProblem(workflow) : null;
-        if (error is not null) { _nextWorkflowId = null; ShowNextWorkflow(); }
+        var running = _flyoutWorkflow.Running;
+        var taken = _flyoutWorkflow.Choose(id, _dictation.ChooseWorkflow);
+        // The running dictation checks a workflow itself.
+        var error = !(running && taken) && ReadWorkflows().FirstOrDefault(workflow => workflow.Id == id) is { } workflow ? WorkflowProblem(workflow) : null;
+        if (error is not null && !running) _flyoutWorkflow.NextId = null;
+        if (error is not null || !taken) { _flyoutRunning = null; ShowFlyoutWorkflow(); }
         _flyout?.ShowNotice(error ?? "");
         // The workflow can bring its own speech recognition along.
         ShowNavigationStatus();
@@ -266,7 +307,7 @@ public sealed partial class MainWindow
             (provider, model) => _dictation.LlmProviders.Any(p => p.SelectionId == provider && p.Ready && p.Models.Any(m => m.Id == model)));
     }
 
-    private (Workflow Workflow, AutomaticWorkflowSnapshot Snapshot)? NextWorkflow() => _nextWorkflowId is { } id
+    private (Workflow Workflow, AutomaticWorkflowSnapshot Snapshot)? NextWorkflow() => _flyoutWorkflow.NextId is { } id
         && ReadWorkflows().FirstOrDefault(item => item.Id == id && item.IsEnabled) is { } workflow && DictationSnapshot(workflow) is { } snapshot ? (workflow, snapshot) : null;
 
     // The choice counts for one dictation; after that the rules decide again.
@@ -275,7 +316,7 @@ public sealed partial class MainWindow
         LeaveFlyoutForDictation();
         _dictation.LivePreviewEnabled = _transcriptPreviewEnabled;
         var next = NextWorkflow();
-        _nextWorkflowId = null;
+        _flyoutWorkflow.NextId = null;
         QueueNavigationStatus();
         if (next is { } chosen) ShowTaskStartError(await _dictation.StartAsync(chosen.Snapshot), chosen.Workflow);
         else ShowTaskStartError(await _dictation.StartAsync());

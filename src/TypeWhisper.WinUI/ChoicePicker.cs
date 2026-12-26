@@ -34,6 +34,8 @@ public sealed class ChoicePicker : UserControl
     private string _heading = "";
     private string _automationName = Loc.T("Choice");
     private ChoiceList? _list;
+    // What the list was built for, because the name of a picker can change.
+    private string? _listName;
     private Flyout? _flyout;
     // The place under the row where the choices unfold; null for a picker with a flyout.
     private Border? _fold;
@@ -165,7 +167,7 @@ public sealed class ChoicePicker : UserControl
         if (!IsEnabled) return;
         if (IsPopupOpen) { ClosePopup(); return; }
         _keyboard = _button.FocusState == FocusState.Keyboard; _elsewhere = false;
-        _list ??= CreateList();
+        if (_list is null || _listName != _automationName) _list = CreateList();
         _list.Open(_options, _selectedIds, _several);
         IsPopupOpen = _button.IsOpen = true;
         if (_fold is null) { _flyout!.ShowAt(_button); return; }
@@ -181,7 +183,7 @@ public sealed class ChoicePicker : UserControl
 
     private ChoiceList CreateList()
     {
-        var list = new ChoiceList(_automationName, _inRow);
+        var list = new ChoiceList(_listName = _automationName, _inRow);
         list.Chosen += Choose;
         list.Dismissed += ClosePopup;
         if (_inRow) return list;
@@ -199,7 +201,7 @@ public sealed class ChoicePicker : UserControl
     {
         if (!IsEnabled || IsPopupOpen || _inRow) return;
         _keyboard = keyboard; _elsewhere = true;
-        _list ??= CreateList();
+        if (_list is null || _listName != _automationName) _list = CreateList();
         _list.Open(_options, _selectedIds, _several);
         IsPopupOpen = true;
         _flyout!.ShowAt(target, options);

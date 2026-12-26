@@ -15,7 +15,8 @@ internal static class OverlayPreferencesStore
             preferences = preferences with
             {
                 Mode = preferences.Mode == OverlayMode.Minimal ? OverlayMode.Minimal : OverlayMode.Overlay,
-                Design = Enum.IsDefined(preferences.Design) ? preferences.Design : OverlayDesign.Classic
+                Design = Enum.IsDefined(preferences.Design) ? preferences.Design : OverlayDesign.Classic,
+                Visibility = Enum.IsDefined(preferences.Visibility) ? preferences.Visibility : OverlayVisibility.DuringActivity
             };
         return preferences?.IsValid == true ? preferences : throw new JsonException(Loc.T("Invalid overlay preferences."));
     }

@@ -16,7 +16,8 @@ public sealed partial class MainWindow
 
     // Null while Escape belongs to the focused app. With Disabled the hook never owns Escape, so a game or
     // any other app gets the press and its release, and a pending Double warning is dropped.
-    private EscapeCancelTarget? EscapeCancelTarget => _closing || _profileRestoreClosing ? null
+    // In the small window Escape closes a list or the window, and Enter chooses.
+    private EscapeCancelTarget? EscapeCancelTarget => _closing || _profileRestoreClosing || FlyoutInFront ? null
         : EscapeCancellation.Target(_dictation.EscapeCancelPreferences.Current,
             _dictationInput?.IsRecordingOrStarting == true ? TypeWhisper.Presentation.EscapeCancelTarget.Recording
             : _dictation.CanCancelProcessing ? TypeWhisper.Presentation.EscapeCancelTarget.Processing : null);
@@ -88,7 +89,7 @@ public sealed partial class MainWindow
 
     private bool EnterSubmitAvailable()
     {
-        if (_closing || _profileRestoreClosing || _dictationInput?.IsRecordingOrStarting != true) return false;
+        if (_closing || _profileRestoreClosing || FlyoutInFront || _dictationInput?.IsRecordingOrStarting != true) return false;
         if (_dictation.CanRequestSubmit) return true;
         // Only Enter during a recording is logged, never which other keys are typed.
         AppDiagnostics.Write("shortcut.enter-passed decision=" + _dictation.SubmitUnavailableReason.ToLowerInvariant());
