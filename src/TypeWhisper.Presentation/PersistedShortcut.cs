@@ -23,6 +23,8 @@ public sealed class PersistedShortcut
     { _path = Path.GetFullPath(path); _backend = backend; _validate = validate; _displayName = displayName; }
     /// <summary>The actually registered shortcuts, not a failed draft.</summary>
     public string Value => _backend.Value;
+    /// <summary>What the file holds, also when it could not be registered.</summary>
+    public string Saved { get; private set; } = "";
     /// <summary>Latest registration or persistence failure.</summary>
     public string? Error { get; private set; }
     /// <summary>Loads bounded settings and registers them without rewriting the file.</summary>
@@ -33,7 +35,7 @@ public sealed class PersistedShortcut
             using var stream = File.OpenRead(_path);
             if (stream.Length > 1024) return Error = Loc.T("{0} could not be loaded. Assign them again in Settings.", _displayName);
             using var reader = new StreamReader(stream);
-            var value = reader.ReadToEnd();
+            var value = Saved = reader.ReadToEnd();
             return Error = Validate(value) ?? _backend.TryChange(value);
         }
         catch (FileNotFoundException) { return null; }
@@ -52,6 +54,7 @@ public sealed class PersistedShortcut
         try
         {
             AtomicFileWriter.WriteAllText(_path, registeredValue);
+            Saved = registeredValue;
             return Error = null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return RollBack(previous); }

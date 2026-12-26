@@ -96,7 +96,7 @@ internal sealed class FlyoutRow : UserControl
     private readonly Action? _copy;
     private Grid? _actions;
     private HandCursorButton? _copyButton;
-    private bool _selected;
+    private bool _selected, _problem;
     // Whether the line is a choice, and whether that is the one the setting stands at.
     private readonly bool? _current;
 
@@ -151,10 +151,18 @@ internal sealed class FlyoutRow : UserControl
     }
 
     /// <summary>Another second line, such as the value a setting has now.</summary>
-    internal void ShowWhere(string where)
+    /// <param name="problem">Whether it says what is wrong. That is in red and may take a second line.</param>
+    internal void ShowWhere(string where, bool problem = false)
     {
-        if (_where.Text == where) return;
+        if (_where.Text == where && _problem == problem) return;
         _where.Text = where;
+        if (_problem != problem)
+        {
+            _problem = problem;
+            _where.Foreground = Look.Brush(problem ? "DangerBrush" : "MutedBrush");
+            _where.TextWrapping = problem ? TextWrapping.Wrap : TextWrapping.NoWrap;
+            _where.MaxLines = problem ? 2 : 0;
+        }
         _where.Visibility = where.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Describe();
     }

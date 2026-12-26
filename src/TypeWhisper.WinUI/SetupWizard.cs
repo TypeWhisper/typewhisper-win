@@ -20,6 +20,7 @@ public sealed partial class SetupWizard : UserControl
     private readonly Dictionary<string, string> _values;
     private readonly Action<string> _exit;
     private readonly Func<string, string?> _commitHotkeys;
+    private readonly Func<ShortcutProblem?> _shortcutProblem;
     private readonly Action _toggleDictation;
     private readonly SetupState _state;
     private readonly List<ChoicePicker> _pickers = [];
@@ -47,12 +48,13 @@ public sealed partial class SetupWizard : UserControl
     private Action? _main, _quiet;
 
     /// <param name="exit">Closes setup and opens the named page.</param>
+    /// <param name="shortcutProblem">Why the saved shortcut does not work, or null.</param>
     /// <param name="toggleDictation">Starts or stops a dictation like the shortcut.</param>
     /// <param name="step">The step to open, or null for the one the user got to.</param>
-    internal SetupWizard(Dictionary<string, string> values, Action<string> exit, Func<string, string?> commitHotkeys,
+    internal SetupWizard(Dictionary<string, string> values, Action<string> exit, Func<string, string?> commitHotkeys, Func<ShortcutProblem?> shortcutProblem,
         LocalDictationSession session, Action toggleDictation, int? step = null)
     {
-        _session = session; _values = values; _exit = exit; _commitHotkeys = commitHotkeys; _toggleDictation = toggleDictation;
+        _session = session; _values = values; _exit = exit; _commitHotkeys = commitHotkeys; _shortcutProblem = shortcutProblem; _toggleDictation = toggleDictation;
         var store = new SetupPreferencesStore(WinUIProfile.DataPath("setup.json"));
         _state = new(store, step);
         _error = store.Error;

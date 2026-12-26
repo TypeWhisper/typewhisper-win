@@ -19,6 +19,8 @@ public enum DictationReadiness
     NoSpeechRecognition,
     /// <summary>No shortcut starts a dictation.</summary>
     NoShortcut,
+    /// <summary>No shortcut starts a dictation, because the saved one could not be used.</summary>
+    ShortcutUnavailable,
     /// <summary>The user paused the dictation shortcuts.</summary>
     Paused,
     /// <summary>Press the shortcut and speak.</summary>
@@ -44,6 +46,8 @@ public readonly record struct DictationFacts
     public bool ModelReady { get; init; }
     /// <summary>A shortcut starts a dictation.</summary>
     public bool HasShortcut { get; init; }
+    /// <summary>A saved shortcut for dictation could not be used, for example because another app has it.</summary>
+    public bool ShortcutRefused { get; init; }
     /// <summary>The user paused the dictation shortcuts.</summary>
     public bool Paused { get; init; }
 
@@ -66,7 +70,7 @@ public readonly record struct DictationFacts
         : MicrophoneBlocked ? DictationReadiness.MicrophoneBlocked
         : !HasMicrophone ? DictationReadiness.NoMicrophone
         : !ModelReady ? DictationReadiness.NoSpeechRecognition
-        : !HasShortcut ? DictationReadiness.NoShortcut
+        : !HasShortcut ? ShortcutRefused ? DictationReadiness.ShortcutUnavailable : DictationReadiness.NoShortcut
         : Paused ? DictationReadiness.Paused
         : DictationReadiness.Ready;
 }

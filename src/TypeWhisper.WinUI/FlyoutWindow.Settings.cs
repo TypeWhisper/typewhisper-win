@@ -42,12 +42,15 @@ internal sealed partial class FlyoutWindow
     private static string ValueOf(SettingSearchEntry entry, FlyoutSetting setting) =>
         setting.Read().Value is { Length: > 0 } value ? value : SettingsWindow.DisplayName(entry.Category);
 
+    private static void ShowValue(FlyoutRow row, SettingSearchEntry entry, FlyoutSetting setting) => row.ShowWhere(ValueOf(entry, setting), setting.Read().Problem);
+
     private FlyoutRow SettingRow(SettingSearchEntry entry)
     {
         void OpenLarge() { Hide(); _services.OpenSetting(entry); }
         if (_services.Setting(entry) is not { } setting)
             return new(entry.Icon, entry.Label, SettingsWindow.DisplayName(entry.Category), OpenLarge, opens: true);
         var row = new FlyoutRow(entry.Icon, entry.Label, ValueOf(entry, setting), setting.ChangesHere ? () => OpenSetting(entry, setting) : OpenLarge, opens: true);
+        ShowValue(row, entry, setting);
         _values.Add((row, entry, setting));
         Load(setting);
         return row;
@@ -114,7 +117,7 @@ internal sealed partial class FlyoutWindow
     internal void RefreshSettings()
     {
         if (!IsOpen) return;
-        foreach (var (row, entry, setting) in _values) row.ShowWhere(ValueOf(entry, setting));
+        foreach (var (row, entry, setting) in _values) ShowValue(row, entry, setting);
         // A choice on its way says so in its line, and the field for a shortcut keeps itself up to date.
         if (_open is not { } open || _recorder is not null || _steps.Choosing) return;
         var view = open.Setting.Read();

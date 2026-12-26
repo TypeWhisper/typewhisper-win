@@ -21,9 +21,13 @@ internal static class ReadinessTexts
         DictationReadiness.NoMicrophone => Loc.T("No microphone"),
         DictationReadiness.NoSpeechRecognition => Loc.T("Speech recognition missing"),
         DictationReadiness.NoShortcut => Loc.T("No shortcut yet"),
+        DictationReadiness.ShortcutUnavailable => Loc.T("Shortcut unavailable"),
         DictationReadiness.Paused => Loc.T("Shortcut paused"),
         _ => Loc.T("Ready to dictate")
     };
+
+    /// <summary>What is missing, for a place with only one line: the title, or the words that name the shortcut.</summary>
+    internal static string Why(ReadinessView view) => view is { State: DictationReadiness.ShortcutUnavailable, Detail.Length: > 0 } ? view.Detail : Title(view.State);
 
     /// <summary>What the overlay says while it waits for a dictation. Ready only when one would start.</summary>
     /// <param name="loadingModel">Whether the app loads a model, which says more than that it gets ready.</param>
@@ -41,6 +45,7 @@ internal static class ReadinessTexts
         DictationReadiness.NoMicrophone => Loc.T("Choose a microphone"),
         DictationReadiness.NoSpeechRecognition => Loc.T("Set up now"),
         DictationReadiness.NoShortcut => Loc.T("Choose a shortcut"),
+        DictationReadiness.ShortcutUnavailable => Loc.T("Choose another"),
         DictationReadiness.Paused => Loc.T("Turn on again"),
         _ => null
     };

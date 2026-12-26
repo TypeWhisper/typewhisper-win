@@ -58,6 +58,7 @@ public sealed class ShortcutRecorder : UserControl
     private readonly HandCursorButton _add;
     private readonly Border _shell;
     private readonly bool _compact;
+    private readonly Func<string, ShortcutProblem?>? _problem;
     private readonly string _label;
     private int _editingIndex = -1;
     private string _candidate = "";
@@ -71,11 +72,12 @@ public sealed class ShortcutRecorder : UserControl
     internal bool IsEditing { get; private set; }
 
     /// <param name="compact">Shows the keys and buttons only, for a place that already names the shortcut.</param>
+    /// <param name="problem">Why the saved shortcut does not work, shown below the keys.</param>
     internal ShortcutRecorder(string key, string label, string defaultValue, Dictionary<string, string> values,
-        Func<IEnumerable<(string Key, string Label, string Value)>> bindings, Func<string, string?>? commit = null, string? moduleSubtitle = null, bool compact = false)
+        Func<IEnumerable<(string Key, string Label, string Value)>> bindings, Func<string, string?>? commit = null, string? moduleSubtitle = null, bool compact = false, Func<string, ShortcutProblem?>? problem = null)
     {
         _key = key; _label = label; _defaultValue = defaultValue; _values = values; _bindings = bindings;
-        _commit = commit; _compact = compact;
+        _commit = commit; _compact = compact; _problem = problem;
         var panel = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         var bindingsRow = new Grid { ColumnSpacing = 8 };
         bindingsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -248,10 +250,17 @@ public sealed class ShortcutRecorder : UserControl
             _shortcuts.Children.Add(row);
         }
         _record.Visibility = Visibility.Collapsed;
-        _hint.Text = ""; _hint.Visibility = Visibility.Collapsed;
+        Hint(Problem?.Reason ?? "", problem: true);
         _shell.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
     }
-    internal void StartEditing() => Begin(Current.Length > 0 ? 0 : -1);
+    private ShortcutProblem? Problem => _problem?.Invoke(_key);
+    private void Hint(string text, bool problem = false)
+    {
+        _hint.Text = text; _hint.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _hint.Foreground = (Brush)Application.Current.Resources[problem ? "DangerBrush" : "MutedBrush"];
+    }
+    // Of several shortcuts, the one that does not work is the one to change.
+    internal void StartEditing() => Begin(Current.Length > 0 ? Math.Max(0, Array.FindIndex(Current, chord => ShortcutRules.Normalize(chord) == Problem?.Chord)) : -1);
 
     private void Begin(int index = -1)
     {
@@ -265,13 +274,12 @@ public sealed class ShortcutRecorder : UserControl
         _downModifiers.Clear();
         _value.Text = Loc.T("Press shortcut…");
         _record.Visibility = Visibility.Visible;
-        _hint.Visibility = Visibility.Visible;
         // The field keeps its colors, and a blue frame shows that it records. Without a card around it, the field has the frame.
         var accent = (Brush)Application.Current.Resources["AccentBrush"];
         if (_compact) _record.BorderBrush = accent; else _shell.BorderBrush = accent;
         _shortcuts.IsHitTestVisible = false;
         foreach (var control in _shortcuts.Children.OfType<Grid>().SelectMany(row => row.Children).OfType<Control>().Concat(_shortcuts.Children.OfType<Control>())) control.IsEnabled = false;
-        _hint.Text = Loc.T("Press keys or click here with the middle or a side mouse button, then choose Use shortcut. Esc cancels; Tab moves to the buttons.");
+        Hint(Loc.T("Press keys or click here with the middle or a side mouse button, then choose Use shortcut. Esc cancels; Tab moves to the buttons."));
         _apply.IsEnabled = false;
         _normalActions.Visibility = Visibility.Collapsed; _editActions.Visibility = Visibility.Visible;
         DispatcherQueue.TryEnqueue(() =>
@@ -298,7 +306,7 @@ public sealed class ShortcutRecorder : UserControl
     {
         if (_commitRefreshQueued) return;
         var conflict = ShortcutRules.Split(value).Select(chord => ShortcutRules.Conflict(chord, _key, _bindings())).FirstOrDefault(error => error is not null);
-        if (conflict is not null) { _hint.Text = conflict; _hint.Visibility = Visibility.Visible; return; }
+        if (conflict is not null) { Hint(conflict); return; }
         var commitError = _commit?.Invoke(value);
         // Main may update _values to the actual native binding even on rollback failure.
         // Rebuild chips only after the current input callback has returned.
@@ -310,7 +318,7 @@ public sealed class ShortcutRecorder : UserControl
             _commitRefreshQueued = false;
             if (!IsLoaded) return;
             if (IsEditing) Cancel(false); else Refresh();
-            if (commitError is not null) { _hint.Text = commitError; _hint.Visibility = Visibility.Visible; }
+            if (commitError is not null) Hint(commitError);
         });
     }
     private void Apply()

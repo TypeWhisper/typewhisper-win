@@ -19,10 +19,13 @@ internal sealed record FlyoutSettingView(string Value, IReadOnlyList<FlyoutChoic
     /// <summary>Whether the choice it stands at could not be saved, so the user can make it again.</summary>
     internal bool Unsaved { get; init; }
 
+    /// <summary>Whether the value says what is wrong, which takes more words than a value.</summary>
+    internal bool Problem { get; init; }
+
     /// <summary>Whether choosing this does something. Otherwise the setting stands there already.</summary>
     internal bool Applies(FlyoutChoice choice) => !choice.Current || Unsaved;
 
-    public bool Equals(FlyoutSettingView? other) => other is not null && Value == other.Value && Note == other.Note && Unsaved == other.Unsaved && Choices.SequenceEqual(other.Choices);
+    public bool Equals(FlyoutSettingView? other) => other is not null && Value == other.Value && Note == other.Note && Unsaved == other.Unsaved && Problem == other.Problem && Choices.SequenceEqual(other.Choices);
     public override int GetHashCode() => HashCode.Combine(Value, Note, Choices.Count);
 
     /// <summary>The same view for a setting the user cannot change: it says why and keeps only the value it has.</summary>
@@ -146,8 +149,10 @@ internal static class FlyoutSettings
     internal static string? AutostartNote(StartupPolicyOutcome outcome) => outcome.State.Error ?? outcome.LockReason ?? outcome.Notice;
 
     /// <summary>The keys of a shortcut, or that it has none.</summary>
-    internal static FlyoutSettingView Shortcut(string value, Func<int, char?>? layout = null) =>
-        new(ShortcutRules.Split(value) is { Length: > 0 } chords ? string.Join(", ", chords.Select(chord => ShortcutKeys.Display(chord, layout))) : Loc.T("Not set"), []);
+    /// <param name="problem">Why the saved keys do not work, or null. That names them too, so it takes their place.</param>
+    internal static FlyoutSettingView Shortcut(string value, Func<int, char?>? layout = null, string? problem = null) => problem is not null
+        ? new(problem, []) { Problem = true }
+        : new(ShortcutRules.Split(value) is { Length: > 0 } chords ? string.Join(", ", chords.Select(chord => ShortcutKeys.Display(chord, layout))) : Loc.T("Not set"), []);
 }
 
 /// <summary>

@@ -53,9 +53,7 @@ public sealed partial class MainWindow
         if (_closing || _profileRestoreClosing) return null;
         var shortcut = new ActionShortcut(this, key, () => { SuppressStartupWhatsNew(); callback(); }, idBase, fileName, displayName, name, ShortcutConflict);
         var error = shortcut.Initialize();
-        ShortcutLoaded(key, error);
-        _settingsValues[key] = shortcut.Value;
-        if (error is not null) ShowActivationNotice(error);
+        if (ShortcutLoaded(key, shortcut.Value, shortcut.Saved, error, shortcut.Taken) is { } problem) ShowActivationNotice(problem.Reason);
         return shortcut;
     }
 
@@ -65,8 +63,7 @@ public sealed partial class MainWindow
         if (_closing || _profileRestoreClosing) return Loc.T("The app is shutting down.");
         if (shortcut is null) return Loc.T("{0} shortcuts are unavailable. Wait for startup to finish or restart.", name);
         var error = shortcut.Save(WorkflowShortcutCatalog.Canonical(value));
-        if (error is null) ShortcutLoaded(shortcut.Key, null);
-        _settingsValues[shortcut.Key] = shortcut.Value;
+        ShortcutChanged(shortcut.Key, shortcut.Value, error);
         return error;
     }
 

@@ -33,11 +33,12 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             var rollback = _dictationHotkey.TryChange(previous);
-            _settingsValues["MainDictationHotkeys"] = _dictationHotkey.Value;
+            _settingsValues["MainDictationHotkeys"] = _shortcutProblems.Shown("MainDictationHotkeys", _dictationHotkey.Value);
             _dictation.Shortcut = string.IsNullOrEmpty(_dictationHotkey.Value) ? Loc.Mark("No shortcut assigned") : _dictationHotkey.Value;
             return rollback ?? Loc.T("Could not save the shortcut: {0}", ex.Message);
         }
         _dictation.Shortcut = string.IsNullOrEmpty(_dictationHotkey.Value) ? Loc.Mark("No shortcut assigned") : _dictationHotkey.Value;
+        ShortcutChanged("MainDictationHotkeys", _dictationHotkey.Value, null);
         return null;
     }
     private LocalDictationSession _dictation => _services.Dictation;
@@ -81,11 +82,11 @@ public sealed partial class MainWindow : Window
                 () => DictationHotkeysPaused, reportError: ReportShortcutError);
             var saved = File.Exists(DictationHotkeyPath) ? File.ReadAllText(DictationHotkeyPath) : LocalDictationSession.DefaultShortcut;
             var error = _dictationHotkey.TryChange(saved);
-            _settingsValues["MainDictationHotkeys"] = _dictationHotkey.Value;
+            var mainProblem = ShortcutLoaded("MainDictationHotkeys", _dictationHotkey.Value, saved, error, _dictationHotkey.Taken);
             _dictation.Shortcut = string.IsNullOrEmpty(_dictationHotkey.Value) ? Loc.Mark("No shortcut assigned") : _dictationHotkey.Value;
             // A shortcut taken by another app must not block the session, API, licensing or the
             // other shortcuts; the user can assign a different chord in Settings without restarting.
-            var hotkeyError = error is null ? null : Loc.T("{0} Assign a different dictation shortcut in Settings.", error);
+            var hotkeyError = mainProblem is null ? null : Loc.T("{0} Assign a different dictation shortcut in Settings.", mainProblem.Reason);
             if (hotkeyError is not null) DictationChanged?.Invoke(hotkeyError, false);
             string? cancelError;
             try
@@ -96,14 +97,14 @@ public sealed partial class MainWindow : Window
                     if (CanCancelProcessing && !ShortcutRecorder.AnyEditing) RequestProcessingCancellation();
                 }, 0x7500, "cancel-processing-hotkeys.txt", Loc.T("Cancel shortcuts"), Loc.T("cancel"), ShortcutConflict);
                 cancelError = _cancelProcessingShortcut.Initialize();
-                ShortcutLoaded(_cancelProcessingShortcut.Key, cancelError);
+                cancelError = ShortcutLoaded(_cancelProcessingShortcut.Key, _cancelProcessingShortcut.Value, _cancelProcessingShortcut.Saved, cancelError, _cancelProcessingShortcut.Taken)?.Reason;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 AppDiagnostics.Write("shortcut.cancel.register-failed", ex);
                 cancelError = Loc.T("Cancel shortcuts are unavailable. Dictation can still be used; assign cancellation again in Settings.");
             }
-            _settingsValues["CancelProcessingHotkeys"] = _cancelProcessingShortcut?.Value ?? "";
+            _settingsValues["CancelProcessingHotkeys"] = _shortcutProblems.Shown("CancelProcessingHotkeys", _cancelProcessingShortcut?.Value ?? "");
             // Policy that appears or changes while running is applied without a restart: license key, updates, startup.
             // Registered before the fallible startup below so a failed dictation start does not leave changes unhandled.
             WinUIManagedPolicy.Changed += _ => DispatcherQueue.TryEnqueue(ApplyManagedPolicyChange);
@@ -643,8 +644,9 @@ public sealed partial class MainWindow : Window
             _settingsWindow.WhenActivated((_, args) => { if (args.WindowActivationState != WindowActivationState.Deactivated) LookForMicrophone(); });
             _settingsWindow.SetLiveTranscriptionAvailability(_dictation.SupportsLiveTranscription);
             _settingsWindow.CommitShortcut = (key, value) => { var error = ChangeGlobalShortcut(key, value); QueueNavigationStatus(); return error; };
+            _settingsWindow.ShortcutProblem = _shortcutProblems.Of;
             _settingsWindow.CreateSetupWizard = (exit, step) => new SetupWizard(_settingsValues, exit,
-                value => _closing || _profileRestoreClosing ? Loc.T("The app is shutting down.") : ChangeDictationHotkeys(value),
+                value => _closing || _profileRestoreClosing ? Loc.T("The app is shutting down.") : ChangeDictationHotkeys(value), () => _shortcutProblems.Of("MainDictationHotkeys"),
                 _dictation, () => _ = _dictationInput?.SubmitAsync(TypeWhisper.Presentation.DictationInputAction.Toggle), step);
             var dictationSettings = new LiveDictationSettings(_dictation, _httpApi);
             DictationRecoveryView? recoveryView = null;
@@ -661,8 +663,8 @@ public sealed partial class MainWindow : Window
                     account.OpenWhatsNew = OpenWhatsNew;
                     account.OpenPremium = () => _settingsWindow?.ShowCategory("Premium");
                 }
-                if (category == "Shortcuts" && _shortcutErrors.Count > 0)
-                    content.Children.Insert(0, Look.Text(string.Join("\n", _shortcutErrors.Values), "DangerBrush"));
+                if (category == "Shortcuts" && _shortcutProblems.Others.Count > 0)
+                    content.Children.Insert(0, Look.Text(string.Join("\n", _shortcutProblems.Others), "DangerBrush"));
                 if (category == "Files & recovery")
                 {
                     content.Children.Clear(); pickers.Clear();

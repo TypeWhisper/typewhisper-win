@@ -51,11 +51,11 @@ internal sealed class DictationButton : UserControl
         _button.Opacity = waiting && !Look.HighContrast ? 0.55 : 1;
         var name = recording ? Loc.T("Stop") : Loc.T("Start dictation");
         var shortcut = view.Shortcut.Length == 0 ? "" : ShortcutKeys.Display(view.Shortcut, ShortcutKeys.LayoutCharacter);
-        var detail = waiting ? ReadinessTexts.Title(view.State) : shortcut;
+        var detail = waiting ? ReadinessTexts.Why(view) : shortcut;
         AutomationProperties.SetName(_button, name);
         AutomationProperties.SetHelpText(_button, detail);
         ToolTipService.SetToolTip(_button, detail.Length == 0 ? name : name + "\n" + detail);
-        _spoken.Text = ReadinessTexts.Title(view.State);
+        _spoken.Text = ReadinessTexts.Why(view);
         if (moved && IsLoaded) Look.Announce(_spoken);
     }
 }

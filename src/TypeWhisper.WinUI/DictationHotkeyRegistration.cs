@@ -331,8 +331,12 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
     private static IEnumerable<int> HeldKeys() => Enumerable.Range(8, 247)
         .Where(key => key is not (0x10 or 0x11 or 0x12) && (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0);
 
+    /// <summary>The shortcut another app has, when that made the last change fail.</summary>
+    internal string? Taken { get; private set; }
+
     public string? TryChange(string value)
     {
+        Taken = null;
         var chords = ShortcutRules.Split(value).Select(ShortcutRules.Normalize).Distinct().ToArray();
         foreach (var chord in chords)
             if (ShortcutRules.Validate(chord, true) is string error) return error;
@@ -350,6 +354,7 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
         var registrationError = _regular.TryChange(string.Join(",", chords.Where(c => !ShortcutRules.NeedsKeyboardHook(c))));
         if (registrationError is not null)
         {
+            Taken = _regular.Taken;
             if (hookAdded) StopMouse();
             UpdateHook();
             return registrationError;

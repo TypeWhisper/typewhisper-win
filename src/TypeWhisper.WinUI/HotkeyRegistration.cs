@@ -29,6 +29,8 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
     private bool _mouseHooked;
 
     public string Value => string.Join(",", _bindings.Keys);
+    /// <summary>The shortcut Windows refused in the last change, because another app has it, or null.</summary>
+    internal string? Taken { get; private set; }
 
     internal HotkeyRegistration(Microsoft.UI.Xaml.Window window, Action callback, int idBase)
         : this(window, (_, stale) => { if (!stale) callback(); }, idBase) { }
@@ -50,6 +52,7 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
 
     public string? TryChange(string value)
     {
+        Taken = null;
         var requested = ShortcutRules.Split(value).Select(ShortcutRules.Normalize).Distinct().ToArray();
         var added = new Dictionary<string, int>();
         foreach (var chord in requested.Where(chord => !_bindings.ContainsKey(chord)))
@@ -66,6 +69,7 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
             if (!RegisterHotKey(_hwnd, newId, Modifiers(parts) | ModNoRepeat, (uint)vk))
             {
                 Unregister(added.Values);
+                Taken = chord;
                 return Loc.T("{0} is unavailable or already used by another app. Your previous shortcuts are unchanged.", ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter));
             }
             added.Add(chord, newId);

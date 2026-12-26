@@ -17,6 +17,16 @@ public sealed class DictationReadinessTests
     }
 
     [Fact]
+    public void ARefusedShortcutOnlyCountsWhileNoOtherOneWorks()
+    {
+        var refused = Working with { HasShortcut = false, ShortcutRefused = true };
+        Assert.Equal(DictationReadiness.ShortcutUnavailable, refused.Readiness);
+        Assert.Equal(DictationReadiness.Ready, (refused with { HasShortcut = true }).Readiness);
+        Assert.Equal(DictationReadiness.NoShortcut, (refused with { ShortcutRefused = false }).Readiness);
+        Assert.Equal(DictationReadiness.NoMicrophone, (refused with { HasMicrophone = false }).Readiness);
+    }
+
+    [Fact]
     public void MissingStepsShowOneAfterTheOther()
     {
         var facts = new DictationFacts { MicrophoneBlocked = true };
