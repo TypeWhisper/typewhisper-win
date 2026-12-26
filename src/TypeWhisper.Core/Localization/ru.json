@@ -3576,5 +3576,6 @@
   "Plugins not loaded yet": "Плагины ещё не загружены",
   "You can load the list of plugins yourself.": "Список плагинов можно загрузить вручную.",
   "Load plugins": "Загрузить плагины",
-  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "Автоматические проверки через интернет отключены вашей организацией, поэтому эти плагины не установлены: {0}. Их настройки и модели сохранены; установите их в разделе «Плагины»."
+  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "Автоматические проверки через интернет отключены вашей организацией, поэтому эти плагины не установлены: {0}. Их настройки и модели сохранены; установите их в разделе «Плагины».",
+  "TypeWhisper could not check this license with the licensing service. The license stays as it is. Try again later.": "TypeWhisper не смог проверить эту лицензию в службе лицензий. Лицензия остаётся без изменений. Повторите попытку позже."
 }

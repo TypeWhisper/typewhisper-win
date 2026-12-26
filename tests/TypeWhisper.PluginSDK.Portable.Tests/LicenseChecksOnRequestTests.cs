@@ -94,6 +94,49 @@ public sealed class LicenseChecksOnRequestTests : IDisposable
         Assert.NotNull(service.CommercialRefreshError);
     }
 
+    [Theory]
+    [InlineData("ORG-1")]
+    // The policy cannot be read just now, so the page asks for the stored license itself.
+    [InlineData(null)]
+    public async Task TheManagedKeyIsNeverShownWhenTheServerSendsItBack(string? readableKey)
+    {
+        var service = await StartAsync("ORG-1");
+        _licensing.Validation = Answer.ErrorWithTheKey;
+
+        if (readableKey is null) await service.RefreshCommercialLicenseAsync();
+        else await service.ReconcileManagedLicenseAsync(readableKey, requested: true);
+
+        Assert.True(service.HasCommercialLicense);
+        Assert.NotNull(service.CommercialRefreshError);
+        Assert.DoesNotContain("ORG-1", service.CommercialRefreshError, StringComparison.Ordinal);
+        Assert.Contains("stays as it is", service.CommercialRefreshError, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AKeyOfTheUserStillShowsTheReasonFromTheServer()
+    {
+        var service = Create();
+        await service.ActivateAnyLicenseKeyAsync("COM-1");
+        _licensing.Validation = Answer.ServerError;
+
+        await service.RefreshCommercialLicenseAsync();
+
+        Assert.Equal("unavailable", service.CommercialRefreshError);
+    }
+
+    [Fact]
+    public async Task ARequestedCheckThatEndsTheManagedLicenseDoesNotSayThatItStays()
+    {
+        var service = await StartAsync("ORG-1");
+        _licensing.Validation = Answer.UnknownBenefit;
+
+        await service.ReconcileManagedLicenseAsync("ORG-1", requested: true);
+
+        Assert.Equal(LicenseStatus.Expired, service.CommercialStatus);
+        Assert.NotNull(service.CommercialRefreshError);
+        Assert.DoesNotContain("stays as it is", service.CommercialRefreshError, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ARequestedCheckAppliesARevokedAndLaterAValidAnswer()
     {
@@ -211,6 +254,27 @@ public sealed class LicenseChecksOnRequestTests : IDisposable
         Assert.Equal(LicenseStatus.Expired, service.SupporterStatus);
     }
 
+    [Theory]
+    [InlineData("COM-1", false)]
+    [InlineData("SUP-1", false)]
+    [InlineData("ORG-1", true)]
+    public async Task ALicenseActivatedAfterAStartWithoutOneAlsoGetsTheFullAllowance(string key, bool managed)
+    {
+        var service = await StartAsync(null);
+        if (managed) await service.ReconcileManagedLicenseAsync(key);
+        else await service.ActivateAnyLicenseKeyAsync(key);
+        Age(service, days: 400);
+        _licensing.Validation = Answer.NoNetwork;
+        _automatic = true;
+
+        service = await StartAsync(managed ? key : null);
+
+        Assert.True(service.HasCommercialLicense || service.HasSupporterLicense);
+        ResumedDaysAgo(service, 31);
+        service = await StartAsync(managed ? key : null);
+        Assert.False(service.HasCommercialLicense || service.HasSupporterLicense);
+    }
+
     [Fact]
     public async Task AllowingChecksAgainAsksNothingUntilTheNextStart()
     {
@@ -274,7 +338,7 @@ public sealed class LicenseChecksOnRequestTests : IDisposable
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
-    public enum Answer { Granted, Revoked, NoNetwork, ServerError, WrongVersion, NoStatus, NotJson }
+    public enum Answer { Granted, Revoked, UnknownBenefit, NoNetwork, ServerError, ErrorWithTheKey, WrongVersion, NoStatus, NotJson }
 
     private sealed class FakeLicensing : HttpMessageHandler
     {
@@ -315,6 +379,8 @@ public sealed class LicenseChecksOnRequestTests : IDisposable
                 Answer.Granted => Json(HttpStatusCode.OK, $$"""{"status":"granted","benefit_id":"{{benefit}}"}"""),
                 Answer.Revoked => Json(HttpStatusCode.OK, $$"""{"status":"revoked","benefit_id":"{{benefit}}"}"""),
                 Answer.ServerError => Json(HttpStatusCode.InternalServerError, """{"detail":"unavailable"}"""),
+                Answer.UnknownBenefit => Json(HttpStatusCode.OK, """{"status":"granted","benefit_id":"other"}"""),
+                Answer.ErrorWithTheKey => Json(HttpStatusCode.UnprocessableEntity, $$"""{"detail":"Unknown key {{key}}"}"""),
                 Answer.WrongVersion => Json(HttpStatusCode.NotFound, "{}"),
                 Answer.NoStatus => Json(HttpStatusCode.OK, "{}"),
                 Answer.NotJson => Json(HttpStatusCode.OK, "<html></html>"),

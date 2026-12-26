@@ -3576,5 +3576,6 @@
   "Plugins not loaded yet": "プラグインはまだ読み込まれていません",
   "You can load the list of plugins yourself.": "プラグインの一覧は自分で読み込めます。",
   "Load plugins": "プラグインを読み込む",
-  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "自動オンライン確認が組織によって無効化されているため、次のプラグインはインストールされませんでした: {0}。設定とモデルは保持されています。「プラグイン」でインストールしてください。"
+  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "自動オンライン確認が組織によって無効化されているため、次のプラグインはインストールされませんでした: {0}。設定とモデルは保持されています。「プラグイン」でインストールしてください。",
+  "TypeWhisper could not check this license with the licensing service. The license stays as it is. Try again later.": "TypeWhisper はライセンスサービスでこのライセンスを確認できませんでした。ライセンスは変更されていません。後でもう一度お試しください。"
 }

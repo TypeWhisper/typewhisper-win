@@ -402,6 +402,7 @@ public sealed class LicenseService
 
         IsCommercialRefreshing = true;
         CommercialRefreshError = null;
+        var status = CommercialStatus;
 
         try
         {
@@ -413,7 +414,11 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
-            CommercialRefreshError = ex.Message;
+            // The answer of the server can contain the key, which must not be shown when it belongs to the organization.
+            // Only messages of this app come with a changed license.
+            CommercialRefreshError = IsLicenseManaged && CommercialStatus == status
+                ? global::TypeWhisper.Core.Loc.T("TypeWhisper could not check this license with the licensing service. The license stays as it is. Try again later.")
+                : ex.Message;
         }
         finally
         {
@@ -783,6 +788,8 @@ public sealed class LicenseService
 
             var entitlement = ClassifyGrantedValidation(validation);
             EnsureExpectedEntitlement(entitlement, expectedEntitlement);
+            // The first license of this device was activated after the start, which had nothing to remember this for.
+            TrackAutomaticChecks();
             ApplyActivatedEntitlement(entitlement, key, activationId);
             PersistStore();
             NotifyStateChanged();
