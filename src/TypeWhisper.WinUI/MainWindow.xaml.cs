@@ -13,33 +13,34 @@ public sealed partial class MainWindow : Window
     private readonly ApplicationServices _services;
     private WinUIHttpApi _httpApi => _services.HttpApi;
     private DictationHotkeyRegistration? _dictationHotkey;
+    private TypeWhisper.Presentation.SavedShortcuts? _mainShortcuts;
     private TypeWhisper.Presentation.DictationInputCoordinator? _dictationInput;
     private Action? _observeInputMode;
     private static string DictationHotkeyPath => WinUIProfile.DataPath("dictation-hotkeys.txt");
     private string? ChangeDictationHotkeys(string value)
     {
         if (_closing || _profileRestoreClosing) return Loc.T("The app is shutting down.");
-        if (_dictationHotkey is null) return Loc.T("Dictation hotkeys are unavailable. Restart the app.");
+        if (_dictationHotkey is null || _mainShortcuts is not { } shortcuts) return Loc.T("Dictation hotkeys are unavailable. Restart the app.");
         if (ShortcutConflict(TypeWhisper.Presentation.GlobalShortcuts.MainDictation, value) is { } conflict) return conflict;
         if (_dictation.IsRecording) return Loc.T("Finish the recording before changing its shortcut.");
-        var previous = _dictationHotkey.Value;
-        var error = _dictationHotkey.TryChange(value);
+        value = WorkflowShortcutCatalog.Canonical(value);
+        var previous = shortcuts.Registered;
+        // Choosing the same keys again asks for those that do not work. The file has them already.
+        var again = shortcuts.Refused.Count > 0 && ShortcutRules.Split(value).ToHashSet().SetEquals(ShortcutRules.Split(shortcuts.Value));
+        var error = again ? shortcuts.Retry() : shortcuts.TryChange(value);
         UpdateDictationHooks();
-        if (error is not null) return error;
-        try
-        {
-            AtomicFileWriter.WriteAllText(DictationHotkeyPath, _dictationHotkey.Value);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            var rollback = _dictationHotkey.TryChange(previous);
-            _settingsValues["MainDictationHotkeys"] = _shortcutProblems.Shown("MainDictationHotkeys", _dictationHotkey.Value);
-            _dictation.Shortcut = string.IsNullOrEmpty(_dictationHotkey.Value) ? Loc.Mark("No shortcut assigned") : _dictationHotkey.Value;
-            return rollback ?? Loc.T("Could not save the shortcut: {0}", ex.Message);
-        }
+        if (error is null && !again)
+            try
+            {
+                AtomicFileWriter.WriteAllText(DictationHotkeyPath, shortcuts.Value);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                error = shortcuts.RollBack(previous) ?? Loc.T("Could not save the shortcut: {0}", ex.Message);
+            }
         _dictation.Shortcut = string.IsNullOrEmpty(_dictationHotkey.Value) ? Loc.Mark("No shortcut assigned") : _dictationHotkey.Value;
-        ShortcutChanged("MainDictationHotkeys", _dictationHotkey.Value, null);
-        return null;
+        ShortcutChanged("MainDictationHotkeys", _dictationHotkey.Value, shortcuts.Value, shortcuts.Refused, error);
+        return error;
     }
     private LocalDictationSession _dictation => _services.Dictation;
     private OverlayWindow? _liveOverlay;
@@ -80,9 +81,10 @@ public sealed partial class MainWindow : Window
             _dictation.Changed += _observeInputMode;
             _dictationHotkey = new DictationHotkeyRegistration(this, DispatchRecordingShortcut, () => _dictationInput.IsRecordingOrStarting, () => _dictation.RecordingModePreferences.Current,
                 () => DictationHotkeysPaused, reportError: ReportShortcutError);
+            _mainShortcuts = new(_dictationHotkey);
             var saved = File.Exists(DictationHotkeyPath) ? File.ReadAllText(DictationHotkeyPath) : LocalDictationSession.DefaultShortcut;
-            var error = _dictationHotkey.TryChange(saved);
-            var mainProblem = ShortcutLoaded("MainDictationHotkeys", _dictationHotkey.Value, saved, error, _dictationHotkey.Taken);
+            _mainShortcuts.Load(WorkflowShortcutCatalog.Canonical(saved));
+            var mainProblem = ShortcutLoaded("MainDictationHotkeys", _dictationHotkey.Value, saved, _mainShortcuts.Refused, null);
             _dictation.Shortcut = string.IsNullOrEmpty(_dictationHotkey.Value) ? Loc.Mark("No shortcut assigned") : _dictationHotkey.Value;
             // A shortcut taken by another app must not block the session, API, licensing or the
             // other shortcuts; the user can assign a different chord in Settings without restarting.
@@ -97,7 +99,7 @@ public sealed partial class MainWindow : Window
                     if (CanCancelProcessing && !ShortcutRecorder.AnyEditing) RequestProcessingCancellation();
                 }, 0x7500, "cancel-processing-hotkeys.txt", Loc.T("Cancel shortcuts"), Loc.T("cancel"), ShortcutConflict);
                 cancelError = _cancelProcessingShortcut.Initialize();
-                cancelError = ShortcutLoaded(_cancelProcessingShortcut.Key, _cancelProcessingShortcut.Value, _cancelProcessingShortcut.Saved, cancelError, _cancelProcessingShortcut.Taken)?.Reason;
+                cancelError = ShortcutLoaded(_cancelProcessingShortcut.Key, _cancelProcessingShortcut.Value, _cancelProcessingShortcut.Saved, _cancelProcessingShortcut.Refused, cancelError)?.Reason;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
@@ -447,7 +449,7 @@ public sealed partial class MainWindow : Window
         {
             _lexicon?.RefreshApiData();
             WorkflowsView.RefreshApiData();
-            if (_workflowShortcuts?.Initialize() is { } error) ShowNotice(new AppNotice(error));
+            LoadWorkflowShortcuts();
         };
         // Also for a sync started from Sync & backup while the app starts.
         WinUICloudSync.DataChanged += () => _lexicon?.RefreshApiData();

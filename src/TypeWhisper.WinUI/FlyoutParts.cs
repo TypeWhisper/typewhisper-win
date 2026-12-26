@@ -161,7 +161,7 @@ internal sealed class FlyoutRow : UserControl
             _problem = problem;
             _where.Foreground = Look.Brush(problem ? "DangerBrush" : "MutedBrush");
             _where.TextWrapping = problem ? TextWrapping.Wrap : TextWrapping.NoWrap;
-            _where.MaxLines = problem ? 2 : 0;
+            _where.MaxLines = problem ? 3 : 0;
         }
         _where.Visibility = where.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         Describe();

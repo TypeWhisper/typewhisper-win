@@ -3568,5 +3568,6 @@
   "command line console": "командная строка консоль",
   "Shortcut unavailable": "Горячая клавиша недоступна",
   "{0} is used by another app.": "{0} уже использует другое приложение.",
-  "Choose another": "Выбрать другую"
+  "Choose another": "Выбрать другую",
+  "Used by other apps: {0}.": "Используются другими приложениями: {0}."
 }

@@ -458,6 +458,7 @@ public sealed partial class WorkflowsView : UserControl
             RequireUnchangedApiWorkflow(workflow);
             var updated = WorkflowDraft.FromStored(Shortcuts is { } shortcuts
                 ? shortcuts.SetEnabled(workflow.Id, enabled) : _store.SetEnabled(workflow.Id, enabled));
+            ShowShortcutProblems();
             Replace(workflow, updated, row => (row.ContentTemplateRoot as Grid)?.Children.OfType<ToggleSwitch>().FirstOrDefault());
             WorkflowSummary.Text = updated.IsEnabled ? Loc.T("Workflow enabled") : Loc.T("Workflow disabled");
         }
@@ -620,7 +621,7 @@ public sealed partial class WorkflowsView : UserControl
                 _shortcutDraft["WorkflowSelectedTextHotkeys"] = WorkflowShortcutCatalog.Canonical(value);
                 DispatcherQueue.TryEnqueue(UpdateConfigurationState);
                 return null;
-            }));
+            }, problem: _ => Shortcuts?.ProblemOf(_opened?.Id ?? "", DraftHotkeys)));
         ConfigWebsiteDomains.Text = _opened.WebsiteDomains;
         ConfigContextMode.SetOptions([new("All", Loc.T("Match all"), Loc.T("App AND website")), new("Any", Loc.T("Match any"), Loc.T("App OR website"))], _opened.ContextMatchMode.ToString());
         ConfigPriority.Text = _opened.Priority.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -818,6 +819,7 @@ public sealed partial class WorkflowsView : UserControl
             RequireUnchangedApiWorkflow(workflow);
             if (Shortcuts is { } shortcuts) shortcuts.Delete(workflow.Id);
             else _store.Delete(workflow.Id, allowAutomatic: true);
+            ShowShortcutProblems();
             _workflows.RemoveAll(w => w.Id == workflow.Id);
             _drafts.Remove(workflow.Id);
             if (_opened?.Id == workflow.Id) _opened = null;

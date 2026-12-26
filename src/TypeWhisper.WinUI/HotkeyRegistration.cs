@@ -30,7 +30,7 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
 
     public string Value => string.Join(",", _bindings.Keys);
     /// <summary>The shortcut Windows refused in the last change, because another app has it, or null.</summary>
-    internal string? Taken { get; private set; }
+    public string? Taken { get; private set; }
 
     internal HotkeyRegistration(Microsoft.UI.Xaml.Window window, Action callback, int idBase)
         : this(window, (_, stale) => { if (!stale) callback(); }, idBase) { }

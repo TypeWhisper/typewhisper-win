@@ -106,6 +106,7 @@
                                 <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                     <TextBlock x:Name="RowSentence" FontSize="16" LineHeight="24" TextWrapping="Wrap" />
                                     <TextBlock Text="{x:Bind Title}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="RowProblem" FontSize="12" Foreground="{ThemeResource DangerBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" Tag="{x:Bind}" IsOn="{x:Bind IsEnabled}" Loaded="RowToggle_Loaded" Toggled="RowToggle_Toggled" VerticalAlignment="Top" Margin="0,-3,0,0" />
                                 <StackPanel x:Name="RowDetail" Grid.Row="1" Grid.Column="1" Spacing="16" Margin="0,16,0,4" Visibility="Collapsed" />

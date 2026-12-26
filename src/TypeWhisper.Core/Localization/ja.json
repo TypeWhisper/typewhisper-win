@@ -3568,5 +3568,6 @@
   "command line console": "コマンドライン コンソール",
   "Shortcut unavailable": "ショートカットを使用できません",
   "{0} is used by another app.": "{0} は別のアプリが使用しています。",
-  "Choose another": "別のものを選択"
+  "Choose another": "別のものを選択",
+  "Used by other apps: {0}.": "別のアプリが使用中: {0}。"
 }

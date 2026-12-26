@@ -3568,5 +3568,6 @@
   "command line console": "命令行 控制台",
   "Shortcut unavailable": "快捷键不可用",
   "{0} is used by another app.": "{0} 已被其他应用占用。",
-  "Choose another": "选择其他"
+  "Choose another": "选择其他",
+  "Used by other apps: {0}.": "已被其他应用占用：{0}。"
 }
