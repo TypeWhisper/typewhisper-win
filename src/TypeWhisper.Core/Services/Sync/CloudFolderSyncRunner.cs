@@ -44,15 +44,20 @@ public sealed class CloudFolderSyncRunner(PersistedCloudFolderSync folder, Persi
 
     /// <summary>
     /// Changes the folder or turns sync on or off. Pending changes still go to the previous folder first, but never for
-    /// longer than <paramref name="limit"/>. If that fails, the folder changes anyway. Whatever still runs then writes
+    /// longer than <see cref="ChangeLimit"/>. If that fails, the folder changes anyway. Whatever still runs then writes
     /// nothing more, neither to the previous folder nor to the progress in the new one.
     /// </summary>
     /// <param name="newFolder">The new folder. The one that is chosen already keeps its progress.</param>
     /// <param name="enabled">Whether sync is on afterwards.</param>
-    /// <param name="limit">The time for the previous folder; <see cref="ChangeLimit"/> by default.</param>
     /// <returns>False if the previous folder may not have the latest changes.</returns>
     /// <exception cref="OperationCanceledException">The app closed first. The previous folder stays chosen.</exception>
-    public async Task<bool> ChangeFolderAsync(string? newFolder, bool enabled, TimeSpan? limit = null)
+    public async Task<bool> ChangeFolderAsync(string? newFolder, bool enabled)
+    {
+        using var limit = new CancellationTokenSource(ChangeLimit);
+        return await ChangeFolderAsync(newFolder, enabled, limit.Token);
+    }
+
+    internal async Task<bool> ChangeFolderAsync(string? newFolder, bool enabled, CancellationToken limit)
     {
         newFolder = folder.Check(newFolder, enabled);
         var isAnother = folder.IsAnotherFolder(newFolder);
@@ -61,8 +66,7 @@ public sealed class CloudFolderSyncRunner(PersistedCloudFolderSync folder, Persi
         IsChangingFolder = true;
         try
         {
-            using var time = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-            time.CancelAfter(limit ?? ChangeLimit);
+            using var time = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token, limit);
             await EndRunningPassAsync(time.Token);
             var sent = !isAnother || await SendPendingAsync(time.Token);
             _lifetime.Token.ThrowIfCancellationRequested();

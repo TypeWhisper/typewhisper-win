@@ -3,11 +3,9 @@ using Xunit;
 
 namespace TypeWhisper.Core.Tests.Services;
 
-// What happens to the previous folder before and after the change.
-public sealed partial class CloudFolderChangeTests
+/// <summary>What the previous folder gets before a change, and that it never holds the change up.</summary>
+public sealed class PreviousSyncFolderTests : SyncFolderTestBase
 {
-    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(300);
-
     [Fact]
     public async Task PendingChangesGoToThePreviousFolderFirst()
     {
@@ -105,9 +103,14 @@ public sealed partial class CloudFolderChangeTests
         one.Words = ["shared", "pending"];
         using var folder = new SilentFolder(A, where, writing);
 
+        using var time = new CancellationTokenSource();
         var running = passRunsAlready ? one.Runner.SyncAsync() : Task.CompletedTask;
         if (passRunsAlready) await folder.Silent;
-        Assert.False(await one.Runner.ChangeFolderAsync(B, enabled: true, Short));
+        var change = one.Runner.ChangeFolderAsync(B, enabled: true, time.Token);
+        await folder.Silent;
+        Assert.False(change.IsCompleted);
+        time.Cancel();
+        Assert.False(await change);
         await running;
         Assert.Equal(B, one.Folder.Preferences.Folder);
         var before = Contents(A);
@@ -138,7 +141,7 @@ public sealed partial class CloudFolderChangeTests
         one.Dictate("pending", 1);
         using var folder = new SilentFolder(A, "\"content\"", writing: true);
 
-        var change = one.Runner.ChangeFolderAsync(B, enabled: true, TimeSpan.FromMinutes(5));
+        var change = one.Runner.ChangeFolderAsync(B, enabled: true, CancellationToken.None);
         await folder.Silent;
         await one.Runner.StopAsync();
 
@@ -160,11 +163,13 @@ public sealed partial class CloudFolderChangeTests
         one.Dictate("pending", 1);
         using var folder = new SilentFolder(A, "\"content\"", writing: true);
 
-        var change = one.Runner.ChangeFolderAsync(B, enabled: true, Short);
+        using var time = new CancellationTokenSource();
+        var change = one.Runner.ChangeFolderAsync(B, enabled: true, time.Token);
         await folder.Silent;
         Assert.True(one.Runner.IsChangingFolder);
         Assert.False(one.Runner.CanStart);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => one.Runner.ChangeFolderAsync(Path.Join(_root, "profiles"), enabled: true));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => one.Runner.ChangeFolderAsync(Path.Join(Root, "profiles"), enabled: true));
+        time.Cancel();
         Assert.False(await change);
 
         Assert.True(one.Runner.CanStart);
@@ -194,7 +199,7 @@ public sealed partial class CloudFolderChangeTests
     {
         var one = await StartAsync("one", A);
         one.Dictate("pending", 1);
-        await Assert.ThrowsAsync<IOException>(() => one.Runner.ChangeFolderAsync(Path.Join(_root, "missing"), enabled: true));
+        await Assert.ThrowsAsync<IOException>(() => one.Runner.ChangeFolderAsync(Path.Join(Root, "missing"), enabled: true));
         await Assert.ThrowsAsync<InvalidOperationException>(() => one.Runner.ChangeFolderAsync(Path.GetDirectoryName(one.PreferencesPath), enabled: true));
 
         Assert.Equal(A, one.Folder.Preferences.Folder);
