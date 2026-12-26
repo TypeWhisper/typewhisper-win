@@ -568,7 +568,7 @@ public sealed class TranscriptionWorkerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task APolicyThatRefusesDownloadsStopsTheOneInARunningWorkerAndTheTranscriptionFinishes()
+    public async Task AGraphicsCardIsSetUpBesideTheRunningWorkerAndStopsAndStartsWithThePolicy()
     {
         var bundles = Path.Combine(_root, "bundles");
         WritePackage(Path.Combine(bundles, PluginId), typeof(WorkerProbePlugin));
@@ -584,15 +584,33 @@ public sealed class TranscriptionWorkerTests : IAsyncLifetime
             { TranscriptionIsolation = isolation };
         Assert.Null(await registry.SetEnabledAsync(PluginId, true));
         host.SetSetting("MissingFor", "NvidiaCuda");
-        var transcription = registry.UseTranscriptionAsync(Assert.Single(registry.TranscriptionProviders).SelectionId, async (engine, ct) =>
+        host.SetSetting("NoGpu", true);
+        Task<Dictionary<string, string>> Transcribe() => registry.UseTranscriptionAsync(Assert.Single(registry.TranscriptionProviders).SelectionId, async (engine, ct) =>
         {
             engine.SetAccelerationPreference(TranscriptionAccelerationPreference.NvidiaCuda);
             return Fields(await ((IPcmTranscriptionEnginePlugin)engine).TranscribePcmAsync(new float[] { 0 }, null, false, ct));
         });
+        var limit = TimeSpan.FromSeconds(30);
+        var first = await Transcribe().WaitAsync(limit);
+        Assert.Equal("Auto", first["accel"]);
         await ManualTimeProvider.WaitUntilAsync(() => { lock (_logs) return _logs.Contains("downloading for NvidiaCuda"); });
+        Assert.Equal("In use: CPU · TypeWhisper is setting up the graphics card in the background.", registry.DeviceInsteadOfChosen(PluginId));
+        // The download never ends, and dictations do not notice.
+        Assert.Equal((first["pid"], "Auto"), ((await Transcribe().WaitAsync(limit))["pid"], first["accel"]));
+
         rule = 0;
         await registry.ReapplyPolicyAsync();
-        Assert.Equal("Auto", (await transcription.WaitAsync(TimeSpan.FromSeconds(30)))["accel"]);
+        await ManualTimeProvider.WaitUntilAsync(() => registry.DeviceInsteadOfChosen(PluginId)?.EndsWith(DownloadRule.Off, StringComparison.Ordinal) == true);
+        Assert.Equal(first["pid"], (await Transcribe().WaitAsync(limit))["pid"]);
+
+        rule = null;
+        host.SetSetting("MissingFor", "");
+        await registry.ReapplyPolicyAsync();
+        await ManualTimeProvider.WaitUntilAsync(() => registry.IsolatedAccelerationStatus(PluginId)?.ActiveBackend == TranscriptionAccelerationBackend.NvidiaCuda);
+        Assert.Null(registry.DeviceInsteadOfChosen(PluginId));
+        var last = await Transcribe().WaitAsync(limit);
+        Assert.Equal("NvidiaCuda", last["accel"]);
+        Assert.NotEqual(first["pid"], last["pid"]);
     }
 
     private sealed class LoggingHost(string directory, List<string> logs) : IPluginHostServices

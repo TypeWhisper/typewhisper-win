@@ -566,11 +566,12 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             CancelRefusedRoles();
         }
         // A worker may be downloading files for its device while it loads a model; that load starts again without them.
+        // A graphics card that had to wait for a refusal is set up once it ends.
         foreach (var (slot, _, _) in slots)
         {
             IsolatedTranscriptionEngine[] isolated;
             lock (slot.Isolated) isolated = slot.Isolated.Values.ToArray();
-            foreach (var engine in isolated) engine.StopRefusedDownload();
+            foreach (var engine in isolated) engine.ApplyDownloadRule();
         }
         var changed = new List<string>();
         foreach (var (slot, refused, marked) in slots)
@@ -923,6 +924,15 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         lock (_sync) _slots.TryGetValue(pluginId, out slot);
         if (slot is null) return null;
         lock (slot.Isolated) return slot.Isolated.Values.Select(engine => engine.ReportedAccelerationStatus).FirstOrDefault(status => status is not null);
+    }
+
+    /// <summary>The device a plugin's loaded model runs on and why it is not the graphics card the user chose; null when it is.</summary>
+    public string? DeviceInsteadOfChosen(string pluginId)
+    {
+        Slot? slot;
+        lock (_sync) _slots.TryGetValue(pluginId, out slot);
+        if (slot is null) return null;
+        lock (slot.Isolated) return slot.Isolated.Values.Select(engine => engine.DeviceInsteadOfChosen).FirstOrDefault(text => text is not null);
     }
 
     /// <summary>Ends the plugin's transcription workers, which release their models and model files.</summary>

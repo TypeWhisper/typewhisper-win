@@ -17,7 +17,11 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
     private readonly StrongBox<long?> _rule = new(null);
     private readonly List<TranscriptionAccelerationPreference> _started = [];
     private TranscriptionAccelerationPreference _chosen;
-    private bool _cpuFiles = true;
+    private bool _cpuFiles = true, _downloading, _offline;
+    private readonly List<FakeTranscriptionWorker> _workers = [];
+    private const string OtherModel = "parakeet-ultra-0.6b";
+    private string? _damaged;
+    private const string NoConnection = "No connection could be made because the target machine actively refused it. (127.0.0.1:9)";
 
     static ModelDownloadRefusalLocalTests()
     {
@@ -32,7 +36,7 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
     {
         var engine = new Mock<IPcmTranscriptionEnginePlugin>();
         engine.SetupGet(e => e.PluginId).Returns(LocalTranscriptionPlugin.PluginId);
-        engine.SetupGet(e => e.TranscriptionModels).Returns([new(LocalTranscriptionPlugin.ModelId, "Parakeet")]);
+        engine.SetupGet(e => e.TranscriptionModels).Returns([new(LocalTranscriptionPlugin.ModelId, "Parakeet"), new(OtherModel, "Other")]);
         engine.SetupGet(e => e.SupportsModelDownload).Returns(true);
         engine.SetupGet(e => e.SelectedModelId).Returns(LocalTranscriptionPlugin.ModelId);
         engine.Setup(e => e.IsModelDownloaded(It.IsAny<string>())).Returns(true);
@@ -43,8 +47,15 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
         var isolated = new IsolatedTranscriptionEngine(engine.Object, (device, _) =>
         {
             _started.Add(device);
-            var worker = new FakeTranscriptionWorker(device);
-            if (device == TranscriptionAccelerationPreference.AmdVulkan) worker.Backend = TranscriptionAccelerationBackend.AmdVulkan;
+            var worker = new FakeTranscriptionWorker(device) { DamagedModelId = _damaged };
+            if (device == TranscriptionAccelerationPreference.AmdVulkan)
+            {
+                worker.Backend = TranscriptionAccelerationBackend.AmdVulkan;
+                worker.DisplayText = "Using GPU";
+                worker.DownloadsOnLoad = _downloading;
+                if (_offline) worker.LoadError = TranscriptionWorkerProtocol.ToError(new HttpRequestException(NoConnection));
+            }
+            _workers.Add(worker);
             if (device == TranscriptionAccelerationPreference.Cpu && !_cpuFiles)
                 worker.LoadError = TranscriptionWorkerProtocol.ToError(new ManagedPolicyDeniedException("model-download", DownloadRule.Off));
             return Task.FromResult<ITranscriptionWorkerConnection>(worker);
@@ -71,16 +82,21 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
         Assert.Equal([TranscriptionAccelerationPreference.Auto], _started);
         Assert.Equal(TranscriptionAccelerationBackend.Cpu, runtime.ActiveBackend);
         Assert.EndsWith(DownloadRule.Refusal(value)!, runtime.DeviceNote);
-        Assert.Equal("In use: CPU · " + runtime.DeviceNote, runtime.Feedback);
+        Assert.Equal("In use: CPU · " + runtime.DeviceNote, runtime.DeviceInUse);
+        // The device row says it already, and this line stays when the reason ends.
+        Assert.Equal("Model ready for dictation.", runtime.Feedback);
         // No text announces a download that does not happen.
         Assert.DoesNotContain(shown, text => text?.Contains("MB", StringComparison.Ordinal) == true);
 
-        // Once downloads are allowed again the saved choice counts, and nothing is left to explain.
+        // Once downloads are allowed again the saved choice counts without a restart, and nothing is left to explain.
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtime.Changed += () => { if (runtime.ActiveBackend == TranscriptionAccelerationBackend.AmdVulkan) told.TrySetResult(); };
         _rule.Value = null;
+        runtime.ApplyDownloadRule();
+        await told.Task.WaitAsync(Limit);
+        Assert.Equal([TranscriptionAccelerationPreference.Auto, TranscriptionAccelerationPreference.AmdVulkan], _started);
         Assert.Null(runtime.DeviceNote);
-        await runtime.UnloadAsync(default);
-        await runtime.ActivateAsync(LocalTranscriptionPlugin.ModelId);
-        Assert.Equal(TranscriptionAccelerationPreference.AmdVulkan, _started[^1]);
+        Assert.Equal("In use: Graphics card", runtime.DeviceInUse);
         Assert.Equal("Model ready for dictation.", runtime.Feedback);
     }
 
@@ -124,6 +140,76 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
         Assert.Equal("Could not load model: " + DownloadRule.Off, runtime.Error);
         await Assert.ThrowsAsync<ManagedPolicyDeniedException>(() => runtime.ActivateAsync(LocalTranscriptionPlugin.ModelId));
         Assert.Equal("Could not load model: " + DownloadRule.Off, runtime.Error);
+    }
+
+    // The choice is saved before its download, so an app that ends during it starts with a graphics card without files.
+    [Fact]
+    public async Task AStartWithoutInternetUsesTheCpuWhenTheGraphicsCardDownloadWasNeverFinished()
+    {
+        _downloading = true;
+        var ended = Parakeet();
+        await ended.InitializeAsync();
+        var change = ended.SetAccelerationAsync(TranscriptionAccelerationPreference.AmdVulkan);
+        await ManualTimeProvider.WaitUntilAsync(() => _workers.Count == 2);
+        await _workers[1].Loading.Task.WaitAsync(Limit);
+        Assert.Equal("AmdVulkan", SavedDevice);
+        // Dictations go on with the model that is loaded.
+        Assert.True(ended.Ready);
+        Assert.StartsWith("In use: CPU · ", ended.DeviceInUse);
+        Assert.False(change.IsCompleted);
+
+        (_downloading, _offline) = (false, true);
+        _started.Clear();
+        await using var runtime = Parakeet();
+        await runtime.InitializeAsync();
+        Assert.True(runtime.Ready);
+        Assert.Null(runtime.Error);
+        await ManualTimeProvider.WaitUntilAsync(() => runtime.DeviceNote?.Contains("could not be downloaded", StringComparison.Ordinal) == true);
+        Assert.Equal([TranscriptionAccelerationPreference.Auto, TranscriptionAccelerationPreference.AmdVulkan], _started);
+        Assert.Equal("In use: CPU · The files for the graphics card could not be downloaded. TypeWhisper tries again the next time it starts.", runtime.DeviceInUse);
+        Assert.Equal("AmdVulkan", SavedDevice);
+        Assert.Equal("Model ready for dictation.", runtime.Feedback);
+        await ended.DisposeAsync().AsTask().WaitAsync(Limit);
+        await Assert.ThrowsAnyAsync<Exception>(() => change);
+        Assert.Equal("AmdVulkan", SavedDevice);
+    }
+
+    // A workflow's own model is loaded for one dictation and the saved one again afterwards.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AWorkflowsOwnModelDoesNotTryTheDownloadAgain(bool damaged)
+    {
+        new VocabularyHostServices(_root).SetSetting(LocalTranscriptionPlugin.AccelerationSetting, "AmdVulkan");
+        _offline = true;
+        if (damaged) _damaged = OtherModel;
+        await using var runtime = Parakeet();
+        await runtime.InitializeAsync();
+        await ManualTimeProvider.WaitUntilAsync(() => runtime.DeviceNote?.Contains("could not be downloaded", StringComparison.Ordinal) == true);
+        var workflow = runtime.ActivateAsync(OtherModel, persistSelection: false, forRequest: true);
+        if (damaged) await Assert.ThrowsAsync<InvalidDataException>(() => workflow); else await workflow;
+        await runtime.RestoreRequestModelAsync(LocalTranscriptionPlugin.ModelId, LocalTranscriptionPlugin.ModelId);
+        Assert.Equal(LocalTranscriptionPlugin.ModelId, runtime.ActiveModelId);
+        await Task.Delay(50);
+        Assert.Single(_started, TranscriptionAccelerationPreference.AmdVulkan);
+        if (damaged) return;
+        // The user's own choice of a model does.
+        await runtime.ActivateAsync(OtherModel);
+        await ManualTimeProvider.WaitUntilAsync(() => _started.Count(device => device == TranscriptionAccelerationPreference.AmdVulkan) == 2);
+    }
+
+    [Fact]
+    public async Task AFailedSwitchToTheGraphicsCardSaysWhyWithoutTechnicalWordsAndKeepsThePreviousDevice()
+    {
+        _offline = true;
+        await using var runtime = Parakeet();
+        await runtime.InitializeAsync();
+        await Assert.ThrowsAsync<HttpRequestException>(() => runtime.SetAccelerationAsync(TranscriptionAccelerationPreference.AmdVulkan));
+        Assert.Equal("Could not change the processing device: The server could not be reached. Check your internet connection and try again.", runtime.Error);
+        Assert.Equal(TranscriptionAccelerationPreference.Auto, runtime.Acceleration);
+        Assert.True(runtime.Ready);
+        Assert.Equal("In use: CPU", runtime.DeviceInUse);
+        Assert.False(_workers[1].IsAlive);
     }
 
     private sealed class Lease : IVocabularyPluginLease

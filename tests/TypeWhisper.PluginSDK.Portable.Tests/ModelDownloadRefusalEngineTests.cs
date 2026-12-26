@@ -35,6 +35,7 @@ public sealed class ModelDownloadRefusalEngineTests
         engine.TranscribePcmAsync(new float[] { 0 }, null, false, default);
 
     // Parakeet downloads its own files for Vulkan and CUDA, whisper.cpp only for CUDA. The saved choice is never changed.
+    // A dictation keeps it that way once downloads are allowed again; ChosenGraphicsCardTests covers the change of device.
     [Theory]
     [InlineData(Parakeet, Device.AmdVulkan, Device.Auto)]
     [InlineData(Parakeet, Device.NvidiaCuda, Device.Auto)]
@@ -43,7 +44,7 @@ public sealed class ModelDownloadRefusalEngineTests
     [InlineData(Whisper, Device.AmdVulkan, Device.AmdVulkan)]
     [InlineData(Whisper, Device.AmdRocm, Device.AmdRocm)]
     [InlineData(Whisper, Device.Cpu, Device.Cpu)]
-    public async Task ADeviceThatDownloadsFilesRunsAsAutomaticUntilDownloadsAreAllowedAgain(string plugin, Device chosen, Device refused)
+    public async Task ADictationNeverRunsADeviceThatWouldDownloadFiles(string plugin, Device chosen, Device refused)
     {
         _chosen = chosen;
         await using var engine = Engine(plugin);
@@ -51,9 +52,12 @@ public sealed class ModelDownloadRefusalEngineTests
         {
             _rule = value;
             await Transcribe(engine);
-            Assert.Equal(value is null or 1 ? chosen : refused, _workers[^1].Acceleration);
-            Assert.True(_workers[^1].IsAlive);
-            Assert.All(_workers[^1].Requests.TakeLast(1), request => Assert.Equal(DownloadRule.Refusal(value), request.ModelDownloadRefusal));
+            var worker = Assert.Single(_workers);
+            Assert.Equal(refused, worker.Acceleration);
+            Assert.True(worker.IsAlive);
+            // Without the organization's reason, the engine is still told to use what is there.
+            Assert.Equal(DownloadRule.Refusal(value) ?? (chosen == refused ? null : "This model's files are missing. Download the model again."),
+                worker.Requests[^1].ModelDownloadRefusal);
             Assert.Equal(chosen, engine.AccelerationPreference);
         }
         _inner.Verify(e => e.SetAccelerationPreference(It.IsAny<Device>()), Times.Never);
@@ -67,16 +71,16 @@ public sealed class ModelDownloadRefusalEngineTests
         _chosen = Device.NvidiaCuda;
         _rule = value;
         await using var engine = Engine();
-        Assert.Null(engine.DownloadRefusalNote);
+        Assert.Null(engine.DeviceNote);
         await Transcribe(engine);
         Assert.Equal(TranscriptionAccelerationBackend.Cpu, engine.AccelerationStatus.ActiveBackend);
-        Assert.EndsWith(DownloadRule.Refusal(value)!, engine.DownloadRefusalNote);
-        Assert.StartsWith(engine.DownloadRefusalNote!, engine.ReportedAccelerationStatus!.Detail);
-        // Without the refusal, and for a device the user left to TypeWhisper, there is nothing to explain.
+        Assert.EndsWith(DownloadRule.Refusal(value)!, engine.DeviceNote);
+        Assert.StartsWith(engine.DeviceNote!, engine.ReportedAccelerationStatus!.Detail);
+        // Without the refusal the reason is another one, and a device the user left to TypeWhisper needs none.
         _rule = null;
-        Assert.Null(engine.DownloadRefusalNote);
+        Assert.Equal("The graphics card could not be used. TypeWhisper tries again the next time it starts.", engine.DeviceNote);
         (_rule, _chosen) = (value, Device.Auto);
-        Assert.Null(engine.DownloadRefusalNote);
+        Assert.Null(engine.DeviceNote);
         Assert.Null(engine.AccelerationStatus.Detail);
     }
 
@@ -91,23 +95,24 @@ public sealed class ModelDownloadRefusalEngineTests
         Assert.Null(engine.AccelerationStatus.Detail);
     }
 
+    // An engine may fetch files for any device while it loads, also for one the host does not know to download.
     [Fact]
     public async Task ARunningLoadStartsAgainWithoutItsDownloadAndTheRequestGoesOn()
     {
-        _chosen = Device.NvidiaCuda;
-        await using var engine = Engine(configure: worker => worker.DownloadsOnLoad = worker.Acceleration == Device.NvidiaCuda);
+        _chosen = Device.AmdVulkan;
+        await using var engine = Engine(configure: worker => worker.DownloadsOnLoad = _workers.Count == 0);
         var transcription = Transcribe(engine);
         await _workers[0].Loading.Task.WaitAsync(Limit);
-        engine.StopRefusedDownload();
+        engine.ApplyDownloadRule();
         // Nothing is refused yet, so the download goes on.
         Assert.False(_workers[0].LoadToken.IsCancellationRequested);
         _rule = 0;
-        engine.StopRefusedDownload();
+        engine.ApplyDownloadRule();
         Assert.Equal("text", (await transcription.WaitAsync(Limit)).Text);
         Assert.True(_workers[0].LoadCanceled);
         Assert.False(_workers[0].IsAlive);
-        Assert.Equal(Device.Auto, _workers[1].Acceleration);
         Assert.Equal(["load", "transcribe"], _workers[1].Requests.Select(request => request.Command));
+        Assert.All(_workers[1].Requests, request => Assert.Equal(DownloadRule.Off, request.ModelDownloadRefusal));
         Assert.False(engine.UsesCpuFallback);
     }
 
@@ -121,7 +126,7 @@ public sealed class ModelDownloadRefusalEngineTests
         await _workers[0].Loading.Task.WaitAsync(Limit);
         cancellation.Cancel();
         _rule = 0;
-        engine.StopRefusedDownload();
+        engine.ApplyDownloadRule();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => load.WaitAsync(Limit));
         Assert.Single(_workers);
     }
@@ -134,7 +139,7 @@ public sealed class ModelDownloadRefusalEngineTests
         var transcription = Transcribe(engine);
         await ManualTimeProvider.WaitUntilAsync(() => _workers is [{ Requests: [_, { Command: "transcribe" }] }]);
         _rule = 0;
-        engine.StopRefusedDownload();
+        engine.ApplyDownloadRule();
         answer.SetResult();
         Assert.Equal("text", (await transcription.WaitAsync(Limit)).Text);
         Assert.Single(_workers);

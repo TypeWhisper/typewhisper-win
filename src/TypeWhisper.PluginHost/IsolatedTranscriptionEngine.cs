@@ -15,10 +15,12 @@ public sealed class TranscriptionWorkerFaultedException(string message, Exceptio
 /// backend switch the engine to its CPU variant, and further crashes pause it instead of looping.
 /// With an idle policy, an unused worker ends after the idle delay; the next request starts a new one,
 /// which loads the selected model again.
-/// Engines download files a device misses while they load. While the organization refuses downloads, a device that
-/// would need them runs as Automatic, and a model without files for its device does not load; the saved choice stays.
+/// Engines download files a graphics card misses while they load. A request never waits for that: where the choice may
+/// download, the model runs as Automatic with the files that are there, and the graphics card is set up beside it (see
+/// DeviceSetup) unless the organization refuses downloads. A graphics card that cannot load leaves the model on the CPU
+/// until the next explicit load. The saved choice stays.
 /// </summary>
-public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin, ITranscriptionEngineSelectionIdentity, ITranscriptionModelOverride, IAsyncDisposable
+public sealed partial class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin, ITranscriptionEngineSelectionIdentity, ITranscriptionModelOverride, IAsyncDisposable
 {
     internal const int CrashesBeforeCpuFallback = 2;
     internal const int CrashesBeforePause = 3;
@@ -60,8 +62,8 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
 
     /// <summary>Whether crashes switched this engine to the CPU until its acceleration preference changes.</summary>
     public bool UsesCpuFallback => FallbackActive();
-    /// <summary>How the worker actually runs the engine, or null before a worker has started.</summary>
-    public TranscriptionAccelerationStatus? ReportedAccelerationStatus => FallbackActive() || _state is not null ? AccelerationStatus : null;
+    /// <summary>How the loaded model actually runs, or null while none is loaded: a load that failed describes only what it wanted.</summary>
+    public TranscriptionAccelerationStatus? ReportedAccelerationStatus => _state is { LoadedModelId: not null } ? AccelerationStatus : null;
     /// <summary>The process id of the running worker, or null when none runs.</summary>
     public int? WorkerProcessId => _worker is { IsAlive: true } worker ? worker.ProcessId : null;
 
@@ -91,15 +93,8 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
         ? new(TranscriptionAccelerationBackend.Cpu, "Using CPU",
             $"The graphics card engine {_failure}, so TypeWhisper switched to the CPU. Change the acceleration setting to try the graphics card again.")
         : _state?.Status is not { } status ? _inner.AccelerationStatus
-        : DownloadRefusalNote is { } note ? status with { Detail = status.Detail is { } detail ? note + " " + detail : note } : status;
-
-    /// <summary>
-    /// Why the chosen graphics card is not in use: the engine runs on the CPU while the organization refuses the files
-    /// that choice downloads. Null otherwise.
-    /// </summary>
-    public string? DownloadRefusalNote => !FallbackActive() && _state?.Status.ActiveBackend == TranscriptionAccelerationBackend.Cpu
-        && _modelDownloadRefusal?.Invoke() is { } refusal && EffectivePreference(refusal) != _inner.AccelerationPreference
-        ? Loc.T("TypeWhisper downloads no files for the graphics card. {0}", refusal) : null;
+        // The plugin's own detail is English and technical; its log has it.
+        : DeviceNote is { } note ? status with { Detail = note } : status;
 
     // The wrapper is created for an already activated package; activation belongs to the package.
     public Task ActivateAsync(IPluginHostServices host) => Task.CompletedTask;
@@ -118,15 +113,23 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
 
     public async Task RemoveModelAsync(string modelId, CancellationToken ct)
     {
-        // The worker may hold the model's files open.
+        // A worker may hold the model's files open.
         await StopWorkerAsync().ConfigureAwait(false);
         await _inner.RemoveModelAsync(modelId, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Loads the model in the worker. An explicit load also ends a crash pause.</summary>
-    public async Task LoadModelAsync(string modelId, CancellationToken ct)
+    /// <summary>
+    /// Loads the model in the worker. An explicit load also ends a crash pause and sets up a graphics card the user
+    /// chose. It downloads and waits only when nothing that is there can run the model.
+    /// </summary>
+    public Task LoadModelAsync(string modelId, CancellationToken ct) => LoadModelAsync(modelId, setUpDevice: true, ct);
+
+    /// <summary>Loads a model for one request, such as a workflow's own. Like the request itself, it downloads nothing.</summary>
+    public Task LoadModelForRequestAsync(string modelId, CancellationToken ct) => LoadModelAsync(modelId, setUpDevice: false, ct);
+
+    private async Task LoadModelAsync(string modelId, bool setUpDevice, CancellationToken ct)
     {
-        var response = await RunAsync(new() { Command = TranscriptionWorkerCommands.Load, ModelId = modelId }, default, ct, explicitLoad: true).ConfigureAwait(false);
+        var response = await RunAsync(new() { Command = TranscriptionWorkerCommands.Load, ModelId = modelId }, default, ct, explicitLoad: true, setUpDevice: setUpDevice).ConfigureAwait(false);
         // Some engines select the model they load. Mirror that on the in-process instance, whose
         // selection drives metadata such as translation support and the next request's model.
         if (response.State?.SelectedModelId == modelId && _inner.SelectedModelId != modelId)
@@ -182,7 +185,7 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
     }
 
     private async Task<TranscriptionWorkerMessage> RunAsync(TranscriptionWorkerMessage request, ReadOnlyMemory<byte> payload, CancellationToken ct,
-        bool explicitLoad = false, bool onlyIfStopped = false)
+        bool explicitLoad = false, bool onlyIfStopped = false, bool setUpDevice = false)
     {
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         using var running = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -191,23 +194,32 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
         try
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (onlyIfStopped && _worker is { IsAlive: true } alive && alive.Acceleration == EffectivePreference(_modelDownloadRefusal?.Invoke())) return new();
+            if (onlyIfStopped && _worker is { } prepared && Serves(prepared, request.ModelId, EffectivePreference())) return new();
             if (explicitLoad) { _pausedUntil = default; _consecutiveCrashes = 0; }
+            // The user asked for this load, or the app starts: a graphics card that failed gets another try.
+            if (setUpDevice) _problem = null;
             if (_time.GetUtcNow() < _pausedUntil)
                 throw new TranscriptionWorkerFaultedException(PausedMessage());
             var runtimeRestarted = false;
+            TranscriptionWorkerError? deviceError = null;
+            var mayDownload = false;
             for (var attempt = 1; ; attempt++)
             {
                 token.ThrowIfCancellationRequested();
                 using var loading = CancellationTokenSource.CreateLinkedTokenSource(token);
                 // Published before the rule is read, so a refusal that arrives in between still stops this load.
                 Volatile.Write(ref _loading, loading);
-                var downloadRefusal = _modelDownloadRefusal?.Invoke();
-                var acceleration = EffectivePreference(downloadRefusal);
+                var refusal = _modelDownloadRefusal?.Invoke();
+                mayDownload &= refusal is null;
+                var acceleration = mayDownload ? _inner.AccelerationPreference : EffectivePreference();
+                // A device used in place of the chosen one works with the files that are there.
+                var downloadRefusal = refusal ?? (acceleration != _inner.AccelerationPreference ? MissingFilesMessage : null);
                 TranscriptionWorkerMessage response;
+                var loadFailed = false;
                 try
                 {
-                    var worker = await EnsureWorkerAsync(acceleration, token).ConfigureAwait(false);
+                    var worker = await EnsureWorkerAsync(request.ModelId, acceleration, token).ConfigureAwait(false);
+                    acceleration = worker.Acceleration;
                     // File/API/recovery requests may arrive without PrepareAsync; crash retries also
                     // start cold. Loading gets its own budget before the audio deadline starts.
                     TranscriptionWorkerMessage? load = null;
@@ -219,10 +231,11 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
                     if (!loads) Volatile.Write(ref _loading, null);
                     response = load?.Error is not null ? load : await worker.SendAsync(request with { ModelDownloadRefusal = downloadRefusal }, payload,
                         loads ? loading.Token : token).ConfigureAwait(false);
+                    loadFailed = response.Error is not null && (loads || load is not null && ReferenceEquals(response, load));
                 }
                 catch (OperationCanceledException) when (loading.IsCancellationRequested && !token.IsCancellationRequested)
                 {
-                    // Stopped by StopRefusedDownload, not by the caller or a crash.
+                    // Stopped by ApplyDownloadRule, not by the caller or a crash.
                     await DiscardWorkerAsync().ConfigureAwait(false);
                     attempt--;
                     continue;
@@ -257,13 +270,43 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
                         attempt--;
                         continue;
                     }
+                    var missing = error.Kind == TranscriptionWorkerProtocol.ModelDownloadRefused || downloadRefusal is not null && error.Message == downloadRefusal;
                     // The CPU lacks its files too, so the next request tries the graphics card again.
-                    if (error.Kind == TranscriptionWorkerProtocol.ModelDownloadRefused) _cpuFallback = false;
+                    if (missing) _cpuFallback = false;
+                    if (loadFailed && deviceError is null && !missing && error.Kind != "canceled" && FallsBackToCpu(acceleration))
+                    {
+                        // Files, connection, driver: whatever stops the graphics card, the request goes on without it.
+                        _log(PluginLogLevel.Warning, $"{ProviderDisplayName} could not load the model on the graphics card ({acceleration}): {error.Message}");
+                        deviceError = error;
+                        _problem = new(_inner.AccelerationPreference, IsAboutFiles(error), OnCpu: true);
+                        await DiscardWorkerAsync().ConfigureAwait(false);
+                        attempt--;
+                        continue;
+                    }
+                    if (loadFailed && missing && setUpDevice && refusal is null && !mayDownload && deviceError is null && DownloadsFilesFor(_inner.AccelerationPreference))
+                    {
+                        // Nothing is there that could run the model meanwhile, so this load fetches what the chosen device needs.
+                        mayDownload = true;
+                        await DiscardWorkerAsync().ConfigureAwait(false);
+                        attempt--;
+                        continue;
+                    }
+                    if (deviceError is not null)
+                    {
+                        _problem = null;
+                        if (missing && refusal is null)
+                            throw new InvalidOperationException(Loc.T("The graphics card could not be used, and this model's files for the CPU are missing. Choose CPU as the processing device and download the model again."),
+                                TranscriptionWorkerProtocol.ToException(deviceError));
+                        // With the CPU failing as well, the first error names the cause.
+                        if (!missing) error = deviceError;
+                    }
                     // The user sees why Windows did not load the plugin's file; the log keeps which file it was.
                     if (TranscriptionWorkerProtocol.LogText(error) is { } text) _log(PluginLogLevel.Warning, $"{ProviderDisplayName}: {text}");
-                    throw TranscriptionWorkerProtocol.ToException(error);
+                    throw missing && refusal is null ? new FileNotFoundException(MissingFilesMessage) : TranscriptionWorkerProtocol.ToException(error);
                 }
                 _consecutiveCrashes = 0;
+                // A dictation only acts on a choice nothing has acted on yet; everything else waits for an explicit load.
+                if (setUpDevice || !explicitLoad && _considered != _inner.AccelerationPreference) StartDeviceSetup();
                 return response;
             }
         }
@@ -339,33 +382,20 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
         return _cpuFallback;
     }
 
-    // Automatic uses a graphics card whose files are present and the CPU otherwise, and downloads neither.
-    private TranscriptionAccelerationPreference EffectivePreference(string? downloadRefusal) =>
-        FallbackActive() ? TranscriptionAccelerationPreference.Cpu
-        : downloadRefusal is not null && DownloadsFilesFor(_inner.AccelerationPreference) ? TranscriptionAccelerationPreference.Auto
+    // Automatic uses a graphics card whose files are there and the CPU otherwise, and downloads neither.
+    private TranscriptionAccelerationPreference EffectivePreference() =>
+        FallbackActive() || _problem is { OnCpu: true } problem && problem.Device == _inner.AccelerationPreference ? TranscriptionAccelerationPreference.Cpu
+        : DownloadsFilesFor(_inner.AccelerationPreference) ? TranscriptionAccelerationPreference.Auto
         : _inner.AccelerationPreference;
 
-    // Vulkan comes with whisper.cpp and Voxtral; only Parakeet downloads its runtime and a model of its own for it.
-    private bool DownloadsFilesFor(TranscriptionAccelerationPreference preference) => preference switch
-    {
-        TranscriptionAccelerationPreference.NvidiaCuda => true,
-        TranscriptionAccelerationPreference.AmdVulkan => PluginId == "com.typewhisper.sherpa-onnx",
-        _ => false
-    };
+    // Where the choice may download, a worker that has the model loaded goes on with the device it runs on.
+    private bool Serves(ITranscriptionWorkerConnection worker, string? modelId, TranscriptionAccelerationPreference preference) =>
+        worker.IsAlive && (worker.Acceleration == preference || modelId is not null && worker.State?.LoadedModelId == modelId
+            && preference == TranscriptionAccelerationPreference.Auto && DownloadsFilesFor(_inner.AccelerationPreference));
 
-    /// <summary>
-    /// Stops a running model load once the organization refuses downloads, since the load may be downloading files. The
-    /// request behind it goes on: the model loads again without a download. A running transcription is left alone.
-    /// </summary>
-    public void StopRefusedDownload()
+    private async Task<ITranscriptionWorkerConnection> EnsureWorkerAsync(string? modelId, TranscriptionAccelerationPreference preference, CancellationToken ct)
     {
-        if (_modelDownloadRefusal?.Invoke() is null) return;
-        try { Volatile.Read(ref _loading)?.Cancel(); } catch (ObjectDisposedException) { }
-    }
-
-    private async Task<ITranscriptionWorkerConnection> EnsureWorkerAsync(TranscriptionAccelerationPreference preference, CancellationToken ct)
-    {
-        if (_worker is { IsAlive: true } running && running.Acceleration == preference) return running;
+        if (_worker is { } running && Serves(running, modelId, preference)) return running;
         await DiscardWorkerAsync().ConfigureAwait(false);
         _worker = await _start(preference, ct).ConfigureAwait(false);
         if (_worker.State is { } state) _state = state;
@@ -384,6 +414,8 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
         await EnterGateToStopAsync().ConfigureAwait(false);
         try { _idle?.Cancel(); await DiscardWorkerAsync().ConfigureAwait(false); _state = null; }
         finally { _gate.Release(); }
+        // Without a loaded model no other setup starts.
+        await EndDeviceSetupAsync().ConfigureAwait(false);
     }
 
     // A request whose worker hangs holds the gate until the worker is ended, and the watchdog may be far
@@ -410,5 +442,6 @@ public sealed class IsolatedTranscriptionEngine : IPcmTranscriptionEnginePlugin,
             await DiscardWorkerAsync().ConfigureAwait(false);
         }
         finally { _gate.Release(); }
+        await EndDeviceSetupAsync().ConfigureAwait(false);
     }
 }

@@ -267,9 +267,9 @@ public sealed partial class PortablePluginRuntimeRegistry
         }, cancellationToken);
     }
 
-    private static async Task<bool> LoadAsync(ITranscriptionEnginePlugin engine, string modelId, CancellationToken ct)
+    private static async Task<bool> LoadAsync(ITranscriptionEnginePlugin engine, string modelId, CancellationToken ct, bool forRequest = false)
     {
-        await engine.LoadModelAsync(modelId, ct).ConfigureAwait(false);
+        await (forRequest && engine is IsolatedTranscriptionEngine isolated ? isolated.LoadModelForRequestAsync(modelId, ct) : engine.LoadModelAsync(modelId, ct)).ConfigureAwait(false);
         return true;
     }
 
@@ -335,7 +335,7 @@ public sealed partial class PortablePluginRuntimeRegistry
             if (engine.SupportsModelDownload)
             {
                 identity.PossiblyLoaded.TryAdd(expected.ModelId, 0);
-                await NamingDownloadRefusalAsync(() => LoadAsync(engine, expected.ModelId, token)).ConfigureAwait(false);
+                await NamingDownloadRefusalAsync(() => LoadAsync(engine, expected.ModelId, token, forRequest: true)).ConfigureAwait(false);
             }
             token.ThrowIfCancellationRequested();
             if (!_index.Transcription.TryGetValue(expected.SelectionId, out var current)
