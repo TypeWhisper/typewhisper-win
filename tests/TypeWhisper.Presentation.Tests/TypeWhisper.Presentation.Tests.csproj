@@ -106,6 +106,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/MouseShortcutPresses.cs" Link="MouseShortcutPresses.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/DictationProviderOption.cs" Link="DictationProviderOption.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/VulkanLayerPolicy.cs" Link="VulkanLayerPolicy.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/ActivationRules.cs" Link="ActivationRules.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The app files compiled into these tests rely on the app's project-wide import. -->
