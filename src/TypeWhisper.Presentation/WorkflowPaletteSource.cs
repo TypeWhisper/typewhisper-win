@@ -12,7 +12,9 @@ public enum WorkflowPaletteSourceKind
     /// <summary>The text that was already in the clipboard.</summary>
     Clipboard,
     /// <summary>The selected text exceeds the limit, so no text is used.</summary>
-    SelectionTooLong
+    SelectionTooLong,
+    /// <summary>The app that copied the clipboard text marked it as private, so no text is used.</summary>
+    PrivateClipboard
 }
 
 /// <summary>Text read for the workflow palette.</summary>
@@ -46,7 +48,8 @@ public sealed record WorkflowPaletteSource
 
     /// <summary>
     /// Prefers the selection and falls back to the clipboard. A selection that is too long never falls back,
-    /// because the workflow would then process other text than the user selected.
+    /// because the workflow would then process other text than the user selected. Private text in the clipboard, such as
+    /// a password, is not used at all: the user did not choose it for a workflow, as with a selection.
     /// </summary>
     /// <param name="selection">Copies the selection, or null without an app in front.</param>
     /// <param name="clipboard">Reads the clipboard.</param>
@@ -63,7 +66,8 @@ public sealed record WorkflowPaletteSource
         try
         {
             var copied = await clipboard();
-            return string.IsNullOrWhiteSpace(copied.Text) ? new(WorkflowPaletteSourceKind.None) : new(WorkflowPaletteSourceKind.Clipboard, copied);
+            return string.IsNullOrWhiteSpace(copied.Text) ? new(WorkflowPaletteSourceKind.None)
+                : copied.IsPrivate ? new(WorkflowPaletteSourceKind.PrivateClipboard) : new(WorkflowPaletteSourceKind.Clipboard, copied);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return new(WorkflowPaletteSourceKind.None); }
     }
@@ -82,7 +86,7 @@ public sealed record WorkflowPaletteSource
         get
         {
             if (!HasText) return "";
-            if (IsPrivate) return Loc.T("Private content, not shown");
+            if (IsPrivate) return Loc.T("Private content");
             var line = new System.Text.StringBuilder(MaxPreviewCharacters + 1);
             foreach (var character in Text)
             {
@@ -107,6 +111,8 @@ public sealed record WorkflowPaletteSource
     {
         (WorkflowPaletteSourceKind.SelectionTooLong, true) => Loc.T("The selected text is too long for a workflow. Select less text, or choose a recent transcription to insert."),
         (WorkflowPaletteSourceKind.SelectionTooLong, false) => Loc.T("The selected text is too long for a workflow. Select less text."),
+        (WorkflowPaletteSourceKind.PrivateClipboard, true) => Loc.T("The clipboard content is private and is not used. Select some text, or choose a recent transcription to insert."),
+        (WorkflowPaletteSourceKind.PrivateClipboard, false) => Loc.T("The clipboard content is private and is not used. Select some text first."),
         (WorkflowPaletteSourceKind.None, true) => Loc.T("No text is selected or copied. Choose a recent transcription to insert."),
         (WorkflowPaletteSourceKind.None, false) => Loc.T("Please select or copy some text first."),
         _ => ""

@@ -53,17 +53,27 @@ public sealed class WorkflowPaletteSourceTests
     }
 
     [Fact]
-    public async Task PrivateTextIsProcessedButNeverShown()
+    public async Task PrivateTextInTheClipboardNeverReachesAWorkflow()
     {
-        foreach (var source in new[]
+        foreach (var selection in new[] { null, Gives(null), Fails(new InvalidOperationException("nothing selected")), Fails(new TimeoutException()) })
         {
-            await WorkflowPaletteSource.ReadAsync(null, Gives("secret", isPrivate: true)),
-            await WorkflowPaletteSource.ReadAsync(Gives("secret", isPrivate: true), Gives(null))
-        })
-        {
-            Assert.Equal("secret", source.Text);
-            Assert.Equal("Private content, not shown", source.Preview);
+            var source = await WorkflowPaletteSource.ReadAsync(selection, Gives("secret", isPrivate: true));
+            Assert.Equal((WorkflowPaletteSourceKind.PrivateClipboard, "", false), (source.Kind, source.Text, source.HasText));
+            Assert.Equal(("", ""), (source.Label, source.Preview));
+            Assert.DoesNotContain("secret", source.ToString());
+            Assert.Contains("private", source.Message(canInsertRecent: true));
+            Assert.Contains("recent transcription", source.Message(canInsertRecent: true));
+            Assert.Contains("private", source.Message(canInsertRecent: false));
+            Assert.DoesNotContain("recent transcription", source.Message(canInsertRecent: false));
         }
+    }
+
+    [Fact]
+    public async Task ASelectionMarkedAsPrivateIsProcessedButNotShown()
+    {
+        var source = await WorkflowPaletteSource.ReadAsync(Gives("secret", isPrivate: true), Gives("Older text"));
+        Assert.Equal((WorkflowPaletteSourceKind.Selection, "secret", true), (source.Kind, source.Text, source.HasText));
+        Assert.Equal("Private content", source.Preview);
     }
 
     [Fact]

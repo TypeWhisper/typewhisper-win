@@ -28,7 +28,7 @@ public sealed partial class MainWindow
     }
 
     // Copies the selection from the app in front before the panel takes focus; without one, the clipboard text is used
-    // and named as such, so that no workflow runs on other text than the user expects.
+    // and named as such, so that no workflow runs on other text than the user expects. Private clipboard text is not used.
     private async Task OpenWorkflowPaletteAsync(PasteTarget? target, TaskCompletionSource completion)
     {
         WorkflowPaletteSource source;
