@@ -417,6 +417,42 @@ public sealed class ChosenGraphicsCardTests
         Assert.Equal([Device.AmdVulkan, Device.NvidiaCuda], Started());
     }
 
+    // Vulkan failing says nothing about CUDA.
+    [Fact]
+    public async Task ACardThatFailedDoesNotKeepAnotherChoiceFromBeingSetUp()
+    {
+        await using var engine = Engine(worker =>
+        { if (worker.Acceleration == Device.AmdVulkan) worker.LoadError = new("invalid-operation", "Device lost"); }, Whisper);
+        await engine.LoadModelAsync(_model, default);
+        _chosen = Device.NvidiaCuda;
+        Assert.Equal("text", (await Transcribe(engine)).Text);
+        await Until(() => engine.AccelerationStatus.ActiveBackend == Backend.NvidiaCuda);
+        Assert.Equal([Device.AmdVulkan, Device.Cpu, Device.NvidiaCuda], Started());
+        Assert.Null(engine.DeviceNote);
+    }
+
+    // The setup of the earlier choice ends after the new one has failed, and must not make it look untried.
+    [Fact]
+    public async Task ASetupThatIsNoLongerWantedKeepsWhatIsKnownAboutTheNewChoice()
+    {
+        _chosen = Device.NvidiaCuda;
+        await using var engine = Engine(worker =>
+        {
+            worker.DownloadsOnLoad = worker.Acceleration == Device.NvidiaCuda;
+            if (worker.Acceleration == Device.AmdVulkan) worker.LoadError = new("invalid-operation", "Device lost");
+        }, Whisper);
+        await engine.LoadModelAsync(_model, default);
+        await Until(() => Started().Length == 2);
+        await _workers[1].Loading.Task.WaitAsync(Limit);
+        _chosen = Device.AmdVulkan;
+        await Transcribe(engine);
+        await Until(() => !_workers[1].IsAlive);
+        await Task.Delay(50);
+        Assert.Equal(CardNote, engine.DeviceNote);
+        await Transcribe(engine);
+        Assert.Equal([Device.Auto, Device.NvidiaCuda, Device.AmdVulkan, Device.Cpu], Started());
+    }
+
     [Fact]
     public async Task ASwitchKeepsTheRunningWorkerUntilTheCardIsReadyAndAfterAFailure()
     {

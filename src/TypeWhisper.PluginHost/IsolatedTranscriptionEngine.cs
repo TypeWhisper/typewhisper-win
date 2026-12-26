@@ -384,7 +384,7 @@ public sealed partial class IsolatedTranscriptionEngine : IPcmTranscriptionEngin
 
     // Automatic uses a graphics card whose files are there and the CPU otherwise, and downloads neither.
     private TranscriptionAccelerationPreference EffectivePreference() =>
-        FallbackActive() || _problem is { OnCpu: true } problem && problem.Device == _inner.AccelerationPreference ? TranscriptionAccelerationPreference.Cpu
+        FallbackActive() || FailedToLoad(_inner.AccelerationPreference) ? TranscriptionAccelerationPreference.Cpu
         : DownloadsFilesFor(_inner.AccelerationPreference) ? TranscriptionAccelerationPreference.Auto
         : _inner.AccelerationPreference;
 

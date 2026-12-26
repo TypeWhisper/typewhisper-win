@@ -83,6 +83,9 @@ public sealed partial class IsolatedTranscriptionEngine
         && BackendOf(_inner.AccelerationPreference) is not null
         && _inner.SupportedAccelerationBackends.Contains(TranscriptionAccelerationBackend.Cpu);
 
+    // Another choice has not failed yet.
+    private bool FailedToLoad(TranscriptionAccelerationPreference device) => _problem is { OnCpu: true } problem && problem.Device == device;
+
     private static bool IsAboutFiles(TranscriptionWorkerError error) =>
         error.Kind is TranscriptionWorkerProtocol.ConnectionFailed or "timeout" or "io" or "invalid-data" or "unauthorized";
 
@@ -144,7 +147,7 @@ public sealed partial class IsolatedTranscriptionEngine
         _considered = device;
         var wanted = !_disposed && !_packageRefused && !FallbackActive() && _modelDownloadRefusal?.Invoke() is null
             // A graphics card this load has just tried would fail again.
-            && _problem is not { OnCpu: true }
+            && !FailedToLoad(device)
             && _state is { LoadedModelId: { } modelId } state && SetsUp(device, modelId) && state.Status.ActiveBackend != BackendOf(device) ? modelId : null;
         var previous = _setup;
         if (previous is { } running)
@@ -228,7 +231,8 @@ public sealed partial class IsolatedTranscriptionEngine
         finally
         {
             if (worker is not null) await worker.DisposeAsync().ConfigureAwait(false);
-            if (ReferenceEquals(Interlocked.CompareExchange(ref _setup, null, setup), setup)) _problem = problem;
+            // After another choice the known problem is that one's.
+            if (ReferenceEquals(Interlocked.CompareExchange(ref _setup, null, setup), setup) && _inner.AccelerationPreference == setup.Device) _problem = problem;
             RaiseDeviceChanged();
         }
     }
