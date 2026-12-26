@@ -66,6 +66,7 @@ internal static partial class WinUICloudSync
         {
             if (_service is null) throw new InvalidOperationException(Loc.T("Sync storage is unavailable."));
             if (enabled && !CanUse) throw new InvalidOperationException(Loc.T("Cloud folder sync requires a commercial license."));
+            _history.LeaveFolder(Preferences.State?.DeviceId);
             _service.Configure(folder, enabled);
             Status = enabled ? Loc.T("Automatic sync is on. Checking every 15 seconds.") : Loc.T("Sync paused. Local and cloud files are kept.");
         }

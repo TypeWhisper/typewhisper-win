@@ -19,6 +19,8 @@ public sealed record HistorySyncState
     public bool Enabled { get; set; }
     /// <summary>This PC's History origin identity (a lowercase UUID), distinct from the transport device id.</summary>
     public string HistoryDeviceId { get; set; } = Guid.NewGuid().ToString();
+    /// <summary>This PC's device id in the folder that the progress below belongs to; missing until this version ran once.</summary>
+    public string? TransportDeviceId { get; set; }
     /// <summary>The last published version per component state key, such as <c>history:&lt;uuid&gt;#content</c>.</summary>
     public Dictionary<string, string> ExportedVersions { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Operation ids already read, so they are never applied twice.</summary>
@@ -110,7 +112,7 @@ public static partial class HistoryFolderSync
         Publish(package, outbox, state, records);
         // The recording of an entry that is on other devices already can go only after the merge, or it would stay in the
         // folder when the deletion of its entry just arrived.
-        PublishAudio(package, outbox, state, records, audio, id => !exported.ContainsKey(ItemId(id) + "#content"));
+        PublishAudio(package, outbox, state, records, audio, id => !exported.ContainsKey(ItemId(id) + "#content") && !folder.HasDeletion(id));
         var published = state.ExportedVersions.Where(pair => !exported.TryGetValue(pair.Key, out var version) || version != pair.Value)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         // Only now: a deletion that waited longer than this for the folder still has to reach the other devices.
@@ -176,8 +178,8 @@ public static partial class HistoryFolderSync
         HistorySyncAudioAccess? audio, Func<Guid, bool> includes)
     {
         if (audio is null) return;
-        foreach (var record in records.Where(record => record.AudioFileName is not null && !AwaitsText(record) && Utc(record.Timestamp) >= Utc(audio.Since)
-                     && (record.OriginDeviceId is null || record.OriginDeviceId == state.HistoryDeviceId)))
+        // Received audio is known to its folder already, so this sends it to a new folder only.
+        foreach (var record in records.Where(record => record.AudioFileName is not null && !AwaitsText(record) && Utc(record.Timestamp) >= Utc(audio.Since)))
         {
             var id = SyncId(record);
             if (state.ExportedVersions.ContainsKey(ItemId(id) + "#audio") || !includes(id)) continue;

@@ -51,6 +51,9 @@ public static partial class HistoryFolderSync
         /// <summary>Entries whose deletion is in the folder, but dated slightly ahead and not applied yet.</summary>
         public HashSet<Guid> HeldDeletions { get; } = [];
 
+        /// <summary>Whether a deletion of the entry is in the folder, applied here or not.</summary>
+        public bool HasDeletion(Guid id) => HeldDeletions.Contains(id) || _entries.TryGetValue(id, out var entry) && entry.Delete is not null;
+
         /// <summary>The changes that count now.</summary>
         public List<HistorySyncOperation> Operations { get; } = [];
         public IEnumerable<KeyValuePair<Guid, FolderEntry>> Entries => _entries;
@@ -125,8 +128,19 @@ public static partial class HistoryFolderSync
 
         public int Written { get; private set; }
 
-        public void Send(Guid id, HistorySyncContent content) =>
-            Send(Upsert(id, "content", content.UpdatedAt) with { HistoryContent = content }, "#content", HistoryFolderSync.Version(content.UpdatedAt));
+        public void Send(Guid id, HistorySyncContent content)
+        {
+            var version = HistoryFolderSync.Version(content.UpdatedAt);
+            var operation = Upsert(id, "content", content.UpdatedAt) with { HistoryContent = content };
+            // The device a received text came from can send it to the new folder too, with formatting that is not kept here.
+            // With the same date either file could win, so this one is dated right before.
+            if (state.ExportedVersions.GetValueOrDefault(operation.ItemId + "#content") == ReceivedText + version && !folder.Holds(operation))
+            {
+                content = content with { UpdatedAt = operation.UpdatedAt.AddMilliseconds(-1) };
+                operation = operation with { UpdatedAt = content.UpdatedAt, HistoryContent = content };
+            }
+            Send(operation, "#content", version);
+        }
 
         public void Send(Guid id, HistorySyncInbox inbox) =>
             Send(Upsert(id, "inbox", inbox.UpdatedAt) with { HistoryInbox = inbox }, "#inbox", HistoryFolderSync.Version(inbox.UpdatedAt));
