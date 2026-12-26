@@ -48,17 +48,16 @@ internal sealed class LiveDiarizationModelSettings : UserControl
         _download.Click += async (_, _) => await RunAsync(download: true);
         _remove.Click += async (_, _) => await RunAsync(download: false);
         _cancel.Click += (_, _) => { _operation?.Cancel(); _cancel.IsEnabled = false; };
-        Loaded += (_, _) =>
+        ViewSubscriptions.Attach(this, () =>
         {
             _lifetime = new();
             session.Changed += Update;
-            Update();
-        };
-        Unloaded += (_, _) =>
+        }, () =>
         {
             session.Changed -= Update;
             _lifetime?.Cancel(); _lifetime?.Dispose(); _lifetime = null;
-        };
+        });
+        Loaded += (_, _) => Update();
     }
 
     // Reads the published snapshot only; it never runs the plugin.
