@@ -1081,7 +1081,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;
                 NativeMethods.GetWindowThreadProcessId(_target, out var currentTargetProcessId);
-                if (!DictationStartupTarget.IsValid(_target, NativeMethods.GetForegroundWindow(), TrayMenuHandle, processId, currentTargetProcessId)
+                if (!DictationStartupTarget.IsValid(_target, FrontDuringStart(), TrayMenuHandle, processId, currentTargetProcessId)
                     && !KeepForReviewAfterTargetChange(adoptEarlyCapture))
                 {
                     AppDiagnostics.Write("dictation.target-changed");
@@ -1095,7 +1095,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;
                 NativeMethods.GetWindowThreadProcessId(_target, out currentTargetProcessId);
-                if (!DictationStartupTarget.IsValid(_target, NativeMethods.GetForegroundWindow(), TrayMenuHandle, processId, currentTargetProcessId)
+                if (!DictationStartupTarget.IsValid(_target, FrontDuringStart(), TrayMenuHandle, processId, currentTargetProcessId)
                     && !KeepForReviewAfterTargetChange(adoptEarlyCapture))
                 {
                     await StopCloudStreamAsync();
@@ -1248,6 +1248,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     _operationCancellation.Token.ThrowIfCancellationRequested();
                     if (_disposed || !_outputAtStart.RestrictedBy(OutputPreferences.Current).AutoPaste ||
                         ModifiersHeld()) { AppDiagnostics.Write("delivery.blocked-settings-modifiers-or-disposed"); return false; }
+                    await ReturnToTargetAsync();
+                    _operationCancellation.Token.ThrowIfCancellationRequested();
                     // A workflow can send the text to another app; the window the dictation started in and its field
                     // lock then play no part, and neither does a plugin that handles that window.
                     var targetApp = TargetAppAtStart;

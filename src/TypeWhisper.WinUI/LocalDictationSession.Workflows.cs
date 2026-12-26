@@ -74,6 +74,7 @@ internal sealed partial class LocalDictationSession
                 Model = _providerId + ":" + ActiveModelId, ModelFromWorkflow = _workflowModelOverride is not null,
                 WithoutField = TargetAppAtStart is not null && _outputAtStart.LockPasteToFocusedField
             }, CanRunWorkflow);
+            Changed?.Invoke();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("workflow.choice.failed", ex); }
     }

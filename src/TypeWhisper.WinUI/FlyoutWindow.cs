@@ -34,6 +34,8 @@ internal sealed class FlyoutServices
     internal required Action Returned { get; init; }
     /// <summary>The window closed because something else got the focus.</summary>
     internal required Action LostFocus { get; init; }
+    /// <summary>The window closed for any reason.</summary>
+    internal required Action Closed { get; init; }
 }
 
 /// <summary>
@@ -79,7 +81,6 @@ internal sealed partial class FlyoutWindow : Window
         Title = WinUIProfile.DisplayName;
         _stage = new FlyoutStage(services.Level);
         _stage.Requested += services.Stage;
-        Workflow.Configure(Loc.T("Workflow for the next dictation"), "workflow", Loc.T("Workflow for the next dictation"));
         Microphone.Configure(Loc.T("Microphone"), "headset", Loc.T("Microphone"));
         Workflow.UseTile(Loc.T("Workflow")); language.UseTile(Loc.T("Language")); Microphone.UseTile(Loc.T("Microphone"));
         var tiles = new Grid { ColumnSpacing = 8 };
@@ -219,6 +220,7 @@ internal sealed partial class FlyoutWindow : Window
         _records = [];
         _rows.Children.Clear(); _items.Clear(); _selected = -1;
         _stage.Rest();
+        _services.Closed();
     }
 
     /// <summary>The window stays while a text is on its way to another app, although that app gets the focus.</summary>
