@@ -101,6 +101,17 @@ public sealed class LegacyWindowsProfileMigrationTests : IDisposable
         Assert.Equal(TypeWhisper.WinUI.OverlayWidget.Timer, overlay.Left);
         Assert.Equal(TypeWhisper.WinUI.OverlayWidget.Waveform, overlay.Right);
     }
+    [Theory]
+    [InlineData(OverlayPosition.Bottom, true)]
+    [InlineData(OverlayPosition.Top, false)]
+    public async Task OnlyAnUntouchedIndicatorBecomesTheDictationView(OverlayPosition position, bool dictationView)
+    {
+        Directory.CreateDirectory(Source);
+        File.WriteAllText(Path.Combine(Source, "settings.json"), JsonSerializer.Serialize(new AppSettings { OverlayPosition = position },
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        Assert.True(await Import());
+        Assert.Equal(dictationView ? OverlayMode.Stage : OverlayMode.Standard, OverlayPreferencesStore.Read(Path.Combine(Destination, "overlay.json")).Mode);
+    }
     [Fact]
     public async Task FailedPluginDownloadStillPublishesProfileWithReportNote()
     {

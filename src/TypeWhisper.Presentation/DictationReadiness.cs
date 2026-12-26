@@ -48,6 +48,13 @@ public readonly record struct DictationFacts
     public bool Paused { get; init; }
 
     /// <summary>
+    /// Whether a dictation has a speech recognition: the selected one, or the one its workflow brings along. That one
+    /// loads at the start, unless the organization fixed the selection.
+    /// </summary>
+    public static bool HasModel(bool selectedReady, bool selectionLocked, string? workflowModel) =>
+        selectedReady || !selectionLocked && !string.IsNullOrWhiteSpace(workflowModel);
+
+    /// <summary>
     /// The one state to show. A running dictation comes first. Then the steps in the order in which setup asks for
     /// them, so the user never sees two problems at once.
     /// </summary>

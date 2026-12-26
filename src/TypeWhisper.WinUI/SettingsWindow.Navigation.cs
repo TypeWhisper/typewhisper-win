@@ -12,6 +12,8 @@ public sealed partial class SettingsWindow
 {
     private readonly SettingsNavigation _navigation = new();
     private ReadinessCard _readiness = null!;
+    private Thickness _workspaceMargin;
+    private double _workspaceWidth;
 
     /// <summary>Raised when the user presses the button on the blue card, with the step that is missing.</summary>
     internal event Action<TypeWhisper.Presentation.DictationReadiness>? ReadinessRequested;
@@ -21,6 +23,7 @@ public sealed partial class SettingsWindow
         _readiness = new ReadinessCard(level);
         _readiness.Requested += state => ReadinessRequested?.Invoke(state);
         ReadinessHost.Child = _readiness;
+        _workspaceMargin = WorkspaceHost.Margin; _workspaceWidth = WorkspaceHost.MaxWidth;
         _navigation.Requested += category => ShowCategory(category);
         SidebarScroll.Content = _navigation;
         SidebarScroll.ViewChanged += (_, _) => FadeSidebar();
@@ -51,6 +54,17 @@ public sealed partial class SettingsWindow
         _navigation.Show("Integrations", status.Plugins, beside: true);
         _navigation.Show("Premium", status.Premium, beside: true);
         _navigation.Show("Account & about", status.App);
+    }
+
+    // Home has the whole room beside the sidebar for its stage and its sheet. Other pages keep a margin.
+    private void ShowStage(bool shown)
+    {
+        if (StageSurface.Visibility == Visibility.Visible == shown) return;
+        StageSurface.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+        WorkspaceHost.Margin = shown ? new Thickness(0) : _workspaceMargin;
+        WorkspaceHost.MaxWidth = shown ? double.PositiveInfinity : _workspaceWidth;
+        _readiness.Plain = shown;
+        PaintCaption();
     }
 
     // Setup covers the whole window. What is behind it takes part in neither focus nor search.

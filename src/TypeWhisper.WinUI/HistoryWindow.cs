@@ -37,6 +37,9 @@ public sealed partial class HistoryWindow : Window
     private readonly TextBox _search = new() { PlaceholderText = Loc.T("Search History"), VerticalAlignment = VerticalAlignment.Center };
     private readonly DropDownButton _filterButton = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly DropDownButton _sortButton = new() { Content = Text(Loc.T("Sort"), 12), VerticalAlignment = VerticalAlignment.Center };
+    private readonly HandCursorButton _small;
+    /// <summary>Raised after the window closed for the small one.</summary>
+    internal event Action? SmallRequested;
     private readonly StackPanel _toolbarActions = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
     // The whole title bar row moves the window, as on macOS; the entry actions in it stay clickable.
     private readonly Border _titleBar = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
@@ -130,8 +133,20 @@ public sealed partial class HistoryWindow : Window
         Grid.SetColumn(_listSurface, 1); Grid.SetRow(_listSurface, 1);
         root.Children.Add(_listSurface);
 
-        // Entry actions share the title bar row; the caption buttons keep their space on the right.
-        _toolbarActions.Margin = new Thickness(24, 0, 150, 0);
+        _small = SmallWindowButton.Create(async () =>
+        {
+            if (!await ConfirmLeaveEditAsync() || _closing) return;
+            _allowClose = true;
+            Close();
+            SmallRequested?.Invoke();
+        });
+        _small.HorizontalAlignment = HorizontalAlignment.Right;
+        _small.VerticalAlignment = VerticalAlignment.Top;
+        _small.Margin = new Thickness(0, 8, 146, 0);
+        Grid.SetColumn(_small, 2);
+        root.Children.Add(_small);
+        // Entry actions share the title bar row; the caption buttons and the way to the small window keep their space on the right.
+        _toolbarActions.Margin = new Thickness(24, 0, 250, 0);
         Grid.SetColumn(_toolbarActions, 2);
         root.Children.Add(_toolbarActions);
         var detail = new Grid();
@@ -185,14 +200,9 @@ public sealed partial class HistoryWindow : Window
     {
         if (_closing || Content?.XamlRoot is not { } xamlRoot) return;
         var scale = xamlRoot.RasterizationScale;
-        var buttons = _toolbarActions.Children.OfType<FrameworkElement>()
+        var buttons = _toolbarActions.Children.OfType<FrameworkElement>().Append(_small)
             .Where(child => child.Visibility == Visibility.Visible && child.ActualWidth > 0 && child.ActualHeight > 0)
-            .Select(child =>
-            {
-                var bounds = child.TransformToVisual(null).TransformBounds(new global::Windows.Foundation.Rect(0, 0, child.ActualWidth, child.ActualHeight));
-                return new RectInt32((int)Math.Floor(bounds.X * scale), (int)Math.Floor(bounds.Y * scale),
-                    (int)Math.Ceiling(bounds.Width * scale), (int)Math.Ceiling(bounds.Height * scale));
-            })
+            .Select(child => SmallWindowButton.Region(child, scale))
             .ToArray();
         if (buttons.SequenceEqual(_titleBarButtons)) return;
         _titleBarButtons = buttons;

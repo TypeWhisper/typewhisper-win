@@ -12,11 +12,11 @@ public sealed partial class MainWindow
     private void OpenRecentTranscriptionsFromShortcut()
     {
         if (_closing || _profileRestoreClosing || ShortcutRecorder.AnyEditing) return;
-        // The shortcut toggles the panel, as on macOS.
-        if (_workflowPalette is { } open) { open.Dismiss(); return; }
+        if (_flyout?.IsOpen == true) { CloseFlyout(); return; }
         if (ShortcutAdmission.Rejection(Loc.T("recent transcriptions"), ShortcutActionBusy || _dictation.Models.Busy) is { } refusal)
         { ShowActivationNotice(refusal); return; }
-        // As on macOS, this opens the recent-transcriptions palette for the app in front; History has its own window.
-        OpenRecentTranscriptions(ForegroundWindowHistory.CurrentTarget);
+        // The small window for the app in front, on its display.
+        _workflowPalette?.Dismiss();
+        ToggleFlyout(ForegroundWindowHistory.CurrentTarget);
     }
 }

@@ -24,11 +24,11 @@ public sealed partial class MainWindow
                 window.Closed += (_, _) => { if (ReferenceEquals(_notice, window)) _notice = null; };
             }
             // Keep a visible recording overlay uncovered.
-            var overlay = _liveOverlay?.IsPreviewVisible == true ? _overlayMode switch
+            var overlay = _stage?.IsShown == true ? _stage.ShownHeight + 8 : _liveOverlay?.IsPreviewVisible == true ? _overlayMode switch
             {
                 OverlayMode.Minimal => 22 + 8, OverlayMode.Compact => 36 + 8, _ => OverlayWindow.WindowHeight + 8
             } : 0;
-            _notice.Show(notice, ResolveOverlayDisplayArea(), OverlayPreferences, overlay);
+            _notice.Show(notice, ResolveOverlayDisplayArea(), DisplayPreferences(), overlay);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -105,8 +105,12 @@ public sealed partial class MainWindow
                 OpenFileTranscription(request.Files.Count == 0 ? null : () => _fileTranscription?.AddActivatedFiles(request.Files));
                 break;
             case "--setup": OpenSetup(); break;
-            // Starting TypeWhisper again while it runs opens Settings, as on macOS.
-            default: OpenSettings(); break;
+            // Starting TypeWhisper again while it runs opens the small window, also when its icon is hidden. Unfinished
+            // setup comes first.
+            default:
+                if (new SetupPreferencesStore(WinUIProfile.DataPath("setup.json")).Current.Completed) OpenFlyout(_foregroundHistory.LastTarget, ResolveInvocationDisplayArea());
+                else OpenSettings();
+                break;
         }
     }
 }

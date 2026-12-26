@@ -59,6 +59,20 @@ internal static class NativeWindowAppearance
         _ = NativeMethods.SetWindowLongPtr(hwnd, GwlExstyle, new IntPtr(style | WsExNoactivate | WsExToolwindow));
     }
 
+    /// <summary>A small window without a caption that floats over other apps and stays out of the taskbar and Alt+Tab.</summary>
+    internal static void MakeFloatingPanel(Window window)
+    {
+        window.AppWindow.IsShownInSwitchers = false;
+        if (window.AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.SetBorderAndTitleBar(false, false);
+            presenter.IsResizable = false;
+            presenter.IsMaximizable = presenter.IsMinimizable = false;
+            presenter.IsAlwaysOnTop = true;
+        }
+        RemoveSystemBorder(window);
+    }
+
     internal static void RemoveSystemBorder(Window window, bool resizable = false)
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);

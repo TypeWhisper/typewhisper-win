@@ -4,12 +4,12 @@ namespace TypeWhisper.WinUI;
 
 public sealed partial class MainWindow
 {
-    private ForegroundWindowHistory? _foregroundHistory;
+    // Watches from the first moment: the small window opens long before the shortcuts exist and needs the app in front.
+    private readonly ForegroundWindowHistory _foregroundHistory = new();
 
     private void InitializePasteLastShortcut()
     {
         if (_closing || _profileRestoreClosing) return;
-        _foregroundHistory = new();
         // A plugin's app shows the dictation only while it is in front, so switching windows can hand the indicator back.
         _foregroundHistory.Changed += () => { if (_dictation.ShowsTargetIndicator != _targetIndicatorShown) UpdateLiveDictation(); };
         // The shortcut pastes into the app window it was pressed in.
@@ -21,7 +21,7 @@ public sealed partial class MainWindow
     private string? ChangePasteLastShortcut(string value) => ChangeActionShortcut(_pasteLastShortcut, Loc.T("Paste-last"), value);
 
     // The tray menu takes the foreground, so it pastes into the last app window used before.
-    internal void PasteLastTranscriptionFromTray() => _ = PasteLastTranscriptionAsync(_foregroundHistory?.LastTarget, activate: true);
+    internal void PasteLastTranscriptionFromTray() => _ = PasteLastTranscriptionAsync(_foregroundHistory.LastTarget, activate: true);
     internal void CopyLastTranscriptionFromTray() => CopyLastTranscription();
     internal void ReadLastTranscriptionFromTray() => ReadLastTranscription();
 

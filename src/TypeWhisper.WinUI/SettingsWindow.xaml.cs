@@ -159,6 +159,9 @@ public sealed partial class SettingsWindow : Window
         AutomationProperties.SetName(StandardChoice, Loc.T("Settings standard overlay"));
         StandardChoiceTitle.Text = Loc.T("Standard");
         StandardChoiceDescription.Text = Loc.T("Waveform, status and time");
+        AutomationProperties.SetName(StageChoice, Loc.T("Settings dictation view"));
+        StageChoiceTitle.Text = Loc.T("Dictation view");
+        StageChoiceDescription.Text = Loc.T("Blue, beside the tray icon, with your words and a stop button");
         AutomationProperties.SetName(CompactChoice, Loc.T("Settings compact overlay"));
         CompactChoiceTitle.Text = Loc.T("Compact");
         CompactChoiceDescription.Text = Loc.T("A slim waveform with time");
@@ -207,7 +210,7 @@ public sealed partial class SettingsWindow : Window
         _appearancePickers.FirstOrDefault(p => p.Tag is "PreviewBubbleAutoHideMilliseconds")?.SetOptions(
             DurationChoices.Select(c => new Choice(c.Label, Loc.T(c.Label), Loc.T("After successful paste; errors remain visible for five seconds"))).ToArray(), duration, Loc.T("{0} milliseconds", preferences.PreviewBubbleAutoHideMilliseconds));
         OverlayEditor.SetPreferences(preferences);
-        foreach (var button in new[] { StandardChoice, CompactChoice, MinimalChoice })
+        foreach (var button in new[] { StageChoice, StandardChoice, CompactChoice, MinimalChoice })
         {
             var selected = (string)button.Tag == preferences.Mode.ToString();
             button.Style = (Style)Application.Current.Resources[selected ? "PrimaryButtonStyle" : "SecondaryButtonStyle"];
@@ -226,18 +229,23 @@ public sealed partial class SettingsWindow : Window
         DetailsToggle.IsOn = preferences.TechnicalDetails;
         var minimal = preferences.Mode == OverlayMode.Minimal;
         var standard = preferences.Mode == OverlayMode.Standard;
+        var stage = preferences.Mode == OverlayMode.Stage;
         LiveTextToggle.IsEnabled = !minimal && _liveTranscriptionAvailable;
         DetailsToggle.IsEnabled = standard;
         LiveTextDescription.Text = !_liveTranscriptionAvailable
             ? Loc.T("Unavailable for the selected provider or task. Text arrives after recording stops. Your live-text preference is kept for supported models.")
             : minimal
             ? Loc.T("Hidden in Minimal. Your preference is kept for Standard and Compact.")
+            : stage ? Loc.T("Show your words in the dictation view while you speak.")
             : preferences.FloatingLiveText
             ? Loc.T("Show live text in a floating window. Drag its header to move it or its edges to resize it. Longer text scrolls.")
             : Loc.T("Show streaming text beside the recording block. Longer text scrolls.");
         DetailsDescription.Text = standard
             ? Loc.T("Show the audio level in dBFS and measured render frequency. Off by default.")
             : Loc.T("Available in Standard only. Your preference is kept when switching layouts.");
+        LayoutDescription.Text = stage ? Loc.T("The dictation view opens beside the tray icon. You can still choose the display.")
+            : Loc.T("Choose screen position and arrange the left and right widgets.");
+        if (_appearancePickers.FirstOrDefault(p => p.Tag is "LiveTextPlacement") is { } textPlacement) textPlacement.IsEnabled = !stage;
         UpdatePreviewSizeControls();
         _updating = false;
     }
@@ -255,7 +263,7 @@ public sealed partial class SettingsWindow : Window
 
     private void UpdatePreviewSizeControls()
     {
-        PreviewSizeSection.Visibility = _preferences.FloatingLiveText ? Visibility.Visible : Visibility.Collapsed;
+        PreviewSizeSection.Visibility = _preferences.FloatingLiveText && _preferences.Mode != OverlayMode.Stage ? Visibility.Visible : Visibility.Collapsed;
         PreviewWidth.IsEnabled = PreviewHeight.IsEnabled = _previewVisible && _preferences.LiveText && _preferences.Mode != OverlayMode.Minimal;
         FloatingPositionLabel.Text = _previewVisible ? Loc.T("POSITION ON SCREEN") : Loc.T("LAST PREVIEW POSITION");
         PreviewSizeHint.Text = PreviewWidth.IsEnabled
@@ -470,6 +478,7 @@ public sealed partial class SettingsWindow : Window
         if (!integration) IntegrationDismissed?.Invoke();
         IntegrationsHost.Visibility = integration ? Visibility.Visible : Visibility.Collapsed;
         var workspace = WorkspaceCategories.Contains(category);
+        ShowStage(category == "Home");
         WorkspaceHost.Child = workspace ? WorkspacePage?.Invoke(category) : null;
         WorkspaceHost.Visibility = workspace ? Visibility.Visible : Visibility.Collapsed;
         WorkspaceChanged?.Invoke(workspace ? category : null);
@@ -620,9 +629,12 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    /// <summary>Everything the search finds, here and in the small window.</summary>
+    internal static IEnumerable<SettingSearchEntry> SearchEntries => SettingsCatalog.SearchEntries.Concat(AppearanceSearchEntries);
+
     private static readonly SettingSearchEntry[] AppearanceSearchEntries =
     [
-        new("Appearance", "StandardChoice", Loc.T("Recording overlay"), Loc.T("Choose Standard, Compact or Minimal."), "desktop", "waveform indicator"),
+        new("Appearance", "StandardChoice", Loc.T("Recording overlay"), Loc.T("Choose Dictation view, Standard, Compact or Minimal."), "desktop", "waveform indicator"),
         new("Appearance", "LiveTextToggle", Loc.T("Live transcription"), Loc.T("Show streaming text beside the recording block."), "text"),
         new("Appearance", "DetailsToggle", Loc.T("Technical details"), Loc.T("Show audio level and render frequency."), "signal", "dB FPS"),
         new(Loc.Mark("Overlay editor"), "", Loc.T("Customize layout"), Loc.T("Choose screen position and arrange the left and right widgets."), "layout", "appearance monitor top bottom drag"),
@@ -659,6 +671,7 @@ public sealed partial class SettingsWindow : Window
         IntegrationsHost.Visibility = Visibility.Collapsed;
         WorkspaceHost.Child = null;
         WorkspaceHost.Visibility = Visibility.Collapsed;
+        ShowStage(false);
         WorkspaceChanged?.Invoke(null);
         SettingsScroll.Visibility = EditorScroll.Visibility = EditorPreviewButton.Visibility = Visibility.Collapsed;
         CatalogScroll.Visibility = Visibility.Visible;
@@ -666,7 +679,7 @@ public sealed partial class SettingsWindow : Window
         _searchButtons.Clear();
         CatalogContent.Children.Clear();
         _navigation.Select(null);
-        var results = SettingsSearchIndex.Find(SettingsCatalog.SearchEntries.Concat(AppearanceSearchEntries), query);
+        var results = SettingsSearchIndex.Find(SearchEntries, query);
         CatalogContent.Children.Add(Look.Title(Loc.T("Search settings")));
         CatalogContent.Children.Add(SearchText(results.Count == 0 ? Loc.T("No matching settings. Try a shorter term, such as microphone, language or overlay.")
             : results.Count == 1 ? Loc.T("{0} matching setting · select one to open its page", results.Count)
@@ -701,7 +714,7 @@ public sealed partial class SettingsWindow : Window
         Foreground = (Brush)Application.Current.Resources[muted ? "MutedBrush" : "TextBrush"]
     };
 
-    private async void OpenSearchResult(SettingSearchEntry entry)
+    internal async void OpenSearchResult(SettingSearchEntry entry)
     {
         if (!await TryShowCategoryAsync(entry.Category)) return;
         RevealRow(entry.Key, entry.Category);

@@ -1,4 +1,5 @@
 using TypeWhisper.Core.Interfaces;
+using TypeWhisper.Core.Models;
 using TypeWhisper.Presentation;
 using TypeWhisper.WinUI.Platform;
 
@@ -11,6 +12,11 @@ internal sealed partial class LocalDictationSession
     private IReadOnlyList<string> _hintsAtStart = [];
     private AutomaticWorkflowSnapshot? _workflowAtStart;
     private string? _targetHostAtStart;
+    /// <summary>The workflow that handles the text of the running dictation, or null for none.</summary>
+    internal string? WorkflowNameAtStart => _workflowAtStart?.Name;
+    private readonly RunningWorkflowChoice _workflowChoice = new();
+    /// <summary>The workflows that can take over the running dictation; empty while it starts and once it ends.</summary>
+    internal RunningWorkflowChoice WorkflowChoice => _workflowChoice;
     // Policy can fix the pair for every workflow or supply the default for a profile that has not saved one.
     // Created on first use: the policy pairs resolve provider IDs through this session's registry.
     private WorkflowLlmDefaults? _workflowDefaults;
@@ -51,6 +57,53 @@ internal sealed partial class LocalDictationSession
             AppDiagnostics.Write("workflow.catalog.failed", ex);
             _workflowAtStart = AutomaticWorkflowSnapshot.Unavailable();
         }
+    }
+
+    // Called once the recording is set up, when its task, language, model and field are settled.
+    private void OfferWorkflows()
+    {
+        if (_setupOutputAtStart is not null) return;
+        try
+        {
+            var inherited = InheritedLanguage();
+            _workflowChoice.Offer(_workflowAtStart, new ManualWorkflowStore(WinUIProfile.DataPath("workflows.json")).Read().Select(WorkflowDefaults.Resolve), new()
+            {
+                Task = _taskAtStart, InheritedTask = TranscriptionTaskPreferences.Current,
+                Language = _languageAtStart, HasLanguageHints = _hintsAtStart.Count > 0,
+                InheritsLanguage = _languageAtStart == inherited.Language && _hintsAtStart.SequenceEqual(inherited.Hints),
+                Model = _providerId + ":" + ActiveModelId, ModelFromWorkflow = _workflowModelOverride is not null,
+                WithoutField = TargetAppAtStart is not null && _outputAtStart.LockPasteToFocusedField
+            }, CanRunWorkflow);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("workflow.choice.failed", ex); }
+    }
+
+    private bool CanRunWorkflow(Workflow workflow)
+    {
+        var (behavior, output) = (workflow.Behavior, workflow.Output);
+        if (!string.IsNullOrWhiteSpace(output.TargetActionPluginId) && FindWorkflowAction(output.TargetActionPluginId) is null
+            || !string.IsNullOrWhiteSpace(behavior.MemoryPluginId) && FindWorkflowMemory(behavior.MemoryPluginId) is null) return false;
+        try { return workflow.Template == WorkflowTemplate.Dictation || LlmAvailableForWorkflow(behavior.ProviderOverride ?? "", behavior.ModelOverride ?? ""); }
+        catch (ManagedPolicyDeniedException) { return false; }
+    }
+
+    /// <summary>
+    /// Hands the text of the running dictation to another workflow, or with null back to the rule from its start.
+    /// A start or stop holds the gate, so a stopped recording keeps the workflow it ended with.
+    /// </summary>
+    internal bool ChooseWorkflow(string? id)
+    {
+        if (_disposed || !_audio.IsRecording || _stopPending || _earlyStopSamples is not null || _gate.CurrentCount == 0) return false;
+        AutomaticWorkflowSnapshot? chosen;
+        try { if (!_workflowChoice.TryChoose(id, out chosen)) return false; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("workflow.choice.failed", ex); return false; }
+        _workflowAtStart = chosen;
+        _workflowActionAtStart = FindWorkflowAction(chosen?.TargetActionPluginId);
+        _workflowMemoryAtStart = FindWorkflowMemory(chosen?.MemoryPluginId);
+        _submit.Resolve(AutoEnterModeAtStart == WorkflowAutoEnterMode.DuringDictation);
+        AppDiagnostics.Write($"dictation.workflow-chosen automatic={id is null} submit={_submit.Arming}");
+        Changed?.Invoke();
+        return true;
     }
 
     // An unreadable catalog also yields no rule after capture, so the global task applies.

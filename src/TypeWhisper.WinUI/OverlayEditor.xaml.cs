@@ -75,12 +75,17 @@ public sealed partial class OverlayEditor : UserControl
         LeftLabel.Text = Label(preferences.Left);
         RightLabel.Text = Label(preferences.Right);
         var minimal = preferences.Mode == OverlayMode.Minimal;
-        WidgetSlots.IsHitTestVisible = !minimal;
-        WidgetSlots.Opacity = minimal ? 0.45 : 1;
-        LeftWidgetPicker.IsEnabled = RightWidgetPicker.IsEnabled = SwapButton.IsEnabled = !minimal;
-        ContentHint.Text = minimal ? Loc.T("Minimal keeps only its indicator. Your left and right widgets are remembered for the other layouts.")
+        var stage = preferences.Mode == OverlayMode.Stage;
+        var fixedContent = minimal || stage;
+        // The dictation view stands beside the tray icon; only its display can be chosen.
+        EdgePicker.IsEnabled = AlignmentPicker.IsEnabled = !stage;
+        WidgetSlots.IsHitTestVisible = !fixedContent;
+        WidgetSlots.Opacity = fixedContent ? 0.45 : 1;
+        LeftWidgetPicker.IsEnabled = RightWidgetPicker.IsEnabled = SwapButton.IsEnabled = !fixedContent;
+        ContentHint.Text = stage ? Loc.T("The dictation view has no widgets. Your left and right widgets and the position are remembered for the other layouts.")
+            : minimal ? Loc.T("Minimal keeps only its indicator. Your left and right widgets are remembered for the other layouts.")
             : Loc.T("Drag a slot across to swap it, or choose a widget. The recording indicator stays visible.");
-        ThumbText.Text = minimal ? "● ━━━━━" : $"{ShortLabel(preferences.Left)}  ·  {ShortLabel(preferences.Right)}";
+        ThumbText.Text = fixedContent ? "● ━━━━━" : $"{ShortLabel(preferences.Left)}  ·  {ShortLabel(preferences.Right)}";
         PositionSummary.Text = Loc.T("{0} · {1} · snaps to six screen positions", preferences.AtTop ? Loc.T("Top") : Loc.T("Bottom"), new[] { Loc.T("Left"), Loc.T("Center"), Loc.T("Right") }[preferences.HorizontalIndex]);
         PositionThumb();
     }
