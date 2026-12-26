@@ -14,7 +14,7 @@ internal sealed partial class WinUIHttpApi
     {
         if (_startingDictation) return;
         _dictations.Refresh(session.ApiDictationGeneration, session.IsRecording, session.CanCancelProcessing,
-            session.LastApiDictationRecordGeneration, session.LastApiDictationRecord);
+            session.LastApiDictationRecordGeneration, session.LastApiDictationRecord, session.DictationRefusal);
     }
 
     private async Task<LocalApiResponse?> HandleDictationAsync(LocalApiRequest request, CancellationToken ct)
@@ -81,7 +81,7 @@ internal sealed partial class WinUIHttpApi
                 // Capture may already be processing or complete after slow provider startup.
                 // Its ID was registered before any silence stop could run.
                 _dictations.Refresh(session.ApiDictationGeneration, session.IsRecording, session.CanCancelProcessing,
-                    session.LastApiDictationRecordGeneration, session.LastApiDictationRecord);
+                    session.LastApiDictationRecordGeneration, session.LastApiDictationRecord, session.DictationRefusal);
                 var item = _dictations.Find(started.Id) ?? started;
                 return LocalApiResponse.Json(200, new { id = item.Id, status = item.Status, workflow_id = workflow?.Id, workflow_name = workflow?.Name });
             }

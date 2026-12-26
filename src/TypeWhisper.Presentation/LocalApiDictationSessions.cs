@@ -45,7 +45,13 @@ public sealed class LocalApiDictationSessions
     }
 
     /// <summary>Updates unfinished sessions using generation-correlated capture and result state.</summary>
-    public void Refresh(long generation, bool recording, bool processing, long resultGeneration, TranscriptionRecord? result)
+    /// <param name="generation">The latest capture.</param>
+    /// <param name="recording">Whether that capture still records.</param>
+    /// <param name="processing">Whether that capture is being transcribed.</param>
+    /// <param name="resultGeneration">The capture the result belongs to.</param>
+    /// <param name="result">The latest result.</param>
+    /// <param name="refusal">Why the organization refused to transcribe the latest capture, or null.</param>
+    public void Refresh(long generation, bool recording, bool processing, long resultGeneration, TranscriptionRecord? result, string? refusal = null)
     {
         foreach (var current in _sessions.Values.ToArray())
         {
@@ -58,7 +64,7 @@ public sealed class LocalApiDictationSessions
             }
             _sessions[current.Id] = result is not null && resultGeneration == current.Generation
                 ? current with { Status = "completed", Transcription = result }
-                : current with { Status = "failed", Error = "Dictation did not produce a completed transcript." };
+                : current with { Status = "failed", Error = (current.Generation == generation ? refusal : null) ?? "Dictation did not produce a completed transcript." };
         }
     }
 }

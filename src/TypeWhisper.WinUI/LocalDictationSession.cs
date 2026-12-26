@@ -900,8 +900,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             }
             else if (recording.HasValue && recording.Value == _audio.IsRecording) return;
             // A recording stops also when the provider it started with became unavailable meanwhile: it keeps that
-            // provider until the dictation ends (see ApplySelectionDeferredByRecording). A policy refusal still applies.
-            var stopping = _audio.IsRecording && !adoptEarlyCapture && TranscriptionPolicyRefusal() is null;
+            // provider until the dictation ends (see ApplySelectionDeferredByRecording). A provider the policy refuses
+            // meanwhile gets nothing: the recording ends all the same and is judged below.
+            var stopping = _audio.IsRecording && !adoptEarlyCapture;
             if (!stopping && !IsReady && !SwitchesWorkflowModel(WorkflowTranscriptionModel(workflow)))
             {
                 // A provider the policy refuses is not ready; the attempt reports the policy reason, not a missing model.
@@ -1125,7 +1126,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     _livePreview.Start(() => _audio.HasSpeechEnergy ? _audio.GetCurrentBuffer(LocalLivePreview.MaximumPreviewSamples) : null,
                         DecodePreviewAsync,
                         text => { _hasConfirmedPreviewText |= !string.IsNullOrWhiteSpace(text); LivePreviewText = text; LivePreviewChanged?.Invoke(); },
-                        _ => { LivePreviewText = Loc.T("Live preview unavailable · final transcription will continue."); LivePreviewChanged?.Invoke(); AppDiagnostics.Write("dictation.live-preview.failed"); });
+                        _ => { LivePreviewText = TranscriptionPolicyRefusal() ?? Loc.T("Live preview unavailable · final transcription will continue."); LivePreviewChanged?.Invoke(); AppDiagnostics.Write("dictation.live-preview.failed"); });
                 OfferWorkflows();
                 AppDiagnostics.Write("dictation.startup.complete");
                 preparingRecording = false;
@@ -1142,6 +1143,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             _lastDuration = _audio.RecordingDuration;
             var preGainPeakRms = _audio.PreGainPeakRmsLevel;
             SetStatus(Loc.T("Finishing recording…"), DictationPhase.Processing);
+            if (TranscriptionPolicyRefusal() is not null) _cloudStream?.Cancel();
             var captured = await _audio.StopRecordingWithRecoveryAsync();
             recoveryLease = captured.RecoveryLease;
             var samples = captured.Samples;
@@ -1162,16 +1164,20 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // Cancel and drain the preview before the final decode uses the same recognizer.
             // Isolated native engines have a bounded cancellation grace period.
             await _livePreview.StopAsync();
+            // The policy decides now, not when the recording began. A refusal is the reason shown even for a recording too
+            // short to keep; any other one ends as a failed dictation, which keeps the audio where recovery is on.
+            _operationCancellation.Judge(TranscriptionPolicyRefusal());
+            if (_operationCancellation.Refusal is null) _operationCancellation.Token.ThrowIfCancellationRequested();
             // Use captured samples for the policy and history, never decoder padding or elapsed stop time.
-            _operationCancellation.Token.ThrowIfCancellationRequested();
             var rawDuration = (samples?.Length ?? 0) / 16000.0;
             var captureDecision = ShortClipCapturePolicy.Classify(rawDuration, preGainPeakRms,
                 _hasConfirmedPreviewText, _textAtStart.TranscribeShortQuietClipsAggressively);
             AppDiagnostics.Write($"dictation.captured decision={captureDecision} streaming={_cloudStream is not null} previewOnly={_cloudStream?.IsPreviewOnly == true}");
             if (samples is null || captureDecision == ShortClipCaptureDecision.TooShort)
-            { SetStatus(Loc.T("Recording was too short. Hold the shortcut a little longer.")); return; }
+            { SetStatus(KeepDictationRefusal() ?? Loc.T("Recording was too short. Hold the shortcut a little longer.")); return; }
             if (captureDecision == ShortClipCaptureDecision.NoSpeech)
-            { SetStatus(Loc.T("No speech energy detected. Speak closer to the microphone or enable Recognize short, quiet clips.")); return; }
+            { SetStatus(KeepDictationRefusal() ?? Loc.T("No speech energy detected. Speak closer to the microphone or enable Recognize short, quiet clips.")); return; }
+            _operationCancellation.Token.ThrowIfCancellationRequested();
             SetStatus(Loc.T("Transcribing with {0}…", ActiveModelName), DictationPhase.Processing);
             var transcriptionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             var streamedText = _cloudStream is null ? null : await _cloudStream.FinishAsync(samples.Length);
@@ -1370,7 +1376,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             ReadCompletedDictation(record, outcome, processed.Warnings.Count == 0);
 
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException && _operationCancellation.Token.IsCancellationRequested)
+        catch (Exception ex) when (ex is not OutOfMemoryException && _operationCancellation.Token.IsCancellationRequested && _operationCancellation.Refusal is null)
         {
             AppDiagnostics.Write("dictation.canceled");
             preserveRecovery = _disposed && !preparingRecording;
@@ -1382,7 +1388,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            AppDiagnostics.Write("dictation.failed", ex);
+            var refusal = KeepDictationRefusal() ?? (_dictationRefusal = (ex as ManagedPolicyDeniedException)?.Message);
+            if (refusal is not null) AppDiagnostics.Write("dictation.policy-refused");
+            else AppDiagnostics.Write("dictation.failed", ex);
             preserveRecovery = !preparingRecording;
             StopSilenceMonitoring();
             _livePreview.Cancel();
@@ -1391,7 +1399,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             { AppDiagnostics.Write("dictation.recovery-stop.failed", stopError); }
             finally { _effects.End(); await _livePreview.StopAsync(); }
             _sounds.PlayErrorSound();
-            SetStatus(Loc.T("Dictation failed: {0}", ex.Message), DictationPhase.Error);
+            SetStatus(Loc.T("Dictation failed: {0}", refusal ?? ex.Message), DictationPhase.Error);
         }
         finally
         {
@@ -1416,6 +1424,13 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             }
             finally { _gate.Release(); ApplySelectionDeferredByRecording(); }
         }
+    }
+
+    // The reason outlives the operation it ended, for the caller of the API that asks about this dictation later.
+    private string? KeepDictationRefusal()
+    {
+        if (_operationCancellation.Refusal is { } refused) _dictationRefusal = refused;
+        return _operationCancellation.Refusal;
     }
 
     internal string? LastUnsavedText { get; private set; }
