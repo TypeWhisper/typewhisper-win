@@ -130,6 +130,22 @@ public sealed class PortablePluginStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task WithoutAutomaticChecksAWaitingUpdateAsksForItsRestartBeforeAnyCatalogIsLoaded()
+    {
+        var store = Store(); await store.InitializeAsync();
+        await store.InstallAsync(Entry());
+        await store.InstallAsync(Entry("1.1.0"));
+        var updates = new PortablePluginUpdates(store, new(_http), new(1, 1, 0), PortablePluginCatalog.Architecture, () => false);
+        Assert.False(await updates.RefreshAutomaticallyAsync());
+        Assert.False(updates.Checked);
+        Assert.Empty(updates.Entries);
+        Assert.True(updates.RestartRequired);
+        await updates.ShutdownAsync();
+        var restarted = Store(); await restarted.InitializeAsync();
+        Assert.Equal("1.1.0", restarted.InstalledVersion(Id));
+    }
+
+    [Fact]
     public async Task AutomaticUpdatesStopWhenThePolicyTurnsThemOff()
     {
         var store = Store(); await store.InitializeAsync();
@@ -145,7 +161,7 @@ public sealed class PortablePluginStoreTests : IDisposable
     }
 
     [Fact]
-    public async Task WithoutPluginDownloadsTheCatalogIsNeverLoadedAndAWaitingUpdateStillAsksForItsRestart()
+    public async Task WithoutPluginDownloadsTheCatalogIsNeverLoadedAndAWaitingUpdateStaysUnused()
     {
         var refuses = false;
         ManagedProviderPolicy Policy() => new(null, null, null, null, null, refuses ? false : null, null, new HashSet<string>());
@@ -157,7 +173,6 @@ public sealed class PortablePluginStoreTests : IDisposable
         using var http = new HttpClient(new Handler(() => { requests++; return []; }));
         var catalog = new PortablePluginCatalog(http, refusal: () => Policy().PluginDownloadRefusal());
         var updates = new PortablePluginUpdates(store, catalog, new(1, 1, 0), PortablePluginCatalog.Architecture);
-        // No catalog was loaded yet: the installation index knows about the update.
         Assert.True(updates.RestartRequired);
 
         refuses = true;
@@ -167,13 +182,23 @@ public sealed class PortablePluginStoreTests : IDisposable
         Assert.Equal(0, requests);
         Assert.False(updates.CheckFailed);
         Assert.Contains("Plugin downloads are turned off", updates.Refusal);
-        // Its download is over, so the restart still puts it to use.
-        Assert.True(updates.RestartRequired);
+        // An organization can hold back an update that is downloaded already: no restart is offered, and none applies it.
+        Assert.False(updates.RestartRequired);
         await updates.ShutdownAsync();
-        var restarted = new PortablePluginStore(Path.Combine(_root, "store"), new(1, 1, 0), _http, policy: Policy);
-        await restarted.InitializeAsync();
-        Assert.Equal("1.1.0", restarted.InstalledVersion(Id));
-        Assert.False(restarted.AnyPendingRestart);
+        async Task<PortablePluginStore> Restart()
+        {
+            var restarted = new PortablePluginStore(Path.Combine(_root, "store"), new(1, 1, 0), _http, policy: Policy);
+            await restarted.InitializeAsync();
+            return restarted;
+        }
+        var held = await Restart();
+        Assert.Equal("1.0.0", held.InstalledVersion(Id));
+        Assert.False(held.AnyPendingRestart);
+
+        // Allowed again, it is offered at once and applies at the next start.
+        refuses = false;
+        Assert.True(held.AnyPendingRestart);
+        Assert.Equal("1.1.0", (await Restart()).InstalledVersion(Id));
     }
 
     private static byte[] CatalogJson(params PortableCatalogEntry[] entries) => JsonSerializer.SerializeToUtf8Bytes(new { plugins = entries },

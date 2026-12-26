@@ -112,7 +112,7 @@ public sealed class PortablePluginStore
                     if (receipt.PendingDirectory is not { } pending) continue;
                     try
                     {
-                        // An update whose plugin the policy refuses by now stays staged, judged by the staged package's own
+                        // An update the policy refuses by now stays staged, judged by the staged package's own
                         // manifest: the previous version keeps running until the policy allows the update.
                         if (UpdateRefused(id) || RefusedForExecution(id, PackagePath(pending))) continue;
                         ValidatePackage(PackagePath(pending), id, receipt.PendingVersion!);
@@ -403,9 +403,8 @@ public sealed class PortablePluginStore
 
     private bool RefusedForExecution(string pluginId, string directory) => ExecutionRefusal(pluginId, directory) is not null;
 
-    // Whether policy refuses using a downloaded update. Turning plugin downloads off does not: nothing is downloaded any
-    // more, and the update that waits for a restart was allowed when it was.
-    private bool UpdateRefused(string pluginId) => _policy?.Invoke().PluginRefusal(pluginId) is not null;
+    // Whether policy refuses installing or updating this package right now.
+    private bool UpdateRefused(string pluginId) => _policy?.Invoke() is { } policy && (policy.PluginDownloadRefusal() ?? policy.PluginRefusal(pluginId)) is not null;
 
     private void ValidatePackage(string directory, string id, string version)
     {
