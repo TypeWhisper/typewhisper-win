@@ -14,6 +14,8 @@ internal static class WinUIManagedPolicy
     private static IReadOnlyList<ManagedPolicyDefinition> _additionalDefinitions = [];
 
     internal static ManagedPolicySnapshot Current => _service?.Current ?? ManagedPolicySnapshot.Empty;
+    // Whether the app may contact a server on its own to check or load information (AllowAutomaticOnlineChecks).
+    internal static bool AutomaticOnlineChecksAllowed => ManagedOnlineChecks.Allowed(Current);
     internal static bool Watching => _source?.IsWatching == true;
     internal static event Action<ManagedPolicySnapshot>? Changed;
 

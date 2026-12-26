@@ -28,7 +28,7 @@ public sealed partial class PluginsView : UserControl
     {
         _runtime = runtime;
         runtime.Packages.Updates.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        Loaded += async (_, _) => await runtime.Packages.Updates.RefreshAsync();
+        Loaded += async (_, _) => await runtime.Packages.Updates.RefreshAutomaticallyAsync();
         var root = runtime.Packages.Store.InventoryRoot;
         _management = new(root, runtime.GetPluginBinding,
             () => !runtime.IsRecording && runtime.OverlayState.Phase is not (DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel),
