@@ -20,6 +20,8 @@ internal sealed partial class ModelsView : UserControl
     private readonly StackPanel _page = new() { Margin = new Thickness(0, 0, 0, 28) };
     private readonly TextBlock _speechSentence = SentenceBlock.Create(), _textSentence = SentenceBlock.Create();
     private readonly TextBlock _locked = Look.Caption("");
+    // The answer to a click in the sentences that could not do anything, or whose choice failed.
+    private readonly TextBlock _answer = Look.Text("", 13);
     private readonly TextBlock _nothingFound = Look.Text("", "MutedBrush");
     private readonly Section _speech, _text;
     private readonly ScrollViewer _scroll;
@@ -38,8 +40,10 @@ internal sealed partial class ModelsView : UserControl
         _session = session;
         _speech = new Section(this, Loc.T("Speech recognition"), Loc.T("No speech recognition is installed yet.")) { Tag = "DictationModel" };
         _text = new Section(this, Loc.T("Rewrite text"), Loc.T("No plugin that writes texts is installed yet.")) { Tag = "DefaultTextModel" };
-        var sentences = new StackPanel { Children = { _speechSentence, _textSentence, _locked } };
+        var sentences = new StackPanel { Children = { _speechSentence, _textSentence, _locked, _answer } };
         _locked.Margin = new Thickness(0, 6, 0, 0); _locked.Visibility = Visibility.Collapsed;
+        _answer.Margin = new Thickness(0, 6, 0, 0); _answer.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(_answer, AutomationLiveSetting.Polite);
         _nothingFound.Margin = new Thickness(0, 24, 0, 0); _nothingFound.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(_nothingFound, AutomationLiveSetting.Polite);
         var more = new LinkRow(new IconTile("plugin", 24), Loc.T("Find more models"));
@@ -60,7 +64,8 @@ internal sealed partial class ModelsView : UserControl
     internal void Present()
     {
         _query = "";
-        _notes.Clear();
+        // What ended while nobody looked at the page is still news.
+        if (_unseen) _unseen = false; else { _notes.Clear(); _told = null; }
         _scroll.ChangeView(null, 0, null, true);
         Refresh();
     }
@@ -124,8 +129,14 @@ internal sealed partial class ModelsView : UserControl
         var (speech, reason) = SpeechSentence();
         Say(_speechSentence, speech, LocalDictationSession.TranscriptionSelectionLocked);
         Say(_textSentence, TextSentence(text), _session.WorkflowDefaults.Managed);
-        _locked.Text = reason ?? "";
-        _locked.Visibility = reason is null ? Visibility.Collapsed : Visibility.Visible;
+        _locked.Text = string.Join("\n", new[] { reason, _session.WorkflowDefaults.Managed ? Loc.T("The text model is managed by your organization.") : null }.OfType<string>());
+        _locked.Visibility = _locked.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (_told is { Busy: true } && CanStart) _told = null;
+        var answer = _told?.Text ?? "";
+        if (_answer.Text == answer) return;
+        _answer.Text = answer;
+        _answer.Visibility = answer.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (answer.Length > 0) Look.Announce(_answer);
     }
 
     private void Say(TextBlock sentence, IReadOnlyList<SentenceWords> words, bool locked) =>

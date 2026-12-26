@@ -48,14 +48,30 @@ internal static partial class ModelTexts
     internal static bool Downloads(string? runningPluginId, string? runningModelId, string pluginId, string modelId) =>
         runningPluginId == pluginId && runningModelId == modelId;
 
+    /// <summary>Why a model is not loaded after its download or after the user chose it, or null when it is.</summary>
+    /// <param name="load">The last load of a text model. It can be that of another one.</param>
+    internal static string? NotLoaded(string pluginId, string modelId, string name, (string PluginId, string ModelId, bool Loaded, string? Message)? load) =>
+        load is not { } last || !Downloads(last.PluginId, last.ModelId, pluginId, modelId) ? Loc.T("{0} is downloaded but not loaded.", name)
+        : last.Loaded ? null : last.Message ?? Loc.T("{0} could not be loaded.", name);
+
+    /// <summary>What a row says after an attempt. One that the user stopped needs no explanation.</summary>
+    internal static string? Note(string? error, bool canceled, ModelState attempt) => error is null || canceled ? null : Failure(error, attempt);
+
+    /// <summary>What an attempt ended with that something else stopped, such as a recording.</summary>
+    internal static string Stopped(ModelState attempt, string name) => attempt == ModelState.Removing
+        ? Loc.T("Removal canceled. Refresh model status; some files may have been removed.") : Loc.T("Loading {0} was cancelled.", name);
+
+    /// <summary>What an error says itself when TypeWhisper refused the attempt, or nothing for any other error.</summary>
+    internal static string Reason(Exception error) => error is InvalidOperationException and not ObjectDisposedException ? error.Message : "";
+
     /// <summary>
-    /// Why a model is not in use yet. The name of a .NET error helps nobody, so such a reason, or none at all, becomes
+    /// Why a model is not in use yet. The name of a .NET error or of a file helps nobody, so such a reason, or none at all, becomes
     /// what happened and what to try next. The log keeps the error itself.
     /// </summary>
-    internal static string Failure(string? reason) => string.IsNullOrWhiteSpace(reason) || Technical().IsMatch(reason)
-        ? Loc.T("This model could not be started. Try again, restart TypeWhisper or choose another model.") : reason;
+    internal static string Failure(string? reason, ModelState attempt = ModelState.Loading) => string.IsNullOrWhiteSpace(reason) || Technical().IsMatch(reason)
+        ? attempt == ModelState.Removing ? Loc.T("The model could not be removed. Refresh model status; some files may have been removed.") : Loc.T("This model could not be started. Try again, restart TypeWhisper or choose another model.") : reason;
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"\b\w+Exception\b")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"\b\w+Exception\b|\b[A-Za-z]:\\\w")]
     private static partial System.Text.RegularExpressions.Regex Technical();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\s*[(\[]I?Q\d+(_\w+)*[)\]]\s*$")]

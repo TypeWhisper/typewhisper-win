@@ -50,6 +50,39 @@ public sealed class ModelTextsTests : IDisposable
     }
 
     [Fact]
+    public void ADownloadedModelThatDoesNotLoadSaysWhy()
+    {
+        Assert.Equal("Gemma could not be loaded: Not enough memory.", ModelTexts.NotLoaded("llm", "q4", "Gemma", ("llm", "q4", false, "Gemma could not be loaded: Not enough memory.")));
+        // A model that is loaded needs no message, also not that it worked.
+        Assert.Null(ModelTexts.NotLoaded("llm", "q4", "Gemma", ("llm", "q4", true, "Gemma is loaded. Choose it in a workflow or as the default LLM.")));
+        // What happened to another model says nothing about this one.
+        foreach (var (plugin, model) in new[] { ("llm", "q8"), ("other", "q4") })
+            Assert.Equal("Gemma is downloaded but not loaded.", ModelTexts.NotLoaded("llm", "q4", "Gemma", (plugin, model, true, "Another model is loaded.")));
+        Assert.Equal("Gemma is downloaded but not loaded.", ModelTexts.NotLoaded("llm", "q4", "Gemma", null));
+    }
+
+    [Fact]
+    public void OnlyWhatTheUserStoppedStaysWithoutANote()
+    {
+        Assert.Null(ModelTexts.Note(null, false, ModelState.Loading));
+        Assert.Null(ModelTexts.Note("Gemma could not be loaded.", true, ModelState.Loading));
+        Assert.Equal("Gemma could not be loaded.", ModelTexts.Note("Gemma could not be loaded.", false, ModelState.Loading));
+        // A recording stopped it.
+        Assert.Equal("Loading Gemma was cancelled.", ModelTexts.Note(ModelTexts.Stopped(ModelState.Loading, "Gemma"), false, ModelState.Loading));
+        Assert.StartsWith("Removal canceled.", ModelTexts.Note(ModelTexts.Stopped(ModelState.Removing, "Gemma"), false, ModelState.Removing));
+        Assert.StartsWith("The model could not be removed.", ModelTexts.Note("", false, ModelState.Removing));
+    }
+
+    [Fact]
+    public void ARefusalSaysItsReasonAndAnyOtherErrorDoesNot()
+    {
+        Assert.Equal("Finish the current model operation first.", ModelTexts.Reason(new InvalidOperationException("Finish the current model operation first.")));
+        Assert.Equal("Your organization does not allow it.", ModelTexts.Reason(new ManagedPolicyDeniedException("model-download", "Your organization does not allow it.")));
+        Assert.Equal("", ModelTexts.Reason(new ObjectDisposedException("session")));
+        Assert.Equal("", ModelTexts.Reason(new IOException("C:\\file")));
+    }
+
+    [Fact]
     public async Task ARemovalStopsWhenItIsCanceled()
     {
         var removal = new ModelRemoval();
@@ -114,13 +147,14 @@ public sealed class ModelTextsTests : IDisposable
 
     [Theory]
     [InlineData("Plugin operation could not be completed (InvalidOperationException). Check the plugin's configuration and try again.")]
+    [InlineData("Gemma could not be loaded: Failed to load model 'C:\\Users\\Someone\\Models\\gemma.gguf'")]
     [InlineData("")]
     [InlineData(null)]
     public void AFailureNeverNamesATechnicalError(string? reason) =>
         Assert.Equal("This model could not be started. Try again, restart TypeWhisper or choose another model.", ModelTexts.Failure(reason));
 
     [Fact]
-    public void AFailureKeepsAReasonThatHelps() => Assert.Equal("Finish dictation first.", ModelTexts.Failure("Finish dictation first."));
+    public void AFailureKeepsAReasonThatHelps() => Assert.All(["Finish dictation first.", "Free up space on C:\\ and try again."], reason => Assert.Equal(reason, ModelTexts.Failure(reason)));
 
     [Fact]
     public void EveryStateHasAButtonOrAWord()

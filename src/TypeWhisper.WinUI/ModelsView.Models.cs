@@ -18,6 +18,10 @@ internal sealed partial class ModelsView
     private bool _readingTextModels, _readTextModelsAgain;
     // What the last attempt on a row ended with.
     private readonly Dictionary<string, string> _notes = [];
+    // What the page says below the sentences. Busy: only until the running operation is over.
+    private (string Text, bool Busy)? _told;
+    // An attempt ended while the page was not shown.
+    private bool _unseen;
     // The row whose model is just being loaded or removed for the user.
     private (string Key, ModelState State)? _working;
     private bool _canceled;
@@ -235,7 +239,12 @@ internal sealed partial class ModelsView
     private void Act(Row row)
     {
         var entry = row.Entry;
-        if (!CanAct(entry)) return;
+        if (!CanAct(entry))
+        {
+            // Something started since the button was drawn.
+            if (entry.State is ModelState.Ready or ModelState.Available && !CanStart) Say(entry, Busy(entry.State));
+            return;
+        }
         switch (entry.State)
         {
             case ModelState.Downloading or ModelState.Removing: Cancel(entry); break;
@@ -244,8 +253,9 @@ internal sealed partial class ModelsView
             case ModelState.Ready when entry.ModelId is not null: Use(entry, entry.ModelId); break;
             case ModelState.Ready:
                 var models = entry.Facts.Speech ? SpeechChoices(entry.ProviderId) : TextChoices(entry.ProviderId);
-                if (models.Length == 1) { Use(models[0]); break; }
-                Pick(entry.Name, models, "", Use).OpenAt(row.ActionButton, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight }, row.ByKeyboard);
+                if (models.Length == 0) { Say(entry, Loc.T("Complete provider configuration before selecting a model.")); break; }
+                if (models.Length == 1) { Use(models[0], false); break; }
+                Pick(entry.Name, models, "", choice => Use(choice, false)).OpenAt(row.ActionButton, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight }, row.ByKeyboard);
                 break;
         }
     }
@@ -256,31 +266,51 @@ internal sealed partial class ModelsView
         if (entry.CanRemove) yield return new(Loc.T("Remove from this PC…"), () => Remove(entry), CanStart);
     }
 
-    private async void Use(ModelEntry entry, string modelId)
+    private static string Busy(ModelState state) => state switch
     {
-        await RunAsync(entry.Key, ModelState.Loading, () => entry.Facts.Speech ? UseSpeechAsync(entry.ProviderId, modelId) : UseTextAsync(entry.ProviderId, modelId));
+        ModelState.Available => Loc.T("Finish dictation and model operations before downloading a model."),
+        ModelState.Removing => Loc.T("Finish dictation and model operations before removing a model."),
+        _ => Loc.T("Finish dictation and model operations before selecting a model.")
+    };
+
+    private void Say(ModelEntry entry, string text) { _notes[entry.Key] = text; Refresh(); }
+    private void Tell(string text, bool busy = false) { _told = (text, busy); Refresh(); }
+
+    private async void Use(ModelEntry entry, string modelId, bool sentence = false)
+    {
+        await RunAsync(entry, ModelState.Loading, sentence, () => entry.Facts.Speech ? UseSpeechAsync(entry.ProviderId, modelId) : UseTextAsync(entry.ProviderId, modelId));
     }
 
-    private void Use(Choice choice)
+    // A choice in the sentences is answered there: the row can be further down, or hidden by a search.
+    private void Use(Choice choice, bool sentence)
     {
         var (speech, provider, model) = Parts(choice.Id);
         // The row of the model, or that of its service.
         var entry = (speech ? SpeechEntries() : TextEntries()).FirstOrDefault(item => item.ProviderId == provider && (item.ModelId is null || item.ModelId == model));
-        if (entry is not null) Use(entry, model);
+        if (entry is not null) Use(entry, model, sentence);
+        else Tell(Loc.T("This model is no longer available. Refresh its provider settings."));
     }
 
-    private async Task RunAsync(string key, ModelState state, Func<Task<string?>> action)
+    private async Task RunAsync(ModelEntry entry, ModelState state, bool sentence, Func<Task<string?>> action)
     {
-        if (_working is not null) return;
-        _working = (key, state);
-        _notes.Clear();
+        if (_working is not null)
+        {
+            if (sentence) Tell(Busy(state), true); else Say(entry, Busy(state));
+            return;
+        }
+        _working = (entry.Key, state);
+        _notes.Clear(); _told = null;
         Refresh();
         string? error;
         try { error = await action(); }
-        catch (OperationCanceledException) { error = null; }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("models.action.failed", ex); error = ""; }
+        catch (OperationCanceledException) { error = ModelTexts.Stopped(state, entry.Name); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("models.action.failed", ex); error = ModelTexts.Reason(ex); }
         finally { _working = null; }
-        if (error is not null && !_canceled) _notes[key] = ModelTexts.Failure(error);
+        if (ModelTexts.Note(error, _canceled, state) is { } note)
+        {
+            if (sentence) _told = (note, false); else _notes[entry.Key] = note;
+            _unseen = !IsLoaded || XamlRoot?.IsHostVisible == false;
+        }
         _canceled = false;
         if (!IsLoaded) return;
         Refresh();
@@ -298,17 +328,35 @@ internal sealed partial class ModelsView
         var provider = _session.LlmProviders.FirstOrDefault(item => item.SelectionId == selectionId);
         if (provider is null) return Loc.T("This model is no longer available. Refresh its provider settings.");
         if (provider.ManagesLocalModels && provider.Models.All(model => model.Id != modelId))
-            await _session.LoadLocalLlmModelAsync(provider.PluginId, modelId, TextName(provider, modelId, NameOf(provider, modelId)), CancellationToken.None);
-        SaveDefault(selectionId, modelId);
-        return null;
+        {
+            var name = TextName(provider, modelId, NameOf(provider, modelId));
+            var before = _session.LocalLlmLoad;
+            try { await _session.LoadLocalLlmModelAsync(provider.PluginId, modelId, name, CancellationToken.None); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                AppDiagnostics.WriteFailure("models.text.load-failed", ex);
+                // A load that was refused leaves the result of the one before it.
+                return ReferenceEquals(before, _session.LocalLlmLoad) ? ModelTexts.Reason(ex) : NotLoaded(provider.PluginId, modelId, name);
+            }
+        }
+        return SaveDefault(selectionId, modelId);
     }
+
+    private string? NotLoaded(string pluginId, string modelId, string name) =>
+        ModelTexts.NotLoaded(pluginId, modelId, name, _session.LocalLlmLoad is { } load ? (load.PluginId, load.ModelId, load.Loaded, load.Message) : null);
 
     private string NameOf(PortableLlmProvider provider, string modelId) => KnownTextModels(provider).FirstOrDefault(model => model.Id == modelId)?.DisplayName ?? modelId;
 
-    private void SaveDefault(string selectionId, string modelId)
+    private string? SaveDefault(string selectionId, string modelId)
     {
-        _session.WorkflowDefaults.Save(new(selectionId, modelId));
+        try { _session.WorkflowDefaults.Save(new(selectionId, modelId)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppDiagnostics.WriteFailure("models.text.save-failed", ex);
+            return Loc.T("Your choice could not be saved. Try again.");
+        }
         DefaultsSaved?.Invoke();
+        return null;
     }
 
     // The first model is used as soon as it is there. Later ones wait until the user chooses them.
@@ -316,22 +364,25 @@ internal sealed partial class ModelsView
     {
         var modelId = entry.ModelId!;
         // The download itself reports where it is; until then the row says that something happens.
-        await RunAsync(entry.Key, ModelState.Loading, async () =>
+        await RunAsync(entry, ModelState.Loading, false, async () =>
         {
             if (!entry.Facts.Speech)
             {
                 var first = ReadDefault() is null && !_session.WorkflowDefaults.Managed;
                 await _session.DownloadLocalLlmModelAsync(entry.PluginId, modelId, entry.Name);
                 if (!_session.LocalLlmDownload.State.Succeeded) return _session.LocalLlmDownload.State.Message;
-                if (first && _session.LlmProviders.Any(provider => provider.SelectionId == entry.ProviderId && provider.Models.Any(model => model.Id == modelId))) SaveDefault(entry.ProviderId, modelId);
-                return null;
+                // The download loads the model as well, and keeps to itself when that fails.
+                if (NotLoaded(entry.PluginId, modelId, entry.Name) is { } reason) return reason;
+                return first && !_canceled && _session.LlmProviders.Any(provider => provider.SelectionId == entry.ProviderId && provider.Models.Any(model => model.Id == modelId))
+                    ? SaveDefault(entry.ProviderId, modelId) : null;
             }
             var none = !_session.IsReady && !LocalDictationSession.TranscriptionSelectionLocked;
             string? error;
             if (entry.ProviderId == "local")
             {
                 await _session.Models.DownloadAsync(modelId);
-                error = _session.Models.Error;
+                // Without an error and without the model, something else stopped the download.
+                error = _session.Models.Error ?? (_session.Models.Models.Any(item => item.Model.Id == modelId && item.Downloaded) ? null : _session.Models.Feedback ?? "");
             }
             else
             {
@@ -363,15 +414,24 @@ internal sealed partial class ModelsView
     {
         var modelId = entry.ModelId!;
         var generation = _session.Models.Generation;
-        if (!CanStart || !await Dialogs.ConfirmAsync(this, Loc.T("Remove {0}?", entry.Name), entry.State == ModelState.InUse
+        if (!CanStart) { Say(entry, Busy(ModelState.Removing)); return; }
+        if (!await Dialogs.ConfirmAsync(this, Loc.T("Remove {0}?", entry.Name), entry.State == ModelState.InUse
                 ? Loc.T("You use this model right now. Without it you have to choose another one. You can download it again later.")
-                : Loc.T("Its files are deleted from this PC. You can download it again later."), Loc.T("Remove model"), destructive: true) || !IsLoaded || !CanStart) return;
-        await RunAsync(entry.Key, ModelState.Removing, async () =>
+                : Loc.T("Its files are deleted from this PC. You can download it again later."), Loc.T("Remove model"), destructive: true) || !IsLoaded) return;
+        // A recording can start while the question is open.
+        if (!CanStart) { Say(entry, Busy(ModelState.Removing)); return; }
+        await RunAsync(entry, ModelState.Removing, false, async () =>
         {
             if (!entry.Facts.Speech) return await RemoveTextAsync(entry.PluginId, modelId);
-            if (entry.ProviderId == "local") return await _session.RemoveLocalModelAsync(modelId, generation);
+            if (entry.ProviderId == "local")
+            {
+                var error = await _session.RemoveLocalModelAsync(modelId, generation);
+                // It failed instead of stopping.
+                if (error is not null && _session.Models.Error is not null) _canceled = false;
+                return error;
+            }
             var model = _session.PluginRuntime.TranscriptionProviders.Where(provider => provider.PluginId == entry.PluginId).SelectMany(provider => provider.ModelStates).FirstOrDefault(model => model.ModelId == modelId);
-            return model is null ? null : await _session.RemoveRegistryModelAsync(model);
+            return model is null ? Loc.T("This model is no longer available. Refresh its provider settings.") : await _session.RemoveRegistryModelAsync(model);
         });
     }
 
@@ -426,18 +486,19 @@ internal sealed partial class ModelsView
         ChoicePicker picker;
         if (part == SentencePart.Language)
         {
-            var languages = new SpokenLanguageEditor(_session, "language", Loc.T("Dictation language"), () => true, _ => Refresh());
+            var languages = new SpokenLanguageEditor(_session, "language", Loc.T("Dictation language"), () => true, error => { _told = error is null ? null : (error, false); Refresh(); });
             languages.Refresh();
             picker = languages.Picker;
+            if (!picker.IsEnabled) { Tell(Loc.T("Finish dictation before changing the language."), true); return; }
         }
-        else if (!CanStart) return;
+        else if (!CanStart) { Tell(Busy(ModelState.Ready), true); return; }
         else if (part is SentencePart.SpeechPlace or SentencePart.TextPlace) picker = Places(part == SentencePart.SpeechPlace);
         else
         {
             var speech = part == SentencePart.SpeechModel;
             var chosen = ReadDefault();
             picker = Pick(speech ? Loc.T("Understands you") : Loc.T("Writes for your workflows"), speech ? SpeechChoices() : TextChoices(),
-                speech ? Id(true, _session.ActiveProviderId, _session.ActiveModelId ?? "") : chosen is null ? "" : Id(false, chosen.Provider, chosen.Model), Use);
+                speech ? Id(true, _session.ActiveProviderId, _session.ActiveModelId ?? "") : chosen is null ? "" : Id(false, chosen.Provider, chosen.Model), choice => Use(choice, true));
         }
         picker.OpenAt(sentence, SentenceBlock.Below(link), keyboard);
     }
@@ -456,6 +517,6 @@ internal sealed partial class ModelsView
             In(place) is not null) { Icon = place == ContentLocality.Local ? "drive" : "cloud" };
         return Pick(speech ? Loc.T("Where TypeWhisper listens") : Loc.T("Where TypeWhisper writes"),
             [Option(ContentLocality.Local, Loc.T("On this PC")), Option(ContentLocality.Cloud, Loc.T("In the cloud"))], now.ToString(),
-            choice => { if (In(Enum.Parse<ContentLocality>(choice.Id)) is { } model) Use(model); });
+            choice => { if (In(Enum.Parse<ContentLocality>(choice.Id)) is { } model) Use(model, true); else Tell(Loc.T("No model is ready there yet")); });
     }
 }

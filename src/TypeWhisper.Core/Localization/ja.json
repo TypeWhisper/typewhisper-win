@@ -3432,6 +3432,7 @@
   "Understands you": "音声を聞き取るモデル",
   "Writes for your workflows": "ワークフローの文章を書くモデル",
   "No model is ready there yet": "そこで使えるモデルはまだありません",
+  "Your choice could not be saved. Try again.": "選択を保存できませんでした。もう一度お試しください。",
   "Your recording leaves this PC": "録音はこの PC の外に送信されます",
   "Your text leaves this PC": "テキストはこの PC の外に送信されます",
   "Works without the internet": "インターネットなしで動作します",
