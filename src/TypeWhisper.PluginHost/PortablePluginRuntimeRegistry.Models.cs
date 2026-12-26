@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using TypeWhisper.Core.Models;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Models;
 
@@ -244,7 +245,7 @@ public sealed partial class PortablePluginRuntimeRegistry
                 if (!engine.IsModelDownloaded(expected.ModelId))
                     throw new InvalidOperationException("Download this model before selecting it.");
                 _modelEngineIdentities.GetValue(engine, static _ => new()).PossiblyLoaded.TryAdd(expected.ModelId, 0);
-                try { await engine.LoadModelAsync(expected.ModelId, token).ConfigureAwait(false); }
+                try { await NamingDownloadRefusalAsync(() => LoadAsync(engine, expected.ModelId, token)).ConfigureAwait(false); }
                 finally { TouchBuiltInIdle(owner); }
             }
             else if (!engine.IsConfigured)
@@ -264,6 +265,21 @@ public sealed partial class PortablePluginRuntimeRegistry
             if (_modelEngineIdentities.TryGetValue(engine, out var identity)) { identity.SavedDuringOverride = null; identity.Overriding = false; }
             return true;
         }, cancellationToken);
+    }
+
+    private static async Task<bool> LoadAsync(ITranscriptionEnginePlugin engine, string modelId, CancellationToken ct)
+    {
+        await engine.LoadModelAsync(modelId, ct).ConfigureAwait(false);
+        return true;
+    }
+
+    // A plugin in the app process that asks PluginHostSettings.ModelDownloadRefusal fails with the host's own text. That
+    // text is the policy's, so it is reported as one; any other message stays the plugin's.
+    private async Task<T> NamingDownloadRefusalAsync<T>(Func<Task<T>> use)
+    {
+        try { return await use().ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not ManagedPolicyDeniedException && Policy.ModelDownloadRefusal() is { } refused && ex.Message == refused)
+        { throw new ManagedPolicyDeniedException("model-download", refused); }
     }
 
     /// <summary>Whether the provider can use a model for one request without saving it (<see cref="ITranscriptionModelOverride"/>).</summary>
@@ -319,7 +335,7 @@ public sealed partial class PortablePluginRuntimeRegistry
             if (engine.SupportsModelDownload)
             {
                 identity.PossiblyLoaded.TryAdd(expected.ModelId, 0);
-                await engine.LoadModelAsync(expected.ModelId, token).ConfigureAwait(false);
+                await NamingDownloadRefusalAsync(() => LoadAsync(engine, expected.ModelId, token)).ConfigureAwait(false);
             }
             token.ThrowIfCancellationRequested();
             if (!_index.Transcription.TryGetValue(expected.SelectionId, out var current)

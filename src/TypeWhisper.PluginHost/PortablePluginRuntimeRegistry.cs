@@ -565,6 +565,13 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             }).ToList();
             CancelRefusedRoles();
         }
+        // A worker may be downloading files for its device while it loads a model; that load starts again without them.
+        foreach (var (slot, _, _) in slots)
+        {
+            IsolatedTranscriptionEngine[] isolated;
+            lock (slot.Isolated) isolated = slot.Isolated.Values.ToArray();
+            foreach (var engine in isolated) engine.StopRefusedDownload();
+        }
         var changed = new List<string>();
         foreach (var (slot, refused, marked) in slots)
         {
@@ -695,7 +702,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             try
             {
                 DenyTranscriptionIfRefused(selectionId, owner, model);
-                return await use(current.Engine, token).ConfigureAwait(false);
+                return await NamingDownloadRefusalAsync(() => use(current.Engine, token)).ConfigureAwait(false);
             }
             finally
             {

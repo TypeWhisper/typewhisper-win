@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TypeWhisper.Core.Models;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Models;
 
@@ -12,6 +13,7 @@ namespace TypeWhisper.PluginHost;
 internal static class TranscriptionWorkerProtocol
 {
     internal const int Version = 1;
+    internal const string ModelDownloadRefused = "model-download-refused";
     // Responses carry the full result, including segments and token timings of long files, in the header.
     private const int MaximumHeaderBytes = 64 << 20;
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -78,6 +80,7 @@ internal static class TranscriptionWorkerProtocol
 
     private static string KindOf(Exception exception) => exception switch
     {
+        ManagedPolicyDeniedException => ModelDownloadRefused,
         NotSupportedException => "not-supported",
         ArgumentException => "argument",
         FileNotFoundException or DirectoryNotFoundException => "file-not-found",
@@ -98,6 +101,8 @@ internal static class TranscriptionWorkerProtocol
         "unauthorized" => new UnauthorizedAccessException(error.Message),
         "io" => new IOException(error.Message),
         "timeout" => new TimeoutException(error.Message),
+        // The only rule a worker is told about is the one for downloads.
+        ModelDownloadRefused => new ManagedPolicyDeniedException("model-download", error.Message),
         // The plugin's text names the file for the log; the user is told why Windows did not load it.
         "app-control" => new AppControlBlockedException(AppControlBlock.Message, new InvalidOperationException(error.Message)),
         "missing-vc-runtime" => new MissingVisualCppRuntimeException(new InvalidOperationException(error.Message)),
@@ -165,6 +170,8 @@ internal sealed record TranscriptionWorkerMessage
     public string? AudioFormat { get; init; }
     /// <summary>In a transcription request: <see cref="TranscriptionWorkerPurposes.Dictation"/> for a dictation, otherwise null.</summary>
     public string? Purpose { get; init; }
+    /// <summary>In a load or transcription request: why the engine may not download files, or null when it may.</summary>
+    public string? ModelDownloadRefusal { get; init; }
     public TranscriptionWorkerResult? Result { get; init; }
     public TranscriptionWorkerError? Error { get; init; }
     public TranscriptionWorkerState? State { get; init; }

@@ -85,7 +85,9 @@ internal sealed class LiveModelsView : UserControl
             ? _session.CtcVocabulary.Status ?? Loc.T("Preparing dictionary boosting…") : _session.CtcVocabulary.Enabled
                 ? Loc.T("Dictionary boosting is included for Parakeet. Add terms in Dictionary.")
                 : Loc.T("Dictionary boosting follows this plugin’s enablement."));
-        _setupAction.Visibility = models.Enabled && (_session.CtcVocabulary.Busy || !_session.CtcVocabulary.Enabled)
+        // Where the organization refuses downloads, trying again could not fetch the files either; the text above says so.
+        _setupAction.Visibility = models.Enabled && (_session.CtcVocabulary.Busy
+            || !_session.CtcVocabulary.Enabled && LocalDictationSession.ModelDownloadRefusal() is null)
             ? Visibility.Visible : Visibility.Collapsed;
         _setupAction.Content = _session.CtcVocabulary.Busy ? Loc.T("Cancel setup") : Loc.T("Retry setup");
         AutomationProperties.SetName(_setupAction, _session.CtcVocabulary.Busy ? Loc.T("Cancel dictionary boosting setup") : Loc.T("Retry dictionary boosting setup"));
@@ -151,7 +153,7 @@ internal sealed class LiveModelsView : UserControl
             TranscriptionAccelerationBackend.NvidiaCuda => Loc.T("In use: {0}", "NVIDIA CUDA"),
             // The plugin names the graphics card, for example "NVIDIA GeForce RTX 4060 Ti".
             TranscriptionAccelerationBackend.AmdVulkan => Loc.T("In use: {0}", models.ActiveDevice ?? Loc.T("Graphics card")),
-            TranscriptionAccelerationBackend.Cpu => Loc.T("In use: {0}", "CPU"),
+            TranscriptionAccelerationBackend.Cpu => Loc.T("In use: {0}", "CPU") + (models.DeviceNote is { } note ? " · " + note : ""),
             _ => ""
         };
     }

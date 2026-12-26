@@ -103,6 +103,9 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
     internal TranscriptionAccelerationBackend? ActiveBackend => Ready ? _lease!.Engine.AccelerationStatus.ActiveBackend : null;
     // The plugin's description of the device, such as the graphics card's name.
     internal string? ActiveDevice => Ready ? _lease!.Engine.AccelerationStatus.DisplayText : null;
+    /// <summary>Why the model runs on the CPU although the graphics card was chosen, when the organization refuses its files; otherwise null.</summary>
+    internal string? DeviceNote => Ready && _lease!.Engine is IsolatedTranscriptionEngine isolated ? isolated.DownloadRefusalNote : null;
+    private string ReadyFeedback() => DeviceNote is { } note ? Loc.T("In use: {0}", "CPU") + " · " + note : Loc.T("Model ready for dictation.");
     internal double Progress { get; private set; }
     internal string? Error { get; private set; }
     internal string? Feedback { get; private set; }
@@ -220,11 +223,14 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
     private async Task LoadSelectedAsync(string modelId, bool persistSelection, CancellationToken ct)
     {
         try { await ActivateCoreAsync(modelId, ct, persistSelection); }
-        catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException) { }
+        catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException ex) when (!IsDownloadRefusal(ex)) { }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Error = Loc.T("Could not load model: {0}", ex.Message); }
         Changed?.Invoke();
     }
+
+    // A refused package was released and its reason recorded; a refused download fails like any other load and is reported there.
+    private static bool IsDownloadRefusal(TypeWhisper.Core.Models.ManagedPolicyDeniedException ex) => ex.PolicyKey == "model-download";
 
     /// <summary>Why machine policy refuses this package as a whole, or null; the engine never loads while refused.</summary>
     internal static Func<string?>? PackageRefusal { get; set; }
@@ -277,7 +283,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         if (!await EnterAsync(ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
         Busy = true; Error = null; Feedback = null; Changed?.Invoke();
         try { ObjectDisposedException.ThrowIf(_disposed, this); await ActivateCoreAsync(modelId, ct, persistSelection); }
-        catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException) { throw; }
+        catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException ex) when (!IsDownloadRefusal(ex)) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Error = Loc.T("Could not load model: {0}", ex.Message); throw; }
         finally { Busy = false; _operations.Release(); Changed?.Invoke(); }
     }
@@ -292,6 +298,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         Busy = true; Error = null;
         Feedback = preference switch
         {
+            _ when ModelDownloadRefusal?.Invoke() is not null => Loc.T("Switching the processing device… Wait until the model is ready before dictating."),
             TranscriptionAccelerationPreference.AmdVulkan => Loc.T("Switching to the graphics card… The first switch downloads about 760 MB."),
             TranscriptionAccelerationPreference.NvidiaCuda => Loc.T("Switching to NVIDIA CUDA… The first switch downloads about 2 GB."),
             _ => null
@@ -312,7 +319,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
             {
                 await engine.LoadModelAsync(model, ct);
                 ActiveModelId = model;
-                Feedback = Loc.T("Model ready for dictation.");
+                Feedback = ReadyFeedback();
             }
             catch
             {
@@ -340,7 +347,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
                 throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("plugin", refusedAfterSwitch);
             }
         }
-        catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException) { throw; }
+        catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException ex) when (!IsDownloadRefusal(ex)) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             Feedback = null;
@@ -366,7 +373,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
             ct.ThrowIfCancellationRequested();
             if (persistSelection) _host.SetSetting("SelectedModelId", modelId);
             ActiveModelId = modelId;
-            Feedback = Loc.T("Model ready for dictation.");
+            Feedback = ReadyFeedback();
         }
         catch
         {
@@ -501,6 +508,12 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         finally { _download = null; DownloadingModelId = null; Busy = false; _operations.Release(); Changed?.Invoke(); }
     }
     internal void CancelDownload() => _download?.Cancel();
+    /// <summary>Ends what the organization refuses to download now: a model download, and files a running load fetches for its device.</summary>
+    internal void StopRefusedDownloads()
+    {
+        CancelDownload();
+        if (_lease?.Engine is IsolatedTranscriptionEngine isolated) isolated.StopRefusedDownload();
+    }
 
     internal async Task RemoveAsync(string modelId, long expectedGeneration, CancellationToken ct)
     {

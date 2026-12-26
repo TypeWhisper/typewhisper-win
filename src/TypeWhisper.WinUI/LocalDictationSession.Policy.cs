@@ -95,9 +95,10 @@ internal sealed partial class LocalDictationSession
             // own downloads in its pass.
             if (ModelDownloadRefusal() is not null)
             {
-                Models.CancelDownload();
+                Models.StopRefusedDownloads();
                 ModelDownloadsRefused?.Invoke();
                 await LocalLlmDownload.CancelAndDrainAsync();
+                await CtcVocabulary.StopRefusedDownloadAsync();
             }
             // An installation in progress that the policy refuses now is cancelled, hook included.
             Packages.Store.ReapplyPolicy();
