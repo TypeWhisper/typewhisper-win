@@ -9,7 +9,10 @@ public static class DownloadFailure
     private const int DiskFull = unchecked((int)0x80070070), HandleDiskFull = unchecked((int)0x80070027);
 
     /// <summary>The reason for the user. Windows and .NET word their own reasons in English and for developers.</summary>
-    public static string Text(Exception error)
+    public static string Text(Exception error) => Known(error) ?? error.Message;
+
+    /// <summary>The reason in the language of the app, or null when it is not one of the usual reasons.</summary>
+    public static string? Known(Exception? error)
     {
         for (var current = error; current is not null; current = current.InnerException)
             switch (current)
@@ -18,15 +21,19 @@ public static class DownloadFailure
                     return Loc.T("The server has had too many requests from this connection. Try again in an hour.");
                 case HttpRequestException { StatusCode: { } status }:
                     return Loc.T("The server answered with an error (HTTP {0}). Try again later.", (int)status);
-                case HttpRequestException or SocketException:
+                case HttpRequestException or SocketException or HttpIOException:
                     return Loc.T("The server could not be reached. Check your internet connection and try again.");
                 case TimeoutException or OperationCanceledException:
                     return Loc.T("The server did not answer in time. Check your internet connection and try again.");
                 case IOException { HResult: DiskFull or HandleDiskFull }:
                     return Loc.T("There is not enough free space on this PC. Make room and try again.");
             }
-        return error.Message;
+        return null;
     }
+
+    /// <summary>Whether the server closed or lost the connection before everything had arrived.</summary>
+    public static bool IsLostConnection(Exception? error) =>
+        error is HttpIOException { HttpRequestError: HttpRequestError.ResponseEnded } or IOException { InnerException: SocketException };
 
     /// <summary>Why a plugin could not be installed. A package that fails its checks is described by the store in
     /// technical terms, and the next step is always the same.</summary>
