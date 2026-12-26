@@ -149,6 +149,7 @@ public sealed partial class OverlayWindow : Window
 
     internal OverlayWindow(bool transcriptPreviewEnabled = true, Func<float>? externalLevel = null, Func<DictationOverlayState>? runtimeState = null, Func<string>? liveText = null)
     {
+        this.Track();
         _liveText = liveText;
         _externalLevel = externalLevel;
         _runtimeState = runtimeState;
