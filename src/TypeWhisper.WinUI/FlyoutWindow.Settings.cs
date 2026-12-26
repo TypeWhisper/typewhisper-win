@@ -132,8 +132,8 @@ internal sealed partial class FlyoutWindow
 
     private async void Choose(FlyoutChoice choice, FlyoutRow row)
     {
-        if (_open is not { Setting: { Choose: { } apply } setting } || _steps.Choosing) return;
-        if (choice.Current) { StepBack(); return; }
+        if (_open is not { Setting: { Choose: { } apply } setting } shown || _steps.Choosing) return;
+        if (!shown.View.Applies(choice)) { StepBack(); return; }
         ShowNotice("");
         if (setting.Working is { } working) { row.ShowWhere(working); Say(row.Spoken); }
         var (tried, error, waiting) = await _steps.ChooseAsync(() => apply(choice));

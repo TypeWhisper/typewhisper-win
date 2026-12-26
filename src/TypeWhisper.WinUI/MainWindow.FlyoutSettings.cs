@@ -23,7 +23,7 @@ public sealed partial class MainWindow
         },
         FlyoutSettingKind.TextModel => new() { Read = ReadFlyoutTextModel },
         FlyoutSettingKind.DictationView => new() { Read = () => FlyoutSettings.DictationView(_overlayMode), Choose = choice => Task.FromResult(ChooseFlyoutDictationView(choice.Id)) },
-        FlyoutSettingKind.Autostart => new() { Read = () => FlyoutSettings.Autostart(_flyoutStartup), Load = () => _flyoutStartupRead ??= ReadFlyoutStartupAsync(), Choose = ChooseFlyoutStartupAsync },
+        FlyoutSettingKind.Autostart => new() { Read = () => FlyoutSettings.Autostart(_flyoutStartup, StartupPolicy.Store.Error is not null), Load = () => _flyoutStartupRead ??= ReadFlyoutStartupAsync(), Choose = ChooseFlyoutStartupAsync },
         FlyoutSettingKind.Shortcut when SettingsCatalog.ShortcutBindings([]).Any(binding => binding.Key == entry.Key) => FlyoutShortcut(entry.Key),
         _ => null
     };
