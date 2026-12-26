@@ -29,7 +29,12 @@ public sealed class CoveredDictationTarget(Func<bool> covered, Action uncover, F
 
     private async Task RunAsync(Func<Task> activate)
     {
-        for (var attempt = 0; attempt < Attempts && held(); attempt++) await wait();
+        for (var attempt = 0; held(); attempt++)
+        {
+            // The app would get the repeats of the key. The small window stays, and the text goes to the clipboard.
+            if (attempt == Attempts) return;
+            await wait();
+        }
         if (!covered()) return;
         uncover();
         await activate();

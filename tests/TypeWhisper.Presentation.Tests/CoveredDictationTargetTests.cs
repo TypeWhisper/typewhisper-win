@@ -139,12 +139,25 @@ public sealed class CoveredDictationTargetTests
     }
 
     [Fact]
-    public async Task AKeyThatStaysDownDoesNotHoldTheTextForever()
+    public async Task AKeyThatStaysDownNeverReachesTheApp()
     {
+        // A held Enter would add lines there or send a message.
         var desktop = new Desktop { Front = SmallWindow, HeldPolls = int.MaxValue };
         await desktop.ReturnTo(Mail);
-        Assert.Equal(Mail, desktop.Front);
-        Assert.Equal(80, desktop.Steps.Count(step => step == "wait"));
+        Assert.Equal(SmallWindow, desktop.Front);
+        Assert.Equal(80, desktop.Steps.Count);
+        Assert.All(desktop.Steps, step => Assert.Equal("wait", step));
+
+        // The text does not wait forever either. It is kept for the clipboard.
+        var held = await desktop.Deliver(Mail, "text");
+        Assert.False(held.Inserted);
+        Assert.Equal(DictationReviewReason.PasteFailed, held.ReviewReason);
+        Assert.Empty(desktop.Inserted);
+
+        // Released before the text is ready, everything is as usual.
+        desktop.HeldPolls = 0;
+        Assert.True((await desktop.Deliver(Mail, "text")).Inserted);
+        Assert.Equal([(Mail, "text")], desktop.Inserted);
     }
 
     [Fact]
