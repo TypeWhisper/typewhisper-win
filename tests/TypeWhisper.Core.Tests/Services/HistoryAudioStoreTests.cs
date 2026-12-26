@@ -222,6 +222,82 @@ public sealed class HistoryAudioStoreTests : IDisposable
     }
 
     [Theory]
+    [InlineData("one", "other,present")]
+    [InlineData("several", "other")]
+    [InlineData("all", "")]
+    [InlineData("retention", "other")]
+    public void EntriesWhoseAudioIsGoneCanBeRemoved(string way, string remaining)
+    {
+        var service = Service();
+        var lost = AddOld(service, "lost");
+        var present = AddOld(service, "present");
+        var other = service.ResolveAudioPath(Add(service, "other").Record.AudioFileName)!;
+        var presentPath = service.ResolveAudioPath(present.AudioFileName)!;
+        LoseAudio(service, lost.AudioFileName!);
+        var unknown = Path.Join(AudioPath, "history-" + Guid.NewGuid().ToString("N") + ".wav");
+        File.WriteAllText(unknown, "keep");
+
+        switch (way)
+        {
+            case "one": Assert.True(service.TryDeleteRecords(["lost"])); break;
+            case "several": Assert.True(service.TryDeleteRecords(["lost", "present"])); break;
+            case "all": service.ClearAll(); break;
+            default: service.PurgeOldRecords(TimeSpan.FromDays(1)); break;
+        }
+
+        var restarted = Service();
+        Assert.Equal(remaining.Split(',', StringSplitOptions.RemoveEmptyEntries), restarted.Records.Select(record => record.Id).Order(StringComparer.Ordinal));
+        Assert.Equal(remaining.Contains("present"), File.Exists(presentPath));
+        Assert.Equal(remaining.Contains("other"), File.Exists(other));
+        Assert.Equal("keep", File.ReadAllText(unknown));
+        Assert.Null(service.AudioCleanupError);
+        Assert.Null(restarted.AudioCleanupError);
+    }
+
+    [Theory]
+    [InlineData("file")]
+    [InlineData("temporary")]
+    [InlineData("index")]
+    public void EntryIsKeptWhileItsAudioMayStillExist(string reason)
+    {
+        var service = Service();
+        var lost = Add(service, "lost").Record;
+        var present = Add(service, "present").Record;
+        LoseAudio(service, lost.AudioFileName!);
+        var path = Path.Join(AudioPath, reason switch
+        {
+            "file" => lost.AudioFileName, "temporary" => lost.AudioFileName + ".tmp", _ => "index.json"
+        });
+        var index = File.ReadAllText(Path.Join(AudioPath, "index.json"));
+        File.WriteAllText(path, "unknown");
+
+        Assert.False(service.TryDeleteRecords(["lost", "present"]));
+
+        Assert.Equal(2, service.Records.Count);
+        Assert.NotNull(service.AudioCleanupError);
+        Assert.Equal("unknown", File.ReadAllText(path));
+        if (reason == "index") File.WriteAllText(path, index);
+        Assert.NotNull(service.ResolveAudioPath(present.AudioFileName));
+    }
+
+    private static TranscriptionRecord AddOld(HistoryService service, string id)
+    {
+        var result = service.TryAddRecordWithAudio(Record(id) with { CreatedAt = DateTime.UtcNow.AddDays(-2) }, Samples, 16000, () => true);
+        Assert.True(result.Saved);
+        return result.Record;
+    }
+
+    // Leaves the entry as History sync did up to 1.3.1: its audio is neither on disk nor in the ownership index.
+    private void LoseAudio(HistoryService service, string name)
+    {
+        File.Delete(service.ResolveAudioPath(name)!);
+        var path = Path.Join(AudioPath, "index.json");
+        var index = JsonNode.Parse(File.ReadAllText(path))!;
+        Assert.True(index["Owned"]!.AsObject().Remove(name));
+        File.WriteAllText(path, index.ToJsonString());
+    }
+
+    [Theory]
     [InlineData("{\"Version\":2,\"Owned\":{},\"Pending\":[]}")]
     [InlineData("{\"Version\":1,\"version\":1,\"Owned\":{},\"Pending\":[]}")]
     [InlineData("{\"Version\":1,\"Owned\":{},\"Pending\":[],\"Extra\":true}")]

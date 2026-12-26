@@ -171,6 +171,31 @@ public sealed class HistorySyncAudioTests : IDisposable
         Assert.NotNull(receiver.AudioPath(New));
     }
 
+    [Fact]
+    public void SyncContinuesAfterTheDeletionOfAnEntryWhoseAudioIsGone()
+    {
+        var (sender, receiver) = SharedEntry();
+        receiver.LoseAudio(Old);
+        sender.Delete(Old, Now.AddMinutes(1));
+        Assert.True(sender.Pass(Now.AddMinutes(1)));
+        sender.Dictate(New, Now.AddMinutes(2), seed: 2);
+        Assert.True(sender.Pass(Now.AddMinutes(2)));
+        sender.History.UpdateRecord(New, "edited");
+        Assert.True(sender.History.TryReplaceRecord(sender.History.Records.Single() with { ContentUpdatedAt = Now.AddMinutes(3) }));
+        Assert.True(sender.Pass(Now.AddMinutes(3)));
+        receiver.Dictate(Local, Now.AddMinutes(4), seed: 3);
+
+        // Everything that arrived since the deletion is taken over, and the PC's own entries reach the others.
+        Assert.True(receiver.Pass(Now.AddMinutes(5)));
+        Assert.Equal([Local, New], receiver.Ids);
+        Assert.Equal("edited", receiver.History.Records[1].FinalText);
+        Assert.NotNull(receiver.AudioPath(New));
+        Assert.Null(receiver.History.AudioCleanupError);
+        Assert.True(sender.Pass(Now.AddMinutes(6)));
+        Assert.Equal([Local, New], sender.Ids);
+        Assert.NotNull(sender.AudioPath(Local));
+    }
+
     // The sender and the receiver both hold one entry with its audio.
     private (Pc Sender, Pc Receiver) SharedEntry()
     {
@@ -229,6 +254,16 @@ public sealed class HistorySyncAudioTests : IDisposable
 
         public void Dictate(string id, DateTime at, int seed) => Assert.True(
             History.TryAddRecordWithAudio(Entry(id, at), [0, 0.01f * seed, -0.01f * seed], 16000, () => true) is { Saved: true, Warning: null });
+
+        // Leaves the entry as History sync did up to 1.3.1: its audio is neither on disk nor in the ownership index.
+        public void LoseAudio(string id)
+        {
+            File.Delete(AudioPath(id)!);
+            var path = Path.Join(Directory, "audio", "index.json");
+            var index = JsonNode.Parse(File.ReadAllText(path))!;
+            Assert.True(index["Owned"]!.AsObject().Remove(History.Records.Single(record => record.Id == id).AudioFileName!));
+            File.WriteAllText(path, index.ToJsonString());
+        }
 
         public void Delete(string id, DateTime at)
         {
