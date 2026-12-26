@@ -54,7 +54,7 @@ public sealed partial class MainWindow
         palette.RunWorkflow = item => RunPaletteWorkflowAsync(palette, item.Workflow, text, target);
         palette.InsertRecent = record => DeliverPaletteTextAsync(palette, record.DisplayText, target);
         palette.Cancel = RequestWorkflowCancellation;
-        palette.Closed += (_, _) => { if (ReferenceEquals(_workflowPalette, palette)) _workflowPalette = null; };
+        palette.WhenClosed(() => { if (ReferenceEquals(_workflowPalette, palette)) _workflowPalette = null; });
         NativeMethods.GetCursorPos(out var cursor);
         palette.ShowOn(DisplayArea.GetFromPoint(cursor, DisplayAreaFallback.Nearest));
     }

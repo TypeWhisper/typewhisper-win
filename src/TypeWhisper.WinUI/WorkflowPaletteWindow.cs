@@ -71,13 +71,13 @@ internal sealed class WorkflowPaletteWindow : Window
         Content = root;
 
         _search.TextChanged += (_, _) => Render();
-        Closed += (_, _) => _closing = true;
+        this.WhenClosed(() => _closing = true);
         root.PreviewKeyDown += Root_PreviewKeyDown;
-        Activated += (_, args) =>
+        this.WhenActivated((_, args) =>
         {
             // A click outside hides the panel, as on macOS; a running workflow keeps it for its result.
             if (args.WindowActivationState == WindowActivationState.Deactivated && !_busy && !_insertion.Running && !_closing) Dismiss();
-        };
+        });
         NativeWindowAppearance.MakeFloatingPanel(this);
         // Without text, only recent transcriptions can be inserted, as on macOS.
         _recentLevel = !_hasText || _workflows.Count == 0;

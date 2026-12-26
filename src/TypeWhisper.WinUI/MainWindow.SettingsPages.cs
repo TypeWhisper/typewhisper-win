@@ -11,50 +11,35 @@ public sealed partial class MainWindow
 {
     private readonly RecorderView RecorderView = new();
     private readonly WorkflowsView WorkflowsView = new();
-    private Grid? _workflowsPage;
-    private TextBox? _workflowSearch;
-    private HomeView? _home;
-    private readonly DictationPageOutput _homeDictation = new();
+    private string _workflowQuery = "";
     private ActivityView? _statistics;
     private SyncBackupView? _backup;
     private Grid? _backupPage;
     // The settings page now showing one of these views, or null.
     private string? _settingsPage;
-    // Runs once the requested page is shown; a new window first shows Home.
+    // Runs once the requested page is shown; a new window first shows the history.
     private (string Category, Action Run)? _afterSettingsPageShown;
     private bool _settingsPageExited;
 
     private void InitializeSettingsPages()
     {
-        // A dictation that starts on Home shows its text there.
-        _dictation.PageTarget = window => _settingsWindow?.ShowsPage("Home", window) == true ? _homeDictation : null;
-        var page = _workflowsPage = new Grid();
-        var search = _workflowSearch = new TextBox { MinHeight = 36, Padding = new Thickness(12, 8, 12, 8), Style = (Style)Application.Current.Resources["SearchTextBoxStyle"] };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, Loc.T("Search workflows"));
-        var placeholder = new TextBlock { Text = Loc.T("Search workflows…"), FontSize = 14, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-            IsHitTestVisible = false, Foreground = (Brush)Application.Current.Resources["MutedBrush"] };
-        search.TextChanged += (_, _) =>
-        {
-            placeholder.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            WorkflowsView.Filter(search.Text.Trim());
-        };
-        search.KeyDown += (_, e) =>
-        {
-            if (e.Key is not (global::Windows.System.VirtualKey.Down or global::Windows.System.VirtualKey.Up)) return;
-            WorkflowsView.MoveSelection(e.Key == global::Windows.System.VirtualKey.Down ? 1 : -1);
-            e.Handled = true;
-        };
-        // The same search field as on the Dictionary page.
-        var searchGrid = new Grid { ColumnSpacing = 8 };
-        searchGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) }); searchGrid.ColumnDefinitions.Add(new ColumnDefinition());
-        searchGrid.Children.Add(new TypeWhisperGlyph { Kind = "search", Width = 18, Height = 18 });
-        Grid.SetColumn(search, 1); Grid.SetColumn(placeholder, 1); searchGrid.Children.Add(search); searchGrid.Children.Add(placeholder);
-        WorkflowsView.SetSearch(new Border { Child = searchGrid, Padding = new Thickness(12, 2, 4, 2), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1),
-            Background = (Brush)Application.Current.Resources["SurfaceBrush"], BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"] });
-        page.Children.Add(WorkflowsView);
-        WorkflowsView.ClearSearchRequested += (_, _) => search.Text = "";
+        // A dictation that starts on the history shows its text there. The view of a module takes its own.
+        _dictation.PageTarget = window => _settingsWindow?.ShowsPage("Home", window) == true && _history?.ShowsModule != true ? _pageDictation : null;
+        WorkflowsView.ClearSearchRequested += (_, _) => { SearchWorkflows(""); _settingsWindow?.RefreshSearch(); };
+        WorkflowsView.DetailModeChanged += _ => _settingsWindow?.RefreshSearch();
         WorkflowsView.ExitRequested += (_, _) => _settingsPageExited = true;
     }
+
+    private void SearchWorkflows(string query) { _workflowQuery = query; WorkflowsView.Filter(query.Trim()); }
+
+    /// <summary>What the search field in the title bar finds on a page that has more than settings.</summary>
+    private PageSearch? SearchOf(string category) => category switch
+    {
+        "Home" => _history?.Search,
+        "Workflows" when !WorkflowsView.IsDetail => new(Loc.T("Search workflows…"), () => _workflowQuery, SearchWorkflows, move => { if (move != 0) WorkflowsView.MoveSelection(move); }),
+        "Dictionary" or "Snippets" => _lexicon?.Search,
+        _ => null
+    };
 
     private void OpenSettingsPage(string category, Action? afterShown = null, string? rowKey = null)
     {
@@ -71,23 +56,17 @@ public sealed partial class MainWindow
         switch (category)
         {
             case "Home":
-                if (_home is null)
-                {
-                    _home = new HomeView(() => _dictation.CurrentLevel);
-                    _home.Connect(_dictation.HistoryReader, _homeDictation);
-                    _home.ActionRequested += PressHomeButton;
-                    _home.NavigateRequested += NavigateFromSettingsPage;
-                    _home.OpenRecordRequested += id => OpenHistory(id);
-                }
+                var history = EnsureHistory();
                 if (entering)
                 {
-                    if (_readiness is { } readiness) _home.ShowReadiness(readiness);
-                    _home.Present();
+                    if (_readiness is { } readiness) history.ShowReadiness(readiness);
+                    history.Present();
                 }
-                return _home;
+                return history;
             case "Workflows":
-                if (entering && !WorkflowsView.IsDetail) _workflowSearch!.Text = "";
-                return _workflowsPage;
+                if (entering && !WorkflowsView.IsDetail) SearchWorkflows("");
+                if (entering) WorkflowsView.LoadExamples();
+                return WorkflowsView;
             case "Dictionary" or "Snippets":
                 EnsureLexicon();
                 if (entering) _lexicon!.Present(category == "Snippets");
@@ -146,6 +125,7 @@ public sealed partial class MainWindow
         _settingsPageExited = false;
         switch (category)
         {
+            case "Home": return _history?.GoBack() == true;
             case "Workflows": WorkflowsView.GoBack(); break;
             case "Dictionary" or "Snippets": if (_lexicon is null) return false; _lexicon.GoBack(); break;
             case "File transcription": if (_fileTranscription is null) return false; _fileTranscription.GoBack(); break;
@@ -161,13 +141,13 @@ public sealed partial class MainWindow
         if (category == "File transcription") _fileTranscription?.HandleActionKey(e);
     }
 
-    // The first section of History, as on macOS.
+    // The first section of the privacy page: what is kept can be seen there.
     private SettingsRow HistoryWorkspaceRow()
     {
         var open = new HandCursorButton { Content = Loc.T("Open History"), Style = (Style)Application.Current.Resources["PrimaryButtonStyle"] };
         open.Click += (_, _) => ShowHistoryFromTray();
         return new SettingsRow().Set(Loc.T("History workspace"),
-            Loc.T("Search, review, edit, copy and export your transcriptions in a dedicated view."), open);
+            Loc.T("Search, review, edit, copy and export your transcriptions."), open);
     }
 
     private void NavigateFromSettingsPage(string destination)
@@ -181,7 +161,7 @@ public sealed partial class MainWindow
     private async Task RefreshSettingsPagesAsync()
     {
         if (_settingsPage == "Statistics" && _statistics is not null) await _statistics.RefreshAsync();
-        else if (_settingsPage == "Home" && _home is not null) await _home.RefreshAsync();
+        else if (_settingsPage == "Home" && _history is not null) await _history.RefreshAsync();
     }
 
     private void EnsureLexicon()
@@ -189,6 +169,7 @@ public sealed partial class MainWindow
         if (_lexicon is not null) return;
         _lexicon = new LexiconView();
         _lexicon.ConnectTraining(_dictation);
+        _lexicon.SearchChanged += () => _settingsWindow?.RefreshSearch();
         _lexicon.ExitRequested += () => _settingsPageExited = true;
     }
 

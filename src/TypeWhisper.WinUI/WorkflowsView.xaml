@@ -71,7 +71,7 @@
                                 </VisualStateGroup>
                             </VisualStateManager.VisualStateGroups>
                             <Border x:Name="RowHover" Opacity="0" Background="{ThemeResource StateOverlayBrush}" CornerRadius="{TemplateBinding CornerRadius}" />
-                            <Border BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
                                 <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                                     HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
                             </Border>
@@ -85,33 +85,35 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
         <Grid Margin="12,0,12,14" MinHeight="32" ColumnSpacing="16">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-            <TextBlock x:Name="WorkflowPageTitle" Text="Workflows" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="WorkflowSummary" Grid.Column="1" Text="Workflows" FontSize="11" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Spacing="3" VerticalAlignment="Center">
+                <TextBlock x:Name="WorkflowPageTitle" Text="What happens to your text" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="Level1" />
+                <TextBlock x:Name="WorkflowSummary" Text="Click a blue word to change it." FontSize="13" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <local:HandCursorButton x:Name="NewWorkflowButton" Grid.Column="1" Content="+  New sentence" Click="NewWorkflow_Click" VerticalAlignment="Center"
+                Style="{StaticResource PrimaryButtonStyle}" AutomationProperties.Name="Create new workflow" />
         </Grid>
-        <Border x:Name="WorkflowSearchHost" Grid.Row="1" Margin="12,0,12,14" />
         <Grid x:Name="WorkflowListPage" Grid.Row="2" Margin="12,0,12,0">
-            <Border x:Name="WorkflowListCard" VerticalAlignment="Top" Background="{ThemeResource SurfaceBrush}" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="1" CornerRadius="12">
+            <!-- The words of the sentences line up with the title, and the open one lies on a wider card. -->
+            <Grid x:Name="WorkflowListCard" Margin="-16,0,-16,0">
                 <ListView x:Name="WorkflowList" ItemsSource="{x:Bind FilteredWorkflows}" ItemContainerStyle="{StaticResource WorkflowRowStyle}"
-                    FontFamily="{StaticResource InterfaceFont}" SelectionMode="Single" IsItemClickEnabled="True" ItemClick="Workflow_Click" TabNavigation="Once" AutomationProperties.Name="Saved workflows">
+                    FontFamily="{StaticResource InterfaceFont}" SelectionMode="Single" TabNavigation="Once" AutomationProperties.Name="Saved workflows">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:WorkflowDraft">
-                            <Grid Padding="18,8,12,8" ColumnSpacing="12" AutomationProperties.Name="{x:Bind Title}">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                                <local:TypeWhisperGlyph Kind="{x:Bind IconKind}" Width="20" Height="20" />
-                                <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-                                    <TextBlock Text="{x:Bind Title}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{x:Bind Description}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" />
+                            <Grid Padding="16,14,16,14" ColumnSpacing="16">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                                <local:TypeWhisperGlyph Kind="{x:Bind IconKind}" Width="20" Height="20" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock x:Name="RowSentence" FontSize="16" LineHeight="24" TextWrapping="Wrap" />
+                                    <TextBlock Text="{x:Bind Title}" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
-                                <ToggleSwitch Grid.Column="2" Tag="{x:Bind}" IsOn="{x:Bind IsEnabled}" Loaded="RowToggle_Loaded" Toggled="RowToggle_Toggled" />
-                                <local:HandCursorButton Grid.Column="3" Tag="{x:Bind}" Click="RowDelete_Click" Loaded="RowDelete_Loaded" Width="32" Height="32" MinWidth="32" MinHeight="32" Padding="0"
-                                    Style="{StaticResource IconButtonStyle}">
-                                    <FontIcon Glyph="&#xE74D;" FontSize="14" />
-                                </local:HandCursorButton>
+                                <ToggleSwitch Grid.Column="2" Tag="{x:Bind}" IsOn="{x:Bind IsEnabled}" Loaded="RowToggle_Loaded" Toggled="RowToggle_Toggled" VerticalAlignment="Top" Margin="0,-3,0,0" />
+                                <StackPanel x:Name="RowDetail" Grid.Row="1" Grid.Column="1" Spacing="16" Margin="0,16,0,4" Visibility="Collapsed" />
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>
                 </ListView>
-            </Border>
+            </Grid>
             <StackPanel x:Name="WorkflowEmptyState" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
                 <local:TypeWhisperGlyph Kind="workflow" Width="28" Height="28" />
                 <TextBlock x:Name="WorkflowEmptyTitle" Text="No workflows found" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
@@ -142,18 +144,20 @@
         <TextBlock x:Name="ConfigurationValidation" Grid.Row="3" Margin="12,8,12,0" FontSize="12" TextWrapping="Wrap" Visibility="Collapsed"
             Foreground="{ThemeResource MutedBrush}" AutomationProperties.LiveSetting="Polite" />
         <Border x:Name="ContextActionsFooter" Grid.Row="4" BorderBrush="{ThemeResource HairlineBrush}" BorderThickness="0,1,0,0" Margin="12,10,12,0">
-            <StackPanel MinHeight="52" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Grid MinHeight="52" ColumnSpacing="16">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <TextBlock x:Name="WorkflowFallback" Text="In all other cases your text is inserted unchanged." FontSize="13" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <local:HandCursorButton x:Name="DefaultLlmButton" Content="Default LLM" Click="DefaultLlm_Click" VerticalAlignment="Center"
                     Style="{StaticResource SecondaryButtonStyle}" />
                 <local:HandCursorButton x:Name="TestWorkflowButton" Content="Test workflow…" Click="TestWorkflow_Click" Visibility="Collapsed" VerticalAlignment="Center"
                     Style="{StaticResource SecondaryButtonStyle}" />
                 <local:HandCursorButton x:Name="CancelConfigurationButton" Content="Cancel" Click="CancelConfiguration_Click" Visibility="Collapsed" VerticalAlignment="Center"
                     Style="{StaticResource SecondaryButtonStyle}" />
-                <local:HandCursorButton x:Name="NewWorkflowButton" Content="+  New workflow" Click="NewWorkflow_Click" VerticalAlignment="Center"
-                    Style="{StaticResource PrimaryButtonStyle}" AutomationProperties.Name="Create new workflow" />
                 <local:HandCursorButton x:Name="WorkflowPrimaryButton" Content="Save changes" Click="Primary_Click" Visibility="Collapsed"
                     Style="{StaticResource PrimaryButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="Workflow primary action" />
             </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </UserControl>

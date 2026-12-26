@@ -27,7 +27,7 @@ public sealed class ApplicationActivationTests
     }
 
     [Fact]
-    public void HistoryRouteOpensTheHistoryWindow()
+    public void HistoryRouteShowsTheHistory()
     {
         var request = ApplicationActivationRequest.Parse(["--history"], startup: true);
         Assert.Null(request.Error);

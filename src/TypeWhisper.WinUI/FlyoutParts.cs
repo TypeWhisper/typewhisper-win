@@ -60,10 +60,10 @@ internal sealed class FlyoutStage : UserControl
         _shown = view;
         var ready = view.State == DictationReadiness.Ready;
         var recording = view.State == DictationReadiness.Recording;
-        _title.Text = ready ? Loc.T("Just start talking") : ReadinessCard.Title(view.State);
+        _title.Text = ready ? Loc.T("Just start talking") : ReadinessTexts.Title(view.State);
         _detail.Text = view.Detail; _detail.Visibility = view.Detail.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         _keys.Show(ready ? view.Shortcut : "");
-        var missing = ReadinessCard.Action(view.State);
+        var missing = ReadinessTexts.Action(view.State);
         _missing.Content = missing ?? ""; _missing.Visibility = missing is null ? Visibility.Collapsed : Visibility.Visible;
         _round.Visibility = missing is null ? Visibility.Visible : Visibility.Collapsed;
         _microphone.Visibility = recording ? Visibility.Collapsed : Visibility.Visible;

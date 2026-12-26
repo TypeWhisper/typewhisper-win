@@ -81,7 +81,7 @@ internal sealed class ModulePanelWindow : Window, IModulePanelSurface
             args.Cancel = true;
             HideByUser();
         };
-        Closed += (_, _) => _allowClose = true;
+        this.WhenClosed(() => _allowClose = true);
     }
 
     public bool IsVisible => !_allowClose && _showRequested && AppWindow.IsVisible;

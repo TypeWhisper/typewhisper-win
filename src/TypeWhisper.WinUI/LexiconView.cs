@@ -53,6 +53,8 @@ public sealed partial class LexiconView : UserControl
     private readonly MenuFlyout _entryMenu;
     private readonly HashSet<string> _expandedCorrections = new(StringComparer.Ordinal);
     internal event Action? ExitRequested;
+    /// <summary>Raised when the page searches something else, or for something else.</summary>
+    internal event Action? SearchChanged;
 
     public LexiconView()
     {
@@ -82,7 +84,7 @@ public sealed partial class LexiconView : UserControl
         Grid.SetColumn(_actions, 1); footer.Children.Add(_actions);
         var border = new Border { Child = footer, BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(0, 1, 0, 0) };
         Grid.SetRow(border, 3); root.Children.Add(border); Content = root;
-        EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(_actions));
+        EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(_actions).Concat(!_showPacks && _draft is null && _listed == _kind ? MoreActions() : []));
     }
 
     internal void Present(bool snippets, string? section = null)
@@ -95,6 +97,10 @@ public sealed partial class LexiconView : UserControl
         _query = ""; _listed = null; Render(); _scroll.ChangeView(null, 0, null, true);
     }
 
+    /// <summary>What the search field in the title bar finds here. The term packs are a short list without a search.</summary>
+    internal PageSearch? Search => _showPacks ? null : new((_kind switch { LexiconKind.Word => Loc.T("Search words"), LexiconKind.Correction => Loc.T("Search corrections"), _ => Loc.T("Search snippets") }) + "…",
+        () => _query, text => { _query = text; RenderRows(); });
+
     internal void GoBack() => ExitRequested?.Invoke();
 
     private string Section => _kind switch { LexiconKind.Word => Loc.T("Words"), LexiconKind.Correction => Loc.T("Corrections"), _ => Loc.T("Snippets") };
@@ -105,6 +111,7 @@ public sealed partial class LexiconView : UserControl
         if (_showPacks || _listed != _kind) { _body.Children.Clear(); _rows.Children.Clear(); _list = new(); }
         _tabs.Visibility = _kind == LexiconKind.Snippet && !_showPacks ? Visibility.Collapsed : Visibility.Visible;
         RenderTabs();
+        SearchChanged?.Invoke();
         if (_showPacks) { _listed = null; RenderPacks(); return; }
         _heading.Text = _kind == LexiconKind.Snippet ? Loc.T("Snippets") : Loc.T("Dictionary");
         _notice.Text = _store.LastError ?? "";
@@ -127,17 +134,7 @@ public sealed partial class LexiconView : UserControl
             LexiconKind.Correction => Loc.T("Replace commonly misheard phrases with the spelling you prefer."),
             _ => Loc.T("Turn a short spoken phrase into a reusable block of text.")
         });
-        var searchLabel = _kind switch { LexiconKind.Word => Loc.T("Search words"), LexiconKind.Correction => Loc.T("Search corrections"), _ => Loc.T("Search snippets") };
-        var search = Input(_query, searchLabel, false);
-        var searchGrid = new Grid { ColumnSpacing = 8 }; searchGrid.ColumnDefinitions.Add(new() { Width = new GridLength(24) }); searchGrid.ColumnDefinitions.Add(new());
-        searchGrid.Children.Add(new TypeWhisperGlyph { Kind = "search", Width = 18, Height = 18 });
-        var placeholder = Text(searchLabel + "…", 14, true); placeholder.IsHitTestVisible = false;
-        placeholder.Margin = new Thickness(12, 0, 0, 0); placeholder.VerticalAlignment = VerticalAlignment.Center;
-        Grid.SetColumn(search, 1); Grid.SetColumn(placeholder, 1); searchGrid.Children.Add(search); searchGrid.Children.Add(placeholder);
-        void SearchChanged() { _query = search.Text; placeholder.Visibility = _query.Length == 0 ? Visibility.Visible : Visibility.Collapsed; RenderRows(); }
-        search.TextChanged += (_, _) => SearchChanged();
-        var searchBox = Surface(searchGrid, 2); searchBox.Padding = new Thickness(12, 2, 4, 2);
-        _body.Children.Add(searchBox); _count.Margin = new Thickness(4, 0, 0, 0); _body.Children.Add(_count); _body.Children.Add(_rows); SearchChanged();
+        _count.Margin = new Thickness(4, 0, 0, 0); _body.Children.Add(_count); _body.Children.Add(_rows); RenderRows();
     }
 
     private void RenderRows()
@@ -497,6 +494,13 @@ public sealed partial class LexiconView : UserControl
         _editor!.Children.Add(new SettingsRow { Padding = new Thickness(0) }.Set(title, hint, toggle));
     }
 
+    private IEnumerable<EntryActionMenu.Action> MoreActions() =>
+    [
+        new(Loc.T("Import") + ": TypeWhisper JSON…", () => _ = ImportAsync()),
+        new(Loc.T("Import") + ": " + Loc.T("From another app…"), () => _ = ImportFromAppAsync()),
+        new(Loc.T("Export"), () => _ = ExportAsync())
+    ];
+
     private void RenderActions()
     {
         _actions.Children.Clear();
@@ -510,16 +514,21 @@ public sealed partial class LexiconView : UserControl
                     if (_trainingTask is null || _trainingTask.IsCompleted) _trainingTask = TrainWordAsync();
                 }));
             }
-            var import = Button(Loc.T("Import"), () => { });
-            var importMenu = new MenuFlyout();
-            var jsonImport = new MenuFlyoutItem { Text = "TypeWhisper JSON…" };
-            jsonImport.Click += (_, _) => _ = ImportAsync();
-            var appImport = new MenuFlyoutItem { Text = Loc.T("From another app…") };
-            appImport.Click += (_, _) => _ = ImportFromAppAsync();
-            importMenu.Items.Add(jsonImport); importMenu.Items.Add(appImport);
-            import.Flyout = importMenu;
-            _actions.Children.Add(import);
-            _actions.Children.Add(Button(Loc.T("Export"), () => _ = ExportAsync()));
+            // What moves whole lists is rare, and in a small window the button that adds an entry needs the room.
+            var more = Button("", () => { });
+            more.Content = new TypeWhisperGlyph { Kind = "more", Width = 16, Height = 16 };
+            more.Padding = new Thickness(11, 0, 11, 0);
+            AutomationProperties.SetName(more, Loc.T("More actions"));
+            ToolTipService.SetToolTip(more, Loc.T("More actions"));
+            var menu = new MenuFlyout();
+            foreach (var action in MoreActions())
+            {
+                var item = new MenuFlyoutItem { Text = action.Label };
+                item.Click += (_, _) => { if (!_closing) action.Invoke(); };
+                menu.Items.Add(item);
+            }
+            more.Flyout = menu;
+            _actions.Children.Add(more);
             _actions.Children.Add(Button(_kind switch { LexiconKind.Word => Loc.T("+ Add word"), LexiconKind.Correction => Loc.T("+ Add correction"), _ => Loc.T("+ Add snippet") }, () => OpenEditor(new(Guid.NewGuid(), _kind, "")), primary: true)); return;
         }
     }
@@ -579,6 +588,8 @@ public sealed partial class LexiconView : UserControl
                 ? Loc.T("Validated {0} snippets from {1}. Add rejects conflicts. Replace removes existing snippets. Term packs stay unchanged.", count, Path.GetFileName(file.Path))
                 : Loc.T("Validated {0} personal words and corrections from {1}. Add rejects conflicts. Replace removes existing personal words and corrections. Term packs stay unchanged.", count, Path.GetFileName(file.Path));
             _actions.Children.Clear();
+            // The page gets its own buttons back with the next look at the list.
+            _listed = null;
             _actions.Children.Add(Button(Loc.T("Cancel import"), () => { Render(); _notice.Text = Loc.T("Import canceled."); }));
             void Apply(bool replace)
             {

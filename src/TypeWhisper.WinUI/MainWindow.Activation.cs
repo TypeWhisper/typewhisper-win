@@ -21,7 +21,7 @@ public sealed partial class MainWindow
             if (_notice is null)
             {
                 var window = _notice = new NoticeWindow();
-                window.Closed += (_, _) => { if (ReferenceEquals(_notice, window)) _notice = null; };
+                window.WhenClosed(() => { if (ReferenceEquals(_notice, window)) _notice = null; });
             }
             // Keep a visible recording overlay uncovered.
             var overlay = _stage?.IsShown == true ? _stage.ShownHeight + 8 : _liveOverlay?.IsPreviewVisible == true ? _overlayMode switch
@@ -90,7 +90,7 @@ public sealed partial class MainWindow
         }
         if (request.Error is { } error) { ShowActivationNotice(error); return; }
         if (request.SettingsCategory is { } category) { OpenSettingsPage(category, rowKey: request.SettingsRowKey); return; }
-        // Routes open a settings page, which keeps any unsaved work of its own, or the History window.
+        // Routes open a settings page, which keeps any unsaved work of its own.
         switch (request.Route)
         {
             case "--account": OpenAccount(); break;

@@ -137,10 +137,11 @@ public sealed class ActivityView : UserControl
     private void RenderStatistics(UsageSummary summary)
     {
         _body.Children.Add(MetricGrid([
+            (Loc.T("Time saved"), UsageData.TimeSaved(summary), "history"), (Loc.T("Words"), summary.Words.ToString("N0"), "text"),
+            (Loc.T("Avg. WPM"), UsageData.SpokenWordsPerMinute(summary), "speed"), (Loc.T("Apps used"), summary.KnownApps.ToString(), "desktop")]));
+        _body.Children.Add(MetricGrid([
             (Loc.T("Days with saved entries"), summary.ActiveDays.ToString(), "calendar"), (Loc.T("Saved entries"), summary.Transcriptions.ToString("N0"), "signal"),
-            (Loc.T("Recorded apps"), summary.KnownApps.ToString(), "desktop"), (Loc.T("Recorded models"), summary.KnownModels.ToString(), "chip")], false));
-        _body.Children.Add(MetricGrid([(Loc.T("Words"), summary.Words.ToString("N0"), "text"),
-            (Loc.T("Recorded minutes"), summary.Minutes.ToString("N1"), "history")], false));
+            (Loc.T("Recorded minutes"), summary.Minutes.ToString("N1"), "microphone"), (Loc.T("Recorded models"), summary.KnownModels.ToString(), "chip")]));
         _body.Children.Add(ActivityChart(summary));
         var usage = new Grid { ColumnSpacing = 16, RowSpacing = 16 };
         usage.Children.Add(Ranking(Loc.T("Top apps"), summary.Apps, summary.Transcriptions)); usage.Children.Add(Ranking(Loc.T("Models used"), summary.Models, summary.Transcriptions));
@@ -148,7 +149,7 @@ public sealed class ActivityView : UserControl
         _body.Children.Add(Heatmap(summary));
         _body.Children.Add(Text(Loc.T("Words use the current displayed transcript. Recorded minutes sum the stored duration; entries without a recorded duration contribute zero. Rankings count saved entries, including entries with missing attribution."), 11, true));
     }
-    private Grid MetricGrid((string Label, string Value, string Icon)[] metrics, bool links)
+    private Grid MetricGrid((string Label, string Value, string Icon)[] metrics)
     {
         var grid = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
         foreach (var metric in metrics)
@@ -157,14 +158,7 @@ public sealed class ActivityView : UserControl
             panel.Children.Add(new TypeWhisperGlyph { Kind = metric.Icon, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center });
             var number = Text(metric.Value, 27); number.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; number.TextAlignment = TextAlignment.Center; panel.Children.Add(number);
             var label = Text(metric.Label, 11, true); label.TextAlignment = TextAlignment.Center; panel.Children.Add(label);
-            var card = Card(panel, 12); AutomationProperties.SetName(card, $"{metric.Label}: {metric.Value}");
-            if (links)
-            {
-                var button = Button("", () => NavigateRequested?.Invoke("Statistics")); button.Content = card;
-                button.Padding = new Thickness(0); button.HorizontalContentAlignment = HorizontalAlignment.Stretch; button.HorizontalAlignment = HorizontalAlignment.Stretch;
-                AutomationProperties.SetName(button, Loc.T("{0}: {1}. View statistics", metric.Label, metric.Value)); grid.Children.Add(button);
-            }
-            else grid.Children.Add(card);
+            var card = Card(panel, 12); AutomationProperties.SetName(card, $"{metric.Label}: {metric.Value}"); grid.Children.Add(card);
         }
         ResponsiveColumns(grid, Math.Min(4, metrics.Length), 600); return grid;
     }

@@ -105,19 +105,19 @@ internal sealed class TrayMenuWindow : Window
             _presenter.XamlRoot.Changed += OnXamlRootChanged;
             if (_opening) DispatcherQueue.TryEnqueue(LayoutAndShow);
         };
-        Closed += (_, _) => { _closed = true; _opening = false; };
+        this.WhenClosed(() => { _closed = true; _opening = false; });
         _presenter.KeyDown += (_, args) =>
         {
             if (args.Key != VirtualKey.Escape) return;
             Hide();
             args.Handled = true;
         };
-        Activated += (_, args) =>
+        this.WhenActivated((_, args) =>
         {
             NativeWindowAppearance.RemoveSystemBorder(this);
             if (!_opening && args.WindowActivationState == WindowActivationState.Deactivated)
                 Hide();
-        };
+        });
     }
 
     internal void DisableActions()

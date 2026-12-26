@@ -31,7 +31,7 @@ public sealed class DictationPageOutput
         if (result.Saved && Latest?.Id == record.Id) Show(result.Record, saved: true);
         var storage = result.Saved ? Loc.T("Saved to History.") : Loc.T("Not saved to History.");
         if (result.StorageWarning is { } warning) storage += " " + warning;
-        return result with { Message = Loc.T("Shown on Home.") + " " + storage };
+        return result with { Message = Loc.T("Shown in TypeWhisper.") + " " + storage };
     }
 
     /// <summary>Takes the text off the page.</summary>

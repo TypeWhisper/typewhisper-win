@@ -230,7 +230,7 @@ public sealed partial class MainWindow : Window
         var setup = SetupInstallation.ShutdownAsync();
         var session = _dictation.ShutdownAsync();
         var files = _fileTranscription?.ShutdownAsync() ?? Task.CompletedTask;
-        _historyWindow?.CloseForShutdown();
+        _history?.StopAudioPlayback();
         _services.ModuleHost.ClosePanels();
         var workflows = WorkflowsView.ShutdownAsync();
         var lexicon = _lexicon?.ShutdownAsync() ?? Task.CompletedTask;
@@ -363,7 +363,7 @@ public sealed partial class MainWindow : Window
         SuppressStartupWhatsNew();
         var review = new DictationReviewWindow(result, _dictation.PluginRuntime);
         _reviewWindows.Add(review);
-        review.Closed += (_, _) => _reviewWindows.Remove(review);
+        review.WhenClosed(() => _reviewWindows.Remove(review));
         review.ShowInFront();
     }
 
@@ -407,11 +407,11 @@ public sealed partial class MainWindow : Window
         };
         // Also for a sync started from Sync & backup while the app starts.
         WinUICloudSync.DataChanged += () => _lexicon?.RefreshApiData();
-        _dictation.StopHistoryPlayback = () => { _historyWindow?.StopAudioPlayback(); RecorderView.StopAudioPlayback(); };
+        _dictation.StopHistoryPlayback = () => { _history?.StopAudioPlayback(); RecorderView.StopAudioPlayback(); };
         RecorderView.CanPlayAudio = CanPlayHistoryAudio;
         RecorderView.PrepareAudioPlayback = async () =>
         {
-            _historyWindow?.StopAudioPlayback();
+            _history?.StopAudioPlayback();
             await _dictation.SpokenFeedback.CancelAndDrainAsync();
         };
         WorkflowsView.Connect(_dictation);
@@ -430,7 +430,6 @@ public sealed partial class MainWindow : Window
         _historyService.RecordsChanged += () => DispatcherQueue.TryEnqueue(async () =>
         {
             _flyout?.RefreshRecords();
-            if (_historyWindow is not null) await _historyWindow.RefreshAsync();
             await RefreshSettingsPagesAsync();
         });
         PluginsView.ConfigureRuntime(_dictation);
@@ -486,7 +485,7 @@ public sealed partial class MainWindow : Window
             {
                 _overlay = new OverlayWindow(_transcriptPreviewEnabled);
                 _overlay.FloatingPlacementChanged += frame => _settingsWindow?.SetFloatingPlacement(frame);
-                _overlay.Closed += (_, _) => _overlay = null;
+                _overlay.WhenClosed(() => _overlay = null);
             }
             var area = ResolveOverlayDisplayArea();
             _overlay.DisplayProvider = ResolveOverlayDisplayArea;
@@ -557,13 +556,15 @@ public sealed partial class MainWindow : Window
         {
             _settingsWindow = new SettingsWindow(OverlayPreferences, _settingsValues, () => _dictation.CurrentLevel);
             _settingsWindow.SetIntegrationsContent(_integrationSettingsHost!);
+            // The bar marks waiting plugin updates.
+            _ = _dictation.Packages.Updates.RefreshAsync();
             _settingsWindow.NavigateIntegrationBack = NavigateIntegrationSettingsBack;
-            _settingsWindow.CanLeaveIntegrationAsync = PluginsView.CanLeaveSettingsAsync;
+            _settingsWindow.CanLeaveIntegrationAsync = async () => await PluginsView.CanLeaveSettingsAsync() && (_history is null || await _history.CanLeaveAsync());
+            _settingsWindow.SearchOf = SearchOf;
             _settingsWindow.IntegrationRequested += ShowIntegrationPage;
             _settingsWindow.IntegrationDismissed += PluginsView.CloseSettingsPage;
-            _settingsWindow.ReadinessRequested += TakeMissingStep;
             // Microphone access can change in the settings of Windows, which tell nobody.
-            _settingsWindow.Activated += (_, args) => { if (args.WindowActivationState != WindowActivationState.Deactivated) LookForMicrophone(); };
+            _settingsWindow.WhenActivated((_, args) => { if (args.WindowActivationState != WindowActivationState.Deactivated) LookForMicrophone(); });
             _settingsWindow.SetLiveTranscriptionAvailability(_dictation.SupportsLiveTranscription);
             _settingsWindow.CommitShortcut = (key, value) => { var error = ChangeGlobalShortcut(key, value); QueueNavigationStatus(); return error; };
             _settingsWindow.CreateSetupWizard = (exit, step) => new SetupWizard(_settingsValues, exit,
@@ -604,7 +605,7 @@ public sealed partial class MainWindow : Window
             _settingsWindow.WorkspaceBack = SettingsPageBack;
             _settingsWindow.WorkspaceKey = SettingsPageKey;
             _settingsWindow.WorkspacePage = SettingsPage;
-            _settingsWindow.Closed += (_, _) =>
+            _settingsWindow.WhenClosed(() =>
             {
                 // Preserve direct-close drains after the window reference is cleared.
                 _closedSettingsImports = ShutdownSettingsImportsAsync();
@@ -614,7 +615,7 @@ public sealed partial class MainWindow : Window
                 // Closing the preview controls must release the demo microphone source.
                 // The recording overlay is separate and continues to follow dictation.
                 if (OverlayPreviewVisible) EndPreview_Click(this, new RoutedEventArgs());
-            };
+            });
             _settingsWindow.SmallRequested += () => ShowSmall(ResolveInvocationDisplayArea());
             _settingsWindow.PreferencesChanged += preferences =>
             {
@@ -647,6 +648,7 @@ public sealed partial class MainWindow : Window
             };
             _settingsWindow.PreviewSizeRequested += (width, height) => _overlay?.SetFloatingTextSize(width, height);
             _settingsWindow.PreviewDismissed += HideOverlayPreview;
+            _settingsWindow.DictationRequested += PressDictationButton;
             _settingsWindow.PausePreviewRequested += PausePreview_Click;
             _settingsWindow.PreviewRequested += (_, _) =>
             {

@@ -35,46 +35,53 @@ public sealed partial class SettingsWindow
             Closed -= Left;
             if (closed) SmallRequested?.Invoke();
         });
-        SmallHost.Child = small;
-        small.LayoutUpdated += (_, _) => LetSmallButtonBeClicked(small);
+        _small = small;
+        _dictate.Requested += state => DictationRequested?.Invoke(state);
+        TitleButtons.Children.Add(_dictate); TitleButtons.Children.Add(small);
+        small.LayoutUpdated += (_, _) => LetTitleBarBeClicked();
         PaintCaption();
         AppWindow.Changed += (_, args) =>
         {
             if (args.DidPositionChange || args.DidSizeChange || args.DidPresenterChange) RememberPlacement();
         };
         // Saved when the user turns to another window too, because the app can end without closing this one.
-        Activated += (_, args) => { if (args.WindowActivationState == WindowActivationState.Deactivated) SavePlacement(); };
-        SettingsRoot.SizeChanged += (_, e) => SidebarColumn.Width = new GridLength(e.NewSize.Width < 900 ? 244 : 272);
+        this.WhenActivated((_, args) => { if (args.WindowActivationState == WindowActivationState.Deactivated) SavePlacement(); });
+        SettingsRoot.SizeChanged += (_, e) => PagesPanel.Width = e.NewSize.Width < 900 ? 200 : 236;
     }
 
     /// <summary>Raised after the window closed for the small one.</summary>
     internal event Action? SmallRequested;
-    private global::Windows.Graphics.RectInt32 _smallRegion;
+    /// <summary>The user pressed the button that starts and stops a dictation; the state says what it stands for.</summary>
+    internal event Action<DictationReadiness>? DictationRequested;
+    private readonly DictationButton _dictate = new();
+    private HandCursorButton? _small;
+    private RectInt32[] _titleBarRegions = [];
 
-    // The title bar takes every click in its row but the ones in this region.
-    private void LetSmallButtonBeClicked(FrameworkElement small)
+    // The title bar takes every click in its row but the ones in these regions.
+    private void LetTitleBarBeClicked()
     {
-        if (small.XamlRoot is not { } root || small.ActualWidth <= 0) return;
-        var region = SmallWindowButton.Region(small, root.RasterizationScale);
-        if (region == _smallRegion) return;
-        _smallRegion = region;
+        if (SettingsRoot.XamlRoot is not { } root || _small is not { } small) return;
+        var regions = new FrameworkElement[] { _dictate, small, SearchFrame }.Where(part => part.ActualWidth > 0 && ((FrameworkElement)part.Parent).Visibility == Visibility.Visible && part.Visibility == Visibility.Visible)
+            .Select(part => SmallWindowButton.Region(part, root.RasterizationScale)).ToArray();
+        if (regions.SequenceEqual(_titleBarRegions)) return;
+        _titleBarRegions = regions;
         Microsoft.UI.Input.InputNonClientPointerSource.GetForWindowId(AppWindow.Id)
-            .SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, [region]);
+            .SetRegionRects(Microsoft.UI.Input.NonClientRegionKind.Passthrough, regions);
     }
 
-    // The buttons lie on the page, or on the blue stage of Home and setup.
+    // The buttons lie on the page, or on the blue stage of setup.
     private void PaintCaption()
     {
         var bar = AppWindow.TitleBar;
-        var glyph = Look.Color(SetupHost.Child is null && SettingsBody.Visibility == Visibility.Visible && StageSurface.Visibility == Visibility.Collapsed ? "TextBrush" : "OnStageBrush");
+        var glyph = Look.Color(SetupHost.Child is null && SettingsBody.Visibility == Visibility.Visible ? "TextBrush" : "OnStageBrush");
         var clear = global::Windows.UI.Color.FromArgb(0, glyph.R, glyph.G, glyph.B);
         bar.ButtonBackgroundColor = bar.ButtonInactiveBackgroundColor = clear;
         bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = bar.ButtonInactiveForegroundColor = glyph;
         bar.ButtonHoverBackgroundColor = clear with { A = 28 };
         bar.ButtonPressedBackgroundColor = clear with { A = 48 };
-        if (SmallHost.Child is Microsoft.UI.Xaml.Controls.Control small) small.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(glyph);
+        if (_small is { } small) small.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(glyph);
         // Setup has its own way out.
-        SmallHost.Visibility = SetupHost.Child is null ? Visibility.Visible : Visibility.Collapsed;
+        TitleButtons.Visibility = SetupHost.Child is null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>Brings the window to the front. It opens where the user left it, or in the middle of the display in use.</summary>

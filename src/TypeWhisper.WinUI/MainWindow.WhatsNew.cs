@@ -15,7 +15,7 @@ public sealed partial class MainWindow
     private WhatsNewWindow CreateWhatsNewWindow()
     {
         var window = _whatsNewWindow = new WhatsNewWindow();
-        window.Closed += (_, _) => { if (ReferenceEquals(_whatsNewWindow, window)) _whatsNewWindow = null; };
+        window.WhenClosed(() => { if (ReferenceEquals(_whatsNewWindow, window)) _whatsNewWindow = null; });
         return window;
     }
 
