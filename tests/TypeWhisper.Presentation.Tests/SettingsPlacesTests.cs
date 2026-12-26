@@ -4,6 +4,7 @@ using TypeWhisper.WinUI;
 
 namespace TypeWhisper.Presentation.Tests;
 
+[Collection(ModelDownloadRequirementLanguageCollection.Name)]
 public sealed class SettingsPlacesTests
 {
     [Fact]
