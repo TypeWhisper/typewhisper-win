@@ -111,9 +111,17 @@ internal static class SettingsPlaces
     /// <summary>The row with the styles of the display while dictating.</summary>
     internal const string DisplayStyle = "OverlayStyle";
 
-    /// <summary>The name a row has now, for a link with the name of a style, which was a row of its own.</summary>
-    internal static string RowOf(string key) =>
-        new[] { "StageChoice", "StandardChoice", "CompactChoice", "MinimalChoice" }.Contains(key, StringComparer.OrdinalIgnoreCase) ? DisplayStyle : key;
+    /// <summary>The sentence of the recorder that says what it records, and its row with the format.</summary>
+    internal const string RecorderSources = "RecorderSources", RecorderFormat = "RecorderOutputFormat";
+
+    private static readonly Dictionary<string, string> Rows = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["StageChoice"] = DisplayStyle, ["StandardChoice"] = DisplayStyle, ["CompactChoice"] = DisplayStyle, ["MinimalChoice"] = DisplayStyle,
+        ["RecorderMicEnabled"] = RecorderSources, ["RecorderSystemAudioEnabled"] = RecorderSources, ["RecorderTrackMode"] = RecorderFormat
+    };
+
+    /// <summary>The row to go to for a setting. A former style and some settings of the recorder share one.</summary>
+    internal static string RowOf(string key) => Rows.GetValueOrDefault(key, key);
 
     /// <summary>The page a row is on now, for a link that may name the one it used to be on.</summary>
     internal static string PageOfRow(string page, string? key) => key is not null && Moved.TryGetValue(key, out var move) && move[0] == page ? move[1] : page;

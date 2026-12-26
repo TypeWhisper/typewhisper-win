@@ -523,7 +523,7 @@ public sealed partial class SettingsWindow : Window
     {
         var category = SettingsPlaces.PageOfRow(entry.Category, entry.Key);
         if (!await TryShowCategoryAsync(category)) return;
-        RevealRow(entry.Key, category);
+        RevealRow(SettingsPlaces.RowOf(entry.Key), category);
     }
 
     // Scrolls the shown page to the row with the settings search key; a --page activation and a search result
@@ -561,11 +561,20 @@ public sealed partial class SettingsWindow : Window
             if (target is not null)
             {
                 target.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false, VerticalAlignmentRatio = 0.25 });
-                if (target is Control control) control.Focus(FocusState.Keyboard);
-                else Descendants(target).OfType<Control>().FirstOrDefault(control => control is Button or TextBox or ToggleSwitch && control.IsTabStop && control.IsEnabled && !SettingsHelp.IsHelp(control))?.Focus(FocusState.Keyboard);
+                if (!FocusRow(target)) FocusPage(FocusState.Keyboard);
             }
             else FocusPage(FocusState.Keyboard);
         });
+    }
+
+    // The control of the row, a word of a sentence that can be changed, or at least the explanation of the row.
+    private static bool FocusRow(FrameworkElement row)
+    {
+        if (row is Control own && own.Focus(FocusState.Keyboard)) return true;
+        var controls = Descendants(row).OfType<Control>().Where(control => control is Button or TextBox or ToggleSwitch && control.IsTabStop && control.IsEnabled).ToArray();
+        return controls.FirstOrDefault(control => !SettingsHelp.IsHelp(control))?.Focus(FocusState.Keyboard) == true
+            || Descendants(row).OfType<TextBlock>().SelectMany(text => text.Inlines.OfType<Microsoft.UI.Xaml.Documents.Hyperlink>()).FirstOrDefault()?.Focus(FocusState.Keyboard) == true
+            || controls.FirstOrDefault()?.Focus(FocusState.Keyboard) == true;
     }
 
     // Row keys come from the command line too, so names and tags match without regard to case.

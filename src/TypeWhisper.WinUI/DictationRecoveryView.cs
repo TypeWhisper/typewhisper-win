@@ -13,6 +13,11 @@ internal sealed class DictationRecoveryView : UserControl
     private readonly DictationRecoveryPreferencesStore _preferences;
     private readonly Func<DictationRecoveryPreferences, Task<string?>> _commitPreferences;
     private readonly StackPanel _body = new() { Spacing = 20 };
+    private readonly SettingsCard _settings = new();
+    private readonly ToggleSwitch _enabled = AppToggleSwitch.Create(false);
+    private readonly ChoicePicker _retention = new();
+    private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    private DictationRecoveryPreferences? _shown;
     private readonly TextBlock _notice = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["MutedBrush"] };
     private ContentDialog? _dialog;
     private Task _uiOperation = Task.CompletedTask;
@@ -26,6 +31,14 @@ internal sealed class DictationRecoveryView : UserControl
         DictationRecoveryPreferencesStore preferences, Func<DictationRecoveryPreferences, Task<string?>> commitPreferences)
     {
         _controller = controller; _preferences = preferences; _commitPreferences = commitPreferences;
+        AutomationProperties.SetName(_enabled, Loc.T("Keep dictation audio for recovery"));
+        _retention.Configure(Loc.T("Recovery audio retention"), "history", Loc.T("Recovery audio retention"));
+        _settings.Children.Add(new SettingsRow().Set(Loc.T("Keep dictation audio for recovery"),
+            Loc.T("Keep microphone audio on this device to recover interrupted dictations. Recovery is separate from History and the Recorder library."), _enabled));
+        _settings.Children.Add(new SettingsRow("DictationRecoveryRetentionDays").Set(Loc.T("Keep recovery audio for"),
+            Loc.T("Turning recovery off keeps existing recordings. A shorter retention deletes older audio after confirmation. An interrupted recording may be missing its final moments."), _retention));
+        _settings.Children.Add(new SettingsRow().Below(_actions));
+        _body.Children.Add(_settings);
         // The settings page scrolls.
         Content = _body;
         AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite);
@@ -55,30 +68,27 @@ internal sealed class DictationRecoveryView : UserControl
         });
     }
 
+    private void ShowPreferences(DictationRecoveryPreferences preferences)
+    {
+        _shown = preferences;
+        _enabled.IsOn = preferences.Enabled;
+        _retention.SetOptions(new[] { 1, 7, 30, 60, 90, 180, 0 }.Select(days => new Choice(days.ToString(),
+            days == 0 ? Loc.T("Keep until deleted") : Loc.T("{0} days", days), days == 0 ? Loc.T("No automatic expiry.") : Loc.T("Measured from when audio was recorded."))).ToArray(),
+            preferences.RetentionDays.ToString());
+    }
+
     private void Render()
     {
         if (_closing) return;
-        _body.Children.Clear();
-        var enabled = AppToggleSwitch.Create(_preferences.Current.Enabled);
-        AutomationProperties.SetName(enabled, Loc.T("Keep dictation audio for recovery"));
-        var retention = new ChoicePicker();
-        retention.Configure(Loc.T("Recovery audio retention"), "history", Loc.T("Recovery audio retention"));
-        retention.SetOptions(new[] { 1, 7, 30, 60, 90, 180, 0 }.Select(days => new Choice(days.ToString(),
-            days == 0 ? Loc.T("Keep until deleted") : Loc.T("{0} days", days), days == 0 ? Loc.T("No automatic expiry.") : Loc.T("Measured from when audio was recorded."))).ToArray(),
-            _preferences.Current.RetentionDays.ToString());
+        // The preferences stay while the recordings are read, also right after the page opens. The search leads to one of them.
+        while (_body.Children.Count > 1) _body.Children.RemoveAt(1);
+        _actions.Children.Clear();
+        if (_shown != _preferences.Current) ShowPreferences(_preferences.Current);
         var locked = _working || _controller.Busy;
-        enabled.IsEnabled = retention.IsEnabled = !locked;
-        var preferences = new SettingsCard();
-        preferences.Children.Add(new SettingsRow().Set(Loc.T("Keep dictation audio for recovery"),
-            Loc.T("Keep microphone audio on this device to recover interrupted dictations. Recovery is separate from History and the Recorder library."), enabled));
-        preferences.Children.Add(new SettingsRow("DictationRecoveryRetentionDays").Set(Loc.T("Keep recovery audio for"),
-            Loc.T("Turning recovery off keeps existing recordings. A shorter retention deletes older audio after confirmation. An interrupted recording may be missing its final moments."), retention));
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        preferences.Children.Add(new SettingsRow().Below(actions));
-        _body.Children.Add(preferences);
-        actions.Children.Add(Button(Loc.T("Save recovery preferences"), () => Start(async () =>
+        _enabled.IsEnabled = _retention.IsEnabled = !_working;
+        _actions.Children.Add(Button(Loc.T("Save recovery preferences"), () => Start(async () =>
         {
-            var next = new DictationRecoveryPreferences { Enabled = enabled.IsOn, RetentionDays = int.Parse(retention.SelectedId) };
+            var next = new DictationRecoveryPreferences { Enabled = _enabled.IsOn, RetentionDays = int.Parse(_retention.SelectedId) };
             var old = _preferences.Current;
             if (next.Enabled && next.RetentionDays > 0 && (!old.Enabled || old.RetentionDays == 0 || next.RetentionDays < old.RetentionDays))
             {
@@ -92,8 +102,8 @@ internal sealed class DictationRecoveryView : UserControl
             var error = await _commitPreferences(next);
             if (!_closing) _uiMessage = error ?? Loc.T("Recovery preferences saved. Existing audio is not deleted when recovery is turned off.");
         }), locked));
-        actions.Children.Add(Button(Loc.T("Refresh recordings"), () => Start(_controller.RefreshAsync), locked));
-        if (_controller.Busy) actions.Children.Add(Button(Loc.T("Cancel recovery"), _controller.Cancel));
+        _actions.Children.Add(Button(Loc.T("Refresh recordings"), () => Start(_controller.RefreshAsync), locked));
+        if (_controller.Busy) _actions.Children.Add(Button(Loc.T("Cancel recovery"), _controller.Cancel));
         var recordings = new SettingsCard(_controller.Recordings.Count == 1 ? Loc.T("1 saved recovery recording") : Loc.T("{0} saved recovery recordings", _controller.Recordings.Count));
         foreach (var recording in _controller.Recordings)
         {
@@ -149,7 +159,8 @@ internal sealed class DictationRecoveryView : UserControl
             try { await action(); }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             { if (!_closing) _uiMessage = Loc.T("The recovery action could not finish. Your current review remains available."); }
-            finally { _working = false; QueueRender(); }
+            // Whatever came of it, the page shows what is saved.
+            finally { _working = false; _shown = null; QueueRender(); }
         }
     }
     private static TextBlock Label(string text, double size = 13) => new() { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap };

@@ -36,7 +36,7 @@ internal static class LiveRecorderSettings
         var deviceRow = new SettingsRow("RecorderSystemAudioDeviceId").Set(Loc.T("System audio device"),
             Loc.T("The microphone uses the priority list under Sound and silence. This output selection controls which system audio is recorded, independently of feedback sounds."), deviceControls);
         card.Children.Add(deviceRow);
-        card.Children.Add(new SettingsRow().Set(Loc.T("Audio format: WAV · 16 kHz mono"), Loc.T("Tracks: Mixed · microphone ducking off"),
+        card.Children.Add(new SettingsRow(SettingsPlaces.RecorderFormat).Set(Loc.T("Audio format: WAV · 16 kHz mono"), Loc.T("Tracks: Mixed · microphone ducking off"),
             Loc.T("Recordings are saved locally. Choose Transcribe on a saved recording to process it.")));
         var refreshing = false;
         var subscribed = false;

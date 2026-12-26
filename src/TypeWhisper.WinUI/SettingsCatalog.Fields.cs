@@ -113,25 +113,40 @@ internal static partial class SettingsCatalog
 
     private static IEnumerable<SettingSearchEntry> FieldEntries => Fields.Select(setting => new SettingSearchEntry(
         setting.Category == "Live text" ? "Appearance" : setting.Category, setting.Key, setting.Label, setting.Hint,
-        ChoiceIcon(setting), string.Join(' ', setting.Choices ?? []) + (setting.Key == "LiveTranscriptionFontSize" ? " " + Loc.T("font size") : "")));
+        ChoiceIcon(setting), string.Join(' ', setting.Choices ?? []) + setting.Key switch
+        {
+            "LiveTranscriptionFontSize" => " " + Loc.T("font size"),
+            // Its page was called "Files & recovery".
+            "DictationRecoveryRetentionDays" => $" {Loc.T("Recovery audio retention")} {Loc.T("Files & recovery")}",
+            _ => ""
+        }));
 
     // Every row behind "Advanced" by its name, and by the name the page had before.
     private static IEnumerable<SettingSearchEntry> PlaceEntries(SettingSearchEntry[] pages) => SettingsPlaces.Topics.SelectMany(topic => topic.Places)
         .Where(place => !pages.Any(entry => entry.Category == place.Pages[0] && entry.Key.Length == 0))
-        .Select(place => new SettingSearchEntry(place.Pages[0], "", Loc.T(place.Name), place.Detail.Length == 0 ? "" : Loc.T(place.Detail), place.Icon, FormerName(place.Pages[0])));
+        .Select(place => new SettingSearchEntry(place.Pages[0], "", Loc.T(place.Name), place.Detail.Length == 0 ? "" : Loc.T(place.Detail), place.Icon,
+            Keywords(place.Pages[0]), FormerNames(place.Pages[0])));
 
-    private static string FormerName(string page) => page switch
+    private static string FormerNames(string page) => page switch
     {
-        "Dictation" => Loc.T("Speech recognition"),
         "Audio" => Loc.T("Microphone & sound"),
-        "General" => Loc.T("General") + " " + Loc.T("appearance look"),
-        "Appearance" => Loc.T("Display"),
+        "General" => Loc.T("General"),
+        "Appearance" => Loc.T("Display") + "\n" + Loc.T("Appearance"),
+        "Privacy" => Loc.T("History & Sync"),
+        _ => ""
+    };
+
+    private static string Keywords(string page) => page switch
+    {
+        // Its name before, too. Who types that looks for the model, which has moved to the start page and comes first.
+        "Dictation" => Loc.T("Speech recognition"),
+        "General" => Loc.T("appearance look"),
         _ => ""
     };
 
     private static SettingSearchEntry[] PageEntries() =>
     [
-        new(SettingsPlaces.Start, "DictationModel", Loc.T("Dictation model"), Loc.T("Choose the model that understands you."), "packs", "engine default downloaded speech recognition " + Loc.T("Speech recognition")),
+        new(SettingsPlaces.Start, "DictationModel", Loc.T("Dictation model"), Loc.T("Choose the model that understands you."), "packs", "engine default downloaded speech recognition", Loc.T("Speech recognition")),
         // The names of the earlier styles still lead here.
         new("Appearance", SettingsPlaces.DisplayStyle, Loc.T("Style"), Loc.T("Overlay or Minimal"), "desktop",
             "waveform indicator recording overlay " + string.Join(' ', Loc.T("Dictation view"), Loc.T("Standard"), Loc.T("Compact"))),
@@ -145,15 +160,15 @@ internal static partial class SettingsCatalog
         new("Appearance", "OverlayLeft", Loc.T("Left side"), "", "layout", "appearance layout widget overlay " + Loc.T("Workflow") + " " + Loc.T("Profile")),
         new("Appearance", "OverlayRight", Loc.T("Right side"), "", "layout", "appearance layout widget overlay " + Loc.T("Workflow") + " " + Loc.T("Profile")),
         new("Appearance", "OverlayCaptures", Loc.T("Show in screen recordings"), "", "desktop", "screenshot screen sharing capture hide overlay"),
-        new("Integrations", "", Loc.T("Plugins"), Loc.T("Manage installed plugins, accounts, models and updates."), "plugin", "integrations OpenAI ChatGPT Groq ElevenLabs API key login"),
+        new("Integrations", "", Loc.T("Plugins"), Loc.T("Manage installed plugins, accounts, models and updates."), "plugin", "integrations OpenAI ChatGPT Groq ElevenLabs API key login", Loc.T("Integrations")),
         new(SettingsPlaces.Discover, "", Loc.T("Discover plugins"), Loc.T("More speech recognition, writing services and connections to other apps."), "market", "integrations marketplace install"),
-        new("Advanced", "", Loc.T("HTTP API"), Loc.T("Connect local scripts and apps, configure the port, and copy the API token."), "settings", "advanced server localhost auto-discovery automation " + Loc.T("Advanced") + " " + Loc.T("command line console")),
+        new("Advanced", "", Loc.T("HTTP API"), Loc.T("Connect local scripts and apps, configure the port, and copy the API token."), "settings", "advanced server localhost auto-discovery automation " + Loc.T("command line console"), Loc.T("Advanced")),
         new("Advanced", DiagnosticsKey, Loc.T("Diagnostics"), Loc.T("Export a support report or manage the local diagnostic log."), "settings", "error log crash troubleshooting support export retention json system microphone plugins"),
         new("Premium", "", Loc.T("Premium"), Loc.T("Premium access, commercial license and development activation."), "diamond", "supporter calendar correction learning cloud sync"),
-        new("Account & about", "", Loc.T("Account and updates"), Loc.T("License, Premium, updates and app information."), "info", Loc.T("Account & about")),
+        new("Account & about", "", Loc.T("Account and updates"), Loc.T("License, Premium, updates and app information."), "info", "", Loc.T("Account & about")),
         new("Account & about", WhatsNewKey, Loc.T("What's new in TypeWhisper"), Loc.T("Review the latest feature highlights."), "info", "news release features updates"),
         new("Home", "", Loc.T("History"), Loc.T("Everything you said, with its text and audio."), "history", "home dashboard overview start inbox transcriptions"),
-        new("Models", "", Loc.T("All models"), Loc.T("What understands you and what writes for you."), "packs", "speech recognition engine download provider LLM " + Loc.T("Speech recognition") + " " + Loc.T("Models")),
+        new("Models", "", Loc.T("All models"), Loc.T("What understands you and what writes for you."), "packs", "speech recognition engine download provider LLM " + Loc.T("Speech recognition"), Loc.T("Models")),
         new("Models", "DefaultTextModel", Loc.T("Rewrite text"), Loc.T("Choose the model that writes for your workflows."), "text", "default LLM provider language model AI"),
         new("Workflows", "", Loc.T("Workflows"), Loc.T("Create and edit workflows, triggers and their LLM."), "workflow", "prompt template automation selected text"),
         new("Dictionary", "", Loc.T("Dictionary"), Loc.T("Your words, corrections and term packs."), "dictionary", "vocabulary words corrections spelling"),

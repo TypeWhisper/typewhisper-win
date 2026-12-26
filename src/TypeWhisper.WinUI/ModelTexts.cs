@@ -1,4 +1,5 @@
 using TypeWhisper.Core.Models;
+using TypeWhisper.PluginHost;
 
 namespace TypeWhisper.WinUI;
 
@@ -103,6 +104,18 @@ internal static partial class ModelTexts
     /// </summary>
     internal static string Failure(string? reason, ModelState attempt = ModelState.Loading) => string.IsNullOrWhiteSpace(reason) || Technical().IsMatch(reason)
         ? attempt == ModelState.Removing ? Loc.T("The model could not be removed. Refresh model status; some files may have been removed.") : Loc.T("This model could not be started. Try again, restart TypeWhisper or choose another model.") : reason;
+
+    /// <summary>
+    /// What a failed start of a model says on every page. Only TypeWhisper's own explanations are shown, such as a file that Windows
+    /// blocked, a missing runtime or a policy. What the plugin says is for the log.
+    /// </summary>
+    /// <param name="name">The model, for a start that something else stopped.</param>
+    internal static string NotStarted(Exception error, string name) => error switch
+    {
+        PluginFileNotLoadedException or ManagedPolicyDeniedException => error.Message,
+        OperationCanceledException => Stopped(ModelState.Loading, name),
+        _ => Failure(null)
+    };
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\b\w+Exception\b|\b[A-Za-z]:\\\w")]
     private static partial System.Text.RegularExpressions.Regex Technical();

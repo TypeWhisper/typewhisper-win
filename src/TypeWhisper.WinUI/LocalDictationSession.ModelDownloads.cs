@@ -129,7 +129,7 @@ internal sealed partial class LocalDictationSession
             {
                 saveError = Loc.T("The plugin selected the model, but saving the dictation provider failed. Check the active provider under All models before recording.");
             }
-        }, loadingModel: true);
+        }, loadingModel: ModelTexts.Name(model.DisplayName, model.SupportsDownload));
         return error ?? saveError;
     }
 }

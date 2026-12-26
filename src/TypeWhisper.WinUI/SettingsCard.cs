@@ -165,6 +165,15 @@ internal sealed class SettingsRow : StackPanel
         set { _status.Text = value; _status.Visibility = value.Length == 0 ? Visibility.Collapsed : Visibility.Visible; }
     }
 
+    /// <summary>Shows under the title in red why something did not work, and lets a screen reader say it once.</summary>
+    internal void Problem(string text)
+    {
+        var added = text.Length > 0 && text != _status.Text;
+        Status = text;
+        _status.Foreground = Look.Brush(text.Length > 0 ? "DangerBrush" : "MutedBrush");
+        if (added) Look.Announce(_status);
+    }
+
     internal static SettingsRow Host(UIElement element)
     {
         var row = new SettingsRow { Padding = new Thickness(0) };
