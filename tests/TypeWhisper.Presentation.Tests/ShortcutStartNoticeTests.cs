@@ -6,8 +6,9 @@ public sealed class ShortcutStartNoticeTests
 {
     private readonly ShortcutProblems _problems = new();
     private readonly List<(string, ShortcutProblem)> _workflows = [];
-    private string? Notice(string? cancelFailure = null, string? workflowFailure = null) =>
-        ShortcutStartNotice.Text([.. GlobalShortcuts.All, new("module:notes", GlobalShortcutRole.Action, "Notes")], _problems.Of, cancelFailure, _workflows, workflowFailure);
+    private string? Notice(string? cancelFailure = null, string? workflowFailure = null) => ShortcutStartNotice.Text(Broken(cancelFailure, workflowFailure));
+    private IReadOnlyList<BrokenShortcut> Broken(string? cancelFailure = null, string? workflowFailure = null) =>
+        ShortcutStartNotice.Find([.. GlobalShortcuts.All, new("module:notes", GlobalShortcutRole.Action, "Notes")], _problems.Of, cancelFailure, _workflows, workflowFailure);
     private static RefusedShortcut[] Refused(string chords) => [.. chords.Split(',').Select(chord => new RefusedShortcut(chord, "Refused.", true))];
     private void Taken(string key, string chords) => _problems.Loaded(key, chords, Refused(chords), "Refused.");
     private void TakenByWorkflow(string name, string chords) => _workflows.Add((name, ShortcutProblem.Of(GlobalShortcuts.Workflows, chords.Split(','), Refused(chords))!));
@@ -48,6 +49,23 @@ public sealed class ShortcutStartNoticeTests
         TakenByWorkflow("Mail", workflow);
         if (count < 4) Assert.Equal(3, Notice()!.Split('\n').Length);
         else Assert.Equal(count + " shortcuts do not work. See \"All shortcuts\" in the settings.", Notice());
+    }
+
+    // The page that the notice leads to has room for all of them.
+    [Fact]
+    public void TheListNamesEveryOneInTheSameOrderHoweverManyThereAre()
+    {
+        TakenByWorkflow("Mail", "CTRL+J");
+        Taken("module:notes", "F7");
+        Taken(GlobalShortcuts.Recorder, "CTRL+SHIFT+R");
+        Taken(GlobalShortcuts.MainDictation, "F8,F9");
+        Assert.Equal(["Main dictation: Used by other apps: F8, F9.", "Recorder: Ctrl + Shift + R is used by another app.",
+            "Notes: F7 is used by another app.", "Mail: Ctrl + J is used by another app."], Broken().Select(shortcut => shortcut.Line));
+        _problems.Changed(GlobalShortcuts.MainDictation, "", [], null);
+        _problems.Changed("module:notes", "", [], null);
+        _workflows.Clear();
+        // A single one has its name here, too.
+        Assert.Equal(["Recorder: Ctrl + Shift + R is used by another app."], Broken().Select(shortcut => shortcut.Line));
     }
 
     [Fact]

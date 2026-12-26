@@ -56,16 +56,21 @@ public sealed partial class MainWindow
     }
 
     // Once at the end of the start, because every notice takes the place of the one before.
-    private void ShowShortcutProblemsAtStart(string? cancelFailure)
+    private void ShowShortcutProblemsAtStart()
     {
-        if (_closing || ShortcutStartNotice.Text([.. GlobalShortcuts.All, .. _moduleGlobalShortcuts], _shortcutProblems.Of, cancelFailure,
-            _workflowShortcuts?.Problems ?? [], _workflowShortcuts?.Error) is not { } text) return;
-        ShowNotice(new AppNotice(text));
+        if (!_closing && ShortcutStartNotice.Text(BrokenShortcuts()) is { } text) ShowNotice(new AppNotice(text));
     }
+
+    // Why there is no shortcut for cancelling at all, until the user assigns one.
+    private string? _cancelShortcutFailure;
+
+    private IReadOnlyList<BrokenShortcut> BrokenShortcuts() => ShortcutStartNotice.Find([.. GlobalShortcuts.All, .. _moduleGlobalShortcuts], _shortcutProblems.Of,
+        _cancelShortcutFailure, _workflowShortcuts?.Problems ?? [], _workflowShortcuts?.Error);
 
     private void ShortcutChanged(string key, string registered, string saved, IReadOnlyList<RefusedShortcut> refused, string? error)
     {
         _shortcutProblems.Changed(key, saved, refused, error);
+        if (key == GlobalShortcuts.CancelProcessing && error is null) _cancelShortcutFailure = null;
         _settingsValues[key] = _shortcutProblems.Shown(key, registered);
     }
 
@@ -79,7 +84,7 @@ public sealed partial class MainWindow
         if (name is not null) notices.Add(new("Integrations", Loc.T("{0} does not work", name), NoticeMood.Problem));
         else if (broken.Length == 1) notices.Add(new("Integrations", Loc.T("A plugin does not work"), NoticeMood.Problem));
         else if (broken.Length > 1) notices.Add(new("Integrations", Loc.T("{0} plugins do not work", broken.Length), NoticeMood.Problem));
-        if (_shortcutProblems.Others.Count > 0) notices.Add(new("Shortcuts", Loc.T("A shortcut does not work"), NoticeMood.Problem));
+        if (_shortcutProblems.AnyOther) notices.Add(new("Shortcuts", Loc.T("A shortcut does not work"), NoticeMood.Problem));
         var updates = _dictation.Packages.Updates;
         if (updates.RestartRequired) notices.Add(new("Integrations", Loc.T("Plugin updates are ready. Restart to use them."), NoticeMood.News));
         else if (updates.Available.Count is > 0 and var count)

@@ -37,7 +37,7 @@ public sealed class ShortcutProblemsTests : IDisposable
         Assert.Equal("CTRL+SHIFT+D", problem.Chord);
         // Nothing stayed unchanged at startup, so those words are only for a change.
         Assert.Equal("Ctrl + Shift + D is used by another app.", problem.Reason);
-        Assert.Empty(problems.Others);
+        Assert.False(problems.AnyOther);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class ShortcutProblemsTests : IDisposable
         problems.Loaded(GlobalShortcuts.MainDictation, "F9", TakenOnes("F9"), Refused);
         Assert.Equal(GlobalShortcuts.MainDictation, problems.ForStart(anotherWorks: true)?.Key);
         Assert.Equal(GlobalShortcuts.MainDictation, problems.Blocking?.Key);
-        Assert.Equal(["F8 is used by another app."], problems.Others);
+        Assert.True(problems.AnyOther);
     }
 
     [Fact]
@@ -86,12 +86,12 @@ public sealed class ShortcutProblemsTests : IDisposable
         Assert.Null(problems.Blocking);
         Assert.Null(problems.ForStart(anotherWorks: false));
         Assert.Equal("CTRL+ALT+P", problems.Shown(GlobalShortcuts.WorkflowPalette, ""));
-        Assert.Single(problems.Others);
+        Assert.True(problems.AnyOther);
         // A refused choice changes nothing, one that applies does.
         problems.Changed(GlobalShortcuts.WorkflowPalette, "CTRL+ALT+P", TakenOnes("CTRL+ALT+P"), Refused);
-        Assert.Single(problems.Others);
+        Assert.True(problems.AnyOther);
         problems.Changed(GlobalShortcuts.WorkflowPalette, "", [], null);
-        Assert.Empty(problems.Others);
+        Assert.False(problems.AnyOther);
         Assert.Equal("", problems.Shown(GlobalShortcuts.WorkflowPalette, ""));
     }
 
