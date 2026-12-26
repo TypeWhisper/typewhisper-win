@@ -10,7 +10,7 @@ internal sealed record LocalLlmLoadState(string PluginId, string ModelId, string
 
 internal sealed partial class LocalDictationSession
 {
-    internal ModelDownloadController LocalLlmDownload { get; } = new(ModelStorageSpace.DescribeFailure);
+    internal ModelDownloadController LocalLlmDownload { get; } = new(ModelDownloadFailure.Describe);
     internal string? LocalLlmDownloadPluginId { get; private set; }
     internal string? LocalLlmDownloadModelId { get; private set; }
     internal string? LocalLlmDownloadModelName { get; private set; }

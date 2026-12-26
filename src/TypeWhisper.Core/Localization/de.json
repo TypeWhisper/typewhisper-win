@@ -2296,6 +2296,7 @@
   "The download could not finish. Refresh the model status before retrying.": "Der Download konnte nicht abgeschlossen werden. Aktualisiere den Modellstatus, bevor du es erneut versuchst.",
   "The download credential could not be updated. Refresh and try again.": "Die Download-Zugangsdaten konnten nicht aktualisiert werden. Aktualisiere und versuche es erneut.",
   "The download did not produce a complete model.": "Der Download hat kein vollständiges Modell ergeben.",
+  "The download stopped because no more data arrived. Check your internet connection and download the model again.": "Der Download wurde beendet, weil keine Daten mehr ankamen. Prüfe deine Internetverbindung und lade das Modell erneut herunter.",
   "The entries could not be deleted. Your history was not changed.": "Die Einträge konnten nicht gelöscht werden. Dein Verlauf wurde nicht geändert.",
   "The entry could not be saved. It may have been deleted; your text is still here.": "Der Eintrag konnte nicht gespeichert werden. Möglicherweise wurde er gelöscht; dein Text ist noch hier.",
   "The entry could not be saved. Your text is still here; try again.": "Der Eintrag konnte nicht gespeichert werden. Dein Text ist noch hier; versuche es erneut.",

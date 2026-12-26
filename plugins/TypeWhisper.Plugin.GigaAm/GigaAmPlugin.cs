@@ -26,7 +26,7 @@ public sealed class GigaAmPlugin : IPcmTranscriptionEnginePlugin
 
     /// <summary>Creates the GigaAM provider.</summary>
     public GigaAmPlugin()
-        : this(new HttpClient { Timeout = TimeSpan.FromHours(2) }, (modelDirectory, preprocessor) => new GigaAmRuntime(modelDirectory, preprocessor))
+        : this(new HttpClient(new StalledDownloadHandler()) { Timeout = TimeSpan.FromHours(2) }, (modelDirectory, preprocessor) => new GigaAmRuntime(modelDirectory, preprocessor))
     {
     }
 
@@ -53,7 +53,7 @@ public sealed class GigaAmPlugin : IPcmTranscriptionEnginePlugin
     /// <inheritdoc />
     public string PluginName => "GigaAM";
     /// <inheritdoc />
-    public string PluginVersion => "1.0.0";
+    public string PluginVersion => "1.0.1";
     /// <inheritdoc />
     public string ProviderId => "gigaam";
     /// <inheritdoc />

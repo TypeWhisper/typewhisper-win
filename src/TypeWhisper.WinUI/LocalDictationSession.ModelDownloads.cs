@@ -13,7 +13,7 @@ internal sealed partial class LocalDictationSession
         RegistrySelectionId(_providerId) == model.SelectionId
         && ActiveRegistryProvider?.SelectedModelId == model.ModelId;
 
-    internal ModelDownloadController RegistryModelDownload { get; } = new(ModelStorageSpace.DescribeFailure);
+    internal ModelDownloadController RegistryModelDownload { get; } = new(ModelDownloadFailure.Describe);
     internal PortableDownloadableModel? ActiveRegistryModelDownload { get; private set; }
 
     internal async Task<string?> DownloadRegistryModelAsync(PortableDownloadableModel model)
