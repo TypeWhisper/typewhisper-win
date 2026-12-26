@@ -37,6 +37,7 @@ internal sealed class ModulePanelWindow : Window, IModulePanelSurface
 
     private ModulePanelWindow(string title, UIElement content, Action hiddenByUser)
     {
+        this.Track();
         _hiddenByUser = hiddenByUser;
         Title = title;
         NativeWindowAppearance.ApplyAppTitleBar(this);
