@@ -62,6 +62,7 @@ internal sealed class DictationStageWindow : Window
 
     internal DictationStageWindow(DictationStageSource source)
     {
+        this.Track();
         _source = source;
         // The colors here are those of the contrast theme, so Windows need not put boxes behind the text.
         _root.HighContrastAdjustment = ElementHighContrastAdjustment.None;
@@ -102,7 +103,7 @@ internal sealed class DictationStageWindow : Window
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(60);
         _timer.Tick += (_, _) => Tick();
-        this.WhenClosed(() => { _closed = true; _timer.Stop(); });
+        this.WhenClosed(() => { _closed = true; IsShown = false; _timer.Stop(); });
 
         static TextBlock? Words(string text) => text.Trim().Length == 0 ? null : Look.Text(text.Trim(), "OnStageBrush");
     }

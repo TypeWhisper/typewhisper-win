@@ -24,6 +24,7 @@ internal sealed class TrayMenuWindow : Window
 
     internal TrayMenuWindow(MenuFlyout menu)
     {
+        this.Track();
         NativeWindowAppearance.ApplyAppTitleBar(this);
         Title = Loc.T("TypeWhisper tray menu");
         _presenter = new MenuFlyoutPresenter

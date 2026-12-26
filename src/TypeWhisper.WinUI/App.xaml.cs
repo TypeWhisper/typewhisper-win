@@ -171,7 +171,7 @@ public partial class App : Application
             : Loc.T("Upgrading your TypeWhisper profile. Your previous data will be preserved…");
         if (_profileOperation is null)
         {
-            _profileOperation = new ProfileOperationWindow(message, true, Exit, Loc.T("Profile upgrade"));
+            _profileOperation = new ProfileOperationWindow(message, true, LeaveApp, Loc.T("Profile upgrade"));
             _profileOperation.Activate();
         }
         else { _profileOperation.SetMessage(message, true); _profileOperation.SetDetails(null); }
@@ -343,6 +343,15 @@ public partial class App : Application
     private void ExitAfterProfileOperation()
     {
         _mainInstance?.UnregisterKey();
+        LeaveApp();
+    }
+
+    // Up to WinUI 2.7.2 (seen with 2.6.5), Exit walks the list of windows while each one it closes leaves that list, so
+    // it can skip one. The app ends with its last window and would then run on forever. No window may be left for Exit
+    // until WinUI walks a copy, as its main branch does.
+    private void LeaveApp()
+    {
+        WindowEvents.CloseAll();
         AppDiagnostics.Flush(TimeSpan.FromSeconds(2));
         Exit();
     }
@@ -518,7 +527,7 @@ public partial class App : Application
         Task initialShare, bool skipLegacyImport)
     {
         if (!ProfileDataEraser.IsErasurePending(WinUIProfile.Root)) return true;
-        _profileOperation ??= new(Loc.T("Finishing the deletion of your TypeWhisper data…"), true, Exit, DataDeletionHeading);
+        _profileOperation ??= new(Loc.T("Finishing the deletion of your TypeWhisper data…"), true, LeaveApp, DataDeletionHeading);
         _profileOperation.SetMessage(Loc.T("Finishing the deletion of your TypeWhisper data…"), true);
         _profileOperation.Activate();
         var report = await Task.Run(UserDataDeletion.FinishPending);
@@ -598,8 +607,7 @@ public partial class App : Application
                 return message;
             }
             _mainInstance?.UnregisterKey();
-            AppDiagnostics.Flush(TimeSpan.FromSeconds(2));
-            Exit();
+            LeaveApp();
             return null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

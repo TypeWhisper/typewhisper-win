@@ -87,6 +87,7 @@ public sealed partial class SettingsWindow : Window
     /// <param name="level">How loud the microphone is while a dictation records.</param>
     internal SettingsWindow(OverlayPreferences preferences, Dictionary<string, string> values, Func<float> level)
     {
+        this.Track();
         _values = values;
         _preferences = preferences;
         InitializeComponent();

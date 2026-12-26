@@ -74,6 +74,7 @@ internal sealed partial class FlyoutWindow : Window
 
     internal FlyoutWindow(FlyoutServices services, ChoicePicker language)
     {
+        this.Track();
         _services = services; _language = language;
         Title = WinUIProfile.DisplayName;
         _stage = new FlyoutStage(services.Level);

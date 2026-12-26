@@ -377,6 +377,7 @@ public sealed partial class MainWindow : Window
 
     internal MainWindow(TypeWhisper.Presentation.WhatsNewSession whatsNewSession)
     {
+        this.Track();
         _whatsNewSession = whatsNewSession;
         InitializeComponent();
         Title = WinUIProfile.DisplayName;

@@ -19,6 +19,7 @@ internal sealed class WhatsNewWindow : Window
 
     internal WhatsNewWindow()
     {
+        this.Track();
         Title = Loc.T("What's new in TypeWhisper");
         NativeWindowAppearance.ApplyAppTitleBar(this);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
