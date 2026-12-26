@@ -58,9 +58,9 @@ Aktiviert oder Nicht konfiguriert: Plugin-Downloads sind erlaubt.</string>
 
 Aktiviert oder Nicht konfiguriert: Modell-Downloads sind erlaubt.</string>
       <string id="AllowAutomaticOnlineChecks">Automatische Online-Prüfungen erlauben</string>
-      <string id="AllowAutomaticOnlineChecks_Explain">Deaktiviert: Die App wendet sich nicht von selbst an einen Server, um etwas zu prüfen oder zu laden, weder beim Start noch nach Zeitplan noch beim Öffnen einer Seite. Das schaltet die automatische Suche nach App-Updates, das Laden des Plugin-Katalogs, automatische Plugin-Updates und Modelllisten ab, die ein Plugin von selbst lädt. Benutzer können jede Prüfung weiterhin selbst starten. Plugins behalten ihre installierte Version, bis ein Benutzer sie aktualisiert.
+      <string id="AllowAutomaticOnlineChecks_Explain">Deaktiviert: Die App wendet sich nicht von selbst an einen Server, um etwas zu prüfen oder zu laden, weder beim Start noch nach Zeitplan noch beim Öffnen einer Seite. Das schaltet die automatische Suche nach App-Updates, das Laden des Plugin-Katalogs, automatische Plugin-Updates, Modelllisten, die ein Plugin von selbst lädt, und wiederkehrende Lizenzprüfungen ab. Benutzer können jede Prüfung weiterhin selbst starten. Plugins behalten ihre installierte Version, bis ein Benutzer sie aktualisiert.
 
-Dienste, die ein Benutzer oder Ihre Organisation eingeschaltet hat, sind nicht betroffen, zum Beispiel Cloud-Transkription und Synchronisierung. Diese Richtlinie ist keine Firewall. Um Verbindungen verlässlich zu sperren, verwenden Sie Ihre Netzwerksteuerung.
+Dienste, die ein Benutzer oder Ihre Organisation eingeschaltet hat, sind nicht betroffen, zum Beispiel Cloud-Transkription und Synchronisierung. Ein verwalteter Lizenzschlüssel aktiviert sich weiterhin selbst. Diese Richtlinie ist keine Firewall. Um Verbindungen verlässlich zu sperren, verwenden Sie Ihre Netzwerksteuerung.
 
 Aktiviert oder Nicht konfiguriert: Die App prüft von selbst.</string>
 

@@ -74,6 +74,7 @@ start of TypeWhisper.
   upgrade from a 1.0 profile, which then leaves its plugins for the user to install
 - automatic plugin updates
 - model lists that a plugin loads by itself
+- recurring license checks
 
 The app shows what it loaded last. Users can load it again with a button, unless
 another key refuses it. After a start, Discover is empty until a user chooses **Load
@@ -88,6 +89,18 @@ plugins**. Plugins keep their installed version until a user updates them.
   [plugin locality](#plugin-locality)
 - anything a user starts, such as a download, a sign-in or an API key test
 - connections Windows makes for its own features
+
+**License:** a key from `ManagedLicenseKey` still activates itself at `api.polar.sh`. If
+the activation fails, TypeWhisper tries again at the next start, when the key changes or
+when a user chooses **Retry activation**. After the activation, the license is checked
+only when a user chooses **Refresh status**. When the key is replaced, TypeWhisper
+releases the activation of the previous key after the new one is active.
+
+A failed check, for example without a network, does not end the license while
+`AllowAutomaticOnlineChecks` is 0. Only an answer from the licensing service changes its
+status. A subscription that was canceled, has expired or was refunded stays active on
+the device until someone checks it or the license key changes. The same applies to
+licenses that users activated themselves.
 
 **Plugins:** three plugins do not know the key yet. Groq (up to 1.2.0) and GitHub
 Copilot (up to 1.1.8) still load their model lists at launch. Provider CLIs (up to
@@ -272,7 +285,7 @@ configuration, including WPAD and PAC scripts.
 
 | Host | Used for |
 | --- | --- |
-| `api.polar.sh` | Activation and validation of commercial license keys, including `ManagedLicenseKey`. |
+| `api.polar.sh` | Activation and validation of commercial license keys, including `ManagedLicenseKey`. While `AllowAutomaticOnlineChecks` is 0, validated only when a user asks for it. |
 | `app.typewhisper.com` | Premium account sign-in and account status. |
 | `api.github.com`, `github.com`, `release-assets.githubusercontent.com` | App update checks and downloads (unless `UpdateMode` is 0), plugin package downloads, and the transcribe.cpp runtime that Parakeet on the graphics card and Voxtral (Local) download. |
 | `typewhisper.github.io` | The plugin catalog (`plugins-v3.json` from TypeWhisper 1.3, `plugins-v2.json` before). Not loaded while `AllowPluginDownloads` is 0, and only when a user asks for it while `AllowAutomaticOnlineChecks` is 0. |
