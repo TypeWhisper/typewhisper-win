@@ -21,7 +21,10 @@ public sealed partial class PluginsView
         InstalledUpdateButton.Content = updates.Busy ? Loc.T("Updating...") : _updating ? Loc.T("Restarting...")
             : count > 0 ? Loc.T("Update all ({0})", count) : Loc.T("Restart now");
         InstalledUpdateButton.IsEnabled = !_updating && !updates.Busy && _runtime.CanChangeProvider && !_changingPlugin;
-        var notice = _updateError ?? PluginUpdateStatus.Text(updates);
+        var notice = _updateError ?? PluginUpdateStatus.Text(updates)
+            // Until someone checks, the page cannot know about updates and says where to look for them.
+            ?? (updates.AutomaticChecksOff && updates.Refusal is null && !updates.Checked && !updates.Checking
+                ? WinUIManagedPolicy.AutomaticOnlineChecksRefusal + " " + Loc.T("You can check for plugin updates yourself under Account & about.") : null);
         UpdateNotice.Text = notice ?? "";
         UpdateNotice.Visibility = notice is not null ? Visibility.Visible : Visibility.Collapsed;
     }

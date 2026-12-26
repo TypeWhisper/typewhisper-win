@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using TypeWhisper.Core.Models;
 using TypeWhisper.PluginHost;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Models;
@@ -95,6 +96,88 @@ public sealed class PortablePluginStoreTests : IDisposable
         var restarted = Store(); await restarted.InitializeAsync();
         Assert.Equal("1.1.0", restarted.InstalledVersion(Id));
     }
+
+    [Fact]
+    public async Task WithoutAutomaticChecksOnlyAClickLoadsTheCatalog()
+    {
+        var store = Store(); await store.InitializeAsync();
+        await store.InstallAsync(Entry());
+        var catalog = CatalogJson(Entry("1.1.0"));
+        var requests = 0;
+        using var http = new HttpClient(new Handler(() => { requests++; return catalog; }));
+        var allowed = false;
+        var updates = new PortablePluginUpdates(store, new(http), new(1, 1, 0), PortablePluginCatalog.Architecture, () => allowed);
+
+        Assert.False(await updates.RefreshAutomaticallyAsync());
+        Assert.Equal(0, requests);
+        Assert.True(updates.AutomaticChecksOff);
+        Assert.False(updates.Checked || updates.CheckFailed);
+
+        // The user can load it, and then nothing installs without another click.
+        Assert.True(await updates.RefreshAsync());
+        Assert.Equal(1, requests);
+        await updates.UpdateAutomaticallyAsync();
+        Assert.False(updates.RestartRequired);
+        Assert.True(updates.HasUpdate(Id));
+        await updates.UpdateAsync();
+        Assert.True(updates.RestartRequired);
+
+        // Allowed again, the next scheduled check runs as before.
+        allowed = true;
+        Assert.True(await updates.RefreshAutomaticallyAsync());
+        Assert.Equal(2, requests);
+        await updates.ShutdownAsync();
+    }
+
+    [Fact]
+    public async Task AutomaticUpdatesStopWhenThePolicyTurnsThemOff()
+    {
+        var store = Store(); await store.InitializeAsync();
+        await store.InstallAsync(Entry());
+        var allowed = true;
+        var updates = new PortablePluginUpdates(store, new(_http), new(1, 1, 0), PortablePluginCatalog.Architecture, () => allowed);
+        updates.AcceptCatalog([Entry("1.1.0")]);
+        updates.Changed += () => { if (updates.Busy) allowed = false; };
+        await updates.UpdateAutomaticallyAsync();
+        Assert.False(updates.RestartRequired);
+        Assert.True(updates.HasUpdate(Id));
+        await updates.ShutdownAsync();
+    }
+
+    [Fact]
+    public async Task WithoutPluginDownloadsTheCatalogIsNeverLoadedAndAWaitingUpdateStillAsksForItsRestart()
+    {
+        var refuses = false;
+        ManagedProviderPolicy Policy() => new(null, null, null, null, null, refuses ? false : null, null, new HashSet<string>());
+        var store = new PortablePluginStore(Path.Combine(_root, "store"), new(1, 1, 0), _http, policy: Policy);
+        await store.InitializeAsync();
+        await store.InstallAsync(Entry());
+        await store.InstallAsync(Entry("1.1.0"));
+        var requests = 0;
+        using var http = new HttpClient(new Handler(() => { requests++; return []; }));
+        var catalog = new PortablePluginCatalog(http, refusal: () => Policy().PluginDownloadRefusal());
+        var updates = new PortablePluginUpdates(store, catalog, new(1, 1, 0), PortablePluginCatalog.Architecture);
+        // No catalog was loaded yet: the installation index knows about the update.
+        Assert.True(updates.RestartRequired);
+
+        refuses = true;
+        Assert.False(await updates.RefreshAsync());
+        Assert.False(await updates.RefreshAutomaticallyAsync());
+        await Assert.ThrowsAsync<ManagedPolicyDeniedException>(() => catalog.FetchAsync());
+        Assert.Equal(0, requests);
+        Assert.False(updates.CheckFailed);
+        Assert.Contains("Plugin downloads are turned off", updates.Refusal);
+        // Its download is over, so the restart still puts it to use.
+        Assert.True(updates.RestartRequired);
+        await updates.ShutdownAsync();
+        var restarted = new PortablePluginStore(Path.Combine(_root, "store"), new(1, 1, 0), _http, policy: Policy);
+        await restarted.InitializeAsync();
+        Assert.Equal("1.1.0", restarted.InstalledVersion(Id));
+        Assert.False(restarted.AnyPendingRestart);
+    }
+
+    private static byte[] CatalogJson(params PortableCatalogEntry[] entries) => JsonSerializer.SerializeToUtf8Bytes(new { plugins = entries },
+        new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
 
     [Fact]
     public async Task FailedUpdateRemainsRetryableAndPreservesInstalledVersion()

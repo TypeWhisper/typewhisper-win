@@ -11,4 +11,8 @@ public static class ManagedOnlineChecks
     public static bool Allowed(ManagedPolicySnapshot snapshot) =>
         !snapshot.IsBlocked(ManagedPolicyKeys.AllowAutomaticOnlineChecks)
         && snapshot.Enforced(ManagedPolicyKeys.AllowAutomaticOnlineChecks)?.IsTrue != false;
+
+    /// <summary>Why nothing is checked or loaded without a click, for the pages that would, or null.</summary>
+    public static string? Refusal(ManagedPolicySnapshot snapshot) => Allowed(snapshot) ? null
+        : Loc.T("Automatic online checks are turned off by your organization.");
 }

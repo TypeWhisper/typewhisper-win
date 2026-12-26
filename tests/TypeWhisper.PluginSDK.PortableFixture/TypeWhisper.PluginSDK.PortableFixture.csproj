@@ -8,4 +8,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../plugins/shared/ModelCatalogAutoRefresh.cs" Link="ModelCatalogAutoRefresh.cs" />
+  </ItemGroup>
 </Project>

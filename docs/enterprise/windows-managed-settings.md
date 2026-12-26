@@ -47,12 +47,63 @@ any problems; the support report contains the same section.
 | `AllowedTranscriptionProviders` | list | enforced | Stable transcription selection IDs (plugin IDs, or profile IDs such as `openai-compatible-<id>`) that may receive audio. Applies to every entry point including workflow and API overrides. The local Parakeet engine is `com.typewhisper.sherpa-onnx`. |
 | `AllowedLlmProviders` | list | enforced | Stable LLM selection IDs that may receive text, including workflows, translation and alias suggestions. |
 | `AllowedPlugins` | list | enforced | Package IDs that may be installed, loaded, enabled and executed. Packages outside the list are never loaded; their plugin page shows the reason. A package that is running when the list changes is unloaded, and it loads again once the list allows it. The upgrade from a 1.0 profile also skips packages outside the list. |
-| `AllowPluginDownloads` | `REG_DWORD` 0/1 | enforced | 0 blocks plugin installation and updates from the catalog, including automatic updates and setup-time installs. Installed packages keep running. |
+| `AllowPluginDownloads` | `REG_DWORD` 0/1 | enforced | 0 blocks plugin installation and updates from the catalog, including automatic updates and setup-time installs. Installed packages keep running, and an update that was downloaded before still applies at the next restart. The plugin catalog is not loaded at all, also not with a button. |
 | `AllowModelDownloads` | `REG_DWORD` 0/1 | enforced | 0 blocks model downloads started by the app: local transcription models, registry plugin models, local text models and local speech models. Existing downloaded models keep working. |
+| `AllowAutomaticOnlineChecks` | `REG_DWORD` 0/1 | enforced | 0 stops TypeWhisper from going online on its own to check or load information. Users can still start each check themselves. The default is 1. Available from TypeWhisper 1.4; earlier versions report the key as unknown. See [automatic online checks](#automatic-online-checks). |
 | `AllowHistoryAsk` | `REG_DWORD` 0/1 | enforced | 0 turns off Ask History, a Premium feature of the official builds from 1.3 on, and deletes its History search index and saved conversations; History then offers no questions about its entries. 1 or no value leaves the choice to the user. Builds without Ask History report the key as unknown. |
 
 Restriction keys placed under `Recommended` are reported as problems and ignored.
 Unknown keys are reported and ignored.
+
+## Automatic online checks
+
+With `AllowAutomaticOnlineChecks` set to 0, TypeWhisper does not contact a server on
+its own to check or load information, neither at launch, on a schedule nor when a
+page opens. The key takes effect without a restart. It is available as an enforced
+value only; under `Recommended` it is reported and ignored.
+
+An invalid enforced value counts as 0 until it is corrected. Without the key, or with
+1, everything works as before. Switching back to 1 does not start all checks at once;
+each one follows its normal schedule. Model lists are checked again after the next
+start of TypeWhisper.
+
+**Turned off by 0:**
+
+- the automatic check for app updates
+- loading the plugin catalog, including the first opening of the settings and the
+  upgrade from a 1.0 profile, which then leaves its plugins for the user to install
+- automatic plugin updates
+- model lists that a plugin loads by itself
+
+The app shows what it loaded last. Users can load it again with a button, unless
+another key refuses it. After a start, Discover is empty until a user chooses **Load
+plugins**. Plugins keep their installed version until a user updates them.
+
+**Not affected:**
+
+- services a user or your organization turned on: cloud transcription and text
+  processing, sync, watch folders, webhooks and the Premium account
+- files of a selected local model or of dictionary boosting that are missing when they
+  are needed; see the known limits of `AllowModelDownloads` under
+  [plugin locality](#plugin-locality)
+- anything a user starts, such as a download, a sign-in or an API key test
+- connections Windows makes for its own features
+
+**Plugins:** three plugins do not know the key yet. Groq (up to 1.2.0) and GitHub
+Copilot (up to 1.1.8) still load their model lists at launch. Provider CLIs (up to
+1.3.5) still checks the status of the command-line tools it connects by starting them;
+whether a tool then goes online is up to the tool. For these and for plugins from
+other vendors, use `AllowedPlugins` to decide which ones may run.
+
+**With other keys**, the stricter one applies:
+
+- `UpdateMode` 0 also refuses the manual update check. With `UpdateMode` 1, new
+  versions appear only after a manual check.
+- `AllowPluginDownloads` set to 0 stops the plugin catalog completely, including the
+  button, whatever `AllowAutomaticOnlineChecks` is set to.
+
+The key applies in the Microsoft Store edition and in machine-wide installations as
+well. It is not a firewall. To block connections reliably, use your network controls.
 
 ## Provider and model pairs
 
@@ -224,7 +275,7 @@ configuration, including WPAD and PAC scripts.
 | `api.polar.sh` | Activation and validation of commercial license keys, including `ManagedLicenseKey`. |
 | `app.typewhisper.com` | Premium account sign-in and account status. |
 | `api.github.com`, `github.com`, `release-assets.githubusercontent.com` | App update checks and downloads (unless `UpdateMode` is 0), plugin package downloads, and the transcribe.cpp runtime that Parakeet on the graphics card and Voxtral (Local) download. |
-| `typewhisper.github.io` | The plugin catalog (`plugins-v3.json` from TypeWhisper 1.3, `plugins-v2.json` before). |
+| `typewhisper.github.io` | The plugin catalog (`plugins-v3.json` from TypeWhisper 1.3, `plugins-v2.json` before). Not loaded while `AllowPluginDownloads` is 0, and only when a user asks for it while `AllowAutomaticOnlineChecks` is 0. |
 | `huggingface.co` and the `*.hf.co` content hosts it redirects to (the wildcard must cover several subdomain levels, such as `us.aws.cdn.hf.co` and `cas-server.xethub.hf.co`) | Model downloads of the local plugins: Parakeet (sherpa-onnx), dictionary boosting assets, whisper.cpp, GigaAM, Voxtral (Local), local text models, local speech output. |
 | `www.python.org`, `raw.githubusercontent.com`, `pypi.org`, `files.pythonhosted.org`, `download.pytorch.org`, `download-r2.pytorch.org` | The Python and PyTorch runtime Granite Speech installs as part of its model download: embedded Python, the pinned pip bootstrap script and the Python packages. The PyTorch package index on `download.pytorch.org` currently points to `download-r2.pytorch.org` for its wheel files. Covered by `AllowModelDownloads`. |
 | `developer.download.nvidia.com`, `api.nuget.org` | Runtime files some local plugins fetch while loading a model (whisper.cpp with CUDA, ONNX runtimes). Not covered by `AllowModelDownloads`; see the known limits above. |

@@ -2504,7 +2504,6 @@
   "Trophy": "トロフィー",
   "Try a different word, phrase, or tag.": "別の単語、フレーズ、タグでお試しください。",
   "Try another search or category.": "別のキーワードやカテゴリでお試しください。",
-  "Try another search.": "別のキーワードで検索してみてください。",
   "Try dictation": "ディクテーションを試す",
   "Try the recovery engine if the initial transcription fails.": "最初の文字起こしに失敗した場合、復元用エンジンを試します。",
   "Try to recognize very brief or quiet speech, even when detection is uncertain.": "検出が不確かな場合でも、非常に短い音声や小さな音声の認識を試みます。",
@@ -3572,5 +3571,11 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "{0} 個のショートカットが機能していません。設定の「{1}」を確認してください。",
   "{0} is used by another app.": "{0} は別のアプリが使用しています。",
   "Choose another": "別のものを選択",
-  "Used by other apps: {0}.": "別のアプリが使用中: {0}。"
+  "Used by other apps: {0}.": "別のアプリが使用中: {0}。",
+  "Automatic online checks are turned off by your organization.": "自動オンライン確認は組織によって無効化されています。",
+  "You can check for plugin updates yourself under Account & about.": "プラグインの更新は「アカウントと情報」で自分で確認できます。",
+  "Plugins not loaded yet": "プラグインはまだ読み込まれていません",
+  "You can load the list of plugins yourself.": "プラグインの一覧は自分で読み込めます。",
+  "Load plugins": "プラグインを読み込む",
+  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "自動オンライン確認が組織によって無効化されているため、次のプラグインはインストールされませんでした: {0}。設定とモデルは保持されています。「プラグイン」でインストールしてください。"
 }

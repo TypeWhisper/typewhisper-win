@@ -2504,7 +2504,6 @@
   "Trophy": "奖杯",
   "Try a different word, phrase, or tag.": "请尝试其他词语、短语或标签。",
   "Try another search or category.": "请尝试其他搜索词或类别。",
-  "Try another search.": "请尝试其他搜索词。",
   "Try dictation": "试用听写",
   "Try the recovery engine if the initial transcription fails.": "首次转录失败时尝试使用恢复引擎。",
   "Try to recognize very brief or quiet speech, even when detection is uncertain.": "即使检测结果不确定，也尝试识别非常短或很轻的语音。",
@@ -3572,5 +3571,11 @@
   "{0} shortcuts do not work. See \"{1}\" in the settings.": "{0} 个快捷键无法使用。请查看设置中的“{1}”。",
   "{0} is used by another app.": "{0} 已被其他应用占用。",
   "Choose another": "选择其他",
-  "Used by other apps: {0}.": "已被其他应用占用：{0}。"
+  "Used by other apps: {0}.": "已被其他应用占用：{0}。",
+  "Automatic online checks are turned off by your organization.": "你的组织已关闭自动联网检查。",
+  "You can check for plugin updates yourself under Account & about.": "你可以在“账户与关于”中自行检查插件更新。",
+  "Plugins not loaded yet": "尚未加载插件",
+  "You can load the list of plugins yourself.": "你可以自行加载插件列表。",
+  "Load plugins": "加载插件",
+  "Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "你的组织已关闭自动联网检查，因此未安装以下插件：{0}。其设置和模型已保留；请在“插件”中安装。"
 }
