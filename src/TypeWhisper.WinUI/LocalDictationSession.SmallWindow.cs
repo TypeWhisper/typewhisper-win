@@ -10,11 +10,12 @@ internal sealed partial class LocalDictationSession
     internal CoveredDictationTarget? CoveredTarget { get; set; }
 
     /// <summary>Brings the app of this dictation back to the front if the small window has the focus.</summary>
-    internal Task ReturnToTargetAsync()
+    /// <returns>False when a key stays down that the app would get, so the text must not go there.</returns>
+    internal Task<bool> ReturnToTargetAsync()
     {
         var window = _earlyCapture ? _earlyTarget : _target;
         return CoveredTarget?.ReturnAsync(() => WindowActivation.ActivateAsync(window, ForegroundWindowHistory.ProcessOf(window),
-            "delivery.small-window", CancellationToken.None, TimeSpan.FromSeconds(1))) ?? Task.CompletedTask;
+            "delivery.small-window", CancellationToken.None, TimeSpan.FromSeconds(1))) ?? Task.FromResult(true);
     }
 
     // Opening the small window while the recording is set up is no change of the target. The click on the tray icon

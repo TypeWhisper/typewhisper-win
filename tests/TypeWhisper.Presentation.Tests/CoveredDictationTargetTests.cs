@@ -18,6 +18,7 @@ public sealed class CoveredDictationTargetTests
         internal int Front = Mail;
         internal int HeldPolls;
         internal bool Refuses;
+        internal bool RestoresField;
         internal TaskCompletionSource? Activation;
         internal List<string> Steps { get; } = [];
         internal List<(int Window, string Text)> Inserted { get; } = [];
@@ -27,7 +28,7 @@ public sealed class CoveredDictationTargetTests
 
         internal nint FrontFor(int target) => _covered.Front(target, Front);
 
-        internal Task ReturnTo(int target) => _covered.ReturnAsync(async () =>
+        internal Task<bool> ReturnTo(int target) => _covered.ReturnAsync(async () =>
         {
             Steps.Add("activate");
             if (Activation is { } activation) await activation.Task;
@@ -41,7 +42,9 @@ public sealed class CoveredDictationTargetTests
             var record = new TranscriptionRecord { Id = "dictation", RawText = text, FinalText = text, Timestamp = DateTime.UtcNow, EngineUsed = "local" };
             return new DictationOutputDelivery(new Mock<IHistoryService>(MockBehavior.Strict).Object).DeliverAsync(record, preferences, () => preferences, async () =>
             {
-                await ReturnTo(target);
+                if (!await ReturnTo(target)) return false;
+                // Restoring the field the dictation started in brings its window to the front by itself.
+                if (RestoresField) Front = target;
                 if (Front != target) return false;
                 Inserted.Add((Front, text));
                 return true;
@@ -138,12 +141,14 @@ public sealed class CoveredDictationTargetTests
         Assert.Empty(desktop.Steps);
     }
 
-    [Fact]
-    public async Task AKeyThatStaysDownNeverReachesTheApp()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AKeyThatStaysDownNeverReachesTheApp(bool restoresField)
     {
         // A held Enter would add lines there or send a message.
-        var desktop = new Desktop { Front = SmallWindow, HeldPolls = int.MaxValue };
-        await desktop.ReturnTo(Mail);
+        var desktop = new Desktop { Front = SmallWindow, HeldPolls = int.MaxValue, RestoresField = restoresField };
+        Assert.False(await desktop.ReturnTo(Mail));
         Assert.Equal(SmallWindow, desktop.Front);
         Assert.Equal(80, desktop.Steps.Count);
         Assert.All(desktop.Steps, step => Assert.Equal("wait", step));
@@ -151,6 +156,7 @@ public sealed class CoveredDictationTargetTests
         // The text does not wait forever either. It is kept for the clipboard.
         var held = await desktop.Deliver(Mail, "text");
         Assert.False(held.Inserted);
+        Assert.Equal(SmallWindow, desktop.Front);
         Assert.Equal(DictationReviewReason.PasteFailed, held.ReviewReason);
         Assert.Empty(desktop.Inserted);
 

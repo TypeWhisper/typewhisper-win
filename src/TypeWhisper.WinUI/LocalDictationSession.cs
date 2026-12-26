@@ -1248,7 +1248,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     _operationCancellation.Token.ThrowIfCancellationRequested();
                     if (_disposed || !_outputAtStart.RestrictedBy(OutputPreferences.Current).AutoPaste ||
                         ModifiersHeld()) { AppDiagnostics.Write("delivery.blocked-settings-modifiers-or-disposed"); return false; }
-                    await ReturnToTargetAsync();
+                    // Restoring the field or opening another app would also bring a window to the front.
+                    if (!await ReturnToTargetAsync()) { AppDiagnostics.Write("delivery.blocked-key-held"); return false; }
                     _operationCancellation.Token.ThrowIfCancellationRequested();
                     // A workflow can send the text to another app; the window the dictation started in and its field
                     // lock then play no part, and neither does a plugin that handles that window.
