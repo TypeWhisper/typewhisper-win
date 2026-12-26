@@ -42,6 +42,7 @@ internal sealed partial class LivePluginTextSettings : UserControl
             _lifetime.Dispose(); _lifetime = new();
             await ReloadAsync();
         };
+        ViewSubscriptions.Attach(this, () => session.Changed += OnSessionChanged, () => session.Changed -= OnSessionChanged);
     }
 
     internal void DetachHostControls()
@@ -55,6 +56,15 @@ internal sealed partial class LivePluginTextSettings : UserControl
     private CancellationTokenSource _lifetime = new();
     private readonly Dictionary<string, string> _drafts = new();
     private bool _busy;
+    // Redraws the help of the processing device, which can change while the page is open.
+    private Action? _showDevice;
+    private void OnSessionChanged() => DispatcherQueue.TryEnqueue(() => { if (IsLoaded) _showDevice?.Invoke(); });
+
+    // A worker process runs the engine, so the in-process plugin cannot tell which device it uses.
+    private string Help(PluginTextSetting field) =>
+        field.Id == "acceleration" && _session.PluginRuntime.IsolatedAccelerationStatus(_id) is { } running
+            ? field.Description + " " + TranscriptionDeviceText.InUse(running, running.Detail) : field.Description;
+
     private bool _refreshRequested;
 
     internal async void RequestRefresh()
@@ -90,11 +100,7 @@ internal sealed partial class LivePluginTextSettings : UserControl
                     AddProfile: (plugin as IPluginProfileSettings)?.AddProfileActionId,
                     RemoveProfile: (plugin as IPluginProfileSettings)?.RemoveProfileActionId)), _lifetime.Token);
             if (!IsLoaded || generation != _generation) return;
-            // A worker process runs the engine, so the in-process plugin cannot tell which device it uses.
-            if (_session.PluginRuntime.IsolatedAccelerationStatus(_id) is { } running)
-                snapshot.Fields = snapshot.Fields.Select(field => field.Id == "acceleration"
-                    ? field with { Description = field.Description + " " + TranscriptionDeviceText.InUse(running, running.Detail) }
-                    : field).ToArray();
+            _showDevice = null;
             if (_models is LivePortableModelSettings modelSettings)
             {
                 modelSettings.HasLocalTtsModels = snapshot.LocalTtsModel;

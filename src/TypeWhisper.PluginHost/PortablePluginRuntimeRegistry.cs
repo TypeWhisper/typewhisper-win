@@ -1108,6 +1108,8 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         lock (slot.Isolated) if (slot.Isolated.TryGetValue(engine, out var existing)) return existing;
         if (TranscriptionIsolation is not { } isolation || slot.Directory is null
             || isolation.TryIsolate(engine, slot.Directory, slot.Services) is not { } isolated) return engine;
+        // The engine raises this while it, and perhaps this registry, holds its gate.
+        isolated.DeviceChanged += () => _ = Task.Run(NotifyChanged);
         lock (slot.Isolated) slot.Isolated.Add(engine, isolated);
         return isolated;
     }

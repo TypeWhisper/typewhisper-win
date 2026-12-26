@@ -605,8 +605,11 @@ public sealed class TranscriptionWorkerTests : IAsyncLifetime
 
         rule = null;
         host.SetSetting("MissingFor", "");
+        // Nothing else happens meanwhile: a page that shows the device only hears of the takeover from the registry.
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        registry.Changed += () => { if (registry.IsolatedAccelerationStatus(PluginId)?.ActiveBackend == TranscriptionAccelerationBackend.NvidiaCuda) told.TrySetResult(); };
         await registry.ReapplyPolicyAsync();
-        await ManualTimeProvider.WaitUntilAsync(() => registry.IsolatedAccelerationStatus(PluginId)?.ActiveBackend == TranscriptionAccelerationBackend.NvidiaCuda);
+        await told.Task.WaitAsync(limit);
         Assert.Null(registry.DeviceInsteadOfChosen(PluginId));
         var last = await Transcribe().WaitAsync(limit);
         Assert.Equal("NvidiaCuda", last["accel"]);
