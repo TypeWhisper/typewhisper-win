@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1]))
-from native_runtime import imported_libraries, missing_runtime_files  # noqa: E402
+from native_runtime import imported_libraries, main, missing_runtime_files  # noqa: E402
 
 SECTION_ADDRESS, SECTION_AT = 0x1000, 0x400
 
@@ -67,6 +67,18 @@ class NativeRuntimeTests(unittest.TestCase):
         self.add("runtimes/win-x64/native/engine.dll", pe(["msvcp_win.dll", "api-ms-win-crt-runtime-l1-1-0.dll", "ucrtbase.dll"]))
         self.add("runtimes/win-x64/native/notes.dll", b"not a PE file")
         self.assertEqual(missing_runtime_files(self.package), {})
+
+    def test_a_missing_folder_fails(self):
+        self.assertEqual(main([str(self.package / "portable-hots")]), 1)
+
+    def test_a_folder_without_native_files_fails_only_where_some_are_expected(self):
+        self.add("plugin.dll", pe(["VCRUNTIME140.dll"], managed=True))
+        self.assertEqual(main([str(self.package)]), 0)
+        self.assertEqual(main([str(self.package), "--native"]), 1)
+        self.add("runtimes/win-x64/engine.dll", pe(["VCRUNTIME140.dll"]))
+        self.assertEqual(main([str(self.package), "--native"]), 1)
+        self.add("runtimes/win-x64/vcruntime140.dll", pe(["KERNEL32.dll"]))
+        self.assertEqual(main([str(self.package), "--native"]), 0)
 
 
 if __name__ == "__main__":
