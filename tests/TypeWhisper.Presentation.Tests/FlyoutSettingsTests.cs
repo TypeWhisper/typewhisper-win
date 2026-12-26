@@ -47,8 +47,9 @@ public sealed class FlyoutSettingsTests : IDisposable
     [InlineData("de", "Display", "Anzeige beim Diktieren")]
     [InlineData("en", "Model", "Dictation model|Unload idle models|All models")]
     [InlineData("de", "Modell", "Diktatmodell|Inaktive Modelle entladen|Alle Modelle")]
-    [InlineData("en", "Shortcut", "Main dictation|Cancel processing|Push to talk|Toggle recording|Hold to record|Recent transcriptions")]
-    [InlineData("de", "Kürzel", "Hauptdiktat|Verarbeitung abbrechen|Push-to-Talk|Aufnahme umschalten|Zum Aufnehmen halten|Letzte Transkriptionen")]
+    [InlineData("en", "Shortcut", "Main dictation|Cancel processing|Push to talk|Toggle recording|Hold to record|All shortcuts")]
+    [InlineData("de", "Kürzel", "Hauptdiktat|Verarbeitung abbrechen|Push-to-Talk|Aufnahme umschalten|Zum Aufnehmen halten|Alle Tastenkürzel")]
+    [InlineData("de", "Shortcut", "Hauptdiktat|Verarbeitung abbrechen|Push-to-Talk|Aufnahme umschalten|Zum Aufnehmen halten|Alle Tastenkürzel")]
     [InlineData("en", "Autostart", "Start with Windows")]
     [InlineData("de", "Autostart", "Mit Windows starten")]
     // The page of the large window calls the display while dictating by another name.
@@ -77,6 +78,25 @@ public sealed class FlyoutSettingsTests : IDisposable
         Assert.Equal((page, ""), (found[0].Category, found[0].Key));
         Assert.Equal(second, found[1].Label);
         Assert.Equal(FlyoutSettingKind.Shortcut, FlyoutSettings.KindOf(found[1].Category, found[1].Key));
+    }
+
+    [Theory]
+    // More to change than there is room for: the last line leads to the large window.
+    [InlineData(7, new[] { "Volume", "Keys page" }, "Key 1|Key 2|Key 3|Key 4|Key 5|Keys page")]
+    [InlineData(7, new[] { "Volume", "Volume 2" }, "Key 1|Key 2|Key 3|Key 4|Key 5|Volume")]
+    [InlineData(7, new[] { "Volume page", "Any sound" }, "Key 1|Key 2|Key 3|Key 4|Key 5|Any sound")]
+    [InlineData(7, new string[0], "Key 1|Key 2|Key 3|Key 4|Key 5|Key 6")]
+    // Everything to change fits.
+    [InlineData(6, new[] { "Volume", "Keys page" }, "Key 1|Key 2|Key 3|Key 4|Key 5|Key 6")]
+    [InlineData(5, new[] { "Volume", "Volume 2" }, "Key 1|Key 2|Key 3|Key 4|Key 5|Volume")]
+    [InlineData(2, new[] { "Volume", "Volume 2" }, "Key 1|Key 2|Volume|Volume 2")]
+    // The way to the large window is there already.
+    [InlineData(7, new[] { "Volume", "Any" }, "Any|Key 1|Key 2|Key 3|Key 4|Key 5")]
+    public void TheLastLineLeadsToTheLargeWindowWhenMoreCanBeChangedThanFits(int here, string[] others, string expected)
+    {
+        var entries = Enumerable.Range(1, here).Select(number => new SettingSearchEntry("Shortcuts", "Hotkey" + number, "Key " + number, "any", ""))
+            .Concat(others.Select(name => new SettingSearchEntry("Audio", name.EndsWith("page", StringComparison.Ordinal) || name == "Any" ? "" : name, name, "any", "")));
+        Assert.Equal(expected.Split('|'), FlyoutSettings.Find(entries, "any").Select(entry => entry.Label));
     }
 
     [Theory]

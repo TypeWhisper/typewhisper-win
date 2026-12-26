@@ -51,18 +51,24 @@ internal static class FlyoutSettings
 
     /// <summary>
     /// The settings for the list of the search. One with exactly this name comes first, then the ones the small window
-    /// changes itself in the order of their page, then the others in the order of the large window.
+    /// changes itself in the order of their page, then the others in the order of the large window. When there are more
+    /// to change than the list shows, its last line leads to the large window.
     /// </summary>
     internal static IReadOnlyList<SettingSearchEntry> Find(IEnumerable<SettingSearchEntry> entries, string query)
     {
         var name = string.Join(' ', query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         var all = entries.Select(Named).ToList();
         int Match(SettingSearchEntry entry) => SettingsSearchIndex.Match(entry, name);
-        bool Here(SettingSearchEntry entry) => Match(entry) < SettingsSearchIndex.Exact && KindOf(entry.Category, entry.Key) is not (null or FlyoutSettingKind.TextModel);
-        return [.. SettingsSearchIndex.Find(all, query)
+        bool Changes(SettingSearchEntry entry) => KindOf(entry.Category, entry.Key) is not (null or FlyoutSettingKind.TextModel);
+        bool Here(SettingSearchEntry entry) => Match(entry) < SettingsSearchIndex.Exact && Changes(entry);
+        var found = SettingsSearchIndex.Find(all, query)
             .OrderBy(entry => Match(entry) == SettingsSearchIndex.Exact ? 0 : Here(entry) ? 1 : 2)
             .ThenByDescending(entry => Here(entry) ? Match(entry) : 0)
-            .ThenBy(entry => Here(entry) ? all.IndexOf(entry) : 0).Take(Shown)];
+            .ThenBy(entry => Here(entry) ? all.IndexOf(entry) : 0).ToList();
+        // A whole page shows more of what did not fit than a single setting does.
+        var large = found.Count(Changes) > Shown && found.Take(Shown).All(Changes)
+            ? found.Where(entry => !Changes(entry)).OrderByDescending(Match).ThenByDescending(entry => entry.Key.Length == 0).FirstOrDefault() : null;
+        return large is null ? [.. found.Take(Shown)] : [.. found.Take(Shown - 1), large];
     }
 
     // The setting by the name it has without its page around it, and with more words people look for it with.
