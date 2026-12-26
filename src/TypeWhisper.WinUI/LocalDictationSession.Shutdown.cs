@@ -26,6 +26,7 @@ internal sealed partial class LocalDictationSession
         _audio.SuspendMicrophonePreroll(true);
         _lastCompletedDictation.Close();
         CtcVocabulary.RequestCancelActivation();
+        Models.CancelStartLoad();
         try { _operationCancellation.Close(); }
         catch (AggregateException ex) { AppDiagnostics.WriteFailure("dictation.shutdown.cancel-failed", ex); }
         _livePreview.Cancel();
