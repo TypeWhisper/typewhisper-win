@@ -228,6 +228,15 @@ internal sealed class StartPage : UserControl
         ShowRecorder(true);
     }
 
+    /// <summary>Folds the field for the shortcut away. Returns false when it is not open.</summary>
+    internal bool CloseShortcut()
+    {
+        if (!_recording) return false;
+        ShowRecorder(false);
+        _change.Focus(FocusState.Keyboard);
+        return true;
+    }
+
     private void ShowRecorder(bool open)
     {
         if (_recorder is null)

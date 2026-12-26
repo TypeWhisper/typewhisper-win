@@ -179,9 +179,13 @@ public sealed partial class SettingsWindow : Window
             GoBack();
             return;
         }
+        // On the start page Esc folds the whole field away.
+        if (e.Key == global::Windows.System.VirtualKey.Escape && CloseStartShortcut()) { e.Handled = true; return; }
         var recorder = Descendants(SettingsRoot).OfType<ShortcutRecorder>().FirstOrDefault(control => control.IsEditing);
         if (recorder is not null && (recorder.IsCapturing || e.Key == global::Windows.System.VirtualKey.Escape)) recorder.CaptureKeyDown(e);
     }
+
+    private bool CloseStartShortcut() => SetupHost.Child is null && !_searchActive && _currentCategory == SettingsPlaces.Start && _start?.CloseShortcut() == true;
 
     private void Root_KeyUp(object sender, KeyRoutedEventArgs e)
     {
@@ -228,7 +232,9 @@ public sealed partial class SettingsWindow : Window
             if (picker is not null) picker.ClosePopup();
             else if (Descendants(CatalogContent).OfType<SyncBackupView>().FirstOrDefault()?.ClosePreview() == true) { }
             else if (SettingsSearch.Text.Length > 0) ClearSearch_Click(this, new RoutedEventArgs());
-            else _ = RequestCloseAsync();
+            else if (CloseStartShortcut()) { }
+            // The press that closed something on the page can still be held.
+            else if (!e.KeyStatus.WasKeyDown) _ = RequestCloseAsync();
             e.Handled = true;
         }
     }
