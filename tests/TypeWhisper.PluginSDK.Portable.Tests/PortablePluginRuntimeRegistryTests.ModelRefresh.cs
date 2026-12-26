@@ -1,4 +1,5 @@
 using TypeWhisper.PluginHost;
+using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.PortableFixture;
 
 // The switch belongs to the whole process, so both directions are one test.
@@ -16,12 +17,18 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         {
             Assert.Null(await registry.SetEnabledAsync(Id, true));
             Assert.True(Host(Id).GetSetting<bool>("refresh-started"));
-            Assert.False(Host(Id).GetSetting<bool>("refresh-ended"));
+            await SaveKeyAsync();
+            Assert.True(Host(Id).GetSetting<bool>("refresh-started-by-key"));
+            // The new refresh replaced the first one.
+            await RefreshEndedAsync();
+            Host(Id).SetSetting("refresh-ended", false);
 
             AutomaticModelRefresh.Allow(false);
             await registry.StopAutomaticModelRefreshAsync();
-            for (var i = 0; i < 100 && !Host(Id).GetSetting<bool>("refresh-ended"); i++) await Task.Delay(50);
-            Assert.True(Host(Id).GetSetting<bool>("refresh-ended"));
+            await RefreshEndedAsync();
+            // Nor does a new API key start one, as it does while the refresh is allowed.
+            await SaveKeyAsync();
+            Assert.False(Host(Id).GetSetting<bool>("refresh-started-by-key"));
             // The plugin itself keeps running.
             Assert.True(registry.Snapshot().Single(state => state.PluginId == Id).Enabled);
 
@@ -37,5 +44,16 @@ public sealed partial class PortablePluginRuntimeRegistryTests
             Assert.True(Host(Id).GetSetting<bool>("refresh-started"));
         }
         finally { AutomaticModelRefresh.Allow(true); }
+
+        async Task RefreshEndedAsync()
+        {
+            for (var i = 0; i < 100 && !Host(Id).GetSetting<bool>("refresh-ended"); i++) await Task.Delay(50);
+            Assert.True(Host(Id).GetSetting<bool>("refresh-ended"));
+        }
+        Task SaveKeyAsync() => registry.UseConfigurationAsync(Id, async (plugin, _) =>
+        {
+            await ((IApiKeyPlugin)plugin).SetApiKeyAsync("test-key");
+            return true;
+        });
     }
 }

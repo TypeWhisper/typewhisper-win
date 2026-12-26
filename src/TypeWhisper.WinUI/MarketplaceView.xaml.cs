@@ -157,7 +157,8 @@ public sealed partial class MarketplaceView : UserControl
         UpdateCategories();
     }
 
-    // Why the list shows no plugin, and the button that helps.
+    // Why the list shows no plugin, and the button that helps. Beside Premium offers, which need no catalog, the same is
+    // said above the list.
     private void ShowEmptyState(int available)
     {
         var updates = _runtime?.Packages.Updates;
@@ -173,12 +174,20 @@ public sealed partial class MarketplaceView : UserControl
             : updates is { AutomaticChecksOff: true } ? (Loc.T("Plugins not loaded yet"),
                 WinUIManagedPolicy.AutomaticOnlineChecksRefusal + " " + Loc.T("You can load the list of plugins yourself."), Loc.T("Load plugins"))
             : (Loc.T("No matching plugins"), "", (string?)Loc.T("Retry"));
-        EmptyTitle.Text = title;
-        EmptyDescription.Text = description;
-        ResetFiltersButton.Visibility = button is null ? Visibility.Collapsed : Visibility.Visible;
-        if (button is null) return;
-        ResetFiltersButton.Content = button;
-        AutomationProperties.SetName(ResetFiltersButton, button);
+        EmptyTitle.Text = CatalogNoticeTitle.Text = title;
+        EmptyDescription.Text = CatalogNoticeDescription.Text = description;
+        CatalogNoticeDescription.Visibility = description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MarketEmptyState.Visibility = FilteredItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        // A first load that runs on its own is not announced: the notice would only move the offers for a moment.
+        if (_catalog.Count > 0 || FilteredItems.Count == 0) CatalogNotice.Visibility = Visibility.Collapsed;
+        else if (!_fetching) CatalogNotice.Visibility = Visibility.Visible;
+        foreach (var action in new[] { ResetFiltersButton, CatalogNoticeButton })
+        {
+            action.Visibility = button is null ? Visibility.Collapsed : Visibility.Visible;
+            if (button is null) continue;
+            action.Content = button;
+            AutomationProperties.SetName(action, button);
+        }
     }
 
     internal void Filter(string query)
@@ -208,7 +217,6 @@ public sealed partial class MarketplaceView : UserControl
             FilteredItems.Clear();
             foreach (var item in items) FilteredItems.Add(item);
         }
-        MarketEmptyState.Visibility = FilteredItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         ShowEmptyState(available.Length);
     }
 
