@@ -170,6 +170,8 @@ public sealed partial class OverlayWindow : Window
     }
     /// <summary>Whether the overlay only waits for the next dictation. Then nothing moves and nothing is drawn.</summary>
     internal bool Resting { get; set { if (field == value) return; field = _panel.Still = value; Array.Clear(_levels); if (_sessionStarted) StartFrameLoop(); } }
+    /// <summary>What the overlay says while it waits: ready, or why no dictation would start now.</summary>
+    internal string RestingText { get; set { if (field == value) return; field = value; if (Resting && _previewVisible) UpdateStateAppearance(); } } = Loc.T("Ready");
     /// <summary>The notice about learned words is over.</summary>
     internal event Action? CorrectionFeedbackEnded;
     internal bool IsPaused => _paused;
@@ -306,8 +308,8 @@ public sealed partial class OverlayWindow : Window
             NoticeText.Foreground = state.ShowsCancelWarning
                 ? new SolidColorBrush(Color.FromArgb(255, 244, 188, 106)) : (Brush)Application.Current.Resources["TextBrush"];
             ShowPanel();
-            AutomationProperties.SetName(OverlayRoot, $"{ModeLabel()} · {(Resting ? Loc.T("Ready") : state.AccessibleMessage)}");
-            ToolTipService.SetToolTip(MinimalRoot, Resting ? Loc.T("Ready") : state.AccessibleMessage);
+            AutomationProperties.SetName(OverlayRoot, $"{ModeLabel()} · {(Resting ? RestingText : state.AccessibleMessage)}");
+            ToolTipService.SetToolTip(MinimalRoot, Resting ? RestingText : state.AccessibleMessage);
             return;
         }
         LoadIcon((uint)Environment.ProcessId);
@@ -323,7 +325,7 @@ public sealed partial class OverlayWindow : Window
         if (_mode == OverlayMode.Minimal || IsCorrectionFeedbackVisible) return;
         if (Resting)
         {
-            _panel.Show(new(OverlayMark.App, Status: Loc.T("Ready")));
+            _panel.Show(new(OverlayMark.App, Status: RestingText));
             _panel.Listening = false;
             return;
         }

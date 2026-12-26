@@ -153,6 +153,18 @@ public sealed class DictationOverlayStateTests
     }
 
     [Fact]
+    public void TheWaitingOverlaySaysReadyOnlyWhenADictationWouldStart()
+    {
+        Assert.Equal("Ready", ReadinessTexts.Waiting(DictationReadiness.Ready, loadingModel: false));
+        // Another model can load while the one in use still works.
+        Assert.Equal("Ready", ReadinessTexts.Waiting(DictationReadiness.Ready, loadingModel: true));
+        Assert.Equal("Loading model…", ReadinessTexts.Waiting(DictationReadiness.Starting, loadingModel: true));
+        Assert.Equal("Getting ready…", ReadinessTexts.Waiting(DictationReadiness.Starting, loadingModel: false));
+        foreach (var state in Enum.GetValues<DictationReadiness>().Where(state => state != DictationReadiness.Ready))
+            Assert.DoesNotContain("Ready", ReadinessTexts.Waiting(state, loadingModel: false));
+    }
+
+    [Fact]
     public void AChosenCopyIsACompletedDictationLabelledCopied()
     {
         var chosen = new DictationOverlayState(DictationPhase.Completed, TimeSpan.Zero, "Copied to clipboard", "Notepad", CopyChosen: true);

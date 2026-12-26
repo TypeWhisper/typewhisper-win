@@ -246,6 +246,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     // A provider the policy refuses is not ready even while its package stays loaded: file transcription, the API
     // status and the model snapshot report it like a missing model instead of admitting work that the policy rejects.
     internal bool IsReady => TranscriptionPolicyRefusal() is null && (UsesRegistryProvider ? ActiveRegistryProvider?.Ready == true : _transcriptionPlugin.Ready);
+    internal bool LoadsModel => _phase == DictationPhase.LoadingModel;
     internal string? LocalPluginError { get; private set; }
 
     internal async Task<string?> SetLocalPluginEnabledAsync(bool enabled)

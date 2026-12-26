@@ -356,8 +356,10 @@ public sealed partial class MainWindow : Window
         }
         // The notice about learned words ends by itself and calls this again.
         if (_liveOverlay?.IsCorrectionFeedbackVisible == true) return;
+        if (_liveOverlay is not { IsPreviewVisible: true, Resting: true }) LookForMicrophone();
         _liveOverlay ??= CreateLiveOverlay(false);
         _liveOverlay.Resting = true;
+        ShowNavigationStatus();
         _liveOverlay.SetTranscriptPreviewEnabled(false);
         _liveOverlay.SetTechnicalDetailsEnabled(false);
         _liveOverlay.SetLayout(OverlayPreferences);
