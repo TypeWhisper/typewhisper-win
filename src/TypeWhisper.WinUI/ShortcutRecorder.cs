@@ -57,6 +57,7 @@ public sealed class ShortcutRecorder : UserControl
     private readonly ShortcutWrapPanel _shortcuts = new() { Spacing = 8 };
     private readonly HandCursorButton _add;
     private readonly Border _shell;
+    private readonly bool _compact;
     private readonly string _label;
     private int _editingIndex = -1;
     private string _candidate = "";
@@ -74,7 +75,7 @@ public sealed class ShortcutRecorder : UserControl
         Func<IEnumerable<(string Key, string Label, string Value)>> bindings, Func<string, string?>? commit = null, string? moduleSubtitle = null, bool compact = false)
     {
         _key = key; _label = label; _defaultValue = defaultValue; _values = values; _bindings = bindings;
-        _commit = commit;
+        _commit = commit; _compact = compact;
         var panel = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         var bindingsRow = new Grid { ColumnSpacing = 8 };
         bindingsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -87,10 +88,11 @@ public sealed class ShortcutRecorder : UserControl
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(new TypeWhisperGlyph { Kind = "keyboard", Width = 18, Height = 18 });
         _value = Text("", 14); Grid.SetColumn(_value, 1); row.Children.Add(_value);
-        var action = Text(Loc.T("Record"), 12, true); Grid.SetColumn(action, 2); row.Children.Add(action);
+        var action = Text(Loc.T("Record"), 12); Grid.SetColumn(action, 2); row.Children.Add(action);
         _record = Button(row, "SecondaryButtonStyle", Loc.T("Record {0} shortcut", label));
         _record.MinHeight = 44; _record.HorizontalAlignment = HorizontalAlignment.Stretch;
         _record.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        if (compact) { _record.BorderThickness = new Thickness(2); _record.Padding = new Thickness(11, 6, 11, 6); }
         _record.Click += (_, _) => Begin(_editingIndex); panel.Children.Add(_record);
         _hint = Text("", 12, true);
         AutomationProperties.SetLiveSetting(_hint, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
@@ -247,7 +249,6 @@ public sealed class ShortcutRecorder : UserControl
         _record.Visibility = Visibility.Collapsed;
         _hint.Text = ""; _hint.Visibility = Visibility.Collapsed;
         _shell.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _record.Style = (Style)Application.Current.Resources["SecondaryButtonStyle"];
     }
     internal void StartEditing() => Begin(Current.Length > 0 ? 0 : -1);
 
@@ -264,13 +265,14 @@ public sealed class ShortcutRecorder : UserControl
         _value.Text = Loc.T("Press shortcut…");
         _record.Visibility = Visibility.Visible;
         _hint.Visibility = Visibility.Visible;
-        _shell.BorderBrush = (Brush)Application.Current.Resources["AccentBrush"];
+        // The field keeps its colors, and a blue frame shows that it records. Without a card around it, the field has the frame.
+        var accent = (Brush)Application.Current.Resources["AccentBrush"];
+        if (_compact) _record.BorderBrush = accent; else _shell.BorderBrush = accent;
         _shortcuts.IsHitTestVisible = false;
         foreach (var control in _shortcuts.Children.OfType<Grid>().SelectMany(row => row.Children).OfType<Control>().Concat(_shortcuts.Children.OfType<Control>())) control.IsEnabled = false;
         _hint.Text = Loc.T("Press keys or click here with the middle or a side mouse button, then choose Use shortcut. Esc cancels; Tab moves to the buttons.");
         _apply.IsEnabled = false;
         _normalActions.Visibility = Visibility.Collapsed; _editActions.Visibility = Visibility.Visible;
-        _record.Style = (Style)Application.Current.Resources["PrimaryButtonStyle"];
         DispatcherQueue.TryEnqueue(() =>
         {
             if (IsEditing)
