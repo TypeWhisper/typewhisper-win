@@ -229,16 +229,148 @@ public sealed class LegacyDailyProfileMigrationTests : IDisposable
     {
         Seed();
         var before = Directory.GetFiles(Source, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllBytes);
-        Assert.True(LegacyDailyProfileMigration.SkipImport(Destination));
+        Assert.True(await LegacyDailyProfileMigration.SkipImportAsync(Destination));
         Assert.Equal(new[] { Path.Combine(Destination, LegacyDailyProfileMigration.ReceiptName) }, Directory.GetFileSystemEntries(Destination));
         Assert.False(LegacyDailyProfileMigration.WasImported(Destination));
         Assert.False(await LegacyDailyProfileMigration.ImportAsync(Source, Destination));
-        Assert.False(LegacyDailyProfileMigration.SkipImport(Destination));
+        Assert.False(await LegacyDailyProfileMigration.SkipImportAsync(Destination));
         foreach (var (path, bytes) in before) Assert.Equal(bytes, File.ReadAllBytes(path));
 
         Directory.Delete(Destination, true);
         Assert.True(await LegacyDailyProfileMigration.ImportAsync(Source, Destination));
         Assert.True(LegacyDailyProfileMigration.WasImported(Destination));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FileThatIsOpenForAMomentOnlyDelaysTheProfile(bool skip)
+    {
+        Seed();
+        IDisposable? open = null;
+        var retries = 0;
+        Assert.True(await RunAsync(skip, point =>
+        {
+            if (point == "staged") open = HoldStage();
+            if (point == "retry" && ++retries == 3) open!.Dispose();
+        }));
+        Assert.True(retries >= 3); // A real scanner may add attempts.
+        Assert.Equal(!skip, LegacyDailyProfileMigration.WasImported(Destination));
+        Assert.Equal(!skip, File.Exists(Path.Combine(Destination, "history.json")));
+        Assert.Empty(Directory.GetDirectories(_root, ".typewhisper-import-*"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FileThatStaysOpenFailsLikeBeforeAndLeavesNoHalfProfile(bool skip)
+    {
+        Seed();
+        var before = Directory.GetFiles(Source, "*", SearchOption.AllDirectories).ToDictionary(path => path, File.ReadAllBytes);
+        IDisposable? open = null;
+        try
+        {
+            var error = await Assert.ThrowsAsync<IOException>(() => RunAsync(skip, point => { if (point == "staged") open = HoldStage(); }));
+            Assert.Equal(LegacyDailyProfileMigration.DescribeFailure(new IOException()), LegacyDailyProfileMigration.DescribeFailure(error));
+            Assert.False(Directory.Exists(Destination));
+        }
+        finally { open?.Dispose(); }
+        Assert.Equal(before.Keys.Order(), Directory.GetFiles(Source, "*", SearchOption.AllDirectories).Order());
+        foreach (var (path, bytes) in before) Assert.Equal(bytes, File.ReadAllBytes(path));
+
+        // The next attempt also removes what the first one could not delete.
+        Assert.True(await RunAsync(skip, null));
+        Assert.Empty(Directory.GetDirectories(_root, ".typewhisper-import-*"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProfileThatAppearsWhileWaitingIsKeptAndEndsTheAttempts(bool skip)
+    {
+        Seed();
+        IDisposable? open = null;
+        var retries = 0;
+        try
+        {
+            await Assert.ThrowsAsync<IOException>(() => RunAsync(skip, point =>
+            {
+                if (point == "staged") open = HoldStage();
+                if (point != "retry" || ++retries != 1) return;
+                open!.Dispose();
+                Directory.CreateDirectory(Destination);
+                File.WriteAllText(Path.Combine(Destination, "new-data"), "keep");
+            }));
+        }
+        finally { open?.Dispose(); }
+        Assert.Equal(1, retries);
+        Assert.Equal("keep", File.ReadAllText(Path.Combine(Destination, "new-data")));
+        Assert.Single(Directory.GetFileSystemEntries(Destination));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LinkThatAppearsAtTheDestinationWhileWaitingIsRejected(bool skip)
+    {
+        Seed();
+        var outside = Path.Combine(_root, "outside");
+        Directory.CreateDirectory(outside);
+        IDisposable? open = null;
+        try
+        {
+            await Assert.ThrowsAsync<LegacyImportLinkException>(() => RunAsync(skip, point =>
+            {
+                if (point == "staged") open = HoldStage();
+                if (point != "retry") return;
+                open!.Dispose();
+                Link(Destination, outside);
+            }));
+        }
+        finally { open?.Dispose(); }
+        Assert.Empty(Directory.GetFileSystemEntries(outside));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CancellationWhileWaitingIsNotHiddenByTheOpenFile(bool skip)
+    {
+        Seed();
+        using var cancellation = new CancellationTokenSource();
+        IDisposable? open = null;
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(skip, point =>
+            {
+                if (point == "staged") open = HoldStage();
+                if (point == "retry") cancellation.Cancel();
+            }, cancellation.Token));
+        }
+        finally { open?.Dispose(); }
+        Assert.False(Directory.Exists(Destination));
+        Assert.True(await RunAsync(skip, null));
+        Assert.Empty(Directory.GetDirectories(_root, ".typewhisper-import-*"));
+    }
+
+    private Task<bool> RunAsync(bool skip, Action<string>? checkpoint, CancellationToken cancellationToken = default) => skip
+        ? LegacyDailyProfileMigration.SkipImportAsync(Destination, checkpoint, cancellationToken)
+        : LegacyDailyProfileMigration.ImportAsync(Source, Destination, checkpoint, cancellationToken);
+
+    // Keeps the prepared profile from being moved and deleted. On Windows an open file does that, as with a virus
+    // scanner. Other systems move folders with open files, so there the parent folder is made read-only.
+    private IDisposable HoldStage()
+    {
+        if (OperatingSystem.IsWindows())
+            return new FileStream(Path.Combine(Assert.Single(Directory.GetDirectories(_root, ".typewhisper-import-*")),
+                LegacyDailyProfileMigration.ReceiptName), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        DenyChanges(_root, true);
+        return new Release(() => DenyChanges(_root, false));
+    }
+
+    private sealed class Release(Action release) : IDisposable
+    {
+        public void Dispose() => release();
     }
 
     [Fact]
