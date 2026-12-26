@@ -89,7 +89,6 @@ public sealed partial class MainWindow : Window
             // A shortcut taken by another app must not block the session, API, licensing or the
             // other shortcuts; the user can assign a different chord in Settings without restarting.
             if (mainProblem is not null) DictationChanged?.Invoke(Loc.T("{0} Assign a different dictation shortcut in Settings.", mainProblem.Reason), false);
-            string? cancelFailure = null;
             try
             {
                 _cancelProcessingShortcut = new(this, TypeWhisper.Presentation.GlobalShortcuts.CancelProcessing, () =>
@@ -103,7 +102,7 @@ public sealed partial class MainWindow : Window
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 AppDiagnostics.Write("shortcut.cancel.register-failed", ex);
-                cancelFailure = Loc.T("Cancel shortcuts are unavailable. Dictation can still be used; assign cancellation again in Settings.");
+                _cancelShortcutFailure = Loc.T("Cancel shortcuts are unavailable. Dictation can still be used; assign cancellation again in Settings.");
             }
             _settingsValues["CancelProcessingHotkeys"] = _shortcutProblems.Shown("CancelProcessingHotkeys", _cancelProcessingShortcut?.Value ?? "");
             // Policy that appears or changes while running is applied without a restart: license key, updates, startup.
@@ -134,7 +133,7 @@ public sealed partial class MainWindow : Window
             // and no longer hold up activations such as --settings; sync still starts after them.
             _ = StartCloudSyncAfterAccessChecksAsync(Task.WhenAll(WinUILicensing.ValidateAsync(), WinUIPremiumAccount.RefreshAsync()));
             ManagedPolicyView.RuntimeIssues = _dictation.SelectionPolicyIssues;
-            ShowShortcutProblemsAtStart(cancelFailure);
+            ShowShortcutProblemsAtStart();
             _ = UpdatePluginsAutomaticallyAsync();
             _ = CheckApplicationUpdatesAutomaticallyAsync();
         }
@@ -666,9 +665,9 @@ public sealed partial class MainWindow : Window
                     account.OpenWhatsNew = OpenWhatsNew;
                     account.OpenPremium = () => _settingsWindow?.ShowCategory("Premium");
                 }
-                // The workflows have no row here, but the notice at the start leads here for all of them.
-                string[] broken = category != "Shortcuts" ? [] : [.. _shortcutProblems.Others, .. (_workflowShortcuts?.Problems ?? []).Select(item => item.Name + ": " + item.Problem.Reason)];
-                if (broken.Length > 0) content.Children.Insert(0, Look.Text(string.Join("\n", broken), "DangerBrush"));
+                // The notice at the start leads here for all of them, also for the workflows, which have no row here.
+                if (category == "Shortcuts" && BrokenShortcuts() is { Count: > 0 } broken)
+                    content.Children.Insert(0, Look.Text(string.Join("\n", broken.Select(shortcut => shortcut.Line)), "DangerBrush"));
                 if (category == "Files & recovery")
                 {
                     content.Children.Clear(); pickers.Clear();

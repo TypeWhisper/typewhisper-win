@@ -120,6 +120,32 @@ public sealed class SettingsPlacesTests
     });
 
     [Theory]
+    [InlineData("de", "Diktat", "DictationModel")]
+    [InlineData("en", "Dictation", "DictationModel")]
+    [InlineData("de", "Mikrofon", "SelectedMicrophoneDevice")]
+    [InlineData("en", "Microphone", "SelectedMicrophoneDevice")]
+    // A name that fits better still comes first.
+    [InlineData("de", "Diktat-Audio", "SaveHistoryAudio")]
+    [InlineData("en", "Keep dictation", "SaveHistoryAudio")]
+    public void ASettingOfTheStartPageIsSelectedAmongEquallyGoodOnes(string language, string query, string key) => In(language, entries =>
+        Assert.Equal(key, SettingsSearchIndex.Find(entries, query)[0].Key));
+
+    [Fact]
+    public void TheSettingsOfTheStartPageComeFirstInItsOrderAndTheRestAsBefore()
+    {
+        SettingSearchEntry Entry(string page, string key) => new(page, key, "Name " + key, "", "");
+        var entries = SettingsPlaces.StartSettings.Reverse().Select(key => Entry(SettingsPlaces.Start, key)).Concat([Entry("B", "1"), Entry("A", "3"), Entry("A", "2")]);
+        Assert.Equal([.. SettingsPlaces.StartSettings, "2", "3", "1"], SettingsSearchIndex.Find(entries, "name").Select(entry => entry.Key));
+    }
+
+    [Fact]
+    public void TheSearchKnowsEverySettingOfTheStartPage()
+    {
+        Assert.Equal(6, SettingsPlaces.StartSettings.Count);
+        Assert.All(SettingsPlaces.StartSettings, key => Assert.Single(SettingsCatalog.SearchEntries, entry => entry.Key == key));
+    }
+
+    [Theory]
     [InlineData("en", "retention")]
     [InlineData("en", "recovery retention")]
     [InlineData("en", "keep recovery")]
