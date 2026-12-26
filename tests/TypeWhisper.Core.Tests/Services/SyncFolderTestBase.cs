@@ -29,9 +29,9 @@ public abstract class SyncFolderTestBase : IDisposable
         .ThenBy(file => file["deviceId"]!.GetValue<string>(), StringComparer.Ordinal).Last();
 
     // A Mac writes more about its entry than Windows keeps.
-    protected static string SendFromMac(string folder, string id, string transport, int minute = 5)
+    protected static string SendFromMac(string folder, string id, string transport, DateTime? date = null, string text = "from the mac")
     {
-        var at = Start.AddMinutes(minute).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
+        var at = (date ?? Start.AddMinutes(5)).ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
         var directory = Path.Join(folder, "typewhisper-sync", "ops", transport);
         Directory.CreateDirectory(directory);
         var operation = Guid.NewGuid().ToString().ToUpperInvariant();
@@ -39,10 +39,26 @@ public abstract class SyncFolderTestBase : IDisposable
             {"schemaVersion":1,"operationId":"{{{operation}}}","deviceId":"{{{transport}}}","collection":"history","itemId":"history:{{{id}}}","kind":"upsert",
             "updatedAt":"{{{at}}}","historyPayloadVersion":1,"historyGeneration":"history-v1","historyComponent":"content","historyContent":{
             "recordID":"{{{id.ToUpperInvariant()}}}","createdAt":"{{{at}}}","updatedAt":"{{{at}}}","originDeviceID":"mac-history","originPlatform":"macOS","source":"mac",
-            "processingState":"ready","rawTranscript":"from the mac","finalText":"from the mac","renderedDocument":"from the mac","structuredDocument":{"blocks":[1]},
+            "processingState":"{{{(text.Length == 0 ? "transcribing" : "ready")}}}","rawTranscript":"{{{text}}}","finalText":"{{{text}}}","renderedDocument":"{{{text}}}","structuredDocument":{"blocks":[1]},
             "durationSeconds":3,"engineDisplayName":"engine"}}
             """);
         return id;
+    }
+
+    // Any other device has one of these, or something in between.
+    protected const string SmallId = "00000001-0000-4000-8000-000000000000";
+    protected const string LargeId = "FFFFFFFF-FFFF-4FFF-BFFF-FFFFFFFFFFFF";
+
+    protected static void SendDeletion(string folder, string id, string transport, DateTime date)
+    {
+        var at = date.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
+        var directory = Path.Join(folder, "typewhisper-sync", "ops", transport);
+        Directory.CreateDirectory(directory);
+        var operation = Guid.NewGuid().ToString().ToUpperInvariant();
+        File.WriteAllText(Path.Join(directory, $"1790000000000-{operation}.json"), $$$"""
+            {"schemaVersion":1,"operationId":"{{{operation}}}","deviceId":"{{{transport}}}","collection":"history","itemId":"history:{{{id}}}","kind":"delete",
+            "updatedAt":"{{{at}}}","deletedAt":"{{{at}}}","historyPayloadVersion":1,"historyGeneration":"history-v1"}
+            """);
     }
 
     protected static async Task PassAsync(params Pc[] pcs) { foreach (var pc in pcs) await pc.PassAsync(); }

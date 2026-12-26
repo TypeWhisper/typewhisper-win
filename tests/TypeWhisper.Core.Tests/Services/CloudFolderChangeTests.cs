@@ -155,8 +155,8 @@ public sealed class CloudFolderChangeTests : SyncFolderTestBase
     }
 
     [Theory]
-    [InlineData("0000")]
-    [InlineData("zzzz")]
+    [InlineData(SmallId)]
+    [InlineData(LargeId)]
     public async Task TheTextOfTheMacWinsInTheNewFolderBecauseItKnowsMore(string transport)
     {
         var (one, two) = (await StartAsync("one", A), await StartAsync("two", A));
@@ -177,6 +177,71 @@ public sealed class CloudFolderChangeTests : SyncFolderTestBase
         await one.PassAsync();
         Assert.NotNull(WinningText(A, id)["historyContent"]!["structuredDocument"]);
         Assert.Equal(1, OperationFiles(A).Count(file => File.ReadAllText(file).Contains("rawTranscript", StringComparison.Ordinal)));
+    }
+
+    // An edit after a deletion can leave the text dated only 1 ms after the deletion.
+    [Theory]
+    [InlineData(SmallId, true)]
+    [InlineData(LargeId, true)]
+    [InlineData(SmallId, false)]
+    [InlineData(LargeId, false)]
+    public async Task AnEntryThatOutlivedItsDeletionByAMillisecondStaysInEveryNewFolder(string transport, bool deletionIsThereFirst)
+    {
+        var c = Directory.CreateDirectory(Path.Join(Root, "c")).FullName;
+        var (one, two) = (await StartAsync("one", A), await StartAsync("two", A));
+        var id = one.Dictate("before", 1);
+        await PassAsync(one, two);
+        var deletedAt = Start.AddMinutes(30);
+        SendDeletion(A, id, transport, deletedAt);
+        SendFromMac(A, id, "mac", deletedAt.AddMilliseconds(1), "edited");
+        await PassAsync(one, two);
+        Assert.Equal(("edited", "edited"), (one.Texts, two.Texts));
+
+        // From one PC to the next, through two folders that know the deletion as well.
+        var three = await MoveAsync(one, B, "three");
+        var four = await MoveAsync(three, c, "four");
+
+        Assert.Equal(("edited", "edited", "edited"), (one.Texts, three.Texts, four.Texts));
+        Assert.Equal(deletedAt.AddMilliseconds(1), four[id].ContentUpdatedAt);
+
+        async Task<Pc> MoveAsync(Pc pc, string folder, string next)
+        {
+            if (deletionIsThereFirst) SendDeletion(folder, id, transport, deletedAt);
+            await pc.ChooseAsync(folder);
+            await pc.PassAsync();
+            if (!deletionIsThereFirst) SendDeletion(folder, id, transport, deletedAt);
+            var receiver = await StartAsync(next, folder);
+            await PassAsync(receiver, pc);
+            await AssertQuietAsync(folder, pc, receiver);
+            return receiver;
+        }
+    }
+
+    [Theory]
+    [InlineData(SmallId)]
+    [InlineData(LargeId)]
+    public async Task ATextRightAfterAnEmptyFileStaysNewerThanItForEarlierVersions(string transport)
+    {
+        var c = Directory.CreateDirectory(Path.Join(Root, "c")).FullName;
+        var one = await StartAsync("one", A);
+        var emptyAt = Start.AddMinutes(30);
+        var id = SendFromMac(A, Guid.NewGuid().ToString(), "mac", emptyAt.AddMilliseconds(1), "text");
+        SendFromMac(A, id, transport, emptyAt, "");
+        await one.PassAsync();
+
+        SendFromMac(B, id, transport, emptyAt, "");
+        await one.ChooseAsync(B);
+        var three = await StartAsync("three", B);
+        await PassAsync(one, three);
+        SendFromMac(c, id, transport, emptyAt, "");
+        await three.ChooseAsync(c);
+        await three.PassAsync();
+
+        Assert.Equal(("text", "text"), (one.Texts, three.Texts));
+        // Earlier versions take the latest file, even an empty one.
+        foreach (var folder in new[] { B, c })
+            Assert.Equal("text", WinningText(folder, id)["historyContent"]!["finalText"]!.GetValue<string>());
+        await AssertQuietAsync(c, three);
     }
 
     [Fact]

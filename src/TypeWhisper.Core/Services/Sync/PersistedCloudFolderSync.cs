@@ -40,11 +40,15 @@ public sealed class PersistedCloudFolderSync
         try
         {
             folder = Check(folder, enabled);
-            var next = new CloudFolderSyncPreferences(folder, enabled, IsAnotherFolder(folder) ? new() : Preferences.State ?? new());
+            var next = new CloudFolderSyncPreferences(folder, enabled, IsAnotherFolder(folder) || Preferences.State is null ? new() { DeviceId = NewDeviceId() } : Preferences.State);
             Save(next); Preferences = next;
         }
         finally { _gate.Release(); }
     }
+
+    // With equal dates, the larger device id wins on every platform. In a new folder a PC sends entries of other devices
+    // too, without the formatting it does not keep. A Mac that sends the same entry there has to win, so ids start with zeros.
+    private static string NewDeviceId() => "00000000" + Guid.NewGuid().ToString()[8..];
 
     /// <summary>Returns the folder as it is saved, or throws with the reason why it cannot be used.</summary>
     public string? Check(string? folder, bool enabled)
