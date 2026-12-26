@@ -76,7 +76,7 @@ public sealed class SelectedTextCaptureOperationTests
     public async Task OversizedSelectionIsRestoredButNeverTruncatedOrReturned()
     {
         var platform = new Platform { State = new(new string('x', SelectedTextCaptureOperation.MaxInputCharacters + 1), 2, true) };
-        await Assert.ThrowsAsync<InvalidOperationException>(() => SelectedTextCaptureOperation.RunAsync(platform));
+        await Assert.ThrowsAsync<SelectionTooLongException>(() => SelectedTextCaptureOperation.RunAsync(platform));
         Assert.Equal(1, platform.Accepted);
         Assert.True(platform.OriginalRestored);
     }

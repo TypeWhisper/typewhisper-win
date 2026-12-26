@@ -90,7 +90,7 @@ internal static class SelectedTextCaptureOperation
                         if (string.IsNullOrWhiteSpace(state.Text) || state.Text == marker)
                             throw new InvalidOperationException(Loc.T("No selected text was copied. Select text in the target app and try again."));
                         if (state.Text.Length > MaxInputCharacters)
-                            throw new InvalidOperationException(Loc.T("The selection exceeds 128 Ki characters. Select less text; nothing was truncated or sent."));
+                            throw new TypeWhisper.Presentation.SelectionTooLongException(Loc.T("The selection exceeds 128 Ki characters. Select less text; nothing was truncated or sent."));
                         ct.ThrowIfCancellationRequested();
                         return state.Text;
                     }
