@@ -78,6 +78,72 @@ public sealed class SettingsPlacesTests
         finally { Loc.Use(language); }
     }
 
+    // The first result is selected. What a page was called leads to what people looked for there, and the page is found, too.
+    [Theory]
+    [InlineData("en", "Speech recognition", "DictationModel", "Dictation")]
+    [InlineData("de", "Spracherkennung", "DictationModel", "Dictation")]
+    [InlineData("en", "speech rec", "DictationModel", "Dictation")]
+    [InlineData("de", "Spracherk", "DictationModel", "Dictation")]
+    [InlineData("en", "Microphone & sound", "", "Audio")]
+    [InlineData("de", "Mikrofon & Ton", "", "Audio")]
+    [InlineData("en", "General", "", "General")]
+    [InlineData("de", "Allgemein", "", "General")]
+    [InlineData("en", "Display", "", "Appearance")]
+    [InlineData("de", "Anzeige", "", "Appearance")]
+    [InlineData("en", "Models", "", "Models")]
+    [InlineData("de", "Modelle", "", "Models")]
+    [InlineData("en", "Account & about", "", "Account & about")]
+    [InlineData("de", "Konto & Info", "", "Account & about")]
+    [InlineData("en", "Integrations", "", "Integrations")]
+    [InlineData("de", "Integrationen", "", "Integrations")]
+    [InlineData("en", "Advanced", "", "Advanced")]
+    [InlineData("de", "Erweitert", "", "Advanced")]
+    [InlineData("en", "Files & recovery", "DictationRecoveryRetentionDays", "Files & recovery")]
+    [InlineData("de", "Dateien & Wiederherstellung", "DictationRecoveryRetentionDays", "Files & recovery")]
+    public void AnOldNameSelectsWhatPeopleLookForWithIt(string language, string query, string key, string page) => In(language, entries =>
+    {
+        var found = SettingsSearchIndex.Find(entries, query);
+        Assert.Equal(key, found[0].Key);
+        if (key.Length == 0) Assert.Equal(page, found[0].Category);
+        Assert.Contains(found, entry => entry.Category == page);
+    });
+
+    [Theory]
+    [InlineData("en", "retention")]
+    [InlineData("en", "recovery retention")]
+    [InlineData("en", "keep recovery")]
+    [InlineData("de", "Aufbewahrung")]
+    [InlineData("de", "Aufbewahrung der Wiederherstellung")]
+    [InlineData("de", "Wiederherstellung")]
+    public void HowLongRecoveryAudioStaysIsFound(string language, string query) => In(language, entries =>
+        Assert.Contains(SettingsSearchIndex.Find(entries, query), entry => entry.Key == "DictationRecoveryRetentionDays"));
+
+    [Fact]
+    public void AnotherNameNeverComesBeforeTheRowThatHasThatName()
+    {
+        SettingSearchEntry named = new("Z", "a", "Sound", "", ""), other = new("A", "b", "Audio", "", "", AlsoCalled: "Sound"), part = new("A", "c", "Sound check", "", "");
+        Assert.Equal(["a", "b", "c"], SettingsSearchIndex.Find([part, other, named], "sound").Select(entry => entry.Key));
+        Assert.Equal((3, 2, 1, 0), (SettingsSearchIndex.Match(named, "Sound"), SettingsSearchIndex.Match(other, "Sound"), SettingsSearchIndex.Match(other, "Sou"), SettingsSearchIndex.Match(other, "und")));
+    }
+
+    // A result opens its page and goes to the row, which needs the key that the search has.
+    [Fact]
+    public void EveryResultUnderRecordingsHasARowToGoTo()
+    {
+        var rows = new[] { "LiveRecorderSettings.cs", "RecorderView.xaml.cs", "DictationRecoveryView.cs" }
+            .SelectMany(file => System.Text.RegularExpressions.Regex.Matches(Source(file), @"(?:new SettingsRow\(|\.Tag = )(?:""(\w+)""|SettingsPlaces\.(\w+))"))
+            .Select(match => match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value switch
+            {
+                nameof(SettingsPlaces.RecorderSources) => SettingsPlaces.RecorderSources,
+                nameof(SettingsPlaces.RecorderFormat) => SettingsPlaces.RecorderFormat,
+                var other => other
+            }).ToHashSet();
+        var pages = SettingsPlaces.Of("Recorder")!.Pages;
+        var keys = SettingsCatalog.SearchEntries.Where(entry => pages.Contains(entry.Category) && entry.Key.Length > 0).Select(entry => entry.Key).ToArray();
+        Assert.Equal(6, keys.Length);
+        Assert.All(keys, key => Assert.Contains(SettingsPlaces.RowOf(key), rows));
+    }
+
     [Theory]
     [InlineData("General", "AutostartEnabled", SettingsPlaces.Start)]
     [InlineData("Dictation", "Mode", "Shortcuts")]
@@ -195,7 +261,20 @@ public sealed class SettingsPlacesTests
         Assert.Equal("1 entry", StartPageCounts.Words(1));
     }
 
-    private static string Source(string file)
+    // The names of the settings are read once, and the other tests expect them in English.
+    private static void In(string language, Action<SettingSearchEntry[]> test)
+    {
+        _ = SettingsCatalog.SearchEntries.Count();
+        var before = Loc.Language;
+        try
+        {
+            Loc.Use(language);
+            test([.. SettingsCatalog.SearchEntries.Select(entry => entry with { Label = Loc.T(entry.Label) })]);
+        }
+        finally { Loc.Use(before); }
+    }
+
+    internal static string Source(string file)
     {
         for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
             if (Path.Join(folder.FullName, "src", "TypeWhisper.WinUI", file) is var path && File.Exists(path)) return File.ReadAllText(path);
