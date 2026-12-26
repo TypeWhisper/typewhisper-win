@@ -2,7 +2,7 @@
   "id": "com.typewhisper.speechify",
   "locality": "cloud",
   "name": "Speechify",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "minHostVersion": "1.3.1",
   "author": "TypeWhisper",
   "description": "Cloud dictation in English with Speechify Homer 1, which removes filler words and false starts and formats numbers and lists. The final text arrives a fraction of a second after you stop. Requires an API key from Speechify.",

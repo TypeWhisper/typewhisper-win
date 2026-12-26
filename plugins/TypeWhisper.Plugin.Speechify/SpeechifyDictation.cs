@@ -90,7 +90,6 @@ internal sealed class SpeechifyDictation : IAsyncDisposable
     private readonly TaskCompletionSource _started = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource<SpeechifyDictationResult> _done = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly Task _receiver;
-    private bool _closeSent;
     private int _disposed;
     private long _sentBytes;
 
@@ -169,15 +168,8 @@ internal sealed class SpeechifyDictation : IAsyncDisposable
         deadline.CancelAfter(timeout);
         try
         {
-            if (!_done.Task.IsCompleted)
-            {
-                // Set first: the receiver may read dictation.done before this send returns.
-                Volatile.Write(ref _closeSent, true);
-                await SendTextAsync(CloseMessage, deadline.Token).ConfigureAwait(false);
-            }
-            var result = await _done.Task.WaitAsync(deadline.Token).ConfigureAwait(false);
-            if (result.Reason != "closed") throw EndedEarly(result.Reason);
-            return result;
+            if (!_done.Task.IsCompleted) await SendTextAsync(CloseMessage, deadline.Token).ConfigureAwait(false);
+            return await _done.Task.WaitAsync(deadline.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         { throw new PluginRequestException("Speechify did not finish the dictation.", PluginRequestFailureKind.Timeout); }
@@ -251,8 +243,9 @@ internal sealed class SpeechifyDictation : IAsyncDisposable
                 return false;
             case "dictation.done":
                 var result = new SpeechifyDictationResult(String(root, "reason") ?? "", String(root, "text") ?? "", String(root, "transcript") ?? "");
-                // An early end before the close: the rest of the recording would go nowhere.
-                if (result.Reason != "closed" && !Volatile.Read(ref _closeSent)) Fail(EndedEarly(result.Reason));
+                // An early end, also one that crosses input.close: the rest of the recording went nowhere. A failure here, so
+                // whatever is being sent at that moment reports this reason too.
+                if (result.Reason != "closed") Fail(EndedEarly(result.Reason));
                 else { _started.TrySetResult(); _done.TrySetResult(result); }
                 return true;
             case "dictation.error":
