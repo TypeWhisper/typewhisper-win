@@ -1,5 +1,6 @@
 using TypeWhisper.Core;
 using TypeWhisper.Core.Models;
+using TypeWhisper.PluginHost;
 using TypeWhisper.WinUI;
 using Xunit;
 
@@ -136,6 +137,28 @@ public sealed class ModelTextsTests : IDisposable
         Assert.Equal("", ModelTexts.Reason(new ObjectDisposedException("session")));
         Assert.Equal("", ModelTexts.Reason(new IOException("C:\\file")));
     }
+
+    [Theory]
+    [InlineData("en", "This model could not be started. Try again, restart TypeWhisper or choose another model.", "Loading Canary was cancelled.")]
+    [InlineData("de", "Dieses Modell konnte nicht gestartet werden. Versuche es noch einmal, starte TypeWhisper neu oder wähle ein anderes Modell.", "Das Laden von Canary wurde abgebrochen.")]
+    public void AModelThatDoesNotStartSaysWhatToDoInsteadOfTheError(string language, string sentence, string stopped)
+    {
+        Loc.Use(language);
+        // A broken file, seen by the engine or by its own process.
+        foreach (Exception error in new Exception[] { new InvalidOperationException("Protobuf parsing failed."), new InvalidDataException("bad header"), new IOException("C:\\models\\a.onnx") })
+            Assert.Equal(sentence, ModelTexts.NotStarted(error, "Canary"));
+        // What TypeWhisper itself knows says more.
+        Assert.Equal("Windows blocked a file.", ModelTexts.NotStarted(new AppControlBlockedException("Windows blocked a file."), "Canary"));
+        Assert.Equal("Your organization does not allow it.", ModelTexts.NotStarted(new ManagedPolicyDeniedException("model", "Your organization does not allow it."), "Canary"));
+        Assert.Equal(stopped, ModelTexts.NotStarted(new TaskCanceledException(), "Canary"));
+    }
+
+    // The start page, the small window and the page with the models all show what the session returns.
+    [Theory]
+    [InlineData("LocalDictationSession.cs", "loadingModel is not null ? ModelTexts.NotStarted(ex, loadingModel)")]
+    [InlineData("LocalDictationSession.cs", "ReferenceEquals(ex, Models.LoadFailure)")]
+    [InlineData("StartPage.cs", "_model.Problem(_modelError ?? \"\")")]
+    public void EveryPageShowsThatSentence(string file, string part) => Assert.Contains(part, SettingsPlacesTests.Source(file), StringComparison.Ordinal);
 
     [Fact]
     public async Task ARemovalStopsWhenItIsCanceled()

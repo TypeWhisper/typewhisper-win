@@ -299,9 +299,13 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            AppDiagnostics.WriteFailure("model.select.failed", ex);
             LocalPluginError = Loc.T("Could not select model: {0}", ex.Message);
-            SetStatus(LocalPluginError, DictationPhase.Idle);
-            return LocalPluginError;
+            // The plugin's page and the support report keep what the engine said.
+            var message = ReferenceEquals(ex, Models.LoadFailure)
+                ? ModelTexts.NotStarted(ex, Models.Models.FirstOrDefault(item => item.Model.Id == modelId)?.Model.DisplayName ?? modelId) : LocalPluginError;
+            SetStatus(message, DictationPhase.Idle);
+            return message;
         }
         finally { _gate.Release(); }
     }
@@ -424,13 +428,13 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         return model is null ? Task.FromResult<string?>(Loc.T("This model is no longer available. Refresh its provider settings."))
             : UseRegistryModelAsync(model);
     }
-    private async Task<string?> ChangeRegistryPluginAsync(string id, Func<Task> action, bool loadingModel = false)
+    private async Task<string?> ChangeRegistryPluginAsync(string id, Func<Task> action, string? loadingModel = null)
     {
         if (!IsPluginPresent(id)) return Loc.T("Install this plugin under Plugins first.");
         if (!CanChangeProvider || Models.Busy || !await _gate.WaitAsync(0)) return Loc.T("Finish dictation and model operations before changing plugins.");
         try
         {
-            SetStatus(loadingModel ? Loc.T("Loading model…") : Loc.T("Updating plugin…"), loadingModel ? DictationPhase.LoadingModel : DictationPhase.Configuring);
+            SetStatus(loadingModel is not null ? Loc.T("Loading model…") : Loc.T("Updating plugin…"), loadingModel is not null ? DictationPhase.LoadingModel : DictationPhase.Configuring);
             await _livePreview.StopAsync();
             await action();
             SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under All models."), DictationPhase.Idle);
@@ -442,7 +446,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         {
             AppDiagnostics.WriteFailure(AppDiagnostics.PluginStage("plugin.change.failed", id), ex);
             // A plugin's own error text may hold private data; the app's explanation of a file Windows did not load does not.
-            var message = ex is PluginFileNotLoadedException ? ex.Message
+            var message = loadingModel is not null ? ModelTexts.NotStarted(ex, loadingModel)
+                : ex is PluginFileNotLoadedException ? ex.Message
                 : Loc.T("Plugin operation could not be completed ({0}). Check the plugin's configuration and try again.", ex.GetType().Name);
             SetStatus(message, DictationPhase.Idle); return message;
         }

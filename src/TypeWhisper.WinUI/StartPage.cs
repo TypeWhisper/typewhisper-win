@@ -43,7 +43,7 @@ internal sealed class StartPage : UserControl
     private IReadOnlyList<Choice> _devices = [];
     private NavigationStatus? _status;
     private string? _microphoneError, _modelError;
-    private bool _choosingModel;
+    private bool _choosingModel, _modelErrorUnseen;
 
     private LocalDictationSession Session => _services.Session;
 
@@ -129,7 +129,10 @@ internal sealed class StartPage : UserControl
     internal void Present(NavigationStatus? status)
     {
         _status = status ?? _status;
-        _microphoneError = _modelError = null;
+        _microphoneError = null;
+        // A model can take longer to fail than the user stays here.
+        if (!_modelErrorUnseen) _modelError = null;
+        _modelErrorUnseen = false;
         Refresh();
         ReadStartup();
         ListMicrophones();
@@ -313,7 +316,7 @@ internal sealed class StartPage : UserControl
         });
         _fixModel.Content = key ? Loc.T("Enter the key") : Loc.T("Set up now");
         _fixModel.Visibility = missing && !locked ? Visibility.Visible : Visibility.Collapsed;
-        _model.Status = _modelError ?? "";
+        _model.Problem(_modelError ?? "");
     }
 
     private async void ChooseModel(string id)
@@ -322,10 +325,11 @@ internal sealed class StartPage : UserControl
         if (_choosingModel || id.Split('\n', 3) is not [_, var provider, var model]) return;
         _modelError = null; _choosingModel = true;
         ShowModel();
-        try { _modelError = await SpeechModels.UseAsync(Session, provider, model); }
+        try { _modelError = ModelTexts.Note(await SpeechModels.UseAsync(Session, provider, model), false, ModelState.Loading); }
         catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("start.model.failed", ex); _modelError = ModelTexts.Reason(ex); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("start.model.failed", ex); _modelError = ModelTexts.Failure(ModelTexts.Reason(ex)); }
         finally { _choosingModel = false; }
+        _modelErrorUnseen = _modelError is not null && !ViewSubscriptions.IsShown(this);
         ShowModel();
     }
 
