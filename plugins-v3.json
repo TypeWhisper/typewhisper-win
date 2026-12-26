@@ -855,7 +855,7 @@
     {
       "id": "com.typewhisper.voxtral-local",
       "name": "Voxtral (Local)",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "minHostVersion": "1.3.0",
       "author": "TypeWhisper",
       "description": "Offline speech recognition with Mistral's Voxtral Mini 4B Realtime in 13 languages, with punctuation and numbers. Needs a graphics card with Vulkan for dictation; on the processor it is slow. Downloads about 2.8 GB.",
@@ -863,9 +863,9 @@
         "transcription"
       ],
       "locality": "local",
-      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-voxtral-local-v1.0.2/com.typewhisper.voxtral-local-1.0.2-win-x64.zip",
-      "sha256": "69af47d3591d48e0198fb8ba06e2c0ee44083a985f9ce59fdc62ae87b65bbee5",
-      "size": 352412,
+      "downloadUrl": "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-voxtral-local-v1.0.3/com.typewhisper.voxtral-local-1.0.3-win-x64.zip",
+      "sha256": "dd1ea22fd9c719a1843a64a4eaef11003ba4f33b9c4d7f9ef1c34058282b0b34",
+      "size": 354912,
       "platforms": [
         "windows"
       ],
