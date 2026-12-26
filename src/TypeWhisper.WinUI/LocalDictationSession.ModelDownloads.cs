@@ -44,7 +44,7 @@ internal sealed partial class LocalDictationSession
             ActiveRegistryModelDownload = null;
             _gate.Release();
             if (!_disposed)
-                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under Speech recognition."), DictationPhase.Idle);
+                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under All models."), DictationPhase.Idle);
         }
     }
 
@@ -68,7 +68,7 @@ internal sealed partial class LocalDictationSession
         finally
         {
             _gate.Release();
-            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model under Speech recognition."), DictationPhase.Idle);
+            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model under All models."), DictationPhase.Idle);
         }
     }
 
@@ -100,7 +100,7 @@ internal sealed partial class LocalDictationSession
             ActiveRegistryModelDownload = null;
             _gate.Release();
             if (!_disposed)
-                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under Speech recognition."), DictationPhase.Idle);
+                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under All models."), DictationPhase.Idle);
         }
     }
 
@@ -127,7 +127,7 @@ internal sealed partial class LocalDictationSession
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                saveError = Loc.T("The plugin selected the model, but saving the dictation provider failed. Check the active provider under Speech recognition before recording.");
+                saveError = Loc.T("The plugin selected the model, but saving the dictation provider failed. Check the active provider under All models before recording.");
             }
         }, loadingModel: true);
         return error ?? saveError;

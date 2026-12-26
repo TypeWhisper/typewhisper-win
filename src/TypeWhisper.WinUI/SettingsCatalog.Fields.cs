@@ -130,6 +130,7 @@ internal static partial class SettingsCatalog
         new("Appearance", "StageChoice", Loc.T("Style"), Loc.T("Choose Dictation view, Standard, Compact or Minimal."), "desktop", "waveform indicator recording overlay"),
         new("Appearance", "LiveTextToggle", Loc.T("Live text"), Loc.T("Your words appear while you speak"), "text", "live transcription streaming"),
         new("Appearance", "DetailsToggle", Loc.T("Technical details"), Loc.T("Show audio level and render frequency."), "signal", "dB FPS"),
+        new("Appearance", "OverlayPreview", Loc.T("Preview"), "", "desktop", "try overlay display while dictating"),
         new("Appearance", "OverlayAnchor", Loc.T("Position"), "", "layout", "appearance layout monitor top bottom overlay"),
         new("Appearance", "OverlayScreen", Loc.T("Screen"), "", "desktop", "appearance monitor display overlay"),
         new("Appearance", "OverlayLeft", Loc.T("Left side"), "", "layout", "appearance layout widget overlay"),

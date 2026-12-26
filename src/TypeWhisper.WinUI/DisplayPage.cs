@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using global::Windows.UI;
@@ -19,6 +20,7 @@ internal sealed class DisplayPage : UserControl
     private readonly Action<OverlayPreferences> _publish;
     private readonly List<Tile> _tiles = [];
     private readonly Grid _tileGrid = new() { ColumnSpacing = 10, RowSpacing = 10 };
+    private readonly SettingsRow _previewRow = new("OverlayPreview"), _previewRuns = new() { Visibility = Visibility.Collapsed }, _more = new();
     private readonly SettingsRow _liveText = new("LiveTextToggle"), _position = new("OverlayAnchor"), _screen = new("OverlayScreen"), _left = new("OverlayLeft"), _right = new("OverlayRight"),
         _size = new("LiveTranscriptionFontSize"), _duration = new("PreviewBubbleAutoHideMilliseconds"), _floating = new("LiveTextPlacement"), _details = new("DetailsToggle"), _reset = new("OverlayReset");
     private readonly ToggleSwitch _liveTextSwitch = AppToggleSwitch.Create(false), _floatingSwitch = AppToggleSwitch.Create(false), _detailsSwitch = AppToggleSwitch.Create(false);
@@ -29,7 +31,7 @@ internal sealed class DisplayPage : UserControl
     private readonly HandCursorButton _preview, _pause;
     private OverlayPreferences _preferences = OverlayPreferences.Default;
     private LiveTextPreviewFrame? _frame;
-    private bool _liveAvailable = true, _updating, _previewVisible;
+    private bool _liveAvailable = true, _updating, _previewVisible, _moreOpen;
 
     /// <summary>The user starts or stops the preview, or holds it.</summary>
     internal event Action? PreviewRequested, PauseRequested;
@@ -88,19 +90,28 @@ internal sealed class DisplayPage : UserControl
         }));
         AutomationProperties.SetName(reset, Loc.T("Reset layout"));
         _reset.Set(Loc.T("Reset layout"), Loc.T("Position, screen and both sides"), reset);
-        var rows = new SettingsRows();
-        foreach (var row in new[] { _position, _screen, _left, _right, _size, _duration, _floating, _details, _reset }) rows.Add(row);
-        var more = new SettingsCard();
-        more.Add(new SettingsRow().Fold(Loc.T("More settings"), "", rows));
-
-        _preview = Look.Button(Loc.T("Preview overlay"), "SecondaryButtonStyle", () => PreviewRequested?.Invoke());
-        _pause = Look.Button(Loc.T("Pause preview"), "QuietButtonStyle", () => PauseRequested?.Invoke());
+        _preview = Look.Button(Loc.T("Start"), "SecondaryButtonStyle", () => PreviewRequested?.Invoke());
+        _pause = Look.Button(Loc.T("Pause"), "QuietButtonStyle", () => PauseRequested?.Invoke());
         _pause.Visibility = Visibility.Collapsed;
-        var preview = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _preview, _pause,
-            SettingsHelp.Button(Loc.T("Preview overlay"), Loc.T("Preview uses your microphone level when available, otherwise a simulated signal. Transcript text is a sample; no audio is saved.")) } };
+        _previewRow.Set(Loc.T("Preview"), "", Loc.T("Preview uses your microphone level when available, otherwise a simulated signal. Transcript text is a sample; no audio is saved."),
+            new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _pause, _preview } });
+        var rows = new SettingsRows();
+        foreach (var row in new[] { _previewRow, _position, _screen, _left, _right, _size, _duration, _floating, _details, _reset }) rows.Add(row);
+        var more = new SettingsCard();
+        more.Add(_more.Fold(Loc.T("More settings"), "", rows, open => { _moreOpen = open; ShowPreviewRuns(); }));
+        // The preview can be stopped without opening the settings again.
+        var stop = Look.Button(Loc.T("Stop"), "SecondaryButtonStyle", () =>
+        {
+            PreviewRequested?.Invoke();
+            // This row is gone now, and with it the focus.
+            if (FocusManager.FindFirstFocusableElement(_more) is Control next) next.Focus(FocusState.Programmatic);
+        });
+        Spoken(stop, Loc.T("Stop preview"));
+        _previewRuns.Set(Loc.T("The preview is running"), control: stop);
+        more.Add(_previewRuns);
 
         Pickers = [_positions, _screens, _leftWidgets, _rightWidgets, _sizes, _durations];
-        var page = new StackPanel { MaxWidth = SettingsWindow.DisplayWidth, Spacing = 12, Margin = new Thickness(32, 0, 32, 28), Children = { style, live, more, preview } };
+        var page = new StackPanel { MaxWidth = SettingsWindow.DisplayWidth, Spacing = 12, Margin = new Thickness(32, 0, 32, 28), Children = { style, live, more } };
         // A scroll viewer places content with a maximum width beside the middle after a resize, a grid does not.
         Content = new Grid { Children = { page } };
     }
@@ -254,11 +265,16 @@ internal sealed class DisplayPage : UserControl
     {
         if (visible && !_previewVisible) ReadWindowSize();
         _previewVisible = visible;
-        _preview.Content = visible ? Loc.T("Stop preview") : Loc.T("Preview overlay");
+        _preview.Content = visible ? Loc.T("Stop") : Loc.T("Start");
+        Spoken(_preview, visible ? Loc.T("Stop preview") : Loc.T("Start preview"));
         _pause.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        _pause.Content = paused ? Loc.T("Resume preview") : Loc.T("Pause preview");
+        _pause.Content = paused ? Loc.T("Resume") : Loc.T("Pause");
+        Spoken(_pause, paused ? Loc.T("Resume preview") : Loc.T("Pause preview"));
+        ShowPreviewRuns();
         ShowWindowSize();
     }
+
+    private void ShowPreviewRuns() => _previewRuns.Visibility = _previewVisible && !_moreOpen ? Visibility.Visible : Visibility.Collapsed;
 
     internal void ShowPlacement(LiveTextPreviewFrame? frame)
     {
