@@ -59,9 +59,10 @@ public sealed class WatchedFolderProcessorTests : IDisposable
         for (var i = 0; i < 100 && watcher.Files.Count == 0; i++) await Task.Delay(10);
         Assert.True(watcher.Busy);
         await watcher.PollAsync(true, (_, _, _) => throw new Exception("Duplicate request"));
-        Assert.False(watcher.Configure(new(Input, Output)));
+        // Another format is for the next file. This one is finished as it began.
+        Assert.True(watcher.Configure(new(Input, Output, "srt")));
         release.SetResult(await Decode("", _ => {}, default)); await run;
-        Assert.Single(watcher.Files);
+        Assert.EndsWith(".txt", Assert.Single(watcher.Files).ExportPath, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -198,6 +199,104 @@ public sealed class WatchedFolderProcessorTests : IDisposable
         Assert.Equal("Failed", Assert.Single(watcher.Files).Status);
         watcher.RetryFailures(); await watcher.PollAsync(false, (_,_,_) => throw new Exception("Reuse the saved text"));
         Assert.Equal("Completed", Assert.Single(watcher.Files).Status);
+    }
+
+    [Fact]
+    public async Task ASettingFromBeforeKeepsItsFoldersAndStartsNothingByItself()
+    {
+        Source();
+        File.WriteAllText(State, JsonSerializer.Serialize(new { Version = 1, Settings = new { Input, Output, Format = "vtt", StartWithApp = false }, Files = Array.Empty<object>() }));
+        var watcher = new WatchedFolderProcessor(State);
+        Assert.Equal((Input, Output, "vtt", false, null), (watcher.Settings!.Input, watcher.Settings.Output, watcher.Settings.Format, watcher.Settings.StartWithApp, watcher.Settings.Service));
+        Assert.False(watcher.Watching);
+        await watcher.PollAsync(true, Decode); await watcher.PollAsync(true, Decode);
+        Assert.Empty(watcher.Files);
+
+        Assert.True(watcher.Switch(true));
+        Assert.True(watcher.Watching);
+        Assert.True(new WatchedFolderProcessor(State).Settings!.StartWithApp);
+        Assert.True(watcher.Switch(false));
+        Assert.False(new WatchedFolderProcessor(State).Settings!.StartWithApp);
+    }
+
+    [Fact]
+    public async Task FilesThatWereThereBeforeCanBeLeftOut()
+    {
+        var old = Source("old.wav"); File.WriteAllText(Path.Combine(Input, "notes.pdf"), "x");
+        var watcher = new WatchedFolderProcessor(State);
+        var found = await watcher.FindNewAsync(Input);
+        Assert.Equal(old, Assert.Single(found).Path);
+        Assert.True(watcher.Configure(new(Input, Output)));
+        Assert.True(watcher.Skip(found));
+        Assert.True(watcher.Switch(true));
+        Source("new.wav");
+        for (var poll = 0; poll < 4; poll++) await watcher.PollAsync(true, Decode);
+        Assert.Equal("new.wav", Path.GetFileName(Assert.Single(watcher.Files).Path));
+        Assert.Empty(await watcher.FindNewAsync(Input));
+
+        // Left out also after a restart, but a file that was changed is a new one.
+        var restored = new WatchedFolderProcessor(State);
+        Assert.Empty(await restored.FindNewAsync(Input));
+        File.WriteAllBytes(old, [1, 2, 3, 4]);
+        Assert.Single(await restored.FindNewAsync(Input));
+    }
+
+    [Fact]
+    public async Task OneFileCanBeStoppedTriedAgainAndTakenOffTheList()
+    {
+        var source = Source(); var watcher = Create();
+        await watcher.PollAsync(true, Decode);
+        var run = watcher.PollAsync(true, async (_, _, ct) => { await Task.Delay(Timeout.Infinite, ct); return null!; });
+        for (var i = 0; i < 100 && watcher.Files.Count == 0; i++) await Task.Delay(10);
+        watcher.Report(0.4);
+        Assert.Equal(0.4, watcher.Progress);
+        Assert.False(watcher.Remove(watcher.Files[0]));
+        watcher.Cancel(watcher.Files[0]);
+        await run;
+        Assert.Null(watcher.Progress);
+        Assert.True(watcher.Watching);
+        Assert.Equal("Failed", Assert.Single(watcher.Files).Status);
+
+        // One file alone, while the folder is not watched.
+        watcher.Switch(false);
+        Source("other.wav");
+        Assert.False(watcher.Wanted);
+        Assert.True(watcher.Retry(watcher.Files[0]));
+        Assert.True(watcher.Wanted);
+        for (var poll = 0; poll < 4; poll++) await watcher.PollAsync(true, Decode);
+        var done = Assert.Single(watcher.Files);
+        Assert.Equal("Completed", done.Status);
+        Assert.NotNull(done.FoundAt); Assert.NotNull(done.DoneAt);
+        Assert.False(watcher.Wanted);
+
+        Assert.True(watcher.Remove(done));
+        Assert.Empty(watcher.Files);
+        Assert.True(File.Exists(source)); Assert.True(File.Exists(done.ExportPath));
+        var restored = new WatchedFolderProcessor(State); restored.Start();
+        for (var poll = 0; poll < 6; poll++) await restored.PollAsync(true, Decode);
+        Assert.Equal("other.wav", Path.GetFileName(Assert.Single(restored.Files).Path));
+    }
+
+    [Fact]
+    public async Task AFileThatIsGoneIsNotWaitedForAndAFolderThatIsAwayIsNoticed()
+    {
+        var source = Source(); var watcher = Create();
+        await watcher.PollAsync(true, Decode);
+        await watcher.PollAsync(true, (_, _, _) => throw new InvalidOperationException("No."));
+        watcher.Switch(false);
+        File.Delete(source);
+        Assert.True(watcher.Retry(watcher.Files[0]));
+        await watcher.PollAsync(true, Decode);
+        Assert.Equal("Failed", Assert.Single(watcher.Files).Status);
+        Assert.False(watcher.Wanted);
+
+        watcher.Switch(true);
+        Directory.Move(Input, Input + "2");
+        await watcher.PollAsync(true, Decode);
+        Assert.True(watcher.Unavailable); Assert.True(watcher.Watching);
+        Directory.Move(Input + "2", Input);
+        await watcher.PollAsync(true, Decode);
+        Assert.False(watcher.Unavailable);
     }
 
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
