@@ -72,12 +72,12 @@ public sealed class PersistedCloudFolderSyncTests : IDisposable
         Write("a", "dictionary.json", new[] { regex });
         await a.SyncAsync(() => true);
 
-        var peerFolder = Path.Combine(CloudFolderSyncEngine.PackagePath(Folder), "ops", "peer");
+        var peerFolder = Path.Join(CloudFolderSyncEngine.PackagePath(Folder), "ops", "peer");
         Directory.CreateDirectory(peerFolder);
         var created = time.AddMinutes(1);
         var incoming = new UserDataSyncDictionaryEntry(UserDataSyncDictionaryEntryType.Correction, @"\d", "literal", false, true, created, created)
             { IsRegexFieldPresent = false };
-        File.WriteAllText(Path.Combine(peerFolder, "correction.json"), CloudFolderSyncJson.Serialize(CloudFolderSyncOperation.UpsertDictionary(
+        File.WriteAllText(Path.Join(peerFolder, "correction.json"), CloudFolderSyncJson.Serialize(CloudFolderSyncOperation.UpsertDictionary(
             incoming, UserDataSyncIdentity.DictionaryItemId(incoming.EntryType, incoming.Original), "peer")));
         await a.SyncAsync(() => true);
 
@@ -88,7 +88,7 @@ public sealed class PersistedCloudFolderSyncTests : IDisposable
                 .Select(entry => (entry.Replacement, entry.IsEnabled)))));
         Assert.Equal(1, (await a.SyncAsync(() => true)).OperationsWritten);
         Assert.Equal(0, (await a.SyncAsync(() => true)).OperationsWritten);
-        var published = Directory.GetFiles(Path.Combine(CloudFolderSyncEngine.PackagePath(Folder), "ops", a.Preferences.State!.DeviceId), "*.json")
+        var published = Directory.GetFiles(Path.Join(CloudFolderSyncEngine.PackagePath(Folder), "ops", a.Preferences.State!.DeviceId), "*.json")
             .Select(File.ReadAllText).ToArray();
         Assert.Equal(2, published.Length);
         Assert.Single(published, json => json.Contains("\"isRegex\": false") && json.Contains("\"replacement\": \"literal\""));
