@@ -440,7 +440,7 @@ internal sealed partial class RecordingRow : UserControl
         var open = body is not null;
         var line = new Grid { ColumnSpacing = 14 };
         line.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new());
-        line.Children.Add(new IconTile(item.Kind switch
+        line.Children.Add(IconTile.Quiet(item.Kind switch
         {
             RecordingKind.Computer => "desktop", RecordingKind.Microphone => "microphone", RecordingKind.Video => "video", RecordingKind.File => "file", _ => "tape"
         }, 36));

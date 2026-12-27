@@ -60,7 +60,9 @@ public sealed partial class RecorderView
         _stop = Marked("stop", Loc.T("Stop"), "PrimaryButtonStyle", () => _ = RunRecorderAsync());
         foreach (var button in new[] { _record, _stop })
         {
-            button.Background = Look.Brush("RecordBrush"); button.MinHeight = 40; button.Padding = new Thickness(18, 8, 18, 8);
+            // A contrast theme has no red of its own.
+            if (!Look.HighContrast) button.Background = Look.Brush("RecordBrush");
+            button.MinHeight = 40; button.Padding = new Thickness(18, 8, 18, 8);
             button.VerticalAlignment = VerticalAlignment.Center;
         }
         AutomationProperties.SetAutomationId(_record, "RecorderStart");
@@ -82,7 +84,7 @@ public sealed partial class RecorderView
         _wave = new StageWave("AccentBrush") { VerticalAlignment = VerticalAlignment.Center };
         _sessionState = Look.Text("", 13, "MutedBrush"); _sessionState.TextWrapping = TextWrapping.NoWrap; _sessionState.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetLiveSetting(_sessionState, AutomationLiveSetting.Polite);
-        _sessionRow = new Grid { ColumnSpacing = 16, RowSpacing = 12, Padding = new Thickness(0, 14, 0, 14), Visibility = Visibility.Collapsed };
+        _sessionRow = new Grid { ColumnSpacing = 16, Padding = new Thickness(0, 14, 0, 14), Visibility = Visibility.Collapsed };
         for (var column = 0; column < 4; column++) _sessionRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         _sessionRow.ColumnDefinitions[2].Width = new GridLength(1, GridUnitType.Star);
         _sessionRow.RowDefinitions.Add(new() { Height = GridLength.Auto }); _sessionRow.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -91,7 +93,7 @@ public sealed partial class RecorderView
         Grid.SetColumn(_time, 1); Grid.SetColumn(course, 2); Grid.SetColumn(buttons, 3);
         _sessionRow.Children.Add(_name); _sessionRow.Children.Add(_time); _sessionRow.Children.Add(course); _sessionRow.Children.Add(buttons);
 
-        _sources = new Grid { ColumnSpacing = 24, RowSpacing = 14, Padding = new Thickness(0, 14, 0, 14) };
+        _sources = new Grid { ColumnSpacing = 24, Padding = new Thickness(0, 14, 0, 14) };
         _sources.ColumnDefinitions.Add(new()); _sources.ColumnDefinitions.Add(new()); _sources.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         _sources.RowDefinitions.Add(new() { Height = GridLength.Auto }); _sources.RowDefinitions.Add(new() { Height = GridLength.Auto });
         _sources.Children.Add(_computer); _sources.Children.Add(_microphone); _sources.Children.Add(_record);
@@ -103,7 +105,8 @@ public sealed partial class RecorderView
         _textsIcon = new TypeWhisperGlyph { Kind = "text", Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush("AccentBrush") };
         _textsTitle = Look.Text(Loc.T("Transcribe after stopping")); _textsTitle.VerticalAlignment = VerticalAlignment.Center;
         _textsHow = Look.Text("", 13, "MutedBrush"); _textsHow.VerticalAlignment = VerticalAlignment.Center;
-        _textsSwitch = AppToggleSwitch.Create(false);
+        // The switch leaves room for a word beside it. Without one it ends where the button above it ends.
+        _textsSwitch = AppToggleSwitch.Create(false); _textsSwitch.Margin = new Thickness(0, 0, -12, 0);
         AutomationProperties.SetName(_textsSwitch, Loc.T("Transcribe after stopping"));
         AutomationProperties.SetAutomationId(_textsSwitch, "RecorderTranscribeAfterStopping");
         _textsSwitch.Toggled += (_, _) => { if (!_showing) SwitchTexts(_textsSwitch.IsOn); };
@@ -149,7 +152,7 @@ public sealed partial class RecorderView
             _ => new TypeWhisperGlyph { Kind = mark, Width = 14, Height = 14, Inverse = ReferenceEquals(button.Style, Look.Style("PrimaryButtonStyle")) }
         };
         icon.VerticalAlignment = VerticalAlignment.Center;
-        button.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { icon, new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center } } };
+        button.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { icon, new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center, Foreground = button.Foreground } } };
         AutomationProperties.SetName(button, text);
     }
 
@@ -180,8 +183,10 @@ public sealed partial class RecorderView
         Grid.SetRow(_microphone, _stacked ? 1 : 0); Grid.SetColumn(_microphone, _stacked ? 0 : 1);
         Grid.SetColumnSpan(_computer, _stacked ? 2 : 1); Grid.SetColumnSpan(_microphone, _stacked ? 2 : 1);
         Grid.SetRowSpan(_record!, _stacked ? 2 : 1);
+        _sources.RowSpacing = _stacked ? 14 : 0;
         // Too narrow for the name beside the time: it gets a line of its own.
         var folded = room < 700;
+        _sessionRow.RowSpacing = folded ? 12 : 0;
         _name!.Width = folded ? double.NaN : 240;
         Grid.SetColumnSpan(_name, folded ? 4 : 1);
         foreach (var part in _sessionRow.Children.OfType<FrameworkElement>().Skip(1)) Grid.SetRow(part, folded ? 1 : 0);
@@ -208,7 +213,7 @@ public sealed partial class RecorderView
         var preferences = _recorderPreferences?.Current ?? new RecorderPreferences();
         _running = active || failed || state == RecorderState.Saving;
         if (_running) preferences = _preferencesAtStart;
-        _card.BorderBrush = Look.Brush(_running ? "RecordBrush" : Look.HighContrast ? "HairlineBrush" : "SurfaceBrush");
+        _card.BorderBrush = Look.Brush(_running ? Look.HighContrast ? "DangerBrush" : "RecordBrush" : Look.HighContrast ? "HairlineBrush" : "SurfaceBrush");
         _sessionRow.Visibility = _afterSession.Visibility = Visible(_running);
         _record!.Visibility = _textsRow.Visibility = _beforeTexts.Visibility = Visible(!_running);
         _record.IsEnabled = _recorder is not null && !busy && (preferences.MicrophoneEnabled || preferences.SystemAudioEnabled);
@@ -382,7 +387,7 @@ internal sealed partial class RecorderSourcePart : UserControl
         AutomationProperties.SetAutomationId(_switch, icon == "microphone" ? "RecorderMicEnabled" : "RecorderSystemAudioEnabled");
         _switch.Toggled += (_, _) => Switched?.Invoke(_switch.IsOn);
         Grid.SetColumn(words, 1); Grid.SetColumn(_level, 2); Grid.SetColumn(_switch, 3);
-        row.Children.Add(new IconTile(icon, 36)); row.Children.Add(words); row.Children.Add(_level); row.Children.Add(_switch);
+        row.Children.Add(IconTile.Quiet(icon, 36)); row.Children.Add(words); row.Children.Add(_level); row.Children.Add(_switch);
         Content = row;
     }
 
