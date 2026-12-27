@@ -321,12 +321,15 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
             try
             {
                 // Dictations go on with the previous device while the graphics card is set up in a worker of its own.
-                if (engine is IsolatedTranscriptionEngine isolated) await isolated.SwitchDeviceAsync(model, switching.Token);
-                else
+                await TellLoadAsync(model, true, async () =>
                 {
-                    ActiveModelId = null;
-                    await engine.LoadModelAsync(model, switching.Token);
-                }
+                    if (engine is IsolatedTranscriptionEngine isolated) await isolated.SwitchDeviceAsync(model, switching.Token);
+                    else
+                    {
+                        ActiveModelId = null;
+                        await engine.LoadModelAsync(model, switching.Token);
+                    }
+                });
                 ActiveModelId = model;
                 Feedback = Loc.T("Model ready for dictation.");
             }
@@ -372,6 +375,20 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         finally { _switching = null; Busy = false; _operations.Release(); Changed?.Invoke(); }
     }
 
+    /// <summary>
+    /// Told on any thread when a model begins to load, with its ID and whether that is for another processing device.
+    /// What it returns is told how the load ended.
+    /// </summary>
+    internal Func<string, bool, Action<Exception?>>? LoadStarting { get; set; }
+
+    private async Task TellLoadAsync(string modelId, bool device, Func<Task> load)
+    {
+        var ended = LoadStarting?.Invoke(modelId, device);
+        try { await load(); }
+        catch (Exception ex) { ended?.Invoke(ex); throw; }
+        ended?.Invoke(null);
+    }
+
     /// <summary>What the engine itself threw when a model did not load. Its words are not TypeWhisper's own.</summary>
     internal Exception? LoadFailure { get; private set; }
 
@@ -380,6 +397,13 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         var engine = _lease?.Engine ?? throw new InvalidOperationException(Loc.T("Enable the local plugin in Plugins first."));
         if (!Models.Any(m => m.Model.Id == modelId && m.Downloaded)) throw new InvalidOperationException(Loc.T("Download this model before selecting it."));
         if (ActiveModelId == modelId) return;
+        // What another app asks for is not the user's to follow.
+        if (forRequest) await LoadAndPublishAsync(engine, modelId, ct, persistSelection, forRequest);
+        else await TellLoadAsync(modelId, false, () => LoadAndPublishAsync(engine, modelId, ct, persistSelection, forRequest));
+    }
+
+    private async Task LoadAndPublishAsync(IPcmTranscriptionEnginePlugin engine, string modelId, CancellationToken ct, bool persistSelection, bool forRequest)
+    {
         // A model one request asks for downloads nothing for the graphics card, as the request itself does not.
         Task Load(string id, CancellationToken token) => forRequest && engine is IsolatedTranscriptionEngine isolated
             ? isolated.LoadModelForRequestAsync(id, token) : engine.LoadModelAsync(id, token);

@@ -6,7 +6,7 @@ namespace TypeWhisper.WinUI;
 // What goes on while the user does something else, for the bar at the bottom of the large window.
 internal sealed partial class LocalDictationSession
 {
-    /// <summary>Downloads, file transcriptions and speaker recognitions that run or just ended.</summary>
+    /// <summary>Downloads, models that load, file transcriptions and speaker recognitions that run or just ended.</summary>
     internal OngoingWork Ongoing { get; } = new();
     /// <summary>Whether a dictation or the recorder records.</summary>
     internal bool IsCapturing => _recorderReserved || _audio.IsRecording;
@@ -21,6 +21,12 @@ internal sealed partial class LocalDictationSession
         Follow(LocalLlmDownload, () => LocalLlmDownloadPluginId is { } plugin && LocalLlmDownloadModelId is { } model
             ? Download(plugin, model, LocalLlmDownloadModelName ?? model, false, () => _ = LocalLlmDownload.CancelAndDrainAsync()) : null);
 
+        Models.LoadStarting = (id, device) =>
+        {
+            var name = SpeechName(provider => provider.Id == "local", id, Models.Models.FirstOrDefault(item => item.Model.Id == id)?.Model.DisplayName ?? id);
+            return Prepare(LocalTranscriptionPlugin.PluginId, id, name, device ? null : "local", device ? Loc.T("The processing device was not changed") : null);
+        };
+
         var sync = new Lock();
         (string Id, string Name, OngoingWork.Operation Operation)? local = null;
         Models.Changed += () =>
@@ -32,7 +38,7 @@ internal sealed partial class LocalDictationSession
                 {
                     local = null;
                     if (Models.Error is { } error) ended.Operation.Fail(Loc.T("Download failed"), ended.Name + ": " + error);
-                    else if (Models.Models.Any(item => item.Model.Id == ended.Id && item.Downloaded)) ended.Operation.Succeed(Loc.T("{0} is ready", ended.Name));
+                    else if (Models.Models.Any(item => item.Model.Id == ended.Id && item.Downloaded)) Downloaded(ended.Operation, ended.Name);
                     else ended.Operation.End();
                 }
                 if (id is null) return;
@@ -63,7 +69,7 @@ internal sealed partial class LocalDictationSession
                 else if (running is { } ended)
                 {
                     running = null;
-                    if (state.Succeeded) ended.Operation.Succeed(Loc.T("{0} is ready", ended.Name));
+                    if (state.Succeeded) Downloaded(ended.Operation, ended.Name);
                     else if (state.Canceled) ended.Operation.End();
                     else ended.Operation.Fail(Loc.T("Download failed"), ended.Name + ": " + state.Message);
                 }
@@ -72,8 +78,37 @@ internal sealed partial class LocalDictationSession
     }
 
     private (OngoingWorkStart Start, string Name) Download(string pluginId, string modelId, string name, bool speech, Action stop) =>
-        (new(OngoingWorkKind.Download, "model:" + pluginId + ":" + modelId, Loc.T("Downloading {0}", name), [speech ? "Models" : SettingsPlaces.TextModels, SettingsPlaces.PluginPage(pluginId), SettingsPlaces.Setup])
+        (new(OngoingWorkKind.Download, ModelKey(pluginId, modelId), Loc.T("Downloading {0}", name), [speech ? "Models" : SettingsPlaces.TextModels, SettingsPlaces.PluginPage(pluginId), SettingsPlaces.Setup])
         { Stop = stop, Retry = () => DownloadAgain?.Invoke(pluginId, modelId, name, speech) == true }, name);
+
+    // Most models load right after their download, and that stays the same bar. Only when nothing follows, it is ready.
+    private static async void Downloaded(OngoingWork.Operation download, string name)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+        download.Succeed(Loc.T("{0} is ready", name));
+    }
+
+    // A model that loads. No engine says how far it is, so there is no share.
+    // providerId: Chosen again to retry, or null when that would do something else.
+    private Action<Exception?> Prepare(string pluginId, string modelId, string name, string? providerId, string? failure = null)
+    {
+        var work = Ongoing.Begin(new(OngoingWorkKind.Preparation, ModelKey(pluginId, modelId), Loc.T("Preparing {0}", name), ["Models", SettingsPlaces.PluginPage(pluginId), SettingsPlaces.Setup])
+        { Retry = providerId is null ? null : () => Began(SelectProviderModelAsync(providerId, modelId)) });
+        return error => Prepared(work, name, error, failure);
+    }
+
+    // What an engine says itself can hold private data. The page and the support report keep it.
+    private static void Prepared(OngoingWork.Operation work, string name, Exception? error, string? failure = null)
+    {
+        if (error is null) work.Succeed(Loc.T("{0} is ready", name));
+        else if (error is OperationCanceledException) work.End();
+        else work.Fail(failure ?? Loc.T("{0} could not be loaded", name), ModelTexts.NotStarted(error, name));
+    }
+
+    // What is refused says so at once.
+    private static bool Began(Task<string?> selection) => !selection.IsCompletedSuccessfully || selection.Result is null;
+
+    private static string ModelKey(string pluginId, string modelId) => "model:" + pluginId + ":" + modelId;
 
     private string SpeechName(Func<DictationProviderOption, bool> of, string id, string name) =>
         DictationProviders.FirstOrDefault(of) is { } provider ? SpeechModels.Name(this, provider, id, name) : name;

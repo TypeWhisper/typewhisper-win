@@ -3592,5 +3592,8 @@
   "The speaker recognition was stopped. The text is unchanged.": "Die Sprechererkennung wurde gestoppt. Der Text ist unverändert.",
   "Show less": "Weniger anzeigen",
   "Open": "Öffnen",
-  "{0} operations": "{0} Vorgänge"
+  "{0} operations": "{0} Vorgänge",
+  "Preparing {0}": "{0} wird vorbereitet",
+  "The processing device was not changed": "Das Verarbeitungsgerät wurde nicht gewechselt",
+  "{0} could not be loaded": "{0} konnte nicht geladen werden"
 }

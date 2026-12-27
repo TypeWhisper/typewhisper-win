@@ -75,6 +75,9 @@ internal sealed partial class LocalDictationSession
         void CancelForRecording() => load.Cancel();
         RecordingStarting += CancelForRecording;
         PublishLocalLlmLoad(new(pluginId, modelId, name, automatic, true, null));
+        var work = Ongoing.Begin(new(OngoingWorkKind.Preparation, ModelKey(pluginId, modelId), Loc.T("Preparing {0}", name), [SettingsPlaces.TextModels, SettingsPlaces.PluginPage(pluginId), SettingsPlaces.Setup])
+        { Stop = CancelLocalLlmLoad, Retry = () => LoadAgain(pluginId, modelId, name) });
+        Exception? failure = null;
         var message = Loc.T("{0} could not be loaded.", name);
         var loaded = false;
         try
@@ -85,14 +88,30 @@ internal sealed partial class LocalDictationSession
             message = Loc.T("{0} is loaded. Choose it in a workflow or as the default LLM.", name);
             loaded = true;
         }
-        catch (OperationCanceledException) { message = Loc.T("Loading {0} was cancelled.", name); throw; }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { message = Loc.T("{0} could not be loaded: {1}", name, ex.Message); throw; }
+        catch (OperationCanceledException ex) { failure = ex; message = Loc.T("Loading {0} was cancelled.", name); throw; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { failure = ex; message = Loc.T("{0} could not be loaded: {1}", name, ex.Message); throw; }
         finally
         {
             RecordingStarting -= CancelForRecording;
             lock (_localLlmLoadSync) _localLlmLoad = null;
             PublishLocalLlmLoad(new(pluginId, modelId, name, automatic, false, message, loaded));
+            Prepared(work, name, failure);
             finished.TrySetResult();
+        }
+    }
+
+    private bool LoadAgain(string pluginId, string modelId, string name)
+    {
+        lock (_localLlmLoadSync)
+            if (_disposed || _localLlmLoad is not null || LocalLlmDownload.State.IsBusy || !CanStartSessionOperation) return false;
+        _ = LoadAsync();
+        return true;
+
+        async Task LoadAsync()
+        {
+            try { await LoadLocalLlmModelAsync(pluginId, modelId, name, CancellationToken.None); }
+            // The bar and LocalLlmLoad carry the result.
+            catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("local-llm.load-again.failed", ex); }
         }
     }
 
