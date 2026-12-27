@@ -65,6 +65,7 @@ public sealed partial class FileTranscriptionView : UserControl
         _footer.Child = footer; _footer.BorderBrush = Brush("HairlineBrush");
         Grid.SetRow(_footer, 3); root.Children.Add(_footer);
         Content = root;
+        OngoingWorkBar.KeepClear(_notice, _footer);
         _queue.Changed += () =>
         {
             // Background progress must not replace a transcript the user is selecting or reading.

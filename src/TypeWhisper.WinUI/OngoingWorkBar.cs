@@ -17,6 +17,9 @@ internal sealed class OngoingWorkBar : UserControl
     private const double CardWidth = 372, CardHeight = 52, Gap = 8, Peek = 8, Fade = 96, Edge = 16;
     private const int MostCards = 4;
 
+    // What pages have at their bottom, such as a row of buttons. Each page is made once and kept, on the window's thread.
+    private static readonly List<FrameworkElement> Rows = [];
+
     private readonly LocalDictationSession _session;
     // The page in front, and whether setup covers the window.
     private readonly Func<string?> _page;
@@ -31,6 +34,10 @@ internal sealed class OngoingWorkBar : UserControl
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _timer;
     private OngoingWorkView _view = new([], false, null);
     private int _queued;
+    private double _lift;
+
+    /// <summary>Lets the bar float above something at the bottom of a page, such as its buttons, while that is shown.</summary>
+    internal static void KeepClear(params FrameworkElement[] rows) => Rows.AddRange(rows);
 
     /// <summary>Raised with the operation whose page the user wants to see.</summary>
     internal event Action<OngoingWorkItem>? OpenRequested;
@@ -57,6 +64,8 @@ internal sealed class OngoingWorkBar : UserControl
         // Beside the cards a click folds them, as with any list that opened.
         _root.Tapped += (_, e) => { if (_view.Expanded && ReferenceEquals(e.OriginalSource, _root)) { e.Handled = true; Collapse(); } };
         _root.SizeChanged += (_, _) => Fit();
+        // Raised for every change of the page below, too.
+        _root.LayoutUpdated += (_, _) => Lift();
         Content = _root;
         IsTabStop = false;
         _timer = DispatcherQueue.CreateTimer(); _timer.IsRepeating = false; _timer.OnTick(Refresh);
@@ -132,6 +141,36 @@ internal sealed class OngoingWorkBar : UserControl
         if (items.Count > 0 && (before.Items.Count == 0 || before.Items[0].Id != items[0].Id || before.Items[0].State != items[0].State)) _known[items[0].Id].Announce();
     }
 
+    private void Lift()
+    {
+        if (_view.Items.Count == 0 || !IsLoaded || _root.ActualHeight <= 0) return;
+        var lift = 0d;
+        foreach (var row in Rows)
+        {
+            if (row.ActualHeight <= 0 || row is TextBlock { Text.Length: 0 } || !IsInWindow(row)) continue;
+            lift = Math.Max(lift, _root.ActualHeight - row.TransformToVisual(_root).TransformPoint(default).Y);
+        }
+        lift = Math.Round(Math.Clamp(lift, 0, _root.ActualHeight / 2));
+        if (lift == _lift) return;
+        _lift = lift;
+        _place.Margin = new Thickness(0, 0, 0, lift);
+        Fit();
+    }
+
+    // A page that was just put in counts as loaded only after the layout that shows it, so this goes by the tree.
+    private bool IsInWindow(UIElement row) => Top(row, shown: true) is { } top && ReferenceEquals(top, Top(this, shown: false));
+
+    private static DependencyObject? Top(UIElement from, bool shown)
+    {
+        DependencyObject top = from;
+        for (DependencyObject? element = from; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (shown && element is UIElement { Visibility: Visibility.Collapsed }) return null;
+            top = element;
+        }
+        return top;
+    }
+
     private void Fit()
     {
         var width = Math.Min(CardWidth + 2 * Edge, _root.ActualWidth);
@@ -140,8 +179,8 @@ internal sealed class OngoingWorkBar : UserControl
         var count = _view.Expanded ? _view.Items.Count : 1;
         // Larger text makes the cards higher, so the limit goes by the real ones.
         var card = _cards.Children.OfType<Card>().Select(item => item.ActualHeight).DefaultIfEmpty(CardHeight).Max();
-        _scroll.MaxHeight = Math.Max(CardHeight + Edge, Math.Min(MostCards * Math.Max(card, CardHeight) + (MostCards - 1) * Gap + Edge, _root.ActualHeight - 60));
-        _shade.Height = Math.Min(_root.ActualHeight, Math.Min(_scroll.MaxHeight, count * (Math.Max(card, CardHeight) + Gap) + Edge) + 34 + Fade);
+        _scroll.MaxHeight = Math.Max(CardHeight + Edge, Math.Min(MostCards * Math.Max(card, CardHeight) + (MostCards - 1) * Gap + Edge, _root.ActualHeight - _lift - 60));
+        _shade.Height = Math.Min(_root.ActualHeight, Math.Min(_scroll.MaxHeight, count * (Math.Max(card, CardHeight) + Gap) + Edge) + _lift + 34 + Fade);
     }
 
     private void Press(OngoingWorkItem item, bool folded)
