@@ -34,11 +34,20 @@ internal sealed partial class LocalDictationSession
         ObjectDisposedException.ThrowIf(_disposed, this);
         // What TypeWhisper plays itself does not belong in the recording.
         StopHistoryPlayback?.Invoke();
-        _ = SpokenFeedback.CancelAndDrainAsync();
         RecorderRuns = true;
         _effects.Suspended = computerSound;
         Changed?.Invoke();
         return new RunningRecording(this);
+    }
+    /// <summary>
+    /// Stops what is being read aloud and waits until it is silent, or a recording would begin with its end. A voice that
+    /// does not come to an end holds the recording up only briefly.
+    /// </summary>
+    internal async Task SilenceSpeechAsync()
+    {
+        var silent = SpokenFeedback.CancelAndDrainAsync();
+        if (await Task.WhenAny(silent, Task.Delay(TimeSpan.FromSeconds(2))) != silent) AppDiagnostics.Write("recorder.speech.still-playing");
+        else if (silent.Exception is { } error) AppDiagnostics.WriteFailure("recorder.speech.stop-failed", error);
     }
     private sealed class RunningRecording(LocalDictationSession session) : IDisposable
     {
