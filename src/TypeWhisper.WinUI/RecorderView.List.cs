@@ -13,7 +13,7 @@ namespace TypeWhisper.WinUI;
 // The recordings and files by day, and the open one with its text.
 public sealed partial class RecorderView
 {
-    private readonly RecorderLibraryStore _library = new(WinUIProfile.DataPath("recordings"));
+    private RecorderFolders? _folders;
     private CancellationTokenSource? _libraryCancellation;
     private int _libraryGeneration;
     private bool _libraryClosing;
@@ -79,7 +79,7 @@ public sealed partial class RecorderView
 
     private void BeginLibraryRefresh()
     {
-        if (_libraryClosing) return;
+        if (_libraryClosing || _folders is null) return;
         _libraryCancellation?.Cancel();
         _libraryCancellation?.Dispose();
         _libraryCancellation = new();
@@ -90,9 +90,17 @@ public sealed partial class RecorderView
     {
         try
         {
-            var entries = await _library.ReadAsync(cancellationToken);
+            var library = await _folders!.ReadAsync(cancellationToken);
             if (_libraryClosing || generation != _libraryGeneration) return;
-            (_entries, _entriesRead, _entriesError) = (entries, true, null);
+            ShowLibrary(library);
+            if (library.Rest is null) return;
+            // A folder that is slow to answer, for example on a drive in the network, adds its recordings later.
+            library = await library.Rest.WaitAsync(cancellationToken);
+            if (_libraryClosing || generation != _libraryGeneration) return;
+            ShowLibrary(library);
+            // A recording in such a folder can still wait for the answer about its service.
+            _ = AskAboutServiceAsync();
+            return;
         }
         catch (OperationCanceledException) { return; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -101,6 +109,13 @@ public sealed partial class RecorderView
             AppDiagnostics.WriteFailure("recorder.library.read-failed", ex);
             (_entriesRead, _entriesError) = (true, Loc.T("Could not load recordings: {0}", ex.Message));
         }
+        RefreshList();
+    }
+
+    private void ShowLibrary(RecorderLibrary library)
+    {
+        (_entries, _entriesRead, _entriesError, _folderAway) = (library.Entries, true, null, library.Unavailable);
+        ShowFolder();
         RefreshList();
     }
 
@@ -396,7 +411,7 @@ public sealed partial class RecorderView
             if (Same(_playingPath, item.Path)) StopAudioPlayback();
             // Nothing may read the file any more. Its text goes with it, but only once the file is gone.
             if (_texts is not null) await _texts.StopAsync(item.Path);
-            _library.Delete(item.Path);
+            _folders!.Delete(item.Path);
             if (_texts is not null) await _texts.ForgetAsync(item.Path);
             _recorder?.ForgetDeletedFile(item.Path);
             Notify(Loc.T("Recording deleted"));

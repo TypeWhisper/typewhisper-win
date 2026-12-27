@@ -3707,5 +3707,22 @@
   "WAV, 16 kHz, mono": "WAV, 16 кГц, моно",
   "What you hear, for example a call": "То, что вы слышите, например звонок",
   "Without a choice they go to the subfolder “Transcripts”.": "Если ничего не выбрать, они попадут во вложенную папку «Transcripts».",
-  "Your saved sound is under Recordings, “…”, Rescue interrupted dictations. This page stays open so that nothing you changed is lost.": "Сохранённый звук находится в разделе «Записи», «…», «Спасти прерванные диктовки». Эта страница остаётся открытой, чтобы ваши изменения не пропали."
+  "Your saved sound is under Recordings, “…”, Rescue interrupted dictations. This page stays open so that nothing you changed is lost.": "Сохранённый звук находится в разделе «Записи», «…», «Спасти прерванные диктовки». Эта страница остаётся открытой, чтобы ваши изменения не пропали.",
+  "Change…": "Изменить…",
+  "Save recordings in": "Сохранять записи в",
+  "The folder of TypeWhisper": "Папка TypeWhisper",
+  "WAV, 16 kHz, stereo": "WAV, 16 кГц, стерео",
+  "Keep both sources apart": "Не смешивать источники",
+  "Microphone left, computer sound right": "Микрофон слева, звук компьютера справа",
+  "“{0}” is not available. New recordings are saved in the folder of TypeWhisper until it is back.": "Папка «{0}» недоступна. Пока она не вернётся, новые записи сохраняются в папке TypeWhisper.",
+  "The last recording could not be saved in “{0}”. It is in the folder of TypeWhisper.": "Последнюю запись не удалось сохранить в папке «{0}». Она находится в папке TypeWhisper.",
+  "In the data of the app": "В данных приложения",
+  "Not available": "Недоступно",
+  "Another folder…": "Другая папка…",
+  "Earlier recordings stay where they are and remain in the list": "Прежние записи остаются на месте и в списке",
+  "New recordings are saved in “{0}”.": "Новые записи сохраняются в «{0}».",
+  "The folder could not be changed.": "Не удалось изменить папку.",
+  "New recordings are saved in this folder. Choose another one to watch.": "В эту папку сохраняются новые записи. Выберите для наблюдения другую.",
+  "“{0}” is the watched folder. New recordings would be transcribed there a second time. Choose another folder.": "Папка «{0}» отслеживается. Новые записи распознавались бы там второй раз. Выберите другую папку.",
+  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "В папке «{0}» нельзя сохранять записи. Выберите папку, доступную для записи."
 }

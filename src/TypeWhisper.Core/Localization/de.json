@@ -3707,5 +3707,22 @@
   "WAV, 16 kHz, mono": "WAV, 16 kHz, Mono",
   "What you hear, for example a call": "Was du hörst, zum Beispiel ein Anruf",
   "Without a choice they go to the subfolder “Transcripts”.": "Ohne Auswahl landen sie im Unterordner „Transcripts“.",
-  "Your saved sound is under Recordings, “…”, Rescue interrupted dictations. This page stays open so that nothing you changed is lost.": "Dein gespeicherter Ton liegt unter Aufnahmen, „…“, Unterbrochene Diktate retten. Diese Seite bleibt offen, damit keine deiner Änderungen verloren geht."
+  "Your saved sound is under Recordings, “…”, Rescue interrupted dictations. This page stays open so that nothing you changed is lost.": "Dein gespeicherter Ton liegt unter Aufnahmen, „…“, Unterbrochene Diktate retten. Diese Seite bleibt offen, damit keine deiner Änderungen verloren geht.",
+  "Change…": "Ändern …",
+  "Save recordings in": "Aufnahmen speichern in",
+  "The folder of TypeWhisper": "Ordner von TypeWhisper",
+  "WAV, 16 kHz, stereo": "WAV, 16 kHz, Stereo",
+  "Keep both sources apart": "Beide Quellen getrennt lassen",
+  "Microphone left, computer sound right": "Mikrofon links, Ton des Computers rechts",
+  "“{0}” is not available. New recordings are saved in the folder of TypeWhisper until it is back.": "„{0}“ ist nicht verfügbar. Neue Aufnahmen landen im Ordner von TypeWhisper, bis er wieder da ist.",
+  "The last recording could not be saved in “{0}”. It is in the folder of TypeWhisper.": "Die letzte Aufnahme konnte nicht in „{0}“ gespeichert werden. Sie liegt im Ordner von TypeWhisper.",
+  "In the data of the app": "In den Daten der App",
+  "Not available": "Nicht verfügbar",
+  "Another folder…": "Anderer Ordner …",
+  "Earlier recordings stay where they are and remain in the list": "Frühere Aufnahmen bleiben, wo sie sind, und stehen weiter in der Liste",
+  "New recordings are saved in “{0}”.": "Neue Aufnahmen werden in „{0}“ gespeichert.",
+  "The folder could not be changed.": "Der Ordner konnte nicht geändert werden.",
+  "New recordings are saved in this folder. Choose another one to watch.": "In diesem Ordner werden neue Aufnahmen gespeichert. Wähle zum Überwachen einen anderen.",
+  "“{0}” is the watched folder. New recordings would be transcribed there a second time. Choose another folder.": "„{0}“ ist der überwachte Ordner. Neue Aufnahmen würden dort ein zweites Mal transkribiert. Wähle einen anderen Ordner.",
+  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "In „{0}“ lassen sich keine Aufnahmen speichern. Wähle einen Ordner, in den du schreiben kannst."
 }

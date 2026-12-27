@@ -16,7 +16,7 @@ public enum RecorderTrack
 /// Keeps a running recording on disk instead of in memory, so its length is bounded by
 /// <see cref="MaximumDuration"/> and not by memory (issue #859). Each source goes into its own 16-bit
 /// track file; <see cref="EndSegment"/> aligns the tracks to the shared timeline after every pause,
-/// and <see cref="WriteWave"/> mixes them into the published WAV.
+/// and <see cref="WriteWave"/> puts them into the published WAV.
 /// </summary>
 /// <remarks>
 /// Appending and ending segments never touch the disk; <see cref="Flush"/> does. A failed write keeps
@@ -156,11 +156,13 @@ public sealed class RecorderSpool : IDisposable
         failure?.Throw();
     }
 
-    /// <summary>Writes the mixed recording as a 16 kHz mono 16-bit WAV after flushing every track.</summary>
+    /// <summary>Writes the recording as a 16 kHz 16-bit WAV after flushing every track.</summary>
     /// <param name="output">Where the WAV goes.</param>
     /// <param name="title">The name the user gave the recording. It is kept in the file with the sources.</param>
+    /// <param name="separate">Keeps two sources apart, the microphone on the left and the computer sound on the right.
+    /// Otherwise, and for a single source, the file is mono.</param>
     /// <exception cref="InvalidOperationException">No audio was captured.</exception>
-    public void WriteWave(Stream output, string? title = null)
+    public void WriteWave(Stream output, string? title = null, bool separate = false)
     {
         ArgumentNullException.ThrowIfNull(output);
         lock (_lock)
@@ -175,19 +177,20 @@ public sealed class RecorderSpool : IDisposable
 
             var info = new RecordingInfo(string.IsNullOrWhiteSpace(title) ? null : title.Trim(), microphone is { Length: > 0 },
                 _tracks[(int)RecorderTrack.System] is { Length: > 0 }).ToChunk();
+            var channels = separate && tracks.Length == 2 ? 2 : 1;
             var header = new byte[44];
             "RIFF"u8.CopyTo(header);
-            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), 36 + length * 2 + info.Length);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), 36 + length * 2 * channels + info.Length);
             "WAVEfmt "u8.CopyTo(header.AsSpan(8));
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(16), 16);
             BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(20), 1);
-            BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(22), 1);
+            BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(22), (short)channels);
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(24), SampleRate);
-            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(28), SampleRate * 2);
-            BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(32), 2);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(28), SampleRate * 2 * channels);
+            BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(32), (short)(2 * channels));
             BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(34), 16);
             "data"u8.CopyTo(header.AsSpan(36));
-            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(40), length * 2);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(40), length * 2 * channels);
             output.Write(header);
 
             var readers = new List<FileStream>(tracks.Length);
@@ -195,25 +198,27 @@ public sealed class RecorderSpool : IDisposable
             {
                 // Opened one by one inside the try, so a track that cannot be opened closes those opened before it.
                 foreach (var track in tracks) readers.Add(track.OpenRead());
-                var mixed = new int[BlockSamples];
+                var mixed = new int[BlockSamples * channels];
                 var block = new short[BlockSamples];
-                var bytes = new byte[BlockSamples * 2];
+                var bytes = new byte[BlockSamples * 2 * channels];
                 for (var offset = 0; offset < length; offset += BlockSamples)
                 {
                     var count = Math.Min(BlockSamples, length - offset);
-                    Array.Clear(mixed, 0, count);
+                    Array.Clear(mixed, 0, count * channels);
                     for (var index = 0; index < tracks.Length; index++)
                     {
                         var available = (int)Math.Clamp(tracks[index].Length - offset, 0, count);
                         if (available == 0) continue;
                         readers[index].ReadExactly(MemoryMarshal.AsBytes(block.AsSpan(0, available)));
                         var gain = ReferenceEquals(tracks[index], microphone) ? microphoneGain : 1f;
+                        // The tracks are in the order of the sources, the microphone first.
+                        var side = channels == 1 ? 0 : index;
                         for (var sample = 0; sample < available; sample++)
-                            mixed[sample] += gain == 1f ? block[sample] : (int)(block[sample] * gain);
+                            mixed[sample * channels + side] += gain == 1f ? block[sample] : (int)(block[sample] * gain);
                     }
-                    for (var sample = 0; sample < count; sample++)
+                    for (var sample = 0; sample < count * channels; sample++)
                         BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(sample * 2), (short)Math.Clamp(mixed[sample], -short.MaxValue, short.MaxValue));
-                    output.Write(bytes, 0, count * 2);
+                    output.Write(bytes, 0, count * 2 * channels);
                 }
                 output.Write(info);
                 output.Flush();

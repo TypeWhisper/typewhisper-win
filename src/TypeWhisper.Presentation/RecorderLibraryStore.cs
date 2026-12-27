@@ -12,7 +12,9 @@ public sealed record RecorderLibraryEntry(
 }
 
 /// <summary>Enumerates and removes individual WAV files only within an explicit recording directory.</summary>
-public sealed class RecorderLibraryStore(string directory)
+/// <param name="directory">The folder.</param>
+/// <param name="shared">Whether the folder belongs to the user and can hold other files, which are left alone.</param>
+public sealed class RecorderLibraryStore(string directory, bool shared = false)
 {
     private readonly string _directory = Path.GetFullPath(directory);
 
@@ -24,7 +26,13 @@ public sealed class RecorderLibraryStore(string directory)
         foreach (var path in Directory.EnumerateFiles(_directory))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase)) entries.Add(Read(path));
+            if (!string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase)) continue;
+            var ours = !shared || RecorderWavStore.IsRecordingName(path);
+            // A file that only exists online is not fetched to find out what it is.
+            if (!ours && IsOnline(path)) continue;
+            // A recording that was renamed still says that it is one.
+            var entry = Read(path);
+            if (ours || entry.Info is not null) entries.Add(entry);
         }
         return entries.OrderByDescending(entry => entry.CreatedAt).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }, cancellationToken);
@@ -36,6 +44,7 @@ public sealed class RecorderLibraryStore(string directory)
         try
         {
             ValidatePath(path);
+            if (IsOnline(path)) return new(path, info.Name, info.CreationTimeUtc, info.Length, null, null);
             var (duration, about) = Inspect(path);
             return new(path, info.Name, info.CreationTimeUtc, info.Length, duration, null) { Info = about };
         }
@@ -62,8 +71,9 @@ public sealed class RecorderLibraryStore(string directory)
         if (!string.Equals(Path.GetDirectoryName(fullPath), _directory, comparison) ||
             !string.Equals(Path.GetExtension(fullPath), ".wav", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException(Loc.T("Select a WAV file from the recording library."), nameof(path));
-        if ((File.GetAttributes(_directory) & FileAttributes.ReparsePoint) != 0 ||
-            (File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+        // The user may choose a folder that is a link. Files of OneDrive have the attribute without being links.
+        if (shared ? new FileInfo(fullPath).LinkTarget is not null
+            : ((File.GetAttributes(_directory) | File.GetAttributes(fullPath)) & FileAttributes.ReparsePoint) != 0)
             throw new IOException(Loc.T("Linked recording files and directories are not supported."));
     }
 
@@ -72,6 +82,14 @@ public sealed class RecorderLibraryStore(string directory)
     {
         ValidatePath(path);
         return Path.GetFullPath(path);
+    }
+
+    // Opening such a file downloads it, for example from OneDrive.
+    private static bool IsOnline(string path)
+    {
+        const int recallOnAccess = 0x400000;
+        try { return ((int)File.GetAttributes(path) & (recallOnAccess | (int)FileAttributes.Offline)) != 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static (TimeSpan Duration, RecordingInfo? Info) Inspect(string path)

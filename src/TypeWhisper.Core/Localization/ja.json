@@ -3707,5 +3707,22 @@
   "WAV, 16 kHz, mono": "WAV、16 kHz、モノラル",
   "What you hear, for example a call": "聞こえている音声（通話など）",
   "Without a choice they go to the subfolder “Transcripts”.": "選択しない場合は、サブフォルダー「Transcripts」に保存されます。",
-  "Your saved sound is under Recordings, “…”, Rescue interrupted dictations. This page stays open so that nothing you changed is lost.": "保存された音声は「録音」の「…」、「中断された音声入力を復旧」にあります。変更内容が失われないように、このページは開いたままにします。"
+  "Your saved sound is under Recordings, “…”, Rescue interrupted dictations. This page stays open so that nothing you changed is lost.": "保存された音声は「録音」の「…」、「中断された音声入力を復旧」にあります。変更内容が失われないように、このページは開いたままにします。",
+  "Change…": "変更…",
+  "Save recordings in": "録音の保存先",
+  "The folder of TypeWhisper": "TypeWhisper のフォルダー",
+  "WAV, 16 kHz, stereo": "WAV、16 kHz、ステレオ",
+  "Keep both sources apart": "2 つの音源を分けて保存",
+  "Microphone left, computer sound right": "左がマイク、右がコンピューターの音",
+  "“{0}” is not available. New recordings are saved in the folder of TypeWhisper until it is back.": "「{0}」は利用できません。再び使えるようになるまで、新しい録音は TypeWhisper のフォルダーに保存されます。",
+  "The last recording could not be saved in “{0}”. It is in the folder of TypeWhisper.": "最後の録音を「{0}」に保存できませんでした。TypeWhisper のフォルダーにあります。",
+  "In the data of the app": "アプリのデータ内",
+  "Not available": "利用できません",
+  "Another folder…": "別のフォルダー…",
+  "Earlier recordings stay where they are and remain in the list": "以前の録音はそのままの場所に残り、一覧にも表示されます",
+  "New recordings are saved in “{0}”.": "新しい録音は「{0}」に保存されます。",
+  "The folder could not be changed.": "フォルダーを変更できませんでした。",
+  "New recordings are saved in this folder. Choose another one to watch.": "このフォルダーには新しい録音が保存されます。監視には別のフォルダーを選んでください。",
+  "“{0}” is the watched folder. New recordings would be transcribed there a second time. Choose another folder.": "「{0}」は監視中のフォルダーです。新しい録音がもう一度文字起こしされてしまいます。別のフォルダーを選んでください。",
+  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "「{0}」には録音を保存できません。書き込めるフォルダーを選んでください。"
 }

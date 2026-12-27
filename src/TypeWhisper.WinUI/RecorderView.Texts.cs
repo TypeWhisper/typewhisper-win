@@ -28,8 +28,20 @@ public sealed partial class RecorderView
     internal async Task ResumeTextsAsync()
     {
         if (_texts is null) return;
-        try { await _texts.ResumeAsync(async () => (await _library.ReadAsync()).OrderBy(entry => entry.CreatedAt).Select(entry => entry.FilePath).ToArray()); }
+        try
+        {
+            await _texts.ResumeAsync(FindAsync());
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recording-text.resume-failed", ex); }
+
+        // What this PC has goes on at once. A folder that is slow to answer adds its recordings when it does.
+        async IAsyncEnumerable<IReadOnlyList<string>> FindAsync()
+        {
+            var library = await _folders!.ReadAsync();
+            yield return Paths(library);
+            if (library.Rest is not null) yield return Paths(await library.Rest);
+        }
+        static string[] Paths(RecorderLibrary library) => library.Entries.OrderBy(entry => entry.CreatedAt).Select(entry => entry.FilePath).ToArray();
     }
 
     // A recording was just stopped and saved.
@@ -76,8 +88,10 @@ public sealed partial class RecorderView
 
     private IEnumerable<string> LibraryPaths()
     {
-        var folder = WinUIProfile.DataPath("recordings");
-        return System.IO.Directory.Exists(folder) ? System.IO.Directory.EnumerateFiles(folder, "*.wav") : [];
+        // The one that was just saved is not in the list yet. Other folders are only read in the background.
+        var own = _folders!.Default;
+        var paths = _entries.Select(entry => entry.FilePath).Append(_recorder?.FilePath).OfType<string>();
+        return paths.Concat(System.IO.Directory.Exists(own) ? System.IO.Directory.EnumerateFiles(own, "*.wav") : []).Distinct(StringComparer.OrdinalIgnoreCase);
     }
 
     private async Task<bool?> AskAsync((string Id, string Name) service)
@@ -119,7 +133,7 @@ public sealed partial class RecorderView
     }
 
     // A recording that was just saved is not in the list yet, so its name comes from the file.
-    private string NameOf(string path) => ItemOf(_entries.FirstOrDefault(entry => Same(entry.FilePath, path)) ?? _library.Read(path)).Title;
+    private string NameOf(string path) => ItemOf(_entries.FirstOrDefault(entry => Same(entry.FilePath, path)) ?? _folders!.Read(path)).Title;
 
     // The floating bar, for whoever is on another page.
     private void ReportText(string path)

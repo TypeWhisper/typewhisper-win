@@ -27,9 +27,9 @@ public sealed class RecorderPreferencesStoreTests : IDisposable
         store.Changed += () => changed++;
         Assert.Null(store.Save(new() { MicrophoneEnabled = false, SystemAudioEnabled = true, OutputDeviceId = "capture:unavailable-device" }));
         var reloaded = new RecorderPreferencesStore(SettingsPath);
-        Assert.Equal(store.Current, reloaded.Current);
+        Assert.Equivalent(store.Current, reloaded.Current);
         Assert.Equal("capture:unavailable-device", reloaded.Current.OutputDeviceId);
-        Assert.Equal(new RecorderPreferences(), snapshot);
+        Assert.Equivalent(new RecorderPreferences(), snapshot);
         Assert.Equal(1, changed);
         Assert.Single(Directory.GetFiles(_directory));
     }

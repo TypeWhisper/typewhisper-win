@@ -3707,5 +3707,22 @@
   "WAV, 16 kHz, mono": "WAV，16 kHz，单声道",
   "What you hear, for example a call": "你听到的声音，例如通话",
   "Without a choice they go to the subfolder “Transcripts”.": "如不选择，则保存到子文件夹“Transcripts”。",
-  "Your saved sound is under Recordings, “…”, Rescue interrupted dictations. This page stays open so that nothing you changed is lost.": "保存的声音位于“录音”、“…”、“恢复中断的听写”。此页面会保持打开，以免丢失你的更改。"
+  "Your saved sound is under Recordings, “…”, Rescue interrupted dictations. This page stays open so that nothing you changed is lost.": "保存的声音位于“录音”、“…”、“恢复中断的听写”。此页面会保持打开，以免丢失你的更改。",
+  "Change…": "更改…",
+  "Save recordings in": "录音保存到",
+  "The folder of TypeWhisper": "TypeWhisper 的文件夹",
+  "WAV, 16 kHz, stereo": "WAV，16 kHz，立体声",
+  "Keep both sources apart": "将两个来源分开保存",
+  "Microphone left, computer sound right": "左声道为麦克风，右声道为电脑声音",
+  "“{0}” is not available. New recordings are saved in the folder of TypeWhisper until it is back.": "“{0}”不可用。在它恢复之前，新录音会保存在 TypeWhisper 的文件夹中。",
+  "The last recording could not be saved in “{0}”. It is in the folder of TypeWhisper.": "上一段录音无法保存到“{0}”，已保存在 TypeWhisper 的文件夹中。",
+  "In the data of the app": "在应用数据中",
+  "Not available": "不可用",
+  "Another folder…": "其他文件夹…",
+  "Earlier recordings stay where they are and remain in the list": "以前的录音保留在原处，并继续显示在列表中",
+  "New recordings are saved in “{0}”.": "新录音将保存到“{0}”。",
+  "The folder could not be changed.": "无法更改文件夹。",
+  "New recordings are saved in this folder. Choose another one to watch.": "新录音会保存在此文件夹中。请选择其他文件夹进行监视。",
+  "“{0}” is the watched folder. New recordings would be transcribed there a second time. Choose another folder.": "“{0}”是被监视的文件夹，新录音会在那里被再次转写。请选择其他文件夹。",
+  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "无法将录音保存到“{0}”。请选择可写入的文件夹。"
 }
