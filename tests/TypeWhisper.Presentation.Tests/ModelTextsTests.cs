@@ -85,6 +85,19 @@ public sealed class ModelTextsTests : IDisposable
     }
 
     [Fact]
+    public void ManyFilesOfAModelStandInOneRow()
+    {
+        (string Id, string Name)[] all = [("q4", "Cohere (Q4_K)"), ("q5", "Cohere (Q5_0)"), ("q8", "Cohere (Q8_0)"), ("2-q5", "Cohere 2 (Q5_K)"), ("2-q8", "Cohere 2 (Q8_0)")];
+        Assert.Equal(["Cohere", "Cohere", "Cohere", null, null], all.Select(model => ModelTexts.OneOf(model.Id, model.Name, all)));
+        ModelEntry File(string name, ModelState state = ModelState.Available) => Entry(name, ContentLocality.Local, state) with { OneOf = "Cohere" };
+        var q4 = File("q4"); var q5 = File("q5"); var alone = Entry("2-q5", ContentLocality.Local, ModelState.Available);
+        Assert.Equal([q4, q5], ModelTexts.Folded([q4, alone, q5]));
+        // One that is downloading, recommended or could not be downloaded stays visible, and a single one needs no other row.
+        Assert.Equal([q4, q5], ModelTexts.Folded([q4, q5, File("q8", ModelState.Downloading)]));
+        Assert.Empty(ModelTexts.Folded([q4, q5 with { Note = "No room" }, File("q8") with { Facts = q4.Facts with { Recommended = true } }]));
+    }
+
+    [Fact]
     public void ADownloadShowsOnlyAtItsOwnModel()
     {
         Assert.True(ModelTexts.Downloads("llm", "e4b-q8", "llm", "e4b-q8"));

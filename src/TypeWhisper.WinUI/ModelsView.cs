@@ -25,6 +25,9 @@ internal sealed partial class ModelsView : UserControl
     private readonly TextBlock _source = Look.Caption("");
     private readonly Dictionary<ModelPlace, Section> _sections = [];
     private readonly LinkRow _service, _more;
+    // Stands for the many files of the same model, until the user wants to see them.
+    private readonly LinkRow _files = new(Icon("more"), "") { Arrow = "chevron-down" };
+    private bool _unfolded;
     private readonly SpokenLanguageEditor _language;
     private readonly ScrollViewer _scroll;
     private string _query = "";
@@ -54,7 +57,8 @@ internal sealed partial class ModelsView : UserControl
         _service = Link("add", Loc.T("Add another service"));
         _more = Link("plugin", Loc.T("Find more models"));
         _more.State(Loc.T("Plugins bring services and models for this PC."));
-        _sections[ModelPlace.Cloud].Last = _service; _sections[ModelPlace.More].Last = _more;
+        _sections[ModelPlace.Cloud].Last = _service; _sections[ModelPlace.More].Last = _more; _sections[ModelPlace.More].Files = _files;
+        _files.Click += (_, _) => Unfold();
         _locked.Margin = new Thickness(0, 10, 0, 0); _locked.Visibility = Visibility.Collapsed;
         _answer.Margin = new Thickness(0, 10, 0, 0); _answer.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(_answer, AutomationLiveSetting.Polite);
@@ -78,17 +82,19 @@ internal sealed partial class ModelsView : UserControl
 
         LinkRow Link(string icon, string title)
         {
-            var row = new LinkRow(new IconTile(new TypeWhisperGlyph { Kind = icon, Width = 16, Height = 16, Foreground = Look.Brush("TextBrush") }, IconSize) { Background = Look.Brush("InkBrush") }, title);
+            var row = new LinkRow(Icon(icon), title);
             row.Click += (_, _) => PageRequested?.Invoke(SettingsWindow.DiscoverCategory);
             return row;
         }
     }
 
+    private static IconTile Icon(string icon) => new(new TypeWhisperGlyph { Kind = icon, Width = 16, Height = 16, Foreground = Look.Brush("TextBrush") }, IconSize) { Background = Look.Brush("InkBrush") };
+
     /// <summary>Starts at the top with all models. Called whenever the page is opened.</summary>
     /// <param name="writes">Whether to show the models that write for the workflows.</param>
     internal void Present(bool writes)
     {
-        _query = "";
+        _query = ""; _unfolded = false;
         // What ended while nobody looked at the page is still news.
         if (_unseen) _unseen = false; else { _notes.Clear(); _told = null; }
         if (_writes != writes) { _writes = writes; _used = null; }
@@ -146,7 +152,11 @@ internal sealed partial class ModelsView : UserControl
         foreach (var (place, section) in _sections)
         {
             section.Head(ModelTexts.Heading(place), ModelTexts.About(place, !_writes));
-            section.Show([.. ModelTexts.Ordered(found[place], ErrorsOf)]);
+            var folded = place == ModelPlace.More && !_unfolded && _query.Length == 0 ? ModelTexts.Folded(found[place]) : [];
+            section.Files?.Title = string.Join(", ", folded.Select(entry => entry.OneOf).Distinct());
+            section.Files?.State(Loc.T("{0} files of different sizes", folded.Count));
+            section.Files?.Visibility = folded.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            section.Show([.. ModelTexts.Ordered(found[place].Except(folded), ErrorsOf)]);
             // Without anything in it, a place only says how to get something there.
             section.Last?.Visibility = _query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             section.Visibility = section.Count > 0 || section.Last is not null && _query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -160,6 +170,15 @@ internal sealed partial class ModelsView : UserControl
         _source.Text = _tested is null ? "" : ModelAccuracy.Source(_tested);
         _source.Visibility = _tested is null || nothing ? Visibility.Collapsed : Visibility.Visible;
         ShowRemarks();
+    }
+
+    private void Unfold()
+    {
+        var known = Rows.ToHashSet();
+        var state = _files.FocusState;
+        _unfolded = true;
+        Refresh();
+        Rows.FirstOrDefault(row => !known.Contains(row))?.First.Focus(state);
     }
 
     // Another model needs a moment until it is ready. So long the one before stays on top instead of jumping into the list.
@@ -220,6 +239,8 @@ internal sealed partial class ModelsView : UserControl
     // Rows -----------------------------------------------------------------------------------
 
     private const double IconSize = 36;
+
+    private static Border Line() => new() { Height = 1, Background = Look.Brush("HairlineBrush"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(IconSize + 14, 0, 8, 0) };
 
     /// <summary>The logo of a plugin, or the place where its model works if it has none.</summary>
     private static Border Logo(string pluginId, double size) => new()
@@ -341,6 +362,7 @@ internal sealed partial class ModelsView : UserControl
         private readonly StackPanel _list = new(), _card = new();
         private readonly TextBlock _title = Look.Text("", 16), _about = Look.Text("", 13, "MutedBrush");
         private readonly List<Row> _rows = [];
+        private readonly Border _line = Line();
 
         internal Section(ModelsView view)
         {
@@ -362,6 +384,9 @@ internal sealed partial class ModelsView : UserControl
         /// <summary>A row under the models that leads to more of them.</summary>
         internal LinkRow? Last { get; set { field = value; if (value is not null) _card.Children.Add(value); } }
 
+        /// <summary>A row that stands for models not shown.</summary>
+        internal LinkRow? Files { get; set { field = value; if (value is not null) { _card.Children.Insert(1, value); _card.Children.Insert(2, _line); } } }
+
         internal void Head(string title, string about)
         {
             _title.Text = title; _about.Text = about;
@@ -372,7 +397,8 @@ internal sealed partial class ModelsView : UserControl
         {
             var keys = entries.Select(entry => entry.Key).ToArray();
             if (!_rows.Select(row => row.Entry.Key).SequenceEqual(keys)) Rearrange(entries, keys);
-            for (var index = 0; index < entries.Count; index++) { _rows[index].Show(entries[index]); _rows[index].Divided = index + 1 < entries.Count || Last?.Visibility == Visibility.Visible; }
+            for (var index = 0; index < entries.Count; index++) { _rows[index].Show(entries[index]); _rows[index].Divided = index + 1 < entries.Count || Last?.Visibility == Visibility.Visible || Files?.Visibility == Visibility.Visible; }
+            _line.Visibility = Files?.Visibility == Visibility.Visible && Last?.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // The rows that stay are not taken out: Windows would move the focus to the next button behind them. The models
@@ -408,7 +434,7 @@ internal sealed partial class ModelsView : UserControl
         private readonly Errors _errors = new();
         private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
         private readonly HandCursorButton _action, _menu;
-        private readonly Border _line = new() { Height = 1, Background = Look.Brush("HairlineBrush"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(IconSize + 14, 0, 8, 0) };
+        private readonly Border _line = Line();
 
         internal ModelEntry Entry { get; private set; }
         internal Control First => _action.Visibility == Visibility.Visible && _action.IsEnabled ? _action : _menu;

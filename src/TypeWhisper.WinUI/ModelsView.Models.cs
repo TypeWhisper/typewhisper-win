@@ -95,7 +95,7 @@ internal sealed partial class ModelsView
             new(true, locality, model.LanguageCount, model.SizeDescription, model.IsRecommended && Speaks(model)) { Language = ModelTexts.OnlyLanguage(model.LanguageCount, model.LanguageCodes) },
             refusal is not null ? ModelState.Refused : state ?? (_working is { } work && work.Key == key ? work.State
                 : !provider.Enabled || !downloaded && requires ? ModelState.NeedsSetup : downloaded ? ModelState.Ready : ModelState.Available))
-        { Progress = progress, Note = refusal ?? _notes.GetValueOrDefault(key), SmallerModelId = SpeechModels.SmallerOf(_session, provider, model.Id, model.DisplayName) };
+        { Progress = progress, Note = refusal ?? _notes.GetValueOrDefault(key), SmallerModelId = SpeechModels.SmallerOf(_session, provider, model.Id, model.DisplayName), OneOf = SpeechModels.OneOf(_session, provider, model.Id, model.DisplayName) };
     }
 
     // A plugin for one language recommends its model to everybody, which only helps those who speak it.

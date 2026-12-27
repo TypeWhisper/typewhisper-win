@@ -31,6 +31,8 @@ internal sealed record ModelEntry(string Key, string ProviderId, string PluginId
     internal string? UsedModelId { get; init; }
     /// <summary>The model that this one is the large file of.</summary>
     internal string? SmallerModelId { get; init; }
+    /// <summary>The name of the model that this is one of many files of.</summary>
+    internal string? OneOf { get; init; }
 
     internal string Detail => ModelTexts.Detail(Facts);
 
@@ -70,6 +72,16 @@ internal static partial class ModelTexts
     /// <summary>The model that this one is the large file of, or null.</summary>
     internal static string? SmallerOf(string id, string name, IEnumerable<(string Id, string Name)> all) =>
         Same(id, Name(name, true), true, all) is [var other] && Bits(name) > Bits(other.Name) ? other.Id : null;
+
+    /// <summary>The name of the model when there are more than two files of it, or null.</summary>
+    internal static string? OneOf(string id, string name, IEnumerable<(string Id, string Name)> all) => Name(name, true) is var shown && Same(id, shown, true, all).Length > 1 ? shown : null;
+
+    /// <summary>
+    /// The files that one row stands for until the user wants to see them: those of a model with more than two of them.
+    /// One that is recommended, is being downloaded or has something to say stays on the page.
+    /// </summary>
+    internal static IReadOnlyList<ModelEntry> Folded(IEnumerable<ModelEntry> entries) =>
+        [.. entries.Where(entry => entry is { OneOf: not null, State: ModelState.Available, Note: null, Facts.Recommended: false }).GroupBy(entry => (entry.ProviderId, entry.OneOf)).Where(files => files.Count() > 1).SelectMany(files => files)];
 
     private static (string Id, string Name)[] Same(string id, string shown, bool local, IEnumerable<(string Id, string Name)> all) =>
         [.. all.Where(other => other.Id != id && Name(other.Name, local) == shown).DistinctBy(other => other.Id)];

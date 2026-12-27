@@ -3565,6 +3565,7 @@
   "{0} to {1} errors in 100 words": "每 100 个词 {0} 至 {1} 处错误",
   "{0}, {1}, {2} and more": "{0}、{1}、{2} 等",
   "{0}, large file": "{0}（大文件）",
+  "{0} files of different sizes": "{0} 个不同大小的文件",
   "Add another service": "添加其他服务",
   "Choose another model…": "选择其他模型…",
   "Errors: measured by TypeWhisper with the same {0} English recordings for every model. Fewer is better.": "错误数：TypeWhisper 用相同的 {0} 段英语录音测试了每个模型。越少越好。",

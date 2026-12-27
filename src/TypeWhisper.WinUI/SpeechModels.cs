@@ -24,6 +24,10 @@ internal static class SpeechModels
     internal static string? SmallerOf(LocalDictationSession session, DictationProviderOption provider, string id, string name) =>
         LocalityOf(provider, Registered(session, provider)) == ContentLocality.Local ? ModelTexts.SmallerOf(id, name, All(session, provider)) : null;
 
+    /// <summary>The name of the model on this PC that there are more than two files of, or null.</summary>
+    internal static string? OneOf(LocalDictationSession session, DictationProviderOption provider, string id, string name) =>
+        LocalityOf(provider, Registered(session, provider)) == ContentLocality.Local ? ModelTexts.OneOf(id, name, All(session, provider)) : null;
+
     private static IEnumerable<(string Id, string Name)> All(LocalDictationSession session, DictationProviderOption provider) => provider.Models.Select(model => (model.Id, model.Name))
         .Concat(provider.Id == "local" ? session.Models.Models.Select(item => (item.Model.Id, item.Model.DisplayName)) : Registered(session, provider)?.ModelStates.Select(model => (model.ModelId, model.DisplayName)) ?? []);
 

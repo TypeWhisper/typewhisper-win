@@ -3565,6 +3565,7 @@
   "{0} to {1} errors in 100 words": "100語中{0}～{1}語の誤り",
   "{0}, {1}, {2} and more": "{0}、{1}、{2} など",
   "{0}, large file": "{0}（大きいファイル）",
+  "{0} files of different sizes": "サイズの異なる {0} 個のファイル",
   "Add another service": "別のサービスを追加",
   "Choose another model…": "別のモデルを選ぶ…",
   "Errors: measured by TypeWhisper with the same {0} English recordings for every model. Fewer is better.": "誤り：TypeWhisperがすべてのモデルを同じ{0}件の英語の録音で測定しました。少ないほど良い結果です。",

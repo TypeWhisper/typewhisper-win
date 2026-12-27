@@ -3565,6 +3565,7 @@
   "{0} to {1} errors in 100 words": "Ошибок на 100 слов: от {0} до {1}",
   "{0}, {1}, {2} and more": "{0}, {1}, {2} и другие",
   "{0}, large file": "{0}, большой файл",
+  "{0} files of different sizes": "Файлы разных размеров: {0}",
   "Add another service": "Добавить другой сервис",
   "Choose another model…": "Выбрать другую модель…",
   "Errors: measured by TypeWhisper with the same {0} English recordings for every model. Fewer is better.": "Ошибки: TypeWhisper проверил каждую модель на одних и тех же записях на английском языке ({0}). Чем меньше, тем лучше.",
