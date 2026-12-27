@@ -91,7 +91,13 @@ public static partial class HistoryFolderSync
         /// back here, the deletion waits for its date like any other.
         /// </summary>
         private bool IsCarriedOut(HistorySyncOperation operation) =>
-            IsKnownDeletion(operation) && !ChangeDate.IsFarAhead(operation.UpdatedAt, _now) && !_present.Value.Contains(RecordUuid(operation.ItemId)!.Value);
+            (IsKnownDeletion(operation) || IsSentEarlier(operation)) && !ChangeDate.IsFarAhead(operation.UpdatedAt, _now)
+            && !_present.Value.Contains(RecordUuid(operation.ItemId)!.Value);
+
+        // In a folder this PC returns to, its own earlier files come from another device id. This one is not sent again.
+        private bool IsSentEarlier(HistorySyncOperation file) => file.Kind == "delete"
+            && _state.ExplicitDeletions.TryGetValue(RecordUuid(file.ItemId)!.Value.ToString(), out var deletedAt)
+            && CloudFolderSyncTime.Round(Utc(deletedAt)) == file.UpdatedAt;
 
         private bool IsKnownDeletion(HistorySyncOperation file) =>
             file.Kind == "delete" && (file.DeviceId == _ownDeviceId || _state.AppliedOperationIds.Contains(file.OperationId));

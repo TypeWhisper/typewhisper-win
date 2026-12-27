@@ -95,6 +95,30 @@ public sealed class CloudFolderChangeTests : SyncFolderTestBase
         Assert.Equal(kept, Assert.Single(one.History.Records).Id);
     }
 
+    // The deletion was made while the clock was ten minutes ahead. In a folder this PC returns to, its own earlier file
+    // comes from another device id and is not sent again, but still counts at once.
+    [Fact]
+    public async Task AnOwnDeletionDatedAheadCountsAtOnceInAFolderThisPcReturnsTo()
+    {
+        var (one, two) = (await StartAsync("one", A), await StartAsync("two", A));
+        var id = one.Dictate("shared", 1);
+        await PassAsync(one, two);
+        one.Delete(id);
+        one.Entries.Change(state => state.ExplicitDeletions[id] = DateTime.UtcNow.AddMinutes(10));
+        await one.PassAsync();
+        await one.ChooseAsync(B);
+        await one.PassAsync();
+        two.Edit(id, "edited", DateTime.UtcNow);
+        await two.PassAsync();
+
+        await one.ChooseAsync(A);
+        for (var pass = 0; pass < 2; pass++)
+        {
+            await one.PassAsync();
+            Assert.Equal("", one.Texts);
+        }
+    }
+
     [Fact]
     public async Task ADeletionMadeOnAnotherDeviceStaysInItsFolder()
     {
