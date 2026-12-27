@@ -30,6 +30,7 @@ internal sealed partial class LocalDictationSession
     private async Task CaptureWorkflowAtStartAsync()
     {
         _targetHostAtStart = null;
+        _workflowChoice.End();
         try
         {
             var workflows = new ManualWorkflowStore(WinUIProfile.DataPath("workflows.json")).Read();
@@ -62,6 +63,7 @@ internal sealed partial class LocalDictationSession
     // Called once the recording is set up, when its task, language, model and field are settled.
     private void OfferWorkflows()
     {
+        _workflowChoice.End();
         if (_setupOutputAtStart is not null) return;
         try
         {
@@ -72,7 +74,8 @@ internal sealed partial class LocalDictationSession
                 Language = _languageAtStart, HasLanguageHints = _hintsAtStart.Count > 0,
                 InheritsLanguage = _languageAtStart == inherited.Language && _hintsAtStart.SequenceEqual(inherited.Hints),
                 Model = _providerId + ":" + ActiveModelId, ModelFromWorkflow = _workflowModelOverride is not null,
-                WithoutField = TargetAppAtStart is not null && _outputAtStart.LockPasteToFocusedField
+                // The start page of TypeWhisper takes the text without a field.
+                WithoutField = TargetAppAtStart is not null && !StaysInTypeWhisper && _outputAtStart.LockPasteToFocusedField
             }, CanRunWorkflow);
             Changed?.Invoke();
         }
