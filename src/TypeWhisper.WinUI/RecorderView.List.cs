@@ -383,6 +383,8 @@ public sealed partial class RecorderView
     private void Transcribe(RecordingItem item)
     {
         if (_libraryClosing || !_libraryMutation.IsCompleted) return;
+        // A text that only has to be saved no longer needs its file.
+        if (item.Watched is { Result: not null } saved) { _ = RetryWatchedAsync(saved); return; }
         if (!System.IO.File.Exists(item.Path))
         {
             Notify(item.IsRecording ? Loc.T("The recording no longer exists.") : Loc.T("The selected media file no longer exists."));
