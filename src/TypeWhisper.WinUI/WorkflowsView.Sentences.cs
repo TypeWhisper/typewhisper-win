@@ -231,7 +231,7 @@ public sealed partial class WorkflowsView
     private void EditOccasion(WorkflowDraft workflow, SettingsRow row, Control field)
     {
         Edit(workflow);
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (_page != Page.Configuration) return;
             field.Focus(FocusState.Programmatic);
@@ -279,7 +279,7 @@ public sealed partial class WorkflowsView
             Edit(workflow);
             if (_page != Page.Configuration) return;
             ConfigTemplate.Choose(nameof(WorkflowTemplate.Custom));
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { ConfigInstruction.Focus(FocusState.Programmatic); Reveal(ConfigInstructionSection); });
+            DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { ConfigInstruction.Focus(FocusState.Programmatic); Reveal(ConfigInstructionSection); });
         }));
 
         static string LanguageName(string english) => SpokenLanguageEditor.LanguageName(System.Globalization.CultureInfo.GetCultures(System.Globalization.CultureTypes.NeutralCultures)
@@ -369,7 +369,7 @@ public sealed partial class WorkflowsView
         FilteredWorkflows[index] = updated;
         if (selected) WorkflowList.SelectedItem = updated;
         ShowFallback();
-        DispatcherQueue.TryEnqueue(() => { if (WorkflowList.ContainerFromItem(updated) is ListViewItem row) focused(row)?.Focus(FocusState.Programmatic); });
+        DispatcherQueue.Enqueue(() => { if (WorkflowList.ContainerFromItem(updated) is ListViewItem row) focused(row)?.Focus(FocusState.Programmatic); });
     }
 
     private WorkflowDraft Store(WorkflowDraft before, WorkflowDraft updated)

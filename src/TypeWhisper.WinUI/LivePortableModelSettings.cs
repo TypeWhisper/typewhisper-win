@@ -114,7 +114,7 @@ internal sealed class LivePortableModelSettings : UserControl
     private void QueueUpdate()
     {
         if (Interlocked.Exchange(ref _queued, 1) != 0) return;
-        if (!DispatcherQueue.TryEnqueue(async () =>
+        if (!DispatcherQueue.Enqueue(async () =>
         {
             Interlocked.Exchange(ref _queued, 0);
             if (!IsLoaded) return;

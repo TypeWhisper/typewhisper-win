@@ -152,7 +152,7 @@ public sealed partial class SettingsWindow
     internal void ShowStartUnlessAsked()
     {
         if (_currentCategory.Length > 0) return;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () =>
         {
             if (_currentCategory.Length == 0 && SetupHost.Child is null && !_allowClose) ShowCategory(SettingsPlaces.Start);
         });

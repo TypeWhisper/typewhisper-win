@@ -68,7 +68,7 @@ public sealed partial class MainWindow : Window
                     // A start from the small window, the title bar, setup or a workflow shortcut has no dictation
                     // shortcut that installed the hooks. Esc and Enter must work before the microphone opens.
                     UpdateDictationHooks();
-                    return DispatcherQueue.TryEnqueue(() => action());
+                    return DispatcherQueue.Enqueue(() => action());
                 },
                 reportError: error => AppDiagnostics.Write("dictation.input.failed", error),
                 reportDropped: reason => AppDiagnostics.Write("dictation.start-dropped reason=" + reason),
@@ -76,7 +76,7 @@ public sealed partial class MainWindow : Window
             _observeInputMode = () =>
             {
                 if (DispatcherQueue.HasThreadAccess) _dictationInput.ObserveMode();
-                else DispatcherQueue.TryEnqueue(() => _dictationInput.ObserveMode());
+                else DispatcherQueue.Enqueue(() => _dictationInput.ObserveMode());
             };
             _dictation.Changed += _observeInputMode;
             _dictationHotkey = new DictationHotkeyRegistration(this, DispatchRecordingShortcut, () => _dictationInput.IsRecordingOrStarting, () => _dictation.RecordingModePreferences.Current,
@@ -107,7 +107,7 @@ public sealed partial class MainWindow : Window
             _settingsValues["CancelProcessingHotkeys"] = _shortcutProblems.Shown("CancelProcessingHotkeys", _cancelProcessingShortcut?.Value ?? "");
             // Policy that appears or changes while running is applied without a restart: license key, updates, startup.
             // Registered before the fallible startup below so a failed dictation start does not leave changes unhandled.
-            WinUIManagedPolicy.Changed += _ => DispatcherQueue.TryEnqueue(ApplyManagedPolicyChange);
+            WinUIManagedPolicy.Changed += _ => DispatcherQueue.Enqueue(ApplyManagedPolicyChange);
             _ = ApplyStartupPolicyAsync();
             // A dictation can start while the model loads below, so Esc and Enter must already be handled then.
             InitializeEscapeCancel();
@@ -178,7 +178,7 @@ public sealed partial class MainWindow : Window
     private Task YieldToQueuedWorkAsync()
     {
         var resumed = new TaskCompletionSource();
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => resumed.TrySetResult())) resumed.TrySetResult();
+        if (!DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => resumed.TrySetResult())) resumed.TrySetResult();
         return resumed.Task;
     }
 
@@ -464,23 +464,23 @@ public sealed partial class MainWindow : Window
         InitializeNavigationStatus();
         _dictation.ReviewRequested += ShowOutputReview;
         InitializeNoTargetHint();
-        _dictation.OutputWarning += message => DispatcherQueue.TryEnqueue(() =>
+        _dictation.OutputWarning += message => DispatcherQueue.Enqueue(() =>
         {
             if (!_closing) ShowNotice(new AppNotice(message, Loc.T("Dictation delivered with a warning")));
         });
-        _dictation.EngineNotice += message => DispatcherQueue.TryEnqueue(() =>
+        _dictation.EngineNotice += message => DispatcherQueue.Enqueue(() =>
         {
             if (!_closing) ShowNotice(new AppNotice(message, Loc.T("Speech engine")));
         });
-        _dictation.OutputCompleted += id => DispatcherQueue.TryEnqueue(() => _ = HideCompletedOverlayAsync(id));
-        _historyService.RecordsChanged += () => DispatcherQueue.TryEnqueue(async () =>
+        _dictation.OutputCompleted += id => DispatcherQueue.Enqueue(() => _ = HideCompletedOverlayAsync(id));
+        _historyService.RecordsChanged += () => DispatcherQueue.Enqueue(async () =>
         {
             _flyout?.RefreshRecords();
             if (_settingsWindow?.ShowsStart == true) CountForStart();
             await RefreshSettingsPagesAsync();
         });
         PluginsView.ConfigureRuntime(_dictation);
-        _dictation.Changed += () => DispatcherQueue.TryEnqueue(UpdateLiveDictation);
+        _dictation.Changed += () => DispatcherQueue.Enqueue(UpdateLiveDictation);
         RecorderView.Connect(_dictation);
         _httpApi.RecorderRequest = RecorderView.HandleApiAsync;
         _httpApi.ImportSettings = (store, preview) => RestoreApiProfile?.Invoke(store, preview) ?? Task.CompletedTask;

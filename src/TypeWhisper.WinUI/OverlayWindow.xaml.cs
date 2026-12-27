@@ -72,7 +72,7 @@ public sealed partial class OverlayWindow : Window
                 // slipped to the next period, and at 16.7 ms every one.
                 _frameTimer.Interval = TimeSpan.FromMilliseconds(10);
                 _frameTimer.IsRepeating = true;
-                _frameTimer.Tick += (_, _) => OnFrame();
+                _frameTimer.OnTick(() => OnFrame());
             }
             if (!_frameTimer.IsRunning)
             {
@@ -93,7 +93,7 @@ public sealed partial class OverlayWindow : Window
     {
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(500);
-        timer.Tick += (_, _) => FollowDisplay();
+        timer.OnTick(() => FollowDisplay());
         return timer;
     }
 
@@ -206,7 +206,7 @@ public sealed partial class OverlayWindow : Window
         OverlayRoot.Loaded += (_, _) =>
         {
             NativeWindowAppearance.RemoveOverlayFrame(this);
-            DispatcherQueue.TryEnqueue(
+            DispatcherQueue.Enqueue(
                 Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () => NativeWindowAppearance.RemoveOverlayFrame(this));
             _isLoaded = true;
@@ -235,7 +235,7 @@ public sealed partial class OverlayWindow : Window
         ConfigureNativeWindow();
         AppWindow.Show(activateWindow: false);
         NativeWindowAppearance.RemoveOverlayFrame(this);
-        DispatcherQueue.TryEnqueue(
+        DispatcherQueue.Enqueue(
             Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
             () => NativeWindowAppearance.RemoveOverlayFrame(this));
         if (starting && _isLoaded)

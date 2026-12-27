@@ -103,7 +103,7 @@ internal sealed class WhatsNewWindow : Window
             _active = e.WindowActivationState != WindowActivationState.Deactivated;
             if (!_active) return;
             NativeWindowAppearance.RemoveSystemBorder(this);
-            DispatcherQueue.TryEnqueue(FocusDone);
+            DispatcherQueue.Enqueue(FocusDone);
         });
     }
 

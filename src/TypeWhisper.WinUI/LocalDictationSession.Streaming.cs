@@ -27,13 +27,13 @@ internal sealed partial class LocalDictationSession
         var languages = _languageAtStart != "auto" ? [_languageAtStart] : _hintsAtStart;
         StreamingDictation? stream = null;
         stream = new StreamingDictation((use, ct) => PluginRuntime.UseTranscriptionAsync(selection, use, ct),
-            languages, text => _fileDispatcher.TryEnqueue(() =>
+            languages, text => _fileDispatcher.Enqueue(() =>
             {
                 if (_disposed || !ReferenceEquals(_cloudStream, stream) || !_audio.IsRecording) return;
                 _hasConfirmedPreviewText |= !string.IsNullOrWhiteSpace(text);
                 LivePreviewText = text;
                 LivePreviewChanged?.Invoke();
-            }), () => _fileDispatcher.TryEnqueue(() =>
+            }), () => _fileDispatcher.Enqueue(() =>
             {
                 if (_disposed || !ReferenceEquals(_cloudStream, stream) || !_audio.IsRecording) return;
                 LivePreviewText = Loc.T("Live connection interrupted. The full recording will be transcribed after stopping.");

@@ -30,7 +30,7 @@ public sealed partial class MainWindow
                     ["Workflows"] = StartPageCounts.Workflows(workflows.Count, workflows.Count(workflow => workflow.IsEnabled)),
                     ["Dictionary"] = StartPageCounts.Words(new Lexicon(DictationDictionarySnapshot.StoragePath, DictationSnippetSnapshot.StoragePath).Entries.Count)
                 };
-                DispatcherQueue.TryEnqueue(() => { if (generation == _startCounts && !_closing) _settingsWindow?.ShowCounts(counts); });
+                DispatcherQueue.Enqueue(() => { if (generation == _startCounts && !_closing) _settingsWindow?.ShowCounts(counts); });
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("start.counts.failed", ex); }
         });

@@ -76,7 +76,7 @@ public sealed partial class HistoryView
         width.SizeChanged += (_, e) => body.Width = Math.Min(e.NewSize.Width, body.MaxWidth);
         _detailHost.Child = new ScrollViewer { Content = width, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
 
-        void FocusTabs() => DispatcherQueue.TryEnqueue(() =>
+        void FocusTabs() => DispatcherQueue.Enqueue(() =>
         {
             if (_detailHost.Child is ScrollViewer { Content: Grid { Children: [StackPanel panel] } }) panel.Children.OfType<TabBar>().FirstOrDefault()?.SelectedControl.Focus(FocusState.Programmatic);
         });

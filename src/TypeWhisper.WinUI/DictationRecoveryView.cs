@@ -55,13 +55,13 @@ internal sealed class DictationRecoveryView : UserControl
         _controller.Changed -= Changed;
     }
 
-    private void Changed() => DispatcherQueue.TryEnqueue(QueueRender);
+    private void Changed() => DispatcherQueue.Enqueue(QueueRender);
 
     private void QueueRender()
     {
         if (_closing || !IsLoaded || _renderQueued) return;
         _renderQueued = true;
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             _renderQueued = false;
             if (!_closing && IsLoaded && _dialog is null) Render();

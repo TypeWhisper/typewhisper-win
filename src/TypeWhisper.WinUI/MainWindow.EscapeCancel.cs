@@ -25,14 +25,14 @@ public sealed partial class MainWindow
     private void InitializeEscapeCancel()
     {
         if (_closing || _profileRestoreClosing) return;
-        _dictationKeyHook = new(() => EscapeCancelTarget is not null, () => DispatcherQueue.TryEnqueue(HandleEscapeCancel),
+        _dictationKeyHook = new(() => EscapeCancelTarget is not null, () => DispatcherQueue.Enqueue(HandleEscapeCancel),
             EnterSubmitAvailable, SubmitDictationWithEnter, HeldByDictationShortcut,
             () => AppDiagnostics.Write("shortcut.enter-passed decision=modifiers"));
         _escapeWarningTimer = OneShotTimer(EscapeCancelConfirmation.WindowMilliseconds + 50, ObserveEscapeCancelTarget);
         _cancelledBannerTimer = OneShotTimer(EscapeCancelConfirmation.BannerMilliseconds, () => _dictation.Cancelled = false);
         _heldKeyTimer = OneShotTimer(250, RemoveDictationHooks);
         // The dictation can also start and end without a shortcut, e.g. through the API or the tray.
-        _dictation.Changed += () => DispatcherQueue.TryEnqueue(() => { ObserveEscapeCancelTarget(); UpdateDictationHooks(); });
+        _dictation.Changed += () => DispatcherQueue.Enqueue(() => { ObserveEscapeCancelTarget(); UpdateDictationHooks(); });
         UpdateDictationHooks();
     }
 
@@ -45,7 +45,7 @@ public sealed partial class MainWindow
         if (!DictationRunning)
         {
             // This can run inside a hook callback, so a hook is never removed right here.
-            if (_dictationHooks) DispatcherQueue.TryEnqueue(RemoveDictationHooks);
+            if (_dictationHooks) DispatcherQueue.Enqueue(RemoveDictationHooks);
             return;
         }
         if (!_dictationHooks) AppDiagnostics.Write("shortcut.dictation-hooks.installed");
@@ -112,7 +112,7 @@ public sealed partial class MainWindow
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(milliseconds);
         timer.IsRepeating = false;
-        timer.Tick += (_, _) => tick();
+        timer.OnTick(() => tick());
         return timer;
     }
 

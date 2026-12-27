@@ -61,6 +61,7 @@ internal sealed partial class FlyoutWindow : Window
     // The room for the list. The list itself ends behind the last entry that fits as a whole.
     private readonly Grid _room = new();
     private double _rest;
+    private bool _settling;
     private IReadOnlyList<TranscriptionRecord> _records = [];
     private readonly List<FlyoutRow> _items = [];
     private int _selected = -1;
@@ -98,9 +99,9 @@ internal sealed partial class FlyoutWindow : Window
         body.Children.Add(_top); body.Children.Add(_rows);
         _scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false, VerticalAlignment = VerticalAlignment.Top };
         _room.Children.Add(_scroll);
-        _room.SizeChanged += (_, _) => Settle(_scroll.VerticalOffset, forward: false);
-        body.SizeChanged += (_, _) => Settle(_scroll.VerticalOffset, forward: false);
-        _scroll.ViewChanged += (_, args) => { if (!args.IsIntermediate) Settle(_scroll.VerticalOffset, _scroll.VerticalOffset > _rest); };
+        _room.SizeChanged += (_, _) => SettleSoon();
+        body.SizeChanged += (_, _) => SettleSoon();
+        _scroll.ViewChanged += (_, args) => { if (!args.IsIntermediate) SettleSoon(); };
         AutomationProperties.SetName(_rows, Loc.T("Recent dictations"));
 
         // The colors here are those of the contrast theme, so Windows need not put boxes behind the text.
@@ -126,7 +127,7 @@ internal sealed partial class FlyoutWindow : Window
         NativeWindowAppearance.MakeFloatingPanel(this);
         _latest = DispatcherQueue.CreateTimer();
         _latest.Interval = TimeSpan.FromMilliseconds(500); _latest.IsRepeating = false;
-        _latest.Tick += (_, _) => _reveal?.Invoke();
+        _latest.OnTick(() => _reveal?.Invoke());
     }
 
     private Border BuildSearch()
@@ -398,6 +399,19 @@ internal sealed partial class FlyoutWindow : Window
         return parts;
     }
 
+    // Windows reports sizes and scrolling during its layout. The list changing its own height and place in there could
+    // start the next round of the same layout without end, which ends the app. So it settles once after that.
+    private void SettleSoon()
+    {
+        if (_settling) return;
+        _settling = DispatcherQueue.Enqueue(() =>
+        {
+            _settling = false;
+            // Only the user scrolls past the place where the list rests.
+            if (IsOpen) Settle(_scroll.VerticalOffset, _scroll.VerticalOffset > _rest + 0.5);
+        });
+    }
+
     // Lets the list rest where no entry is cut off.
     private void Settle(double wanted, bool forward, bool animate = true)
     {
@@ -407,7 +421,8 @@ internal sealed partial class FlyoutWindow : Window
         if (Math.Abs(_scroll.Height - height) > 0.5 || double.IsNaN(_scroll.Height))
         {
             _scroll.Height = height;
-            if (!animate) _scroll.UpdateLayout();
+            // How far the list can scroll depends on its height.
+            _scroll.UpdateLayout();
         }
         if (Math.Abs(_scroll.VerticalOffset - offset) > 0.5) _scroll.ChangeView(null, offset, null, !animate || !Look.Motion);
     }

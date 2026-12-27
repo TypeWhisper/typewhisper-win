@@ -105,7 +105,7 @@ public sealed partial class TranscriptPreviewWindow : Window
         ApplyWindowBounds(1);
         AppWindow.Show(activateWindow: false);
         NativeWindowAppearance.RemoveOverlayFrame(this);
-        DispatcherQueue.TryEnqueue(
+        DispatcherQueue.Enqueue(
             Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
             () => NativeWindowAppearance.RemoveOverlayFrame(this));
     }

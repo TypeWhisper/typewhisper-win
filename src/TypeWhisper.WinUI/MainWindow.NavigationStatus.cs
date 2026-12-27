@@ -40,7 +40,7 @@ public sealed partial class MainWindow
     private void QueueNavigationStatus()
     {
         if (!ShowsStatus || Interlocked.Exchange(ref _navigationStatusQueued, 1) == 1) return;
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        if (!DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             _navigationStatusQueued = 0;
             ShowNavigationStatus();

@@ -119,7 +119,7 @@ public sealed partial class WorkflowsView : UserControl
         Filter("");
     }
 
-    private void RuntimeChanged() => DispatcherQueue.TryEnqueue(() =>
+    private void RuntimeChanged() => DispatcherQueue.Enqueue(() =>
     {
         if (_page != Page.Configuration) return;
         ConfigureActionTargets(ConfigActionTarget.SelectedId);
@@ -444,7 +444,7 @@ public sealed partial class WorkflowsView : UserControl
     private void RowToggle_Toggled(object sender, RoutedEventArgs e)
     {
         var toggle = (ToggleSwitch)sender;
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             if (toggle.Tag is WorkflowDraft workflow && workflow.IsEnabled != toggle.IsOn && _page == Page.List) SetEnabled(workflow, toggle.IsOn);
         });
@@ -557,7 +557,7 @@ public sealed partial class WorkflowsView : UserControl
         _creating = false;
         LoadConfiguration(activation);
         UpdateConfigurationState();
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (_page != Page.Configuration) return;
             ConfigShortcutHost.Children.OfType<ShortcutRecorder>().FirstOrDefault()?.StartEditing();
@@ -619,7 +619,7 @@ public sealed partial class WorkflowsView : UserControl
             () => [], value =>
             {
                 _shortcutDraft["WorkflowSelectedTextHotkeys"] = WorkflowShortcutCatalog.Canonical(value);
-                DispatcherQueue.TryEnqueue(UpdateConfigurationState);
+                DispatcherQueue.Enqueue(UpdateConfigurationState);
                 return null;
             }, problem: _ => Shortcuts?.ProblemOf(_opened?.Id ?? "", DraftHotkeys)));
         ConfigWebsiteDomains.Text = _opened.WebsiteDomains;
