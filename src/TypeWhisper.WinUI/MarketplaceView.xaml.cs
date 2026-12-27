@@ -109,7 +109,12 @@ public sealed partial class MarketplaceView : UserControl
     /// <summary>Shows the list for the search text, or brings an open detail page up to date after it was hidden.</summary>
     internal void Present(string query)
     {
-        if (!IsDetail) Filter(query);
+        if (!IsDetail)
+        {
+            Filter(query);
+            // The page was loaded while automatic checks were off, and they are on by now.
+            if (IsLoaded && _seen is null && !_fetchFailed) _ = RefreshCatalogAsync(automatic: true);
+        }
         else if (_pageRefresh.OnShown()) UpdateDetail();
     }
 
@@ -173,7 +178,8 @@ public sealed partial class MarketplaceView : UserControl
             : _seen is not null ? (Loc.T("No plugins published yet"), Loc.T("The catalog is ready. Plugins will appear here when they are published."), Loc.T("Retry"))
             : updates is { AutomaticChecksOff: true } ? (Loc.T("Plugins not loaded yet"),
                 WinUIManagedPolicy.AutomaticOnlineChecksRefusal + " " + Loc.T("You can load the list of plugins yourself."), Loc.T("Load plugins"))
-            : (Loc.T("No matching plugins"), "", (string?)Loc.T("Retry"));
+            // The organization has just allowed online checks again. The list loads when the page is opened next.
+            : (Loc.T("Plugins not loaded yet"), "", (string?)Loc.T("Load plugins"));
         EmptyTitle.Text = CatalogNoticeTitle.Text = title;
         EmptyDescription.Text = CatalogNoticeDescription.Text = description;
         CatalogNoticeDescription.Visibility = description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;

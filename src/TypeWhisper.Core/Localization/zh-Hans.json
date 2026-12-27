@@ -3538,7 +3538,7 @@
   "Choose another": "选择其他",
   "Used by other apps: {0}.": "已被其他应用占用：{0}。",
   "Automatic online checks are turned off by your organization.": "你的组织已关闭自动联网检查。",
-  "You can check for plugin updates yourself under Account & about.": "你可以在“账户与关于”中自行检查插件更新。",
+  "You can check for plugin updates yourself under Account and updates.": "你可以在“账户与更新”中自行检查插件更新。",
   "Plugins not loaded yet": "尚未加载插件",
   "You can load the list of plugins yourself.": "你可以自行加载插件列表。",
   "Load plugins": "加载插件",

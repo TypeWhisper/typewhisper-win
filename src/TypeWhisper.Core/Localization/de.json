@@ -3538,7 +3538,7 @@
   "Choose another": "Anderes wählen",
   "Used by other apps: {0}.": "Von anderen Apps verwendet: {0}.",
   "Automatic online checks are turned off by your organization.": "Automatische Online-Prüfungen sind von deiner Organisation deaktiviert.",
-  "You can check for plugin updates yourself under Account & about.": "Du kannst unter „Konto & Info“ selbst nach Plugin-Updates suchen.",
+  "You can check for plugin updates yourself under Account and updates.": "Du kannst unter „Konto und Updates“ selbst nach Plugin-Updates suchen.",
   "Plugins not loaded yet": "Plugins noch nicht geladen",
   "You can load the list of plugins yourself.": "Du kannst die Liste der Plugins selbst laden.",
   "Load plugins": "Plugins laden",

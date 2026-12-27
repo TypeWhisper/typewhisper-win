@@ -3538,7 +3538,7 @@
   "Choose another": "別のものを選択",
   "Used by other apps: {0}.": "別のアプリが使用中: {0}。",
   "Automatic online checks are turned off by your organization.": "自動オンライン確認は組織によって無効化されています。",
-  "You can check for plugin updates yourself under Account & about.": "プラグインの更新は「アカウントと情報」で自分で確認できます。",
+  "You can check for plugin updates yourself under Account and updates.": "プラグインの更新は「アカウントと更新」で自分で確認できます。",
   "Plugins not loaded yet": "プラグインはまだ読み込まれていません",
   "You can load the list of plugins yourself.": "プラグインの一覧は自分で読み込めます。",
   "Load plugins": "プラグインを読み込む",

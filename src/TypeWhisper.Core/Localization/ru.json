@@ -3538,7 +3538,7 @@
   "Choose another": "Выбрать другую",
   "Used by other apps: {0}.": "Используются другими приложениями: {0}.",
   "Automatic online checks are turned off by your organization.": "Автоматические проверки через интернет отключены вашей организацией.",
-  "You can check for plugin updates yourself under Account & about.": "Проверить обновления плагинов можно вручную на странице «О программе».",
+  "You can check for plugin updates yourself under Account and updates.": "Проверить обновления плагинов можно вручную на странице «Аккаунт и обновления».",
   "Plugins not loaded yet": "Плагины ещё не загружены",
   "You can load the list of plugins yourself.": "Список плагинов можно загрузить вручную.",
   "Load plugins": "Загрузить плагины",
