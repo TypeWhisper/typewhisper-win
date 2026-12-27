@@ -147,7 +147,9 @@ internal sealed partial class ModelsView : UserControl
         var used = InUse(entries);
         _used = used?.Key;
         var focused = Focused();
-        _inUse.Show(used, used is null ? Nobody(entries) : "", _query.Length == 0);
+        // A search for the model in use finds it where it stands.
+        var usedFound = _query.Length == 0 || used?.Matches(_query) == true;
+        _inUse.Show(used, used is null ? Nobody(entries) : "", usedFound);
         var found = entries.Where(entry => entry.Key != _used && entry.Matches(_query)).ToLookup(ModelTexts.PlaceOf);
         foreach (var (place, section) in _sections)
         {
@@ -163,7 +165,7 @@ internal sealed partial class ModelsView : UserControl
         }
         _service.State(_writes ? "" : ModelTexts.OtherServices(entries.Select(entry => entry.PluginId)));
         Follow(focused);
-        var nothing = _query.Length > 0 && _sections.Values.All(section => section.Count == 0);
+        var nothing = _query.Length > 0 && !usedFound && _sections.Values.All(section => section.Count == 0);
         _nothingFound.Text = nothing ? Loc.T("No model matches “{0}”.", _query.Trim()) : "";
         if (nothing && _nothingFound.Visibility == Visibility.Collapsed) { _nothingFound.Visibility = Visibility.Visible; Look.Announce(_nothingFound); }
         else if (!nothing) _nothingFound.Visibility = Visibility.Collapsed;
