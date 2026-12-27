@@ -7,6 +7,8 @@ public sealed class SpeechCheckTests
     // "No" of a real person in one second. The model hears it badly when it is quiet or starts inside the word.
     private static readonly float[] Spoken = Read("spoken-no.wav");
     private const int Loudest = 3103;
+    // Real whispering that the model rates 0.27 at most.
+    private static readonly float[] Whispered = Read("whispered.wav");
 
     [Fact]
     public void TheManagedModelRatesLikeTheOriginal()
@@ -39,6 +41,28 @@ public sealed class SpeechCheckTests
     [InlineData(5500, 4800)]
     public void AShortRecordingThatStartsInsideAWordIsHeard(int start, int length) =>
         Assert.Equal(SpeechVerdict.Speech, SpeechCheck.Check(Spoken.AsSpan(start, length)));
+
+    [Fact]
+    public void AWhisperTheModelDoubtsIsLeftToTheLevel()
+    {
+        Assert.Equal(SpeechVerdict.Unknown, SpeechCheck.Check(Whispered));
+        Assert.Equal(ShortClipCaptureDecision.Transcribe, ShortClipCapturePolicy.Classify(Whispered.Length / (double)Rate, 0.011f, false, false, SpeechCheck.Check(Whispered)));
+        // Also in a longer recording, where most of the audio is the room.
+        Assert.NotEqual(SpeechVerdict.NoSpeech, SpeechCheck.Check(Mix(Room(4, 0.0002f), Whispered, Rate)));
+    }
+
+    [Fact]
+    public void AShortSoundTheModelDoubtsHoldsNoSpeech() =>
+        Assert.Equal(SpeechVerdict.NoSpeech, SpeechCheck.Check(Mix(Room(0.7, 0.0002f), Whispered.AsSpan(7000, 3000).ToArray(), 4000)));
+
+    [Fact]
+    public void ASteadySoundTheModelDoubtsHoldsNoSpeech()
+    {
+        // A piece of the whispered breath forwards and backwards again and again, as even as a fan.
+        var piece = Whispered[..3000];
+        float[] turn = [.. piece, .. piece.Reverse()];
+        Assert.Equal(SpeechVerdict.NoSpeech, SpeechCheck.Check([.. turn, .. turn, .. turn]));
+    }
 
     [Fact]
     public void AWordAfterAMinuteOfSilenceIsHeard() =>
