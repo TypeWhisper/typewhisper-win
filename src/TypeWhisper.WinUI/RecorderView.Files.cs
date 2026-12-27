@@ -91,15 +91,15 @@ public sealed partial class RecorderView
             catch (Exception ex) when (ex is not OutOfMemoryException) { Notify(Loc.T("Could not accept this drop. Try “Add files…” instead.")); }
             finally { deferral.Complete(); }
         };
+    }
 
-        void ShowDrop(int? count)
-        {
-            var files = count is not { } known ? null : known == 1 ? Loc.T("1 file") : Loc.T("{0} files", known);
-            var how = _session is not { } session ? null : session.TranscriptionService is { } service ? Loc.T("The sound is sent to {0}", service.Name)
-                : session.IsReady ? Loc.T("With {0}, on this PC", session.ActiveModelName) : Loc.T("No model is ready");
-            _dropText.Text = string.Join(" · ", new[] { files, how }.OfType<string>());
-            _drop.Visibility = Visibility.Visible;
-        }
+    private void ShowDrop(int? count)
+    {
+        var files = count is not { } known ? null : known == 1 ? Loc.T("1 file") : Loc.T("{0} files", known);
+        var how = _session is not { } session ? null : session.TranscriptionService is { } service ? Loc.T("The sound is sent to {0}", service.Name)
+            : session.IsReady ? Loc.T("With {0}, on this PC", session.ActiveModelName) : Loc.T("No model is ready");
+        _dropText.Text = string.Join(" · ", new[] { files, how }.OfType<string>());
+        _drop.Visibility = Visibility.Visible;
     }
 
     private async Task ChooseFilesAsync()

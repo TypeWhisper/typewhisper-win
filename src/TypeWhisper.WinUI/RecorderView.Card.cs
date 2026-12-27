@@ -242,7 +242,8 @@ public sealed partial class RecorderView
         _computer.Visibility = Visible(!_running || preferences.SystemAudioEnabled);
         _microphone.Visibility = Visible(!_running || preferences.MicrophoneEnabled);
         _computer.Show(preferences.SystemAudioEnabled, switchable: !_running, enabled: !busy);
-        _microphone.Show(preferences.MicrophoneEnabled, switchable: !_running, enabled: !busy);
+        // The microphone stays closed until something is recorded, and a level that never moves would look broken.
+        _microphone.Show(preferences.MicrophoneEnabled, switchable: !_running, enabled: !busy, listens: _running);
         _showing = false;
         if (active && _capture is { } capture)
         {
@@ -408,11 +409,11 @@ internal sealed partial class RecorderSourcePart : UserControl
         Content = row;
     }
 
-    internal void Show(bool on, bool switchable, bool enabled)
+    internal void Show(bool on, bool switchable, bool enabled, bool listens = true)
     {
         _switch.IsOn = on; _switch.IsEnabled = enabled;
         _switch.Visibility = switchable ? Visibility.Visible : Visibility.Collapsed;
-        _level.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+        _level.Visibility = on && listens ? Visibility.Visible : Visibility.Collapsed;
         if (!on) Level(0);
     }
 
