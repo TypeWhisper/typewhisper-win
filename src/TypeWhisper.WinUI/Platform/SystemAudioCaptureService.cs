@@ -18,6 +18,8 @@ public sealed class SystemAudioCaptureService : IDisposable
 
     private readonly ISystemAudioLoopbackCaptureFactory _captureFactory;
     private ISystemAudioLoopbackCapture? _capture;
+    // Replaced captures whose release failed; every later reconnect, stop and dispose tries again.
+    private readonly List<ISystemAudioLoopbackCapture> _unreleased = [];
     private readonly List<float> _samples = [];
     private readonly object _lock = new();
     private volatile bool _isRecording;
@@ -128,6 +130,7 @@ public sealed class SystemAudioCaptureService : IDisposable
     public void Reconnect()
     {
         if (_capture is not { } previous) throw new InvalidOperationException("There is no capture to reconnect.");
+        ReleaseReplaced();
         var (wasRecording, wasInterrupted) = (_isRecording, _interrupted);
         var replacement = _captureFactory.Create(_deviceId);
         replacement.DataAvailable += OnDataAvailable;
@@ -152,9 +155,16 @@ public sealed class SystemAudioCaptureService : IDisposable
         capture.RecordingStopped -= OnRecordingStopped;
         try { capture.StopRecording(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Debug.WriteLine($"Stopping a replaced system audio capture failed: {ex.Message}"); }
-        try { capture.Dispose(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Debug.WriteLine($"Releasing a replaced system audio capture failed: {ex.Message}"); }
+        _unreleased.Add(capture);
+        ReleaseReplaced();
     }
+
+    private void ReleaseReplaced() => _unreleased.RemoveAll(capture =>
+    {
+        try { capture.Dispose(); return true; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        { Debug.WriteLine($"Releasing a replaced system audio capture failed: {ex.Message}"); return false; }
+    });
 
     /// <summary>
     /// Returns active output devices that can be used for loopback capture.
@@ -169,6 +179,7 @@ public sealed class SystemAudioCaptureService : IDisposable
     /// <param name="timelineEnd">An optional shared stop time, excluding time spent draining other sources.</param>
     public float[] StopCapture(TimeSpan? timelineEnd = null)
     {
+        ReleaseReplaced();
         if (_capture is null) return [];
 
         var capture = _capture;
@@ -456,6 +467,7 @@ public sealed class SystemAudioCaptureService : IDisposable
     /// </summary>
     public void Dispose()
     {
+        ReleaseReplaced();
         if (_capture is not null)
         {
             try

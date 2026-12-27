@@ -148,6 +148,20 @@ public sealed class SystemAudioTimelineTests
     }
 
     [Fact]
+    public void AReplacedCaptureThatCannotBeReleasedIsReleasedLater()
+    {
+        var (service, first, _, _, factory) = StartWithFactory();
+        first.FailsToDispose = true;
+        first.End();
+        factory.Next = new FakeCapture();
+        service.Reconnect();
+        Assert.False(first.Disposed);
+        first.FailsToDispose = false;
+        service.StopCapture(TimeSpan.FromSeconds(1.0));
+        Assert.True(first.Disposed);
+    }
+
+    [Fact]
     public void ACaptureOfTheDefaultOutputNoticesANewDefault()
     {
         var (service, _, _, _, factory) = StartWithFactory();
@@ -244,7 +258,8 @@ public sealed class SystemAudioTimelineTests
         public WaveFormat WaveFormat { get; } = new(16000, 16, 1);
         public void StartRecording() { if (FailsToStart) throw new IOException("busy"); }
         public void StopRecording() { }
-        public void Dispose() => Disposed = true;
+        internal bool FailsToDispose { get; set; }
+        public void Dispose() { if (FailsToDispose) throw new IOException("in use"); Disposed = true; }
         // The device went away.
         internal void End() => RecordingStopped?.Invoke(this, new AudioInputRecordingStoppedEventArgs(new IOException("device invalidated")));
 

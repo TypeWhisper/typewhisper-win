@@ -183,8 +183,9 @@ internal sealed class RecorderCaptureAdapter : IDisposable
                 else
                 {
                     var joinedAt = _timeline.Elapsed;
-                    _system.StartCapture(_outputDeviceId, joinedAt, offsetIsTaken: true);
+                    // First, so the track is in place also when the capture starts only at a later reconnect.
                     spool.AlignTrack(RecorderTrack.System, joinedAt);
+                    _system.StartCapture(_outputDeviceId, joinedAt, offsetIsTaken: true);
                 }
                 return _system.DeviceName;
             });

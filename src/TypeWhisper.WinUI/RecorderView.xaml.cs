@@ -134,7 +134,7 @@ public sealed partial class RecorderView : UserControl
         try { RecordingLimitReached?.Invoke(notice); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.limit.notice-failed", ex); }
     }
-    // A meeting usually hides the window, so a source that stays away is also announced in the tray, once per interruption.
+    // A meeting usually hides or minimizes the window, so a source that stays away is also announced in the tray, once per interruption.
     private void AnnounceMissingSource()
     {
         if (_recorder?.State != RecorderState.Recording || _capture?.Missing is not { } missing)
@@ -145,7 +145,7 @@ public sealed partial class RecorderView : UserControl
         }
         _missingSince ??= Environment.TickCount64;
         // Headphones that move the sound to the speakers are back within a second or two; that needs no notification.
-        if (_missingAnnounced || _presented || Environment.TickCount64 - _missingSince < 4000) return;
+        if (_missingAnnounced || _presented && XamlRoot?.IsHostVisible == true || Environment.TickCount64 - _missingSince < 4000) return;
         _missingAnnounced = true;
         try { RecordingSourceMissing?.Invoke(missing); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.source.notice-failed", ex); }
