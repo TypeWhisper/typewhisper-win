@@ -7,6 +7,8 @@ namespace TypeWhisper.WinUI;
 // Captured audio goes to the recording's spool on disk about once a second while the sources run, so a
 // recording of several hours never sits in memory (issue #859). The sources keep only what was not yet
 // drained, and their stop returns that remainder.
+// A source whose device goes away does not end the recording: the same pass that drains the sources opens it again as soon
+// as a device is there, and its track holds silence for the time in between.
 internal sealed class RecorderCaptureAdapter : IDisposable
 {
     private static readonly TimeSpan DrainInterval = TimeSpan.FromSeconds(1);
@@ -22,25 +24,34 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     private TimeSpan? _stopAt;
     private string? _outputDeviceId;
     private RecorderSpool? _spool;
-    private bool _microphoneActive;
-    private bool _systemActive;
+    private readonly RecorderSourceMonitor _microphoneSource = new();
+    private readonly RecorderSourceMonitor _systemSource = new();
     private CancellationTokenSource? _drainStop;
     private Task _drain = Task.CompletedTask;
     private volatile string? _writeWarning;
     internal TimeSpan SegmentElapsed => _stopAt ?? _timeline.Elapsed;
     internal float Level => Math.Max(_micLevel, _systemLevel);
-    internal string? Warning => _writeWarning is { } write ? string.Join(" ", new[] { _warning, write }.Where(message => !string.IsNullOrWhiteSpace(message))) : _warning;
+    internal string? Warning
+    {
+        get
+        {
+            var text = string.Join(" ", new[] { _warning, _missing, _moved, _writeWarning }.Where(message => !string.IsNullOrWhiteSpace(message)));
+            return text.Length == 0 ? null : text;
+        }
+    }
+    /// <summary>What is missing from the running recording right now, or null while every source delivers.</summary>
+    internal string? Missing => _missing;
     private string? _warning;
-    internal void BeginSession() { _warning = null; _writeWarning = null; }
+    // Written by the drain pass, read by the UI thread.
+    private volatile string? _missing;
+    private volatile string? _moved;
+    internal void BeginSession() { _warning = null; _writeWarning = null; _missing = null; _moved = null; }
     internal RecorderCaptureAdapter(AudioRecordingService microphone, DispatcherQueue dispatcher)
     {
         _microphone = microphone; _dispatcher = dispatcher;
         _sources = new(() =>
         {
-            microphone.WhisperModeEnabled = false;
-            // The spool normalizes the whole microphone track when it is published.
-            microphone.StartRecording(enableRecovery: false, normalize: false);
-            if (!microphone.IsRecording) throw new InvalidOperationException(Loc.T("The microphone could not start. Check microphone access and your input device."));
+            StartMicrophone();
             return Task.CompletedTask;
         }, () =>
         {
@@ -65,6 +76,13 @@ internal sealed class RecorderCaptureAdapter : IDisposable
             { throw new RecorderCleanupException(Loc.T("System audio cleanup failed. Retry stopping before starting another recording."), ex); }
         });
     }
+    private void StartMicrophone()
+    {
+        _microphone.WhisperModeEnabled = false;
+        // The spool normalizes the whole microphone track when it is published.
+        _microphone.StartRecording(enableRecovery: false, normalize: false);
+        if (!_microphone.IsRecording) throw new InvalidOperationException(Loc.T("The microphone could not start. Check microphone access and your input device."));
+    }
     internal async Task StartAsync(RecorderSpool spool, bool microphone, bool system, string? outputDeviceId)
     {
         _spool = spool;
@@ -76,7 +94,11 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         _system.AudioLevelChanged += SystemLevel;
         try { await _sources.StartAsync(microphone, system); }
         catch { Unsubscribe(); throw; }
-        (_microphoneActive, _systemActive) = (microphone, system);
+        _microphoneSource.Begin(microphone, !_sources.MicrophoneFailed, _microphone.ActiveDeviceName);
+        _systemSource.Begin(system, !_sources.SystemFailed, _system.DeviceName);
+        UpdateSourceNotices();
+        if (_microphoneSource.Missing) AppDiagnostics.Write("recorder.source.microphone.missing-at-start");
+        if (_systemSource.Missing) AppDiagnostics.Write("recorder.source.system.missing-at-start");
         _drainStop = new CancellationTokenSource();
         _drain = DrainAsync(spool, _drainStop.Token);
     }
@@ -115,7 +137,9 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         _drainStop.Dispose();
         _drainStop = null;
         // The last pass after cancellation took everything the sources had finalized.
-        (_microphoneActive, _systemActive) = (false, false);
+        _microphoneSource.End();
+        _systemSource.End();
+        UpdateSourceNotices();
     }
     private async Task DrainAsync(RecorderSpool spool, CancellationToken ct)
     {
@@ -125,14 +149,69 @@ internal sealed class RecorderCaptureAdapter : IDisposable
             try { await Task.Delay(DrainInterval, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { break; }
             Drain(spool);
+            KeepSourcesRunning(spool);
         }
         Drain(spool);
     }
     private void Drain(RecorderSpool spool)
     {
-        if (_microphoneActive) spool.Append(RecorderTrack.Microphone, _microphone.TakeRecordedSamples());
-        if (_systemActive) spool.Append(RecorderTrack.System, _system.TakeFinalSamples());
+        if (_microphoneSource.Wanted) spool.Append(RecorderTrack.Microphone, _microphone.TakeRecordedSamples());
+        if (_systemSource.Wanted && _system.HasCaptureResources) spool.Append(RecorderTrack.System, _system.TakeFinalSamples());
         TryFlush(spool);
+    }
+    // Runs on the drain pass, so neither the UI nor the other source waits for a device that opens slowly.
+    private void KeepSourcesRunning(RecorderSpool spool)
+    {
+        if (_microphoneSource.Wanted && !_microphone.IsRecording) Lost(_microphoneSource, "microphone");
+        if (_microphoneSource.RetryDue(_timeline.Elapsed))
+            Retry(_microphoneSource, "microphone", () =>
+            {
+                // What came in after the last drain, before the device went away.
+                spool.Append(RecorderTrack.Microphone, _microphone.TakeRecordedSamples());
+                StartMicrophone();
+                spool.AlignTrack(RecorderTrack.Microphone, _timeline.Elapsed);
+                return _microphone.ActiveDeviceName;
+            });
+
+        if (_systemSource.Wanted && _system.IsInterrupted) Lost(_systemSource, "system");
+        if (_systemSource.RetryDue(_timeline.Elapsed) || _systemSource is { Wanted: true, Missing: false } && _system.DefaultDeviceMoved)
+            Retry(_systemSource, "system", () =>
+            {
+                if (_system.HasCaptureResources) _system.Reconnect();
+                else
+                {
+                    var joinedAt = _timeline.Elapsed;
+                    _system.StartCapture(_outputDeviceId, joinedAt, offsetIsTaken: true);
+                    spool.AlignTrack(RecorderTrack.System, joinedAt);
+                }
+                return _system.DeviceName;
+            });
+        UpdateSourceNotices();
+    }
+    private void Lost(RecorderSourceMonitor source, string name)
+    {
+        if (source.Missing) return;
+        source.Lost(_timeline.Elapsed);
+        AppDiagnostics.Write($"recorder.source.{name}.lost");
+    }
+    private void Retry(RecorderSourceMonitor source, string name, Func<string?> start)
+    {
+        try
+        {
+            source.Resumed(start());
+            AppDiagnostics.Write($"recorder.source.{name}.resumed");
+        }
+        // Missing devices fail in many ways; the recording goes on without this source and tries again.
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (source.FirstFailure) AppDiagnostics.WriteFailure($"recorder.source.{name}.unavailable", ex);
+            source.RetryFailed(_timeline.Elapsed);
+        }
+    }
+    private void UpdateSourceNotices()
+    {
+        _missing = RecorderSourceMonitor.DescribeMissing(_microphoneSource, _systemSource);
+        _moved = RecorderSourceMonitor.DescribeMoved(_microphoneSource, _systemSource);
     }
     // A disk that cannot be written keeps the audio queued in memory; the next pass or the save retries it.
     private void TryFlush(RecorderSpool spool)

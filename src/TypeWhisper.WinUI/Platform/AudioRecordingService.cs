@@ -49,6 +49,8 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     private MicrophoneTestDiagnostics? _previewDiagnostics;
     internal MicrophoneTestSnapshot? MicrophoneTest => _previewDiagnostics?.Snapshot();
     private List<float>? _sampleBuffer;
+    // Samples of a recording that lost its microphone, until TakeRecordedSamples returns them.
+    private float[]? _interruptedSamples;
     private bool _normalizeRecording = true;
     private readonly object _bufferLock = new();
     private bool _isRecording;
@@ -195,6 +197,8 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// Gets an actionable message for the last failed prepare or start, or null after a success.
     /// </summary>
     public string? CaptureFailure => _lastCaptureFailure is { } error ? MicrophoneFailure.Describe(error) : null;
+    /// <summary>The name of the microphone in use, when known.</summary>
+    public string? ActiveDeviceName => _activeDeviceName;
     /// <summary>
     /// Gets or sets the whisper mode enabled value.
     /// </summary>
@@ -448,6 +452,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
             AudioCaptureDiagnostics.Log(
                 $"StartRecording enter serviceRecording={_isRecording} warmed={_isWarmedUp} previewing={_isPreviewing} waveIn={_waveIn is not null}");
             if (_isRecording) return;
+            lock (_bufferLock) _interruptedSamples = null;
 
             // The settings microphone preview uses its own WaveIn instance and can
             // block real capture while the settings window stays open on Dictation.
@@ -549,6 +554,11 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     {
         lock (_bufferLock)
         {
+            if (_interruptedSamples is { } interrupted)
+            {
+                _interruptedSamples = null;
+                return interrupted;
+            }
             if (_sampleBuffer is not { Count: > 0 } buffer) return [];
             var samples = buffer.ToArray();
             buffer.Clear();
@@ -1489,6 +1499,8 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
         _isRecording = false;
         lock (_bufferLock)
         {
+            // The recorder drains about once a second; what it had not taken yet when the microphone went away is still its audio.
+            if (!_normalizeRecording && _sampleBuffer is { Count: > 0 } buffer) _interruptedSamples = buffer.ToArray();
             _sampleBuffer = null;
         }
     }

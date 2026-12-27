@@ -19,6 +19,9 @@ public sealed partial class RecorderView : UserControl
     private bool _automaticStop;
     // Set when the recorder stopped at its limit; its notice shows until the next recording starts.
     private bool _limitReached;
+    // When a source of the running recording went missing, and whether the tray already said so.
+    private long? _missingSince;
+    private bool _missingAnnounced;
     private string _recordingTitle = "";
     private bool _recordingDeleted;
     private RecorderPreferencesStore? _recorderPreferences;
@@ -63,6 +66,7 @@ public sealed partial class RecorderView : UserControl
         _timer.OnTick(async () =>
         {
             Refresh();
+            AnnounceMissingSource();
             if (_recorder?.State == RecorderState.Recording && _presented) _wave.Add(Math.Min(1, _capture?.Level ?? 0));
             if (_recorder?.State == RecorderState.Recording && !_recorder.Busy && ActiveDuration >= RecorderController.MaximumDuration && !_automaticStop)
             {
@@ -130,6 +134,22 @@ public sealed partial class RecorderView : UserControl
         try { RecordingLimitReached?.Invoke(notice); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.limit.notice-failed", ex); }
     }
+    // A meeting usually hides the window, so a source that stays away is also announced in the tray, once per interruption.
+    private void AnnounceMissingSource()
+    {
+        if (_recorder?.State != RecorderState.Recording || _capture?.Missing is not { } missing)
+        {
+            _missingSince = null;
+            _missingAnnounced = false;
+            return;
+        }
+        _missingSince ??= Environment.TickCount64;
+        // Headphones that move the sound to the speakers are back within a second or two; that needs no notification.
+        if (_missingAnnounced || _presented || Environment.TickCount64 - _missingSince < 4000) return;
+        _missingAnnounced = true;
+        try { RecordingSourceMissing?.Invoke(missing); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.source.notice-failed", ex); }
+    }
     // Follows the state, so a save retried after the limit replaces the request to retry with the saved notice.
     private string? LimitNotice()
     {
@@ -157,6 +177,8 @@ public sealed partial class RecorderView : UserControl
     internal event Action<bool, bool>? ApiRecordingStarted;
     /// <summary>Raised after the recorder stopped at its limit, with the message to show.</summary>
     internal event Action<string>? RecordingLimitReached;
+    /// <summary>Raised when a source of the running recording stays away while this page is not shown, with the message to show.</summary>
+    internal event Action<string>? RecordingSourceMissing;
 
     // The tray's primary action, as in the macOS menu bar: starts with the saved sources or stops and saves.
     internal async Task<bool> ToggleRecordingAsync()

@@ -3595,5 +3595,13 @@
   "{0} operations": "Операций: {0}",
   "Preparing {0}": "Подготовка {0}",
   "The processing device was not changed": "Устройство обработки не изменено",
-  "{0} could not be loaded": "Не удалось загрузить {0}"
+  "{0} could not be loaded": "Не удалось загрузить {0}",
+  "The microphone and the sound output are not available. The recording goes on and uses them again as soon as they are back.": "Микрофон и устройство вывода звука недоступны. Запись продолжается и снова использует их, как только они появятся.",
+  "The microphone is not available. Computer sound is still recorded.": "Микрофон недоступен. Звук компьютера по-прежнему записывается.",
+  "The microphone is not available. The recording goes on and uses it again as soon as it is back.": "Микрофон недоступен. Запись продолжается и снова использует его, как только он появится.",
+  "The sound output is not available. The microphone is still recorded.": "Устройство вывода звука недоступно. Микрофон по-прежнему записывается.",
+  "The sound output is not available. The recording goes on and uses it again as soon as it is back.": "Устройство вывода звука недоступно. Запись продолжается и снова использует его, как только оно появится.",
+  "Computer sound now comes from {0}.": "Звук компьютера теперь записывается с устройства {0}.",
+  "The microphone is now {0}.": "Теперь используется микрофон {0}.",
+  "Part of the recording is missing": "Часть звука не записывается"
 }

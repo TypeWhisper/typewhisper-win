@@ -98,6 +98,103 @@ public sealed class SystemAudioTimelineTests
         Assert.Equal(expected, published);
     }
 
+    // Unplugging headphones ends the capture; the recording goes on with the next device and keeps its timeline.
+    [Fact]
+    public void ALostDeviceLeavesSilenceUntilTheCaptureIsReconnected()
+    {
+        var (service, first, clock, published, factory) = StartWithFactory();
+        clock.Burst(first, seconds: 1.0, packets: 5);
+        first.End();
+        Assert.True(service.IsInterrupted);
+        Assert.False(service.IsRecording);
+        clock.Advance(seconds: 6.0);
+        var taken = service.TakeFinalSamples().ToList();
+        Assert.Equal(16000 * 4, taken.Count);
+
+        var second = new FakeCapture { DeviceId = "speakers", DeviceName = "Speakers" };
+        factory.Next = second;
+        service.Reconnect();
+        Assert.True(first.Disposed);
+        Assert.Equal("Speakers", service.DeviceName);
+        Assert.False(service.IsInterrupted);
+        clock.Burst(first, seconds: 7.0, packets: 5);
+        clock.Burst(second, seconds: 8.0, packets: 5);
+        taken.AddRange(service.StopCapture(TimeSpan.FromSeconds(8.0)));
+
+        Assert.Equal(16000 * 8, taken.Count);
+        Assert.Equal(taken, published);
+        Assert.Equal(16000 - 5 * Packet, taken.FindIndex(sample => sample > 0));
+        Assert.All(taken.GetRange(16000, 16000 * 7 - 5 * Packet), sample => Assert.Equal(0f, sample));
+        Assert.All(taken.GetRange(16000 * 8 - 5 * Packet, 5 * Packet), sample => Assert.NotEqual(0f, sample));
+    }
+
+    [Fact]
+    public void AFailedReconnectKeepsWhatWasCapturedAndCanBeRepeated()
+    {
+        var (service, first, clock, _, factory) = StartWithFactory();
+        clock.Burst(first, seconds: 1.0, packets: 5);
+        first.End();
+        factory.Next = null;
+        Assert.Throws<InvalidOperationException>(service.Reconnect);
+        factory.Next = new FakeCapture { FailsToStart = true };
+        Assert.Throws<IOException>(service.Reconnect);
+        Assert.True(service.IsInterrupted);
+        var second = factory.Next = new FakeCapture();
+        service.Reconnect();
+        clock.Burst(second, seconds: 2.0, packets: 5);
+        var samples = service.StopCapture(TimeSpan.FromSeconds(2.0));
+        Assert.Equal(16000 * 2, samples.Length);
+        Assert.Equal(10 * Packet, samples.Count(sample => sample > 0));
+    }
+
+    [Fact]
+    public void ACaptureOfTheDefaultOutputNoticesANewDefault()
+    {
+        var (service, _, _, _, factory) = StartWithFactory();
+        Assert.False(service.DefaultDeviceMoved);
+        factory.DefaultDeviceId = "speakers";
+        Assert.True(service.DefaultDeviceMoved);
+        factory.DefaultDeviceId = null;
+        Assert.False(service.DefaultDeviceMoved);
+        service.StopCapture();
+
+        // A chosen device is never replaced by another one.
+        service.StartCapture("headphones");
+        factory.DefaultDeviceId = "speakers";
+        Assert.False(service.DefaultDeviceMoved);
+    }
+
+    [Fact]
+    public void ASourceThatJoinsLateStartsAtItsPlaceWithoutThePastOrAnEarlierCapture()
+    {
+        var (service, first, clock, _, factory) = StartWithFactory();
+        clock.Burst(first, seconds: 1.0, packets: 5);
+        service.StopCapture(TimeSpan.FromSeconds(1.0));
+        factory.Next = null;
+        Assert.Throws<InvalidOperationException>(() => service.StartCapture());
+        Assert.Empty(service.TakeFinalSamples());
+
+        var second = factory.Next = new FakeCapture();
+        clock.Advance(seconds: 20.0);
+        service.StartCapture(timelineOffset: TimeSpan.FromHours(4), offsetIsTaken: true);
+        clock.Burst(second, seconds: 21.0, packets: 5);
+        var samples = service.StopCapture(TimeSpan.FromHours(4) + TimeSpan.FromSeconds(1));
+        Assert.Equal(16000, samples.Length);
+        Assert.Equal(16000 - 5 * Packet, Array.FindIndex(samples, sample => sample > 0));
+    }
+
+    private static (SystemAudioCaptureService Service, FakeCapture Capture, FakeClock Clock, List<float> Published, FakeFactory Factory) StartWithFactory()
+    {
+        var capture = new FakeCapture { DeviceId = "headphones", DeviceName = "Headphones" };
+        var factory = new FakeFactory(capture) { DefaultDeviceId = "headphones" };
+        var clock = new FakeClock();
+        var published = new List<float>();
+        var service = new SystemAudioCaptureService(factory, () => clock.Now);
+        service.SamplesAvailable += (_, e) => published.AddRange(e.Samples);
+        service.StartCapture();
+        return (service, capture, clock, published, factory);
+    }
+
     // The published chunks must add up to the stopped capture, so streaming consumers see the
     // same timeline even though a burst moves earlier while its packets arrive.
     private static (SystemAudioCaptureService Service, FakeCapture Capture, FakeClock Clock, List<float> Published) Start()
@@ -130,17 +227,26 @@ public sealed class SystemAudioTimelineTests
     private sealed class FakeFactory(FakeCapture capture) : ISystemAudioLoopbackCaptureFactory
     {
         public IReadOnlyList<SystemAudioOutputDevice> GetAvailableDevices() => [];
-        public ISystemAudioLoopbackCapture Create(string? deviceId) => capture;
+        internal FakeCapture? Next { get; set; } = capture;
+        internal string? DefaultDeviceId { get; set; }
+        public string? GetDefaultDeviceId() => DefaultDeviceId;
+        public ISystemAudioLoopbackCapture Create(string? deviceId) => Next ?? throw new InvalidOperationException("no device");
     }
 
     private sealed class FakeCapture : ISystemAudioLoopbackCapture
     {
         public event EventHandler<AudioInputDataAvailableEventArgs>? DataAvailable;
-        public event EventHandler<AudioInputRecordingStoppedEventArgs>? RecordingStopped { add { } remove { } }
+        public event EventHandler<AudioInputRecordingStoppedEventArgs>? RecordingStopped;
+        public string? DeviceId { get; init; }
+        public string? DeviceName { get; init; }
+        internal bool FailsToStart { get; init; }
+        internal bool Disposed { get; private set; }
         public WaveFormat WaveFormat { get; } = new(16000, 16, 1);
-        public void StartRecording() { }
+        public void StartRecording() { if (FailsToStart) throw new IOException("busy"); }
         public void StopRecording() { }
-        public void Dispose() { }
+        public void Dispose() => Disposed = true;
+        // The device went away.
+        internal void End() => RecordingStopped?.Invoke(this, new AudioInputRecordingStoppedEventArgs(new IOException("device invalidated")));
 
         internal void Raise(int samples)
         {

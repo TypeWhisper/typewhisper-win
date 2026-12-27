@@ -3595,5 +3595,13 @@
   "{0} operations": "{0} Vorgänge",
   "Preparing {0}": "{0} wird vorbereitet",
   "The processing device was not changed": "Das Verarbeitungsgerät wurde nicht gewechselt",
-  "{0} could not be loaded": "{0} wurde nicht geladen"
+  "{0} could not be loaded": "{0} wurde nicht geladen",
+  "The microphone and the sound output are not available. The recording goes on and uses them again as soon as they are back.": "Mikrofon und Tonausgabe sind nicht verfügbar. Die Aufnahme läuft weiter und nutzt beide wieder, sobald sie zurück sind.",
+  "The microphone is not available. Computer sound is still recorded.": "Das Mikrofon ist nicht verfügbar. Der Computerton wird weiter aufgenommen.",
+  "The microphone is not available. The recording goes on and uses it again as soon as it is back.": "Das Mikrofon ist nicht verfügbar. Die Aufnahme läuft weiter und nutzt es wieder, sobald es zurück ist.",
+  "The sound output is not available. The microphone is still recorded.": "Die Tonausgabe ist nicht verfügbar. Das Mikrofon wird weiter aufgenommen.",
+  "The sound output is not available. The recording goes on and uses it again as soon as it is back.": "Die Tonausgabe ist nicht verfügbar. Die Aufnahme läuft weiter und nutzt sie wieder, sobald sie zurück ist.",
+  "Computer sound now comes from {0}.": "Der Computerton kommt jetzt von {0}.",
+  "The microphone is now {0}.": "Das Mikrofon ist jetzt {0}.",
+  "Part of the recording is missing": "Ein Teil der Aufnahme fehlt"
 }
