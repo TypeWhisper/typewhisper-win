@@ -44,6 +44,7 @@ Both platforms follow the same folder rules (#872, typewhisper-mac#2247):
 - Only terms carry `ctcMinSimilarity` and only corrections carry `isRegex`. A term without `ctcMinSimilarity` keeps the local value and is published once with it; `null` clears it. Values from 0 to 1 are accepted and numbers outside that range are clamped to it; the editor offers 0.4 to 0.95. At equal timestamps, a field that is present takes precedence over a missing one.
 - Only a manifest of a newer package format stops the sync, and it stays untouched. A missing, broken or older manifest is replaced. Windows also stops when the file exists but cannot be opened, because it may be a newer one.
 - Version-1 and version-2 operations of an unknown collection are skipped and do not block the regex migration.
+- If received audio is gone from the PC, for example because a version up to 1.3.1 lost it, the next pass copies it from the sync folder again. As before, this needs audio sync and an entry created after it was turned on. Recordings made on the PC itself are not copied back.
 
 Choosing another sync folder follows one rule on all platforms:
 

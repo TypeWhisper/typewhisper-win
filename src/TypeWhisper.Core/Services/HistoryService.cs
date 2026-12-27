@@ -176,6 +176,9 @@ public sealed class HistoryService : IHistoryAudioService
     public string? ImportSyncedAudio(string sourcePath, string sha256, long byteCount, CancellationToken cancellationToken = default) =>
         _audioStore?.Import(sourcePath, sha256, byteCount, cancellationToken);
 
+    /// <summary>The named audio copies that are gone from the disk; see <see cref="HistoryAudioStore.FindMissing"/>.</summary>
+    internal IReadOnlySet<string> FindMissingAudio(IEnumerable<string?> names) => _audioStore?.FindMissing(names) ?? new HashSet<string>();
+
     /// <summary>
     /// Saves the result of a sync pass in one step. Audio only the replaced entries used is removed, received audio stays.
     /// Returns false and leaves History unchanged when it no longer holds exactly <paramref name="expected"/>, when
