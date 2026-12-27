@@ -10,6 +10,7 @@ internal sealed partial class LinkRow : Button
 {
     private readonly TextBlock _title = Look.Text("");
     private readonly TextBlock _state = Look.Caption("");
+    private readonly TypeWhisperGlyph _arrow = new() { Kind = "chevron-right", Width = 11, Height = 11, VerticalAlignment = VerticalAlignment.Center };
 
     /// <param name="lead">The icon, or null for a row that is all text.</param>
     internal LinkRow(FrameworkElement? lead, string title)
@@ -30,7 +31,7 @@ internal sealed partial class LinkRow : Button
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var copy = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         copy.Children.Add(_title); copy.Children.Add(_state);
-        var arrow = new TypeWhisperGlyph { Kind = "chevron-right", Width = 11, Height = 11, VerticalAlignment = VerticalAlignment.Center };
+        var arrow = _arrow;
         if (lead is not null) { lead.VerticalAlignment = VerticalAlignment.Center; row.Children.Add(lead); }
         Grid.SetColumn(copy, row.ColumnDefinitions.Count - 2); Grid.SetColumn(arrow, row.ColumnDefinitions.Count - 1);
         row.Children.Add(copy); row.Children.Add(arrow);
@@ -38,6 +39,11 @@ internal sealed partial class LinkRow : Button
         AutomationProperties.SetName(this, title);
         State("");
     }
+
+    internal string Title { set { _title.Text = value; AutomationProperties.SetName(this, value); } }
+
+    /// <summary>Points down on a row that unfolds more rows.</summary>
+    internal string Arrow { set => _arrow.Kind = value; }
 
     /// <summary>How many lines a long title may take.</summary>
     internal int TitleLines { set => _title.MaxLines = value; }

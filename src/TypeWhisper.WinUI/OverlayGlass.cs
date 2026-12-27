@@ -31,5 +31,7 @@ internal sealed class OverlayGlass(bool light, Action<bool> solid) : SystemBackd
         _controller?.RemoveSystemBackdropTarget(disconnectedTarget);
         _controller?.Dispose();
         _controller = null;
+        // XAML is done with the target. Left to the garbage collector it closes on the wrong thread, which ends the app.
+        (disconnectedTarget as IDisposable)?.Dispose();
     }
 }

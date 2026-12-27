@@ -72,8 +72,13 @@ public sealed partial class SettingsWindow
     private void ArrangeHead(double width)
     {
         var narrow = TextRoom(width) < 660;
-        Grid.SetRow(SearchFrame, narrow ? 1 : 0); Grid.SetColumn(SearchFrame, narrow ? 0 : 1); Grid.SetColumnSpan(SearchFrame, narrow ? 2 : 1);
-        Grid.SetColumnSpan(PageTitle, narrow ? 2 : 1);
+        Grid.SetRow(SearchFrame, narrow ? 1 : 0); Grid.SetColumn(SearchFrame, narrow ? 0 : 2); Grid.SetColumnSpan(SearchFrame, narrow ? 3 : 1);
+        // The tabs of a page stand beside its title, or below it when there is no room.
+        var beside = GroupTabs.Visibility == Visibility.Visible && TextRoom(width) >= 900;
+        Grid.SetColumnSpan(PageTitle, narrow ? 3 : beside ? 1 : 2);
+        Grid.SetRow(GroupTabs, beside ? 0 : 2); Grid.SetColumn(GroupTabs, beside ? 1 : 0); Grid.SetColumnSpan(GroupTabs, beside ? 1 : 3);
+        GroupTabs.Margin = new Thickness(0, beside ? 2 : 12, 0, 0);
+        GroupTabs.VerticalAlignment = VerticalAlignment.Center;
         SearchFrame.Margin = new Thickness(0, narrow ? 12 : 0, 0, 0);
         SearchFrame.Width = narrow ? double.NaN : 260;
         SearchFrame.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
@@ -113,10 +118,11 @@ public sealed partial class SettingsWindow
         PageTitle.Text = _searchActive ? Loc.T("Settings") : SettingsPlaces.Title(page);
         var tabs = _searchActive ? [] : SettingsPlaces.Tabs(page);
         GroupTabs.Visibility = tabs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ArrangeHead(SettingsBody.ActualWidth);
         if (tabs.Count == 0) return;
         if (GroupTabs.Tag as string == tabs[0]) { GroupTabs.SetSelected(page); return; }
         GroupTabs.Tag = tabs[0];
-        GroupTabs.SetItems([.. tabs.Select(item => new Tab(item, SettingsPlaces.Name(item)))], page);
+        GroupTabs.SetItems([.. tabs.Select(item => new Tab(item, SettingsPlaces.Tab(item)))], page);
     }
 
     // The pages this window draws itself.
@@ -236,7 +242,6 @@ public sealed partial class SettingsWindow
     internal void ShowStatus(NavigationStatus status)
     {
         _status = status;
-        _dictate.Show(status.Readiness);
         _level.Show(status.Readiness);
         if (_currentCategory == SettingsPlaces.Start) _start?.Show(status);
         else if (_currentCategory == SettingsPlaces.More) _more?.Show(status);

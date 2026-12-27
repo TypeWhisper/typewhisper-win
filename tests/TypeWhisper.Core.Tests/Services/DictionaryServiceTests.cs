@@ -47,7 +47,9 @@ public class DictionaryServiceTests : IDisposable
         Assert.Equal(2, _sut.Entries.Count);
         var legacy = other with { IsRegex = false, IsRegexFieldPresent = false, Replacement = "updated" };
         _sut.ApplyUserDataSyncMutations([new UserDataSyncMutation.UpsertDictionary(legacy)]);
-        Assert.True(Assert.Single(_sut.Entries, entry => entry.Original == @"\D").IsRegex);
+        Assert.Equal("#", Assert.Single(_sut.Entries, entry => entry.Original == @"\D" && entry.IsRegex).Replacement);
+        Assert.Equal("updated", Assert.Single(_sut.Entries, entry => !entry.IsRegex).Replacement);
+        // Literals ignore case, so this one replaces the literal \D.
         _sut.ApplyUserDataSyncMutations([new UserDataSyncMutation.UpsertDictionary(literal)]);
         Assert.Equal(3, _sut.Entries.Count);
         _sut.ApplyUserDataSyncMutations([new UserDataSyncMutation.DeleteDictionary(
@@ -734,7 +736,7 @@ public class DictionaryServiceTests : IDisposable
     [Fact]
     public void UpdateEntry_KeepsUpdatedAtMonotonic()
     {
-        var futureUpdatedAt = new DateTime(2100, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var futureUpdatedAt = DateTime.UtcNow.Date.AddHours(DateTime.UtcNow.Hour + 2);
         _sut.AddEntry(new DictionaryEntry
         {
             Id = "1",
@@ -745,7 +747,7 @@ public class DictionaryServiceTests : IDisposable
 
         _sut.UpdateEntry(_sut.Entries[0] with { Original = "React.js" });
 
-        Assert.Equal(futureUpdatedAt.AddTicks(1), _sut.Entries[0].UpdatedAt);
+        Assert.Equal(futureUpdatedAt.AddMilliseconds(2), _sut.Entries[0].UpdatedAt);
     }
 
     [Fact]

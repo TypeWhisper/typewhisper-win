@@ -96,23 +96,6 @@ public sealed partial class MainWindow
 
     private static string[] Shortcuts(string value) => value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
-    // The button in the title bar starts and stops a dictation like the shortcut, or does what is missing.
-    private async void PressDictationButton(DictationReadiness state)
-    {
-        try
-        {
-            if (state is not (DictationReadiness.Ready or DictationReadiness.Recording)) { TakeMissingStep(state); return; }
-            // The text appears in the history, so that page comes first. An open question about changes keeps the other one.
-            if (state == DictationReadiness.Ready)
-            {
-                if (_settingsWindow is not { } window || !await window.TryShowCategoryAsync("Home")) return;
-                _history?.ShowEntries();
-            }
-            if (!_closing && _dictationInput is { } input) await input.SubmitAsync(DictationInputAction.Toggle);
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("dictation.button.failed", ex); }
-    }
-
     // Does exactly what is missing.
     private async void TakeMissingStep(DictationReadiness missing)
     {

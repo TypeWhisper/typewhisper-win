@@ -41,6 +41,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/WindowsPluginSecretStore.cs" Link="WindowsPluginSecretStore.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/LegacyWindowsProfileMigration.cs" Link="LegacyWindowsProfileMigration.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/OverlayLayout.cs" Link="OverlayLayout.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/OverlayPlacement.cs" Link="OverlayPlacement.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/OverlayPreferencesStore.cs" Link="OverlayPreferencesStore.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/LicenseService.cs" Link="LicenseService.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/AppDistribution.cs" Link="AppDistribution.cs" />

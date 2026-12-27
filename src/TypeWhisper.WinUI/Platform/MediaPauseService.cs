@@ -58,7 +58,7 @@ public sealed partial class MediaPauseService : IMediaPauseService
 
     private static void SendMediaPlayPause()
     {
-        OwnKeyboardInput.Sending(VK_MEDIA_PLAY_PAUSE, InputEventTiming.Now);
+        OwnKeyboardInput.Sending(VK_MEDIA_PLAY_PAUSE, SyntheticKeys.HeldModifiers(), InputEventTiming.Now);
         keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY, OwnKeyboardInput.Marker);
         keybd_event(VK_MEDIA_PLAY_PAUSE, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, OwnKeyboardInput.Marker);
     }

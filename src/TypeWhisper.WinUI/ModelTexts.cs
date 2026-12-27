@@ -25,6 +25,14 @@ internal sealed record ModelEntry(string Key, string ProviderId, string PluginId
     /// <summary>Why it cannot be used.</summary>
     internal string? Note { get; init; }
     internal bool CanRemove { get; init; }
+    /// <summary>Whether it is on this PC. A service needs no download.</summary>
+    internal bool Downloaded { get; init; } = true;
+    /// <summary>The model that a service uses.</summary>
+    internal string? UsedModelId { get; init; }
+    /// <summary>The model that this one is the large file of.</summary>
+    internal string? SmallerModelId { get; init; }
+    /// <summary>The name of the model that this is one of many files of.</summary>
+    internal string? OneOf { get; init; }
 
     internal string Detail => ModelTexts.Detail(Facts);
 
@@ -36,6 +44,9 @@ internal sealed record ModelEntry(string Key, string ProviderId, string PluginId
     }
 }
 
+/// <summary>Where the page with the models lists a model, in this order.</summary>
+internal enum ModelPlace { Here, Cloud, Own, More }
+
 /// <summary>What the page with the models says, apart from what the plugins say themselves.</summary>
 internal static partial class ModelTexts
 {
@@ -45,12 +56,38 @@ internal static partial class ModelTexts
     /// </summary>
     internal static string Name(string name, bool local) => (local ? Added() : Stored()).Replace(name, "");
 
-    /// <summary>The name of a model among all of its provider. Two that would be called the same keep what is in brackets.</summary>
+    /// <summary>
+    /// The name of a model among all of its provider. Of two files of the same model the large one is called that. More of
+    /// them, or others that would be called the same, keep what is in brackets.
+    /// </summary>
     internal static string Name(string id, string name, bool local, IEnumerable<(string Id, string Name)> all)
     {
         var shown = Name(name, local);
-        return all.Any(other => other.Id != id && Name(other.Name, local) == shown) ? name : shown;
+        var same = Same(id, shown, local, all);
+        if (same.Length == 0) return shown;
+        if (!local || same.Length > 1 || Bits(name) is not { } bits || Bits(same[0].Name) is not { } other || bits == other) return name;
+        return bits < other ? shown : Loc.T("{0}, large file", shown);
     }
+
+    /// <summary>The model that this one is the large file of, or null.</summary>
+    internal static string? SmallerOf(string id, string name, IEnumerable<(string Id, string Name)> all) =>
+        Same(id, Name(name, true), true, all) is [var other] && Bits(name) > Bits(other.Name) ? other.Id : null;
+
+    /// <summary>The name of the model when there are more than two files of it, or null.</summary>
+    internal static string? OneOf(string id, string name, IEnumerable<(string Id, string Name)> all) => Name(name, true) is var shown && Same(id, shown, true, all).Length > 1 ? shown : null;
+
+    /// <summary>
+    /// The files that one row stands for until the user wants to see them: those of a model with more than two of them.
+    /// One that is recommended, is being downloaded or has something to say stays on the page.
+    /// </summary>
+    internal static IReadOnlyList<ModelEntry> Folded(IEnumerable<ModelEntry> entries) =>
+        [.. entries.Where(entry => entry is { OneOf: not null, State: ModelState.Available, Note: null, Facts.Recommended: false }).GroupBy(entry => (entry.ProviderId, entry.OneOf)).Where(files => files.Count() > 1).SelectMany(files => files)];
+
+    private static (string Id, string Name)[] Same(string id, string shown, bool local, IEnumerable<(string Id, string Name)> all) =>
+        [.. all.Where(other => other.Id != id && Name(other.Name, local) == shown).DistinctBy(other => other.Id)];
+
+    // How many bits a number takes in the file, from a name such as “(Q5_K)”.
+    private static int? Bits(string name) => Stored().Match(name) is { Success: true } stored ? int.Parse(stored.Groups["bits"].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
 
     /// <summary>The name of the language of a model that knows only one, or null for more of them and for a code nobody knows.</summary>
     internal static string? OnlyLanguage(int count, IReadOnlyList<string> codes)
@@ -120,7 +157,7 @@ internal static partial class ModelTexts
     [System.Text.RegularExpressions.GeneratedRegex(@"\b\w+Exception\b|\b[A-Za-z]:\\\w")]
     private static partial System.Text.RegularExpressions.Regex Technical();
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"\s*[(\[]I?Q\d+(_\w+)*[)\]]\s*$")]
+    [System.Text.RegularExpressions.GeneratedRegex(@"\s*[(\[]I?Q(?<bits>\d+)(_\w+)*[)\]]\s*$")]
     private static partial System.Text.RegularExpressions.Regex Stored();
 
     [System.Text.RegularExpressions.GeneratedRegex(@"\s+(\([^()]*\)|\[[^\[\]]*\])\s*$")]
@@ -132,7 +169,7 @@ internal static partial class ModelTexts
         string?[] parts =
         [
             facts.Model,
-            facts.Languages switch { 0 => null, 1 => facts.Language ?? Loc.T("one language"), var count => Loc.T("{0} languages", count) },
+            Languages(facts),
             // The size is an estimate everywhere, which needs no sign.
             facts.Size?.TrimStart('~', '≈', ' '),
             facts.Locality switch
@@ -145,6 +182,68 @@ internal static partial class ModelTexts
         ];
         return WorkflowSentence.Capitalized(string.Join(", ", parts.Where(part => !string.IsNullOrWhiteSpace(part))));
     }
+
+    /// <summary>The place of a model that is not in use. One that is being downloaded stays where it was.</summary>
+    internal static ModelPlace PlaceOf(ModelEntry entry) => entry.Facts.Locality switch
+    {
+        ContentLocality.Local => entry.Downloaded ? ModelPlace.Here : ModelPlace.More,
+        ContentLocality.Cloud => ModelPlace.Cloud,
+        _ => ModelPlace.Own
+    };
+
+    internal static string Heading(ModelPlace place) => place switch
+    {
+        ModelPlace.Here => Loc.T("On this PC"),
+        ModelPlace.Cloud => Loc.T("In the cloud"),
+        ModelPlace.Own => Loc.T("On your own server"),
+        _ => Loc.T("More to download")
+    };
+
+    /// <summary>What a place means for the words of the user.</summary>
+    internal static string About(ModelPlace place, bool speech) => place switch
+    {
+        ModelPlace.Here => speech ? Loc.T("Your recording stays here") : Loc.T("Your text stays here"),
+        ModelPlace.Cloud => speech ? Loc.T("Your recording leaves this PC") : Loc.T("Your text leaves this PC"),
+        ModelPlace.Own => speech ? Loc.T("Your recording goes where you set it up") : Loc.T("Your text goes where you set it up"),
+        _ => ""
+    };
+
+    /// <summary>The recommended models first, then those with the fewest errors, and at the end those nobody tested. A large file comes after all others.</summary>
+    internal static IEnumerable<ModelEntry> Ordered(IEnumerable<ModelEntry> entries, Func<ModelEntry, ModelErrors?> errors) =>
+        entries.OrderBy(entry => entry.SmallerModelId is not null).ThenByDescending(entry => entry.Facts.Recommended).ThenBy(entry => errors(entry)?.To ?? int.MaxValue);
+
+    // The best known services. The page with the plugins has all of them.
+    private static readonly (string PluginId, string Name)[] Services =
+        [("com.typewhisper.deepgram", "Deepgram"), ("com.typewhisper.openai", "OpenAI"), ("com.typewhisper.soniox", "Soniox"), ("com.typewhisper.elevenlabs", "ElevenLabs"), ("com.typewhisper.groq", "Groq"), ("com.typewhisper.assemblyai", "AssemblyAI")];
+
+    /// <summary>Some services that the user does not have yet.</summary>
+    internal static string OtherServices(IEnumerable<string> installed) =>
+        Services.Where(service => !installed.Contains(service.PluginId)).Select(service => service.Name).Take(3).ToArray() is [var first, var second, var third] ? Loc.T("{0}, {1}, {2} and more", first, second, third) : "";
+
+    /// <summary>The size of the model alone, without a sign for an estimate and without what else its plugin loads.</summary>
+    internal static string? Size(string? size, string? language = null) => size?.Split(" + ")[0].TrimStart('~', '≈', ' ') is { Length: > 0 } model ? Decimal().Replace(model, System.Globalization.CultureInfo.GetCultureInfo(language ?? Loc.Language).NumberFormat.NumberDecimalSeparator) : null;
+
+    // The point in a number that a plugin writes, such as “1.5 GB”.
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d)\.(?=\d)")]
+    private static partial System.Text.RegularExpressions.Regex Decimal();
+
+    /// <summary>What the row of a model says below its name. Its place, its size and its errors stand elsewhere.</summary>
+    /// <param name="noBetter">Whether a large file is wrong as often as the small one.</param>
+    internal static string Line(ModelEntry entry, bool noBetter)
+    {
+        var facts = entry.Facts;
+        string?[] parts =
+        [
+            facts.Model, Languages(facts), entry.State == ModelState.NeedsKey ? Loc.T("needs your API key") : null,
+            noBetter ? Loc.T("same accuracy") : null, !entry.Downloaded && facts.Size?.Contains(" + ", StringComparison.Ordinal) == true ? Loc.T("also downloads its program") : null
+        ];
+        return WorkflowSentence.Capitalized(string.Join(", ", parts.Where(part => !string.IsNullOrWhiteSpace(part))));
+    }
+
+    /// <summary>What the card of the model in use says below its name: its service or its languages, and where it works.</summary>
+    internal static string InUse(ModelEntry entry) => Detail(entry.Facts with { Model = entry.Facts.Model is null ? null : entry.Name, Size = null, Recommended = false });
+
+    private static string? Languages(ModelFacts facts) => facts.Languages switch { 0 => null, 1 => facts.Language ?? Loc.T("one language"), var count => Loc.T("{0} languages", count) };
 
     /// <summary>The button of a row, or null when it has none.</summary>
     internal static string? Action(ModelState state) => state switch
@@ -164,43 +263,4 @@ internal static partial class ModelTexts
         ModelState.Loading => Loc.T("Getting ready…"),
         _ => null
     };
-
-    /// <summary>Which model hears the user, where, and in which language.</summary>
-    /// <param name="model">The model in use, or null for none.</param>
-    /// <param name="languages">The chosen languages by their names. Without any the model finds out by itself.</param>
-    internal static IReadOnlyList<SentenceWords> Speech(string? model, ContentLocality locality, IReadOnlyList<string> languages)
-    {
-        if (model is null) return [new(Loc.T("TypeWhisper cannot understand you yet. Choose a model below."), SentencePart.Plain)];
-        var name = (model, SentencePart.SpeechModel);
-        if (languages.Count == 0)
-            return WorkflowSentence.Fill(locality switch
-            {
-                ContentLocality.Local => Loc.T("TypeWhisper understands you with {0} on [this PC] and {1}."),
-                ContentLocality.Cloud => Loc.T("TypeWhisper understands you with {0} in [the cloud] and {1}."),
-                _ => Loc.T("TypeWhisper understands you with {0} and {1}.")
-            }, SentencePart.SpeechPlace, name, (Loc.T("detects the language"), SentencePart.Language));
-        var language = (languages.Count switch
-        {
-            1 => languages[0],
-            2 => Loc.T("{0} and {1}", languages[0], languages[1]),
-            _ => Loc.T("{0} and {1} more", languages[0], languages.Count - 1)
-        }, SentencePart.Language);
-        return WorkflowSentence.Fill(locality switch
-        {
-            ContentLocality.Local => Loc.T("TypeWhisper understands you with {0} on [this PC] in {1}."),
-            ContentLocality.Cloud => Loc.T("TypeWhisper understands you in {1} with {0} in [the cloud]."),
-            _ => Loc.T("TypeWhisper understands you in {1} with {0}.")
-        }, SentencePart.SpeechPlace, name, language);
-    }
-
-    /// <summary>Which model writes for the workflows that do not name one.</summary>
-    /// <param name="choice">Whether there is a model to choose while none is chosen.</param>
-    internal static IReadOnlyList<SentenceWords> Writer(string? model, ContentLocality locality, bool choice) => model is null
-        ? WorkflowSentence.Fill(Loc.T("[No model] writes for your workflows yet."), choice ? SentencePart.TextModel : SentencePart.Plain)
-        : WorkflowSentence.Fill(locality switch
-        {
-            ContentLocality.Local => Loc.T("{0} writes for your workflows on [this PC]."),
-            ContentLocality.Cloud => Loc.T("{0} writes for your workflows in [the cloud]."),
-            _ => Loc.T("{0} writes for your workflows.")
-        }, SentencePart.TextPlace, (model, SentencePart.TextModel));
 }
