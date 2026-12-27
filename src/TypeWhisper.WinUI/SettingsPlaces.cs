@@ -26,8 +26,8 @@ internal static class SettingsPlaces
     internal const string Discover = "Discover";
     /// <summary>The page with the models that write, a tab beside the ones that hear the user.</summary>
     internal const string TextModels = "Text models";
-    /// <summary>The page for a folder whose new files become texts, behind the recordings.</summary>
-    internal const string WatchedFolder = "Watch folder";
+    /// <summary>The row of the watched folder among the recordings.</summary>
+    internal const string WatchedFolder = "RecorderWatchFolder";
     private const string PluginPrefix = "plugin:";
     /// <summary>Setup, which covers the pages while it is open.</summary>
     internal const string Setup = "Setup";
@@ -40,7 +40,7 @@ internal static class SettingsPlaces
         new(Loc.Mark("History"), "", "history", "Home"),
         new(Loc.Mark("Workflows"), "", "workflow", "Workflows"),
         new(Loc.Mark("Words"), "", "dictionary", "Dictionary", "Snippets"),
-        new(Loc.Mark("Recordings"), Loc.Mark("Calls, videos and files as text"), "recordings", "Recorder") { Behind = [WatchedFolder, "Files & recovery"] }
+        new(Loc.Mark("Recordings"), Loc.Mark("Calls, videos and files as text"), "recordings", "Recorder") { Behind = ["Files & recovery"] }
     ];
 
     internal static IReadOnlyList<SettingsTopic> Topics { get; } =
@@ -155,7 +155,7 @@ internal static class SettingsPlaces
     internal static string RowOf(string key) => Rows.GetValueOrDefault(key, key);
 
     /// <summary>The page a row is on now, for a link that may name the one it used to be on.</summary>
-    internal static string PageOfRow(string page, string? key) => page == "File transcription" ? "Recorder" : key is not null && Moved.TryGetValue(key, out var move) && move[0] == page ? move[1] : page;
+    internal static string PageOfRow(string page, string? key) => page is "File transcription" or "Watch folder" ? "Recorder" : key is not null && Moved.TryGetValue(key, out var move) && move[0] == page ? move[1] : page;
 }
 
 /// <summary>What a step back does: clear the search of the settings, close what is open on the page, or go to the page before.</summary>

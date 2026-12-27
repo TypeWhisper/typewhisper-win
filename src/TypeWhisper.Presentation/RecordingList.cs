@@ -43,6 +43,10 @@ public sealed record RecordingItem(string Path, string Title, DateTimeOffset At,
 {
     /// <summary>The file in the queue, or null for a recording.</summary>
     public FileTranscriptionJob? File { get; init; }
+    /// <summary>The file in the watched folder, or null.</summary>
+    public WatchedFile? Watched { get; init; }
+    /// <summary>Whether it is a recording of the recorder and not a file of the user.</summary>
+    public bool IsRecording => File is null && Watched is null;
     /// <summary>Whether the microphone was recorded besides the sound of the computer.</summary>
     public bool Both { get; init; }
     /// <summary>How long it is, when known.</summary>
@@ -61,7 +65,7 @@ public sealed record RecordingItem(string Path, string Title, DateTimeOffset At,
     /// <summary>Whether subtitles can be made of it.</summary>
     public bool HasSubtitles => State == RecordingState.Ready && TranscriptFileExport.HasSubtitles(Segments, Length?.TotalSeconds ?? 0);
     /// <summary>What is saved when the text is exported.</summary>
-    public TranscriptExport Export => new(File?.Id ?? Guid.NewGuid(), File is null ? Title : System.IO.Path.GetFileNameWithoutExtension(Path), Text, Segments, Length?.TotalSeconds ?? 0);
+    public TranscriptExport Export => new(File?.Id ?? Watched?.Id ?? Guid.NewGuid(), IsRecording ? Title : System.IO.Path.GetFileNameWithoutExtension(Path), Text, Segments, Length?.TotalSeconds ?? 0);
 }
 
 /// <summary>The entries of one day, the newest first.</summary>
@@ -128,6 +132,30 @@ public static partial class RecordingList
         {
             File = job, Length = job.Result is { Duration: > 0 } known && double.IsFinite(known.Duration) ? TimeSpan.FromSeconds(known.Duration) : null, Text = job.Result?.Text ?? "",
             Segments = job.Result?.Segments ?? [], Model = job.Result?.DisplayName, RecordId = job.Result?.RecordId, Problem = state == RecordingState.Failed ? job.Stage : Remark(job.RepeatError, job.Result?.Warning)
+        };
+    }
+
+    /// <summary>A file of the watched folder with its text.</summary>
+    /// <param name="file">The file.</param>
+    /// <param name="wanted">Whether its turn still comes.</param>
+    public static RecordingItem Of(WatchedFile file, bool wanted)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var result = file.Result;
+        // A text that could not be saved in the folder is there all the same.
+        var state = result is not null ? RecordingState.Ready : file.Status switch
+        {
+            "Processing" => RecordingState.Transcribing,
+            "Queued" when wanted => RecordingState.Waiting,
+            "Failed" => RecordingState.Failed,
+            _ => RecordingState.NoText
+        };
+        return new(file.Path, System.IO.Path.GetFileName(file.Path), file.FoundAt ?? new DateTimeOffset(file.ModifiedTicks, TimeSpan.Zero),
+            Videos.Contains(System.IO.Path.GetExtension(file.Path), StringComparer.OrdinalIgnoreCase) ? RecordingKind.Video : RecordingKind.File, state)
+        {
+            Watched = file, Length = result is { Duration: > 0 } && double.IsFinite(result.Duration) ? TimeSpan.FromSeconds(result.Duration) : null, Text = result?.Text ?? "",
+            Segments = result?.Segments ?? [], Model = result?.DisplayName ?? result?.Model, RecordId = result?.RecordId,
+            Problem = result is not null && file.Status == "Failed" ? Loc.T("The text is not saved in the folder: {0}", file.Message ?? "") : file.Message
         };
     }
 

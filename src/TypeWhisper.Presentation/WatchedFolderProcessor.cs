@@ -86,13 +86,6 @@ public sealed class WatchedFolderProcessor
         { _loadFailed = true; Error = Loc.T("Saved folder processing data could not be read. Existing data was preserved."); }
     }
 
-    /// <summary>The watched folder of a saved configuration, or null.</summary>
-    public static string? ReadInput(string statePath)
-    {
-        try { return File.Exists(statePath) ? JsonSerializer.Deserialize<State>(File.ReadAllText(statePath), Json)?.Settings?.Input : null; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
-    }
-
     /// <summary>The explicitly saved folder configuration.</summary>
     public WatchedFolderSettings? Settings { get; private set; }
     /// <summary>Durable source revisions and export results.</summary>
@@ -252,15 +245,18 @@ public sealed class WatchedFolderProcessor
         Changed?.Invoke();
     }
 
-    /// <summary>Explicitly retries failures; retained transcripts need only export.</summary>
+    /// <summary>Explicitly retries failures, also while the folder is not watched; retained transcripts need only export.</summary>
     public bool RetryFailures()
     {
-        if (Busy || _shutdown || Error is not null) return false;
-        _files = _files.Select(f => IsCurrentFolder(f) && f.Status == "Failed" ? f with
-        { Status = f.Result is null ? "Queued" : "Export pending", Message = null } : f).ToList();
-        if (!Save()) return false;
-        Start();
-        return true;
+        if (_shutdown || Error is not null) return false;
+        foreach (var failed in _files.Where(f => IsCurrentFolder(f) && f.Status == "Failed").ToArray())
+        {
+            Put(failed with { Status = failed.Result is null ? "Queued" : "Export pending", Message = null });
+            _asked.Add(failed.Id);
+        }
+        var saved = Save();
+        Changed?.Invoke();
+        return saved;
     }
 
     /// <summary>Scans once and processes at most one stable file when the provider is idle.</summary>

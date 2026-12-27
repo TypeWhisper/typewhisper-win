@@ -197,7 +197,7 @@ public sealed partial class RecorderView : UserControl
         StopAudioPlayback();
         EndLiveText();
         _confirmation?.Hide();
-        return Task.WhenAll(_queue.ShutdownAsync(), _export, _texts?.ShutdownAsync() ?? Task.CompletedTask);
+        return Task.WhenAll(ShutdownWatchAsync(), _queue.ShutdownAsync(), _export, _texts?.ShutdownAsync() ?? Task.CompletedTask);
     }
 
     internal async Task ShutdownAsync()

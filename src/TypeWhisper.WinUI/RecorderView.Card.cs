@@ -122,8 +122,8 @@ public sealed partial class RecorderView
         _textsRow.Children.Add(_textsIcon); _textsRow.Children.Add(_textsTitle); _textsRow.Children.Add(_textsHow); _textsRow.Children.Add(_textsModels); _textsRow.Children.Add(_textsSwitch);
         Grid.SetColumn(options, 4); Grid.SetRowSpan(options, 2); _textsRow.Children.Add(options);
 
-        _afterSession = Line(); _beforeTexts = Line(); _beforeLive = Line();
-        var body = new StackPanel { Children = { _sessionRow, _afterSession, _sources, _notices, _beforeLive, BuildLive(), _beforeTexts, _textsRow } };
+        _afterSession = Line(); _beforeTexts = Line(); _beforeLive = Line(); _beforeWatch = Line();
+        var body = new StackPanel { Children = { _sessionRow, _afterSession, _sources, _notices, _beforeLive, BuildLive(), _beforeTexts, _textsRow, _beforeWatch, BuildWatch() } };
         _card = new Border { Child = body, Padding = new Thickness(16, 0, 16, 0), CornerRadius = Look.CardRadius, Background = Look.Brush("SurfaceBrush"), BorderThickness = new Thickness(1.5) };
 
         _rescueText = Look.Text("", 13); _rescueText.VerticalAlignment = VerticalAlignment.Center;
@@ -161,15 +161,15 @@ public sealed partial class RecorderView
         AutomationProperties.SetName(button, text);
     }
 
-    // News on a blue ground, a problem on a red one.
-    private static Grid Strip(string icon, TextBlock text, bool problem, FrameworkElement? action = null)
+    // News on a blue ground, sound that leaves this PC on an orange one, a problem on a red one.
+    private static Grid Strip(string icon, TextBlock text, bool problem, FrameworkElement? action = null, bool warning = false)
     {
         var strip = new Grid { ColumnSpacing = 12, CornerRadius = Look.ControlRadius };
         strip.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); strip.ColumnDefinitions.Add(new()); strip.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var ground = new Border { CornerRadius = Look.ControlRadius, Background = Look.HighContrast ? null : Look.Brush(problem ? "DangerBrush" : "SelectionSurfaceBrush"), Opacity = problem && !Look.HighContrast ? 0.12 : 1,
-            BorderBrush = Look.Brush(problem ? "DangerBrush" : "AccentBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0) };
+        var ground = new Border { CornerRadius = Look.ControlRadius, Background = Look.HighContrast ? null : Look.Brush(problem ? "DangerBrush" : warning ? "WarningBrush" : "SelectionSurfaceBrush"), Opacity = (problem || warning) && !Look.HighContrast ? 0.12 : 1,
+            BorderBrush = Look.Brush(problem ? "DangerBrush" : warning ? "WarningBrush" : "AccentBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0) };
         Grid.SetColumnSpan(ground, 3);
-        var mark = new TypeWhisperGlyph { Kind = icon, Width = 15, Height = 15, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush(problem ? "DangerBrush" : "AccentBrush") };
+        var mark = new TypeWhisperGlyph { Kind = icon, Width = 15, Height = 15, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush(problem ? "DangerBrush" : warning ? "WarningBrush" : "AccentBrush") };
         text.Margin = new Thickness(0, 10, action is null ? 12 : 0, 10);
         Grid.SetColumn(text, 1);
         strip.Children.Add(ground); strip.Children.Add(mark); strip.Children.Add(text);
@@ -235,6 +235,7 @@ public sealed partial class RecorderView
         ShowTexts();
         ShowNotices(active);
         FollowLiveText();
+        ShowWatch();
         ShowRescue();
     }
 

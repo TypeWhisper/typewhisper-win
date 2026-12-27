@@ -179,17 +179,18 @@ public sealed class SettingsPlacesTests
     [Fact]
     public void EveryResultUnderRecordingsHasARowToGoTo()
     {
-        var rows = new[] { "RecorderView.Card.cs", "WatchedFolderView.cs", "DictationRecoveryView.cs" }
+        var rows = new[] { "RecorderView.Card.cs", "RecorderView.Watch.cs", "DictationRecoveryView.cs" }
             .SelectMany(file => System.Text.RegularExpressions.Regex.Matches(Source(file), @"(?:new SettingsRow\(|\bTag = )(?:""(\w+)""|SettingsPlaces\.(\w+))"))
             .Select(match => match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value switch
             {
                 nameof(SettingsPlaces.RecorderSources) => SettingsPlaces.RecorderSources,
+                nameof(SettingsPlaces.WatchedFolder) => SettingsPlaces.WatchedFolder,
                 var other => other
             }).ToHashSet();
         var place = SettingsPlaces.Of("Recorder")!;
         var pages = place.Pages.Concat(place.Behind).ToArray();
         var keys = SettingsCatalog.SearchEntries.Where(entry => pages.Contains(entry.Category) && entry.Key.Length > 0).Select(entry => entry.Key).ToArray();
-        Assert.Equal(9, keys.Length);
+        Assert.Equal(10, keys.Length);
         Assert.All(keys, key => Assert.Contains(SettingsPlaces.RowOf(key), rows));
     }
 
@@ -201,6 +202,7 @@ public sealed class SettingsPlacesTests
     [InlineData("Advanced", "WhisperModeEnabled", "Audio")]
     [InlineData("Dictation", "AutoPaste", "Dictation")]
     [InlineData("Recorder", "Mode", "Recorder")]
+    [InlineData("Watch folder", "", "Recorder")]
     [InlineData("General", null, "General")]
     public void OldLinksReachARowOnItsNewPage(string page, string? key, string expected)
     {

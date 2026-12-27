@@ -100,7 +100,7 @@ public sealed partial class RecorderView
         {
             if (PrepareAudioPlayback is not null) await PrepareAudioPlayback();
             if (!Current()) return;
-            var file = await StorageFile.GetFileFromPathAsync(item.File is null ? _folders!.ResolvePlaybackPath(path) : path);
+            var file = await StorageFile.GetFileFromPathAsync(item.IsRecording ? _folders!.ResolvePlaybackPath(path) : path);
             if (!Current()) return;
             _playerSource = MediaSource.CreateFromStorageFile(file);
             var player = _player = new MediaPlayer { AutoPlay = true };

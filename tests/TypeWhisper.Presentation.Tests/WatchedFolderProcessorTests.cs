@@ -278,6 +278,33 @@ public sealed class WatchedFolderProcessorTests : IDisposable
     }
 
     [Fact]
+    public async Task FilesStandInTheListWithTheirText()
+    {
+        Source("a.mp4"); Source("b.wav"); var watcher = Create();
+        await watcher.PollAsync(true, Decode);
+        await watcher.PollAsync(true, Decode);
+        await watcher.PollAsync(true, (_, _, _) => throw new InvalidOperationException("No sound."));
+        watcher.Switch(false);
+        var items = watcher.Files.Select(file => RecordingList.Of(file, watcher.Wanted)).ToArray();
+        Assert.Equal([RecordingState.Ready, RecordingState.Failed], items.Select(item => item.State));
+        Assert.Equal((RecordingKind.Video, "a.mp4", "Grüße, 世界!", false), (items[0].Kind, items[0].Title, items[0].Text, items[0].IsRecording));
+        Assert.Equal(("a", watcher.Files[0].Id), (items[0].Export.Name, items[0].Export.Id));
+        Assert.Equal("No sound.", items[1].Problem);
+
+        // Trying them again does not turn the folder on.
+        Assert.True(watcher.RetryFailures());
+        Assert.False(watcher.Watching);
+        Assert.Equal(RecordingState.Waiting, RecordingList.Of(watcher.Files[1], watcher.Wanted).State);
+        for (var poll = 0; poll < 3; poll++) await watcher.PollAsync(true, Decode);
+        Assert.Equal(RecordingState.Ready, RecordingList.Of(watcher.Files[1], watcher.Wanted).State);
+
+        // The text is there although it could not be saved.
+        var unsaved = RecordingList.Of(watcher.Files[1] with { Status = "Failed", Message = "Full." }, wanted: false);
+        Assert.Equal(RecordingState.Ready, unsaved.State);
+        Assert.Contains("Full.", unsaved.Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AFileThatIsGoneIsNotWaitedForAndAFolderThatIsAwayIsNoticed()
     {
         var source = Source(); var watcher = Create();

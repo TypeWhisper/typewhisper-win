@@ -21,7 +21,7 @@ public sealed partial class SettingsWindow : Window
     internal Action<string, StackPanel, List<ChoicePicker>>? ConfigureLiveSettings { get; set; }
     // Pages that host an app view instead of catalog settings. The same view instance
     // moves into whichever settings window is open.
-    internal static readonly string[] WorkspaceCategories = ["Home", "Recorder", SettingsPlaces.WatchedFolder, "Statistics", "Dictionary", "Snippets", "Workflows", "Models", SettingsPlaces.TextModels, "Sync & backup"];
+    internal static readonly string[] WorkspaceCategories = ["Home", "Recorder", "Statistics", "Dictionary", "Snippets", "Workflows", "Models", SettingsPlaces.TextModels, "Sync & backup"];
     internal Func<string, FrameworkElement?>? WorkspacePage { get; set; }
     internal Func<string, bool>? WorkspaceBack { get; set; }
     // The workspace category now shown, or null when none is.
