@@ -149,7 +149,7 @@ internal sealed class TrayMenuWindow : Window
         Activate();
         NativeMethods.SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
         _opening = false;
-        var firstAction = _presenter.Items.OfType<MenuFlyoutItem>().FirstOrDefault(item => item.IsEnabled);
+        var firstAction = _presenter.Items.OfType<MenuFlyoutItem>().FirstOrDefault(item => item is { IsEnabled: true, Visibility: Visibility.Visible });
         firstAction?.Focus(FocusState.Programmatic);
     }
 
