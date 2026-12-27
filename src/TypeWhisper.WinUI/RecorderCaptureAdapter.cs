@@ -168,6 +168,8 @@ internal sealed class RecorderCaptureAdapter : IDisposable
             {
                 // What came in after the last drain, before the device went away.
                 spool.Append(RecorderTrack.Microphone, _microphone.TakeRecordedSamples());
+                // A capture that could not be released yet would refuse every new start.
+                _microphone.RetryFailedCaptureCleanup();
                 StartMicrophone();
                 spool.AlignTrack(RecorderTrack.Microphone, _timeline.Elapsed);
                 return _microphone.ActiveDeviceName;
