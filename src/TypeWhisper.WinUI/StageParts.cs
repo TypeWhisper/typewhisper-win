@@ -109,6 +109,7 @@ internal sealed class StageWave : UserControl
     // The bar whose sound is being heard, counted from the start of the recording, and how loud it has become.
     private long _current;
     private float _loudest;
+    private bool _followsMotion;
 
     internal StageWave()
     {
@@ -117,8 +118,20 @@ internal sealed class StageWave : UserControl
         // Content of its own keeps the element in the tree with this size; the bars hang on its visual.
         Content = new Grid();
         AutomationProperties.SetAccessibilityView(this, AccessibilityView.Raw);
-        Loaded += (_, _) => Build();
+        Loaded += (_, _) =>
+        {
+            Build();
+            if (!_followsMotion) { _followsMotion = true; Look.MotionChanged += FollowMotion; }
+        };
+        Unloaded += (_, _) =>
+        {
+            if (IsLoaded) return;
+            _followsMotion = false; Look.MotionChanged -= FollowMotion;
+        };
     }
+
+    // The bars begin or stop gliding with the animations of Windows.
+    private void FollowMotion() => DispatcherQueue.Enqueue(() => { if (IsLoaded) Follow(); });
 
     /// <summary>Whether a recording goes on, also a paused one. The next one starts with an empty wave.</summary>
     internal bool Running
