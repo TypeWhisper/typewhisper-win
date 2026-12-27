@@ -10,7 +10,7 @@ internal readonly record struct ModelErrors(int From, int To)
 
 /// <summary>
 /// How often the models are wrong, for the page that lists them. A number is only here when TypeWhisper measured the very
-/// file or service that this app uses, with all of the recordings below. Any other model says that nobody measured it.
+/// file or service that this app uses, with all of the recordings below. Any other model shows nothing.
 /// </summary>
 internal static class ModelAccuracy
 {
@@ -54,11 +54,13 @@ internal static class ModelAccuracy
     internal static ModelErrors? Of(string pluginId, string? modelId, string language) =>
         modelId is not null && Measured.TryGetValue((pluginId, modelId), out var errors) ? language == "de" ? errors.German : errors.English : null;
 
-    internal static string Text(ModelErrors? errors) => errors is not { } known ? Loc.T("Not measured yet")
-        : known.From == known.To ? Loc.T("{0} errors in 100 words", known.To) : Loc.T("{0} to {1} errors in 100 words", known.From, known.To);
+    /// <summary>The number for the page, as short as the size of a file. Empty for a model that nobody measured.</summary>
+    internal static string Short(ModelErrors? errors) => errors is not { } known ? ""
+        : known.From == known.To ? Loc.T("{0}% errors", known.To) : Loc.T("{0}–{1}% errors", known.From, known.To);
 
-    /// <summary>How long the bar is, from 0 to 1. Every fifth word wrong fills it.</summary>
-    internal static double Part(ModelErrors? errors) => errors is { } known ? Math.Min(1, known.To / 20.0) : 0;
+    /// <summary>What the number means, for the tooltip and for screen readers.</summary>
+    internal static string Text(ModelErrors? errors) => errors is not { } known ? ""
+        : known.From == known.To ? Loc.T("{0} errors in 100 words", known.To) : Loc.T("{0} to {1} errors in 100 words", known.From, known.To);
 
     /// <summary>Where the numbers come from.</summary>
     internal static string Source(string language) => language == "de"

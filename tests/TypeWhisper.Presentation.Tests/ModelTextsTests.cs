@@ -268,9 +268,10 @@ public sealed class ModelTextsTests : IDisposable
         Assert.Equal(tested, ModelAccuracy.Tested(spoken.Split(',', StringSplitOptions.RemoveEmptyEntries), app));
 
     [Fact]
-    public void AModelNobodyMeasuredSaysSo()
+    public void OnlyMeasuredModelsShowErrors()
     {
-        Assert.Equal("Not measured yet", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.groq", "whisper-large-v3-turbo", "de")));
+        Assert.Equal("", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.groq", "whisper-large-v3-turbo", "de")));
+        Assert.Equal("", ModelAccuracy.Short(null));
         Assert.Null(ModelAccuracy.Of("com.typewhisper.elevenlabs", null, "de"));
         // ElevenLabs hears a dictation live or as a whole.
         Assert.Equal("7 to 9 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.elevenlabs", "scribe_v3", "de")));
@@ -279,9 +280,8 @@ public sealed class ModelTextsTests : IDisposable
         Assert.Equal("8 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.cohere-transcribe", "cohere-transcribe-2-nano-q8_0", "de")));
         // This size was not measured, although others of the same model were.
         Assert.Null(ModelAccuracy.Of("com.typewhisper.cohere-transcribe", "cohere-transcribe-03-2026-q4_k", "de"));
-        Assert.Equal(0.75, ModelAccuracy.Part(new(15)));
-        Assert.Equal(1, ModelAccuracy.Part(new(30)));
-        Assert.Equal(0, ModelAccuracy.Part(null));
+        Assert.Equal("5% errors", ModelAccuracy.Short(new(5)));
+        Assert.Equal("7–9% errors", ModelAccuracy.Short(new(7, 9)));
     }
 
     [Fact]
