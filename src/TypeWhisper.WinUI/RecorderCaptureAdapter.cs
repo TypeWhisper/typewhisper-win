@@ -287,6 +287,8 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         {
             if (_microphoneRefused is null) AppDiagnostics.WriteFailure("recorder.source.microphone.move-failed", ex);
             if (!ReferenceEquals(_microphone, next)) Release(next);
+            // One notice about the device is enough, and this one says more.
+            _microphoneSource.Switched(current.ActiveDeviceName);
             _microphoneRefused = Refused(wanted.Count == 0 ? null : wanted[0].Name, current.ActiveDeviceName);
             _moveMicrophoneAt = _timeline.Elapsed + MoveAgain;
         }
@@ -311,6 +313,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             if (_outputRefused is null) AppDiagnostics.WriteFailure("recorder.source.system.move-failed", ex);
+            _systemSource.Switched(_system.DeviceName);
             _outputRefused = Refused(devices.OutputName, _system.DeviceName);
             _moveOutputAt = _timeline.Elapsed + MoveAgain;
         }
