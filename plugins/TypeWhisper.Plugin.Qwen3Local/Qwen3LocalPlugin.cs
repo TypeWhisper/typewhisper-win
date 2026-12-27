@@ -31,7 +31,7 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     private bool _disposed;
 
     /// <summary>Creates the local Qwen provider.</summary>
-    public Qwen3LocalPlugin() : this(new HttpClient { Timeout = TimeSpan.FromHours(2) }, path => new QwenRecognizer(path)) { }
+    public Qwen3LocalPlugin() : this(new HttpClient(new StalledDownloadHandler()) { Timeout = TimeSpan.FromHours(2) }, path => new QwenRecognizer(path)) { }
     // A test source replaces the download of every model.
     internal Qwen3LocalPlugin(HttpClient http, Func<string, IQwenRecognizer> factory, QwenAssetSource? source = null,
         Func<string, long?>? availableBytes = null)
@@ -50,7 +50,7 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     /// <inheritdoc />
     public string PluginName => "Qwen3 ASR (Local)";
     /// <inheritdoc />
-    public string PluginVersion => "1.2.3";
+    public string PluginVersion => "1.2.4";
     /// <inheritdoc />
     public string ProviderId => "qwen3-local";
     /// <inheritdoc />

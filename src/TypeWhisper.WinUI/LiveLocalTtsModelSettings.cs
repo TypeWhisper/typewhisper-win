@@ -63,18 +63,17 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
         }, download: true);
         _unload.Click += async (_, _) => await RunAsync((model, ct) => model.UnloadModelAsync(ct));
         _cancel.Click += (_, _) => { _operation?.Cancel(); _cancel.IsEnabled = false; _state.Text = Loc.T("Cancelling…"); };
-        Loaded += async (_, _) =>
+        ViewSubscriptions.Attach(this, () =>
         {
             _lifetime = new();
             session.Changed += UpdateButtons;
-            await ReadAsync();
-        };
-        Unloaded += (_, _) =>
+        }, () =>
         {
             session.Changed -= UpdateButtons;
             _lifetime?.Cancel(); _lifetime?.Dispose(); _lifetime = null;
             foreach (var credential in _credentials) credential.Password = "";
-        };
+        });
+        Loaded += async (_, _) => await ReadAsync();
         UpdateButtons();
     }
 
@@ -183,7 +182,8 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
         catch (OperationCanceledException)
         { if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = Loc.T("Operation cancelled. Downloaded files are kept for the next attempt."); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = Loc.T("The model operation failed. Check the connection and available disk space, then retry."); }
+        { if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = (download ? ModelDownloadFailure.DescribeStall(ex) : null)
+                ?? Loc.T("The model operation failed. Check the connection and available disk space, then retry."); }
         finally
         {
             _session.RecordingStarting -= CancelForRecording;
