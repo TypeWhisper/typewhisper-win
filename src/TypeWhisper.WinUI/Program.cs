@@ -29,7 +29,7 @@ internal static class Program
         Microsoft.UI.Xaml.Application.Start(parameters =>
         {
             SynchronizationContext.SetSynchronizationContext(
-                new Microsoft.UI.Dispatching.DispatcherQueueSynchronizationContext(
+                new UiQueue.Context(
                     Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()));
             _ = new App();
         });

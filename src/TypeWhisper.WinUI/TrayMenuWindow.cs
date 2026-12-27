@@ -24,6 +24,7 @@ internal sealed class TrayMenuWindow : Window
 
     internal TrayMenuWindow(MenuFlyout menu)
     {
+        this.Track();
         NativeWindowAppearance.ApplyAppTitleBar(this);
         Title = Loc.T("TypeWhisper tray menu");
         _presenter = new MenuFlyoutPresenter
@@ -56,7 +57,7 @@ internal sealed class TrayMenuWindow : Window
                             </VisualState>
                         </VisualStateGroup>
                     </VisualStateManager.VisualStateGroups>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="24" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="30" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                     <ContentPresenter Content="{TemplateBinding Icon}" VerticalAlignment="Center" HorizontalAlignment="Left" />
                     <TextBlock x:Name="Label" Grid.Column="1" Text="{TemplateBinding Text}" Foreground="{TemplateBinding Foreground}"
                                FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" VerticalAlignment="Center" />
@@ -74,8 +75,8 @@ internal sealed class TrayMenuWindow : Window
             if (item is not MenuFlyoutSeparator)
             {
                 item.MinHeight = 0;
-                item.Height = item is MenuFlyoutItem { Command: null } ? 24 : 28;
-                item.Padding = new Thickness(11, 0, 11, 0);
+                item.Height = 35;
+                item.Padding = new Thickness(14, 0, 14, 0);
             }
             if (item is MenuFlyoutItem action)
             {
@@ -103,21 +104,21 @@ internal sealed class TrayMenuWindow : Window
         {
             _presenter.XamlRoot.Changed -= OnXamlRootChanged;
             _presenter.XamlRoot.Changed += OnXamlRootChanged;
-            if (_opening) DispatcherQueue.TryEnqueue(LayoutAndShow);
+            if (_opening) DispatcherQueue.Enqueue(LayoutAndShow);
         };
-        Closed += (_, _) => { _closed = true; _opening = false; };
+        this.WhenClosed(() => { _closed = true; _opening = false; });
         _presenter.KeyDown += (_, args) =>
         {
             if (args.Key != VirtualKey.Escape) return;
             Hide();
             args.Handled = true;
         };
-        Activated += (_, args) =>
+        this.WhenActivated((_, args) =>
         {
             NativeWindowAppearance.RemoveSystemBorder(this);
             if (!_opening && args.WindowActivationState == WindowActivationState.Deactivated)
                 Hide();
-        };
+        });
     }
 
     internal void DisableActions()
@@ -161,7 +162,7 @@ internal sealed class TrayMenuWindow : Window
     private void QueueLayout()
     {
         if (_closed || _opening || !AppWindow.IsVisible || _layoutQueued) return;
-        _layoutQueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        _layoutQueued = DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             _layoutQueued = false;
             // A status update must not reopen a dismissed menu or move it to the current pointer.

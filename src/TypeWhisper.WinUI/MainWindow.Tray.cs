@@ -60,9 +60,6 @@ public sealed partial class MainWindow
         if (!await RecorderView.ToggleRecordingAsync() && !_closing) OpenRecorder(() => RecorderView.FocusEntry());
     }
 
-    // The tray menu took the foreground, so insert into the app used before it opened.
-    internal void ShowRecentTranscriptionsFromTray() => OpenRecentTranscriptions(_foregroundHistory?.LastTarget);
-
     internal void ShowDiagnosticsFromTray()
     {
         if (_closing || _profileRestoreClosing) return;
