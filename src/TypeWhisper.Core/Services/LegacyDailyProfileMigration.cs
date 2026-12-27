@@ -20,8 +20,6 @@ public static class LegacyDailyProfileMigration
     private static readonly Regex StageName = new("^" + Regex.Escape(StagePrefix) + "[0-9a-f]{32}$", RegexOptions.CultureInvariant);
     private static readonly string[] Files = ["dictionary.json", "snippets.json", "workflows.json", "history.json"];
     private static readonly string[] Licenses = ["licenses.dat", "license.json"];
-    private const int PublishAttempts = 20;
-    private static readonly TimeSpan PublishRetryDelay = TimeSpan.FromMilliseconds(100);
 
     /// <summary>Returns the first root holding data the extended importer reads; empty leftovers (#318) are skipped.</summary>
     public static string? SelectSource(params string[] candidates) => candidates.FirstOrDefault(HasImportableContent);
@@ -93,16 +91,21 @@ public static class LegacyDailyProfileMigration
                     : new[] { "account-sign-ins", "audio", "recordings", "recovery" }
             }), cancellationToken);
             checkpoint?.Invoke("staged");
-            await PublishAsync(stage, destination, checkpoint, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            RejectLink(destination);
+            // No overwrite, no cross-volume move, and no visible partially imported profile.
+            Directory.Move(stage, destination);
             return true;
         }
-        finally { TryDeleteStage(stage); }
+        finally
+        {
+            if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true);
+        }
     }
 
     /// <summary>Publishes an otherwise empty profile whose receipt records that the user declined the import.</summary>
     /// <remarks>The legacy profile is not read or modified. Returns false when a profile already exists.</remarks>
-    public static async Task<bool> SkipImportAsync(string destination, Action<string>? checkpoint = null,
-        CancellationToken cancellationToken = default)
+    public static bool SkipImport(string destination)
     {
         destination = ResolveDestination(destination);
         var parent = Path.GetDirectoryName(destination)!;
@@ -115,26 +118,13 @@ public static class LegacyDailyProfileMigration
         {
             File.WriteAllText(Path.Combine(stage, ReceiptName), JsonSerializer.Serialize(new
             { version = 2, skipped = true, skippedAt = DateTimeOffset.UtcNow, sourcePreserved = true }));
-            checkpoint?.Invoke("staged");
-            await PublishAsync(stage, destination, checkpoint, cancellationToken);
+            RejectLink(destination);
+            Directory.Move(stage, destination);
             return true;
         }
-        finally { TryDeleteStage(stage); }
-    }
-
-    // No overwrite, no cross-volume move, and no visible partially imported profile.
-    // Windows refuses to rename a folder while another program, such as a virus scanner, has one of its new files open.
-    // That is over within moments, so it is tried again for about two seconds, unless something appeared at the destination.
-    private static async Task PublishAsync(string stage, string destination, Action<string>? checkpoint, CancellationToken cancellationToken)
-    {
-        for (var attempt = 1; ; attempt++)
+        finally
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            RejectLink(destination);
-            try { Directory.Move(stage, destination); return; }
-            catch (IOException) when (attempt < PublishAttempts && !Directory.Exists(destination) && !File.Exists(destination)) { }
-            checkpoint?.Invoke("retry");
-            await Task.Delay(PublishRetryDelay, cancellationToken);
+            if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true);
         }
     }
 
@@ -197,20 +187,14 @@ public static class LegacyDailyProfileMigration
         if (!Directory.Exists(parent)) return;
         foreach (var stale in Directory.EnumerateDirectories(parent, StagePrefix + "*"))
         {
-            if (StageName.IsMatch(Path.GetFileName(stale))) TryDeleteStage(stale);
+            if (!StageName.IsMatch(Path.GetFileName(stale))) continue;
+            try
+            {
+                if (IsLink(stale)) Directory.Delete(stale);
+                else Directory.Delete(stale, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // Retried at the next import.
         }
-    }
-
-    // A file that is still open must not hide why the import ended. The rest is removed at the next import.
-    private static void TryDeleteStage(string stage)
-    {
-        try
-        {
-            if (!Directory.Exists(stage)) return;
-            if (IsLink(stage)) Directory.Delete(stage);
-            else Directory.Delete(stage, recursive: true);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     // A redirected %LOCALAPPDATA% is followed; a linked profile root itself is still refused.

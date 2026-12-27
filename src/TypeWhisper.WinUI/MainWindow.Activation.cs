@@ -16,34 +16,24 @@ public sealed partial class MainWindow
         // A new notice replaces the card, so a later workflow fix must not close it.
         _noticeWorkflowId = null;
         _noticeUsesDefault = false;
-        _noTargetHint?.Replaced();
         try
         {
             if (_notice is null)
             {
                 var window = _notice = new NoticeWindow();
-                window.WhenClosed(() => { if (ReferenceEquals(_notice, window)) _notice = null; });
+                window.Closed += (_, _) => { if (ReferenceEquals(_notice, window)) _notice = null; };
             }
             // Keep a visible recording overlay uncovered.
-            var overlay = _liveOverlay?.IsPreviewVisible == true ? _liveOverlay.NoticeOffset : 0;
+            var overlay = _liveOverlay?.IsPreviewVisible == true ? _overlayMode switch
+            {
+                OverlayMode.Minimal => 22 + 8, OverlayMode.Compact => 36 + 8, _ => OverlayWindow.WindowHeight + 8
+            } : 0;
             _notice.Show(notice, ResolveOverlayDisplayArea(), OverlayPreferences, overlay);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppDiagnostics.Write("notice.show.failed", ex);
         }
-    }
-
-    private NoTargetHint? _noTargetHint;
-
-    private void InitializeNoTargetHint()
-    {
-        _noTargetHint = new(text => ShowNotice(new AppNotice(text, IsError: false)), () => _notice?.Extend() == true, () => _notice?.Dismiss());
-        _dictation.TargetMissing += text => DispatcherQueue.Enqueue(() =>
-        {
-            // Setup says itself where the text goes.
-            if (!_closing && _settingsWindow?.ShowsSetup != true) _noTargetHint.Missed(text);
-        });
     }
 
     private void ShowActivationNotice(string message, string? workflowId = null)
@@ -100,7 +90,7 @@ public sealed partial class MainWindow
         }
         if (request.Error is { } error) { ShowActivationNotice(error); return; }
         if (request.SettingsCategory is { } category) { OpenSettingsPage(category, rowKey: request.SettingsRowKey); return; }
-        // Routes open a settings page, which keeps any unsaved work of its own.
+        // Routes open a settings page, which keeps any unsaved work of its own, or the History window.
         switch (request.Route)
         {
             case "--account": OpenAccount(); break;
@@ -115,12 +105,8 @@ public sealed partial class MainWindow
                 OpenFileTranscription(request.Files.Count == 0 ? null : () => _fileTranscription?.AddActivatedFiles(request.Files));
                 break;
             case "--setup": OpenSetup(); break;
-            // Starting TypeWhisper again while it runs opens the small window, also when its icon is hidden.
-            default:
-                if (ActivationRules.OpensSmallWindow(request, new SetupPreferencesStore(WinUIProfile.DataPath("setup.json")).Current.Completed))
-                    OpenFlyout(_foregroundHistory.LastTarget, ResolveInvocationDisplayArea());
-                else OpenSettings();
-                break;
+            // Starting TypeWhisper again while it runs opens Settings, as on macOS.
+            default: OpenSettings(); break;
         }
     }
 }

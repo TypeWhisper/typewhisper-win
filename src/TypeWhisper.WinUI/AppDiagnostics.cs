@@ -46,18 +46,7 @@ internal static class AppDiagnostics
         try { File.Delete(WinUIProfile.LegacyErrorLogPath); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         Write($"app.start version={WindowsApplicationUpdates.CurrentVersion} os={Environment.OSVersion.Version} " +
-            $"arch={RuntimeInformation.ProcessArchitecture} build={(WinUIProfile.DevelopmentBuild ? "debug" : "release")} portable={WinUIProfile.IsPortableData}{ProcessAge()}");
-    }
-
-    // The first lines appear only after XAML, policies and a pending profile recovery, so they carry that time.
-    private static string ProcessAge()
-    {
-        try
-        {
-            using var process = Process.GetCurrentProcess();
-            return FormattableString.Invariant($" processMs={Math.Max(0, (long)(DateTime.Now - process.StartTime).TotalMilliseconds)}");
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { return ""; }
+            $"arch={RuntimeInformation.ProcessArchitecture} build={(WinUIProfile.DevelopmentBuild ? "debug" : "release")} portable={WinUIProfile.IsPortableData}");
     }
 
     internal static string? Configure(DiagnosticLogPreferences preferences)

@@ -39,10 +39,6 @@ internal static class NativeWindowAppearance
     private const long WsPopup = unchecked((long)0x80000000L);
     private const long WsExToolwindow = 0x00000080L;
     private const long WsExNoactivate = 0x08000000L;
-    private const long WsExTransparent = 0x00000020L;
-    private const long WsExLayered = 0x00080000L;
-    private const uint LwaAlpha = 0x0002;
-    private const uint WdaExcludeFromCapture = 0x11;
     private const uint SwpNosize = 0x0001;
     private const uint SwpNomove = 0x0002;
     private const uint SwpNozorder = 0x0004;
@@ -56,31 +52,11 @@ internal static class NativeWindowAppearance
 
     // Keeps a floating window such as the overlay or a notice out of the taskbar and
     // Alt+Tab, and stops it from taking focus away from the app the user works in.
-    internal static void MakeNonActivatingToolWindow(Window window, bool clicksPassThrough = false)
+    internal static void MakeNonActivatingToolWindow(Window window)
     {
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         var style = NativeMethods.GetWindowLongPtr(hwnd, GwlExstyle).ToInt64();
-        _ = NativeMethods.SetWindowLongPtr(hwnd, GwlExstyle, new IntPtr((clicksPassThrough ? style | WsExTransparent | WsExLayered : style & ~WsExTransparent) | WsExNoactivate | WsExToolwindow));
-        // Windows shows a layered window only after its opacity is set.
-        if (clicksPassThrough) _ = SetLayeredWindowAttributes(hwnd, 0, 255, LwaAlpha);
-    }
-
-    /// <summary>Whether screenshots, recordings and shared screens show the window. The user always sees it.</summary>
-    internal static void ShowInCaptures(Window window, bool visible) =>
-        _ = SetWindowDisplayAffinity(WinRT.Interop.WindowNative.GetWindowHandle(window), visible ? 0u : WdaExcludeFromCapture);
-
-    /// <summary>A small window without a caption that floats over other apps and stays out of the taskbar and Alt+Tab.</summary>
-    internal static void MakeFloatingPanel(Window window)
-    {
-        window.AppWindow.IsShownInSwitchers = false;
-        if (window.AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.SetBorderAndTitleBar(false, false);
-            presenter.IsResizable = false;
-            presenter.IsMaximizable = presenter.IsMinimizable = false;
-            presenter.IsAlwaysOnTop = true;
-        }
-        RemoveSystemBorder(window);
+        _ = NativeMethods.SetWindowLongPtr(hwnd, GwlExstyle, new IntPtr(style | WsExNoactivate | WsExToolwindow));
     }
 
     internal static void RemoveSystemBorder(Window window, bool resizable = false)
@@ -130,18 +106,6 @@ internal static class NativeWindowAppearance
         _ = NativeMethods.DwmSetWindowAttribute(hwnd, DwmwaBorderColor, ref borderColor, sizeof(int));
     }
 
-    /// <summary>How much Windows enlarges a window; 1 at 100 %.</summary>
-    internal static double Scale(Window window) => Scale(NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)));
-
-    /// <summary>How much Windows enlarges windows on a display; 1 at 100 %.</summary>
-    internal static double Scale(DisplayArea area) =>
-        Scale(GetDpiForMonitor(Microsoft.UI.Win32Interop.GetMonitorFromDisplayId(area.DisplayId), 0, out var dpi, out _) == 0 ? dpi : 0);
-
-    private static double Scale(uint dpi) => dpi == 0 ? 1 : dpi / 96.0;
-
-    [DllImport("shcore.dll")]
-    private static extern int GetDpiForMonitor(IntPtr monitor, int kind, out uint dpiX, out uint dpiY);
-
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(
@@ -152,14 +116,6 @@ internal static class NativeWindowAppearance
         int width,
         int height,
         uint flags);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetLayeredWindowAttributes(IntPtr window, uint colorKey, byte alpha, uint flags);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetWindowDisplayAffinity(IntPtr window, uint affinity);
 
     [DllImport("user32.dll")]
     private static extern int SetWindowRgn(

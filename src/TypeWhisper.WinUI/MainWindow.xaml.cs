@@ -13,34 +13,31 @@ public sealed partial class MainWindow : Window
     private readonly ApplicationServices _services;
     private WinUIHttpApi _httpApi => _services.HttpApi;
     private DictationHotkeyRegistration? _dictationHotkey;
-    private TypeWhisper.Presentation.SavedShortcuts? _mainShortcuts;
     private TypeWhisper.Presentation.DictationInputCoordinator? _dictationInput;
     private Action? _observeInputMode;
     private static string DictationHotkeyPath => WinUIProfile.DataPath("dictation-hotkeys.txt");
     private string? ChangeDictationHotkeys(string value)
     {
         if (_closing || _profileRestoreClosing) return Loc.T("The app is shutting down.");
-        if (_dictationHotkey is null || _mainShortcuts is not { } shortcuts) return Loc.T("Dictation hotkeys are unavailable. Restart the app.");
+        if (_dictationHotkey is null) return Loc.T("Dictation hotkeys are unavailable. Restart the app.");
         if (ShortcutConflict(TypeWhisper.Presentation.GlobalShortcuts.MainDictation, value) is { } conflict) return conflict;
         if (_dictation.IsRecording) return Loc.T("Finish the recording before changing its shortcut.");
-        value = WorkflowShortcutCatalog.Canonical(value);
-        var previous = shortcuts.Registered;
-        // Choosing the same keys again asks for those that do not work. The file has them already.
-        var again = shortcuts.Refused.Count > 0 && ShortcutRules.Split(value).ToHashSet().SetEquals(ShortcutRules.Split(shortcuts.Value));
-        var error = again ? shortcuts.Retry() : shortcuts.TryChange(value);
-        UpdateDictationHooks();
-        if (error is null && !again)
-            try
-            {
-                AtomicFileWriter.WriteAllText(DictationHotkeyPath, shortcuts.Value);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                error = shortcuts.RollBack(previous) ?? Loc.T("Could not save the shortcut: {0}", ex.Message);
-            }
+        var previous = _dictationHotkey.Value;
+        var error = _dictationHotkey.TryChange(value);
+        if (error is not null) return error;
+        try
+        {
+            AtomicFileWriter.WriteAllText(DictationHotkeyPath, _dictationHotkey.Value);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var rollback = _dictationHotkey.TryChange(previous);
+            _settingsValues["MainDictationHotkeys"] = _dictationHotkey.Value;
+            _dictation.Shortcut = string.IsNullOrEmpty(_dictationHotkey.Value) ? Loc.Mark("No shortcut assigned") : _dictationHotkey.Value;
+            return rollback ?? Loc.T("Could not save the shortcut: {0}", ex.Message);
+        }
         _dictation.Shortcut = string.IsNullOrEmpty(_dictationHotkey.Value) ? Loc.Mark("No shortcut assigned") : _dictationHotkey.Value;
-        ShortcutChanged("MainDictationHotkeys", _dictationHotkey.Value, shortcuts.Value, shortcuts.Refused, error);
-        return error;
+        return null;
     }
     private LocalDictationSession _dictation => _services.Dictation;
     private OverlayWindow? _liveOverlay;
@@ -59,36 +56,35 @@ public sealed partial class MainWindow : Window
         try
         {
             _dictationInput = new(
-                StartDictationAsync,
-                _dictation.StopAsync, _dictation.CancelAsync,
-                () => _dictation.IsRecording, () => CanStartDictation(DictationStartRefusal),
-                () => _dictation.RecordingModePreferences.Current,
-                dispatch: action =>
+                async () =>
                 {
-                    // A start from the small window, the title bar, setup or a workflow shortcut has no dictation
-                    // shortcut that installed the hooks. Esc and Enter must work before the microphone opens.
-                    UpdateDictationHooks();
-                    return DispatcherQueue.Enqueue(() => action());
+                    _dictation.LivePreviewEnabled = _transcriptPreviewEnabled;
+                    ShowTaskStartError(await _dictation.StartAsync());
                 },
+                _dictation.StopAsync, _dictation.CancelAsync,
+                () => _dictation.IsRecording, () => CanStartDictation(() => _dictation.ShortcutStartRefusal),
+                () => _dictation.RecordingModePreferences.Current,
+                dispatch: action => DispatcherQueue.TryEnqueue(() => action()),
                 reportError: error => AppDiagnostics.Write("dictation.input.failed", error),
                 reportDropped: reason => AppDiagnostics.Write("dictation.start-dropped reason=" + reason),
                 markStop: _dictation.MarkEarlyStop);
             _observeInputMode = () =>
             {
                 if (DispatcherQueue.HasThreadAccess) _dictationInput.ObserveMode();
-                else DispatcherQueue.Enqueue(() => _dictationInput.ObserveMode());
+                else DispatcherQueue.TryEnqueue(() => _dictationInput.ObserveMode());
             };
             _dictation.Changed += _observeInputMode;
             _dictationHotkey = new DictationHotkeyRegistration(this, DispatchRecordingShortcut, () => _dictationInput.IsRecordingOrStarting, () => _dictation.RecordingModePreferences.Current,
-                () => DictationHotkeysPaused, reportError: ReportShortcutError);
-            _mainShortcuts = new(_dictationHotkey);
+                () => DictationHotkeysPaused);
             var saved = File.Exists(DictationHotkeyPath) ? File.ReadAllText(DictationHotkeyPath) : LocalDictationSession.DefaultShortcut;
-            _mainShortcuts.Load(WorkflowShortcutCatalog.Canonical(saved));
-            var mainProblem = ShortcutLoaded("MainDictationHotkeys", _dictationHotkey.Value, saved, _mainShortcuts.Refused, null);
+            var error = _dictationHotkey.TryChange(saved);
+            _settingsValues["MainDictationHotkeys"] = _dictationHotkey.Value;
             _dictation.Shortcut = string.IsNullOrEmpty(_dictationHotkey.Value) ? Loc.Mark("No shortcut assigned") : _dictationHotkey.Value;
             // A shortcut taken by another app must not block the session, API, licensing or the
             // other shortcuts; the user can assign a different chord in Settings without restarting.
-            if (mainProblem is not null) DictationChanged?.Invoke(Loc.T("{0} Assign a different dictation shortcut in Settings.", mainProblem.Reason), false);
+            var hotkeyError = error is null ? null : Loc.T("{0} Assign a different dictation shortcut in Settings.", error);
+            if (hotkeyError is not null) DictationChanged?.Invoke(hotkeyError, false);
+            string? cancelError;
             try
             {
                 _cancelProcessingShortcut = new(this, TypeWhisper.Presentation.GlobalShortcuts.CancelProcessing, () =>
@@ -96,23 +92,21 @@ public sealed partial class MainWindow : Window
                     // Cancels only active final processing or a running workflow; never starts or retries work.
                     if (CanCancelProcessing && !ShortcutRecorder.AnyEditing) RequestProcessingCancellation();
                 }, 0x7500, "cancel-processing-hotkeys.txt", Loc.T("Cancel shortcuts"), Loc.T("cancel"), ShortcutConflict);
-                var cancelError = _cancelProcessingShortcut.Initialize();
-                ShortcutLoaded(_cancelProcessingShortcut.Key, _cancelProcessingShortcut.Value, _cancelProcessingShortcut.Saved, _cancelProcessingShortcut.Refused, cancelError);
+                cancelError = _cancelProcessingShortcut.Initialize();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 AppDiagnostics.Write("shortcut.cancel.register-failed", ex);
-                _cancelShortcutFailure = Loc.T("Cancel shortcuts are unavailable. Dictation can still be used; assign cancellation again in Settings.");
+                cancelError = Loc.T("Cancel shortcuts are unavailable. Dictation can still be used; assign cancellation again in Settings.");
             }
-            _settingsValues["CancelProcessingHotkeys"] = _shortcutProblems.Shown("CancelProcessingHotkeys", _cancelProcessingShortcut?.Value ?? "");
+            _settingsValues["CancelProcessingHotkeys"] = _cancelProcessingShortcut?.Value ?? "";
             // Policy that appears or changes while running is applied without a restart: license key, updates, startup.
             // Registered before the fallible startup below so a failed dictation start does not leave changes unhandled.
-            WinUIManagedPolicy.Changed += _ => DispatcherQueue.Enqueue(ApplyManagedPolicyChange);
+            WinUIManagedPolicy.Changed += _ => DispatcherQueue.TryEnqueue(ApplyManagedPolicyChange);
             _ = ApplyStartupPolicyAsync();
             // A dictation can start while the model loads below, so Esc and Enter must already be handled then.
             InitializeEscapeCancel();
             await _dictation.InitializeAsync();
-            DictationStarted();
             // A dictation captured while the model loaded is waiting to be adopted; the remaining
             // startup steps yield in between so they do not freeze it or its overlay in one block.
             await YieldToQueuedWorkAsync();
@@ -128,12 +122,13 @@ public sealed partial class MainWindow : Window
             InitializeRecordingShortcuts();
             InitializeRecorderShortcut();
             InitializeModuleShortcuts();
+            MoveDictationKeyHookToFront();
             InitializeHotkeyRecovery();
             // License and account checks can wait up to 30 s on the network. They run side by side
             // and no longer hold up activations such as --settings; sync still starts after them.
             _ = StartCloudSyncAfterAccessChecksAsync(Task.WhenAll(WinUILicensing.ValidateAsync(), WinUIPremiumAccount.RefreshAsync()));
             ManagedPolicyView.RuntimeIssues = _dictation.SelectionPolicyIssues;
-            ShowShortcutProblemsAtStart();
+            if ((hotkeyError ?? cancelError) is { } notice && !_closing) ShowNotice(new AppNotice(notice));
             _ = UpdatePluginsAutomaticallyAsync();
             _ = CheckApplicationUpdatesAutomaticallyAsync();
         }
@@ -144,7 +139,6 @@ public sealed partial class MainWindow : Window
             // Settings stay usable after a failed start, so the managed license key still has to be applied.
             _ = EndCloudSyncWaitAfterAsync(WinUILicensing.ValidateAsync());
         }
-        DictationStarted();
         // Settings can open while startup runs; its page shows what startup has registered and loaded since.
         if (!_closing) _settingsWindow?.RefreshAfterStartup();
     }
@@ -178,7 +172,7 @@ public sealed partial class MainWindow : Window
     private Task YieldToQueuedWorkAsync()
     {
         var resumed = new TaskCompletionSource();
-        if (!DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => resumed.TrySetResult())) resumed.TrySetResult();
+        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => resumed.TrySetResult())) resumed.TrySetResult();
         return resumed.Task;
     }
 
@@ -235,17 +229,16 @@ public sealed partial class MainWindow : Window
         await DrainRecoveryViewsAsync();
         // Begin all cancellation requests before awaiting any drain.
         var api = _httpApi.ShutdownAsync();
-        var setup = SetupInstallation.ShutdownAsync();
         var session = _dictation.ShutdownAsync();
         var files = _fileTranscription?.ShutdownAsync() ?? Task.CompletedTask;
-        _history?.StopAudioPlayback();
+        _historyWindow?.CloseForShutdown();
         _services.ModuleHost.ClosePanels();
         var workflows = WorkflowsView.ShutdownAsync();
         var lexicon = _lexicon?.ShutdownAsync() ?? Task.CompletedTask;
         var setupImport = ShutdownSettingsImportsAsync();
         var historySearch = _services.HistorySearch.StopAsync();
         await Task.WhenAll(WinUIPremiumAccount.ShutdownAsync(), WinUICloudSync.ShutdownAsync(), WinUILicensing.ShutdownAsync(), api, session, files, workflows, lexicon, reviews, _profileUiDrain ?? Task.CompletedTask, _dictationInput?.Completion ?? Task.CompletedTask,
-            _dictationInitialization ?? Task.CompletedTask, setupImport, setup, historySearch);
+            _dictationInitialization ?? Task.CompletedTask, setupImport, historySearch);
         _liveOverlay?.Close();
     });
     internal void ShowShutdownFailure()
@@ -262,21 +255,19 @@ public sealed partial class MainWindow : Window
 
     private void ShowLearnedCorrections(IReadOnlyList<TypeWhisper.Core.Models.LearnedDictionaryCorrection> corrections)
     {
-        if (_closing || _dictation.IsRecording || _dictation.OverlayState.Phase == DictationPhase.Processing || OverlayPreferences.Visibility == OverlayVisibility.Never) return;
+        if (_closing || _dictation.IsRecording || _dictation.OverlayState.Phase == DictationPhase.Processing) return;
         ++_overlayRevision;
         _completedRecordingId = Guid.Empty;
         _completedPreviewExpired = true;
         HideOverlayPreview();
-        _liveOverlay ??= CreateLiveOverlay(false);
-        _liveOverlay.Resting = false;
+        _liveOverlay ??= new OverlayWindow(false, () => _dictation.IsRecording ? _dictation.CurrentLevel : 0,
+            () => _dictation.OverlayState, () => _dictation.LivePreviewText);
         _liveOverlay.SetLayout(OverlayPreferences);
         _liveOverlay.ShowCorrectionFeedback(corrections, ResolveOverlayDisplayArea());
     }
     private void HideLearnedCorrections()
     {
-        if (_liveOverlay?.IsCorrectionFeedbackVisible != true) return;
-        _liveOverlay.HidePreview();
-        RefreshOverlay();
+        if (_liveOverlay?.IsCorrectionFeedbackVisible == true) _liveOverlay.HidePreview();
     }
 
     private void UpdateLiveDictation()
@@ -285,7 +276,6 @@ public sealed partial class MainWindow : Window
         var revision = ++_overlayRevision;
         _settingsWindow?.SetLiveTranscriptionAvailability(_dictation.SupportsLiveTranscription);
         DictationChanged?.Invoke(_dictation.Status, _dictation.IsRecording);
-        _noTargetHint?.Observe(_dictation.IsRecording);
         // A plugin that took the dictation over, such as a game's add-on, can show recording and transcribing in its
         // app. Errors, copies (also a chosen copy instead of pasting) and the Escape warning still show here, since the
         // app's own display cannot say what happened to the text.
@@ -296,30 +286,25 @@ public sealed partial class MainWindow : Window
             _liveOverlay?.HidePreview();
             return;
         }
-        if (OverlayPreferences.Visibility == OverlayVisibility.Never && !_dictation.OverlayState.IsImportant)
-        {
-            _liveOverlay?.HidePreview();
-            return;
-        }
         if (_liveOverlay?.IsCorrectionFeedbackVisible == true &&
             _dictation.OverlayState.Phase is not (DictationPhase.Recording or DictationPhase.Processing or DictationPhase.Error or DictationPhase.Copied or DictationPhase.LoadingModel)) return;
         if (_dictation.OverlayState.Phase != DictationPhase.Completed) _completedPreviewExpired = false;
-        else if (_completedPreviewExpired) { RestOverlay(); return; }
+        else if (_completedPreviewExpired) return;
         else if (OverlayPreferences.PreviewBubbleAutoHideMilliseconds == 0)
         {
             _completedPreviewExpired = true;
-            RestOverlay();
+            _liveOverlay?.HidePreview();
             return;
         }
         if (_dictation.OverlayState.Phase is DictationPhase.Recording or DictationPhase.Processing or DictationPhase.Error or DictationPhase.Copied or DictationPhase.Completed or DictationPhase.LoadingModel
             || _dictation.OverlayState.ShowsCancelled || _dictation.OverlayState.ShowsCancelWarning)
         {
             HideOverlayPreview();
-            var showTranscript = _dictation.OverlayState.ShouldShowTranscript(_overlayMode, _transcriptPreviewEnabled, _dictation.SupportsLiveTranscription, OverlayPreferences.FloatingLiveText);
-            _liveOverlay ??= CreateLiveOverlay(showTranscript);
+            var showTranscript = _dictation.OverlayState.ShouldShowTranscript(_overlayMode, _transcriptPreviewEnabled, _dictation.SupportsLiveTranscription);
+            if (_liveOverlay is null)
+                _liveOverlay = new OverlayWindow(showTranscript, () => _dictation.IsRecording ? _dictation.CurrentLevel : 0, () => _dictation.OverlayState, () => _dictation.LivePreviewText);
             // Apply before showing a reused overlay, so a cloud recording cannot flash its old text window.
             _liveOverlay.SetTranscriptPreviewEnabled(showTranscript);
-            _liveOverlay.Resting = false;
             _liveOverlay.SetLayout(OverlayPreferences);
             _liveOverlay.DisplayProvider = ResolveOverlayDisplayArea;
             _liveOverlay.SetMode(_overlayMode, ResolveOverlayDisplayArea());
@@ -329,45 +314,8 @@ public sealed partial class MainWindow : Window
         }
         else
         {
-            RestOverlay();
-        }
-    }
-    private OverlayWindow CreateLiveOverlay(bool showTranscript)
-    {
-        var overlay = new OverlayWindow(showTranscript, () => _dictation.IsRecording ? _dictation.CurrentLevel : 0,
-            () => _dictation.OverlayState, () => _dictation.LivePreviewText);
-        overlay.CorrectionFeedbackEnded += RefreshOverlay;
-        return overlay;
-    }
-
-    // After something other than the dictation changed, such as a setting. An error that had its time does not come back.
-    private void RefreshOverlay()
-    {
-        var onScreen = _liveOverlay is { IsPreviewVisible: true, Resting: false };
-        if (_dictation.OverlayState.PresenceAfterChange(OverlayPreferences.Visibility, onScreen) == OverlayPresence.Dictation) UpdateLiveDictation();
-        else RestOverlay();
-    }
-
-    // Between two dictations the overlay goes, or waits where the user always wants to see it.
-    private void RestOverlay()
-    {
-        if (DictationOverlayState.PresenceBetweenDictations(OverlayPreferences.Visibility) != OverlayPresence.Waiting || _closing || _profileRestoreClosing || _overlay?.IsPreviewVisible == true)
-        {
             _liveOverlay?.HidePreview();
-            return;
         }
-        // The notice about learned words ends by itself and calls this again.
-        if (_liveOverlay?.IsCorrectionFeedbackVisible == true) return;
-        if (_liveOverlay is not { IsPreviewVisible: true, Resting: true }) LookForMicrophone();
-        _liveOverlay ??= CreateLiveOverlay(false);
-        _liveOverlay.Resting = true;
-        ShowNavigationStatus();
-        _liveOverlay.SetTranscriptPreviewEnabled(false);
-        _liveOverlay.SetTechnicalDetailsEnabled(false);
-        _liveOverlay.SetLayout(OverlayPreferences);
-        _liveOverlay.DisplayProvider = ResolveOverlayDisplayArea;
-        _liveOverlay.SetMode(_overlayMode, ResolveOverlayDisplayArea());
-        _liveOverlay.ActivateWithoutTakingFocus();
     }
     private int _overlayRevision;
     // What the last overlay update saw, so a window switch updates the overlay only when the app's display comes or goes.
@@ -382,13 +330,13 @@ public sealed partial class MainWindow : Window
         if (_completedRecordingId == recordingId && _dictation.OverlayState.Phase == DictationPhase.Completed)
         {
             _completedPreviewExpired = true;
-            RestOverlay();
+            _liveOverlay?.HidePreview();
         }
     }
     private async Task HideErrorOverlayAsync(int revision)
     {
         await Task.Delay(5000);
-        if (_overlayRevision == revision) RestOverlay();
+        if (_overlayRevision == revision) _liveOverlay?.HidePreview();
     }
     private OverlayWindow? _overlay;
     private SettingsWindow? _settingsWindow;
@@ -397,7 +345,7 @@ public sealed partial class MainWindow : Window
         _settingsWindow?.ShutdownSetupImportAsync() ?? Task.CompletedTask);
     private bool _technicalDetailsEnabled;
     private bool _transcriptPreviewEnabled = true;
-    private OverlayMode _overlayMode = OverlayPreferences.Default.Mode;
+    private OverlayMode _overlayMode = OverlayMode.Standard;
     private FileTranscriptionView? _fileTranscription;
     private LexiconView? _lexicon;
 
@@ -407,7 +355,7 @@ public sealed partial class MainWindow : Window
         SuppressStartupWhatsNew();
         var review = new DictationReviewWindow(result, _dictation.PluginRuntime);
         _reviewWindows.Add(review);
-        review.WhenClosed(() => _reviewWindows.Remove(review));
+        review.Closed += (_, _) => _reviewWindows.Remove(review);
         review.ShowInFront();
     }
 
@@ -421,7 +369,6 @@ public sealed partial class MainWindow : Window
 
     internal MainWindow(TypeWhisper.Presentation.WhatsNewSession whatsNewSession)
     {
-        this.Track();
         _whatsNewSession = whatsNewSession;
         InitializeComponent();
         Title = WinUIProfile.DisplayName;
@@ -448,39 +395,36 @@ public sealed partial class MainWindow : Window
         {
             _lexicon?.RefreshApiData();
             WorkflowsView.RefreshApiData();
-            if (LoadWorkflowShortcuts() is { } notice) ShowNotice(new AppNotice(notice));
+            if (_workflowShortcuts?.Initialize() is { } error) ShowNotice(new AppNotice(error));
         };
         // Also for a sync started from Sync & backup while the app starts.
         WinUICloudSync.DataChanged += () => _lexicon?.RefreshApiData();
-        _dictation.StopHistoryPlayback = () => { _history?.StopAudioPlayback(); RecorderView.StopAudioPlayback(); };
+        _dictation.StopHistoryPlayback = () => { _historyWindow?.StopAudioPlayback(); RecorderView.StopAudioPlayback(); };
         RecorderView.CanPlayAudio = CanPlayHistoryAudio;
         RecorderView.PrepareAudioPlayback = async () =>
         {
-            _history?.StopAudioPlayback();
+            _historyWindow?.StopAudioPlayback();
             await _dictation.SpokenFeedback.CancelAndDrainAsync();
         };
         WorkflowsView.Connect(_dictation);
         InitializeSettingsPages();
-        InitializeNavigationStatus();
         _dictation.ReviewRequested += ShowOutputReview;
-        InitializeNoTargetHint();
-        _dictation.OutputWarning += message => DispatcherQueue.Enqueue(() =>
+        _dictation.OutputWarning += message => DispatcherQueue.TryEnqueue(() =>
         {
             if (!_closing) ShowNotice(new AppNotice(message, Loc.T("Dictation delivered with a warning")));
         });
-        _dictation.EngineNotice += message => DispatcherQueue.Enqueue(() =>
+        _dictation.EngineNotice += message => DispatcherQueue.TryEnqueue(() =>
         {
             if (!_closing) ShowNotice(new AppNotice(message, Loc.T("Speech engine")));
         });
-        _dictation.OutputCompleted += id => DispatcherQueue.Enqueue(() => _ = HideCompletedOverlayAsync(id));
-        _historyService.RecordsChanged += () => DispatcherQueue.Enqueue(async () =>
+        _dictation.OutputCompleted += id => DispatcherQueue.TryEnqueue(() => _ = HideCompletedOverlayAsync(id));
+        _historyService.RecordsChanged += () => DispatcherQueue.TryEnqueue(async () =>
         {
-            _flyout?.RefreshRecords();
-            if (_settingsWindow?.ShowsStart == true) CountForStart();
+            if (_historyWindow is not null) await _historyWindow.RefreshAsync();
             await RefreshSettingsPagesAsync();
         });
         PluginsView.ConfigureRuntime(_dictation);
-        _dictation.Changed += () => DispatcherQueue.Enqueue(UpdateLiveDictation);
+        _dictation.Changed += () => DispatcherQueue.TryEnqueue(UpdateLiveDictation);
         RecorderView.Connect(_dictation);
         _httpApi.RecorderRequest = RecorderView.HandleApiAsync;
         _httpApi.ImportSettings = (store, preview) => RestoreApiProfile?.Invoke(store, preview) ?? Task.CompletedTask;
@@ -531,7 +475,7 @@ public sealed partial class MainWindow : Window
             {
                 _overlay = new OverlayWindow(_transcriptPreviewEnabled);
                 _overlay.FloatingPlacementChanged += frame => _settingsWindow?.SetFloatingPlacement(frame);
-                _overlay.WhenClosed(() => _overlay = null);
+                _overlay.Closed += (_, _) => _overlay = null;
             }
             var area = ResolveOverlayDisplayArea();
             _overlay.DisplayProvider = ResolveOverlayDisplayArea;
@@ -540,7 +484,6 @@ public sealed partial class MainWindow : Window
             _overlay.SetTranscriptPreviewEnabled(_transcriptPreviewEnabled);
             _overlay.SetTechnicalDetailsEnabled(_technicalDetailsEnabled);
             _overlay.ActivateWithoutTakingFocus();
-            if (_liveOverlay?.Resting == true) _liveOverlay.HidePreview();
             UpdateOverlayControls();
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -560,7 +503,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private OverlayPreferences _layoutPreferences = OverlayPreferences.Default;
+    private OverlayPreferences _layoutPreferences = new(OverlayMode.Standard, true, false);
     private readonly Dictionary<string, string> _settingsValues = new();
     private OverlayPreferences OverlayPreferences => _layoutPreferences with { Mode = _overlayMode, LiveText = _transcriptPreviewEnabled, TechnicalDetails = _technicalDetailsEnabled };
     private static readonly string OverlayPreferencesPath = WinUIProfile.DataPath("overlay.json");
@@ -589,35 +532,6 @@ public sealed partial class MainWindow : Window
         { _overlayPreferencesError = Loc.T("Could not save overlay preferences: {0}", ex.Message); return false; }
     }
 
-    // Saves what the user chose for the display while dictating and shows it everywhere, or says why it could not be saved.
-    private string? ApplyOverlayPreferences(OverlayPreferences preferences)
-    {
-        if (!SaveOverlayPreferences(preferences))
-        {
-            _settingsWindow?.SetPreferences(OverlayPreferences);
-            return _overlayPreferencesError ?? Loc.T("Could not save overlay preferences.");
-        }
-        var modeChanged = _overlayMode != preferences.Mode || _layoutPreferences.Screen != preferences.Screen || _layoutPreferences.Anchor != preferences.Anchor
-            || _layoutPreferences.Left != preferences.Left || _layoutPreferences.Right != preferences.Right;
-        _layoutPreferences = preferences;
-        _overlayMode = preferences.Mode;
-        _transcriptPreviewEnabled = preferences.LiveText;
-        _technicalDetailsEnabled = preferences.TechnicalDetails;
-        RefreshOverlay();
-        if (_overlay?.IsPreviewVisible == true)
-        {
-            // Position changes use the selected display and anchor.
-            // A text-only toggle must not resize or move its lower block.
-            _overlay.SetLayout(preferences);
-            if (modeChanged)
-                _overlay.SetMode(_overlayMode, ResolveOverlayDisplayArea());
-            _overlay.SetTranscriptPreviewEnabled(_transcriptPreviewEnabled);
-            _overlay.SetTechnicalDetailsEnabled(_technicalDetailsEnabled);
-        }
-        UpdateOverlayControls();
-        return null;
-    }
-
     internal void OpenSetup(bool returnToTray = false)
     {
         OpenSettings();
@@ -630,44 +544,35 @@ public sealed partial class MainWindow : Window
         SuppressStartupWhatsNewForNavigation();
         if (_settingsWindow is null)
         {
-            _settingsWindow = new SettingsWindow(OverlayPreferences, _settingsValues, () => _dictation.CurrentLevel);
+            _settingsWindow = new SettingsWindow(OverlayPreferences, _settingsValues);
             _settingsWindow.SetIntegrationsContent(_integrationSettingsHost!);
-            // The start page tells about waiting plugin updates.
-            _ = _dictation.Packages.Updates.RefreshAsync();
-            _settingsWindow.CreateStartPage = CreateStartPage;
-            _settingsWindow.ShowsDetail = SettingsPageDetail;
-            _settingsWindow.ShowsStep = SettingsPageStep;
             _settingsWindow.NavigateIntegrationBack = NavigateIntegrationSettingsBack;
-            _settingsWindow.CanLeaveIntegrationAsync = async () => await PluginsView.CanLeaveSettingsAsync() && (_history is null || await _history.CanLeaveAsync());
-            _settingsWindow.SearchOf = SearchOf;
+            _settingsWindow.CanLeaveIntegrationAsync = PluginsView.CanLeaveSettingsAsync;
             _settingsWindow.IntegrationRequested += ShowIntegrationPage;
-            _settingsWindow.IntegrationDismissed += () => { _pluginQuery = ""; PluginsView.CloseSettingsPage(); };
-            // Microphone access can change in the settings of Windows, which tell nobody.
-            _settingsWindow.WhenActivated((_, args) => { if (args.WindowActivationState != WindowActivationState.Deactivated) LookForMicrophone(); });
+            _settingsWindow.IntegrationDismissed += PluginsView.CloseSettingsPage;
+            _settingsWindow.UpdateIntegrationNavigation(PluginsView.SettingsNavigationItems);
             _settingsWindow.SetLiveTranscriptionAvailability(_dictation.SupportsLiveTranscription);
-            _settingsWindow.CommitShortcut = (key, value) => { var error = ChangeGlobalShortcut(key, value); QueueNavigationStatus(); return error; };
-            _settingsWindow.ShortcutProblem = _shortcutProblems.Of;
-            _settingsWindow.CreateSetupWizard = (exit, step) => new SetupWizard(_settingsValues, exit,
-                value => _closing || _profileRestoreClosing ? Loc.T("The app is shutting down.") : ChangeDictationHotkeys(value), () => _shortcutProblems.Of("MainDictationHotkeys"),
-                _dictation, () => _ = _dictationInput?.SubmitAsync(TypeWhisper.Presentation.DictationInputAction.Toggle), step);
-            var dictationSettings = new LiveDictationSettings(_dictation, _httpApi);
+            _settingsWindow.CommitShortcut = ChangeGlobalShortcut;
+            _settingsWindow.CreateSetupWizard = exit => new SetupWizard(_settingsValues, exit,
+                value => _closing || _profileRestoreClosing ? Loc.T("The app is shutting down.") : ChangeDictationHotkeys(value),
+                _dictation);
+            var dictationSettings = new LiveDictationSettings(_dictation, OpenProviderSettings);
             DictationRecoveryView? recoveryView = null;
             _settingsWindow.ConfigureLiveSettings = (category, content, pickers) =>
             {
                 dictationSettings.Configure(category, content, pickers);
+                LiveStartupSettings.Configure(category, content, pickers, ChangeStartupFromUserAsync, ApplyStartupPolicyAsync);
                 LiveLanguageSettings.Configure(category, content, pickers, AppLanguage.Store, RestartWhenIdleAsync);
                 LiveThemeSettings.Configure(category, content, pickers, AppTheme.Store, RestartWhenIdleAsync);
                 LiveApplicationUpdateSettings.Configure(category, content, pickers, ApplicationUpdates,
                     _dictation.Packages.Updates, PluginAutoUpdates, () => _dictation.CanChangeProvider, RestartWhenIdleAsync);
-                if (category == "Account & about")
+                if (category == "Account & about") content.Children.OfType<AccountView>().Single().OpenWhatsNew = OpenWhatsNew;
+                if (category == "Advanced")
                 {
-                    var account = content.Children.OfType<AccountView>().Single();
-                    account.OpenWhatsNew = OpenWhatsNew;
-                    account.OpenPremium = () => _settingsWindow?.ShowCategory("Premium");
+                    AdvancedSettingsPage.Render(content, pickers, _dictation, _httpApi);
                 }
-                // The notice at the start leads here for all of them, also for the workflows, which have no row here.
-                if (category == "Shortcuts" && BrokenShortcuts() is { Count: > 0 } broken)
-                    content.Children.Insert(0, Look.Text(string.Join("\n", broken.Select(shortcut => shortcut.Line)), "DangerBrush"));
+                if (category == "Shortcuts" && _cancelProcessingShortcut?.Error is { } shortcutError)
+                    content.Children.Add(new TextBlock { Text = shortcutError, TextWrapping = TextWrapping.Wrap });
                 if (category == "Files & recovery")
                 {
                     content.Children.Clear(); pickers.Clear();
@@ -681,7 +586,7 @@ public sealed partial class MainWindow : Window
             _settingsWindow.WorkspaceBack = SettingsPageBack;
             _settingsWindow.WorkspaceKey = SettingsPageKey;
             _settingsWindow.WorkspacePage = SettingsPage;
-            _settingsWindow.WhenClosed(() =>
+            _settingsWindow.Closed += (_, _) =>
             {
                 // Preserve direct-close drains after the window reference is cleared.
                 _closedSettingsImports = ShutdownSettingsImportsAsync();
@@ -691,11 +596,36 @@ public sealed partial class MainWindow : Window
                 // Closing the preview controls must release the demo microphone source.
                 // The recording overlay is separate and continues to follow dictation.
                 if (_overlay?.IsPreviewVisible == true) EndPreview_Click(this, new RoutedEventArgs());
-            });
-            _settingsWindow.SmallRequested += () => ShowSmall(ResolveInvocationDisplayArea());
-            _settingsWindow.PreferencesChanged += preferences => { if (ApplyOverlayPreferences(preferences) is { } error) _settingsWindow?.ShowOverlaySaveError(error); };
+            };
+            _settingsWindow.PreferencesChanged += preferences =>
+            {
+                if (!SaveOverlayPreferences(preferences))
+                {
+                    _settingsWindow.SetPreferences(OverlayPreferences);
+                    _settingsWindow.ShowOverlaySaveError(_overlayPreferencesError ?? Loc.T("Could not save overlay preferences."));
+                    return;
+                }
+                var modeChanged = _overlayMode != preferences.Mode || _layoutPreferences.Screen != preferences.Screen || _layoutPreferences.Anchor != preferences.Anchor
+                    || _layoutPreferences.Left != preferences.Left || _layoutPreferences.Right != preferences.Right;
+                _layoutPreferences = preferences;
+                _overlayMode = preferences.Mode;
+                _transcriptPreviewEnabled = preferences.LiveText;
+                _technicalDetailsEnabled = preferences.TechnicalDetails;
+                if (_liveOverlay?.IsPreviewVisible == true) UpdateLiveDictation();
+                if (_overlay?.IsPreviewVisible == true)
+                {
+                    // Position changes use the selected display and anchor.
+                    // A text-only toggle must not resize or move its lower block.
+                    _overlay.SetLayout(preferences);
+                    if (modeChanged)
+                        _overlay.SetMode(_overlayMode, ResolveOverlayDisplayArea());
+                    _overlay.SetTranscriptPreviewEnabled(_transcriptPreviewEnabled);
+                    _overlay.SetTechnicalDetailsEnabled(_technicalDetailsEnabled);
+                }
+                UpdateOverlayControls();
+            };
             _settingsWindow.PreviewSizeRequested += (width, height) => _overlay?.SetFloatingTextSize(width, height);
-            _settingsWindow.PreviewDismissed += () => { HideOverlayPreview(); RefreshOverlay(); };
+            _settingsWindow.PreviewDismissed += HideOverlayPreview;
             _settingsWindow.PausePreviewRequested += PausePreview_Click;
             _settingsWindow.PreviewRequested += (_, _) =>
             {
@@ -703,13 +633,10 @@ public sealed partial class MainWindow : Window
                 else ShowWaveformOverlay();
             };
         }
-        ShowNavigationStatus();
         _settingsWindow.SetFloatingPlacement(_overlay?.FloatingPlacement);
         _settingsWindow.SetPreferences(OverlayPreferences);
         _settingsWindow.SetPreviewVisible(_overlay?.IsPreviewVisible == true, _overlay?.IsPaused == true);
         _settingsWindow.ShowOn(ResolveInvocationDisplayArea());
-        // Whoever opens the window mostly asks for a page right after this.
-        _settingsWindow.ShowStartUnlessAsked();
     }
 
     internal void OpenAccount()
@@ -741,7 +668,6 @@ public sealed partial class MainWindow : Window
     {
         HideOverlayPreview();
         UpdateOverlayControls();
-        RefreshOverlay();
     }
 
     private void UpdateOverlayControls()

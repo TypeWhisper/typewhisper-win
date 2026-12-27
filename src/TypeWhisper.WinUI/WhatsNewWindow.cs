@@ -19,7 +19,6 @@ internal sealed class WhatsNewWindow : Window
 
     internal WhatsNewWindow()
     {
-        this.Track();
         Title = Loc.T("What's new in TypeWhisper");
         NativeWindowAppearance.ApplyAppTitleBar(this);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
@@ -90,7 +89,7 @@ internal sealed class WhatsNewWindow : Window
         SetTitleBar(dragRegion);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
         NativeWindowAppearance.RemoveSystemBorder(this);
-        this.WhenClosed(() => _closed = true);
+        Closed += (_, _) => _closed = true;
         // Set a useful tab stop only after the user activates this window; startup must keep the dictation target.
         void FocusDone()
         {
@@ -98,13 +97,13 @@ internal sealed class WhatsNewWindow : Window
                 _focusedOnce = done.Focus(FocusState.Programmatic);
         }
         shell.Loaded += (_, _) => FocusDone();
-        this.WhenActivated((_, e) =>
+        Activated += (_, e) =>
         {
             _active = e.WindowActivationState != WindowActivationState.Deactivated;
             if (!_active) return;
             NativeWindowAppearance.RemoveSystemBorder(this);
-            DispatcherQueue.Enqueue(FocusDone);
-        });
+            DispatcherQueue.TryEnqueue(FocusDone);
+        };
     }
 
     internal void ShowWithoutTakingFocus()

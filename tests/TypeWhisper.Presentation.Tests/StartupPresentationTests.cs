@@ -5,22 +5,14 @@ namespace TypeWhisper.Presentation.Tests;
 public class StartupPresentationTests
 {
     [Theory]
-    [InlineData(false, false, StartupPresentation.SmallWindow)]
-    [InlineData(true, false, StartupPresentation.Tray)]
-    [InlineData(false, true, StartupPresentation.Tray)]
-    [InlineData(true, true, StartupPresentation.Tray)]
-    public void OnlyAStartByHandOpensTheSmallWindow(bool autostart, bool afterUpdate, StartupPresentation expected)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void PlainAndAutostartLaunchesUseSetupProgress(bool completed, bool autostart)
     {
-        var request = ApplicationActivationRequest.Parse([], autostart);
-        Assert.Equal(expected, StartupPresentationPolicy.Resolve(request, true, afterUpdate));
-        Assert.Equal(StartupPresentation.Setup, StartupPresentationPolicy.Resolve(request, false, afterUpdate));
-    }
-
-    [Fact]
-    public void TheCommandOfTheRunKeyStartsQuietly()
-    {
-        var command = ApplicationActivationRequest.ParseCommandLine("\"C:\\TypeWhisper\\current\\TypeWhisper.exe\" --minimized");
-        Assert.Equal(StartupPresentation.Tray, StartupPresentationPolicy.Resolve(command, true));
+        Assert.Equal(completed ? StartupPresentation.Tray : StartupPresentation.Setup,
+            StartupPresentationPolicy.Resolve(ApplicationActivationRequest.Parse([], autostart), completed));
     }
 
     [Theory]
@@ -41,9 +33,8 @@ public class StartupPresentationTests
     public void ExplicitRoutesAndErrorsAreNotHidden(string argument)
     {
         foreach (var completed in new[] { true, false })
-            foreach (var afterUpdate in new[] { true, false })
-                Assert.Equal(StartupPresentation.RequestedDestination,
-                    StartupPresentationPolicy.Resolve(ApplicationActivationRequest.Parse([argument]), completed, afterUpdate));
+            Assert.Equal(StartupPresentation.RequestedDestination,
+                StartupPresentationPolicy.Resolve(ApplicationActivationRequest.Parse([argument]), completed));
     }
 
     [Fact]
@@ -59,7 +50,7 @@ public class StartupPresentationTests
     public void InitialLaunchPolicyDoesNotSuppressSubsequentOpenRequests()
     {
         var request = ApplicationActivationRequest.Parse([]);
-        Assert.Equal(StartupPresentation.Tray, StartupPresentationPolicy.Resolve(request, true, afterUpdate: true));
+        Assert.Equal(StartupPresentation.Tray, StartupPresentationPolicy.Resolve(request, true));
         Assert.True(request.ShowWindow);
     }
 }

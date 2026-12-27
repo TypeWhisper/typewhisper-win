@@ -27,7 +27,7 @@ public sealed class ApplicationActivationTests
     }
 
     [Fact]
-    public void HistoryRouteShowsTheHistory()
+    public void HistoryRouteOpensTheHistoryWindow()
     {
         var request = ApplicationActivationRequest.Parse(["--history"], startup: true);
         Assert.Null(request.Error);
@@ -54,12 +54,8 @@ public sealed class ApplicationActivationTests
 
     [Theory]
     [InlineData("advanced", "Advanced")]
-    [InlineData("models", "Models")]
     [InlineData("History", "Privacy")]
     [InlineData("recovery", "Files & recovery")]
-    [InlineData("start", "Start")]
-    [InlineData("more", "More")]
-    [InlineData("memory", "Memory")]
     [InlineData("plugin:com.typewhisper.sherpa-onnx", "plugin:com.typewhisper.sherpa-onnx")]
     public void PageOpensTheNamedSettingsPage(string page, string category)
     {
