@@ -55,7 +55,7 @@ internal interface ISpeechInputCapture : IAsyncDisposable
     Task<SpeechInputTranscript> TranscribeAsync(float[] samples, CancellationToken cancellationToken);
 }
 
-internal sealed record SpeechInputAudio(float[]? Samples, float PeakRms);
+internal sealed record SpeechInputAudio(float[]? Samples, float PeakRms, SpeechVerdict Speech = SpeechVerdict.Unknown);
 
 internal sealed record SpeechInputTranscript(string Text, string? Language);
 
@@ -154,7 +154,7 @@ internal sealed class ModuleSpeechInput : ISpeechInput
         token.ThrowIfCancellationRequested();
         var samples = audio.Samples ?? [];
         var duration = samples.Length / (double)SampleRate;
-        if (ShortClipCapturePolicy.Classify(duration, audio.PeakRms, false, capture.RecognizeQuietClips) != ShortClipCaptureDecision.Transcribe)
+        if (ShortClipCapturePolicy.Classify(duration, audio.PeakRms, false, capture.RecognizeQuietClips, audio.Speech) != ShortClipCaptureDecision.Transcribe)
             throw NoSpeech();
         var transcript = await capture.TranscribeAsync(samples, token);
         token.ThrowIfCancellationRequested();
