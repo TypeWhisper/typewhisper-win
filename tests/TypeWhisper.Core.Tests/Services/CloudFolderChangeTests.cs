@@ -37,6 +37,33 @@ public sealed class CloudFolderChangeTests : SyncFolderTestBase
         await AssertQuietAsync(B, one, three);
     }
 
+    // Turning audio sync on again starts with new recordings, but what was synced before still belongs to the History.
+    [Fact]
+    public async Task AudioSyncedBeforeAudioSyncWasOffReachesEveryNewFolder()
+    {
+        var (one, two) = (await StartAsync("one", A), await StartAsync("two", A));
+        var own = one.Dictate("own", 1);
+        var received = two.Dictate("received", 2);
+        await PassAsync(one, two, one);
+        one.Entries.Change(state => state.AudioEnabled = false);
+        var never = one.Dictate("never shared", 3);
+        await one.PassAsync();
+        one.Entries.Change(state => { state.AudioEnabled = true; state.AudioSince = Start.AddMinutes(10); });
+
+        foreach (var (name, folder) in new[] { ("three", B), ("four", Path.Join(Root, "c")) })
+        {
+            Directory.CreateDirectory(folder);
+            await one.ChooseAsync(folder);
+            await one.PassAsync();
+            var other = await StartAsync(name, folder);
+            await other.PassAsync();
+            Assert.Equal(one.Audio(own), other.Audio(own));
+            Assert.Equal(one.Audio(received), other.Audio(received));
+            Assert.Null(other[never].AudioFileName);
+            await AssertQuietAsync(folder, one, other);
+        }
+    }
+
     [Fact]
     public async Task GoingBackSendsOnlyWhatTheOldFolderDoesNotHave()
     {
