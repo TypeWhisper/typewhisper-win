@@ -207,7 +207,7 @@ internal sealed class OverlayPanel : UserControl
         // The corner at the top right leads up to the right, as the one at the bottom left does.
         _leftGrip.Children.Clear(); _rightGrip.Children.Clear();
         _corner.HorizontalAlignment = horizontal == 2 ? HorizontalAlignment.Left : HorizontalAlignment.Right; _corner.VerticalAlignment = end;
-        _corner.Margin = new Thickness(11);
+        _corner.Margin = new Thickness(horizontal == 2 ? 11 : 0, atTop ? 0 : 11, horizontal == 2 ? 0 : 11, atTop ? 11 : 0);
         _corner.BorderThickness = new Thickness(horizontal == 2 ? 2 : 0, atTop ? 0 : 2, horizontal == 2 ? 0 : 2, atTop ? 2 : 0);
         _corner.CornerRadius = horizontal == 2 ? new CornerRadius(atTop ? 0 : 6, 0, 0, atTop ? 6 : 0) : new CornerRadius(0, atTop ? 0 : 6, atTop ? 6 : 0, 0);
         Grip.Children.Add(_corner);
