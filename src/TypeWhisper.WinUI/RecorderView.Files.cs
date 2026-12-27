@@ -262,8 +262,11 @@ public sealed partial class RecorderView
             var destination = System.IO.Path.GetFullPath(file.Path);
             if (_items.Any(other => Same(System.IO.Path.GetFullPath(other.Path), destination))) throw new IOException("The destination is a source.");
             var format = System.IO.Path.GetExtension(destination).ToLowerInvariant() switch { ".srt" when item.HasSubtitles => "srt", ".vtt" when item.HasSubtitles => "vtt", _ => "txt" };
-            await (_export = WriteAsync(destination, TranscriptFileExport.Content(text.Text, text.Segments, text.Duration, format)));
+            await (_export = SaveAsync());
             Notify(Loc.T("Transcript exported."));
+
+            // Closing the app waits for all of it, also for the names of the speakers.
+            async Task SaveAsync() => await WriteAsync(destination, TranscriptFileExport.Content(format == "txt" ? await WordsOfAsync(item) : text.Text, text.Segments, text.Duration, format));
         }
         catch (IOException) { Notify(Loc.T("Could not save. Choose a writable destination different from the source media.")); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Notify(Loc.T("Export could not be completed. Your result is still available.")); }
@@ -291,10 +294,17 @@ public sealed partial class RecorderView
         {
             var picker = new FolderPicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { Title = Loc.T("Export all texts") };
             if (await picker.PickSingleFolderAsync() is not { } folder || _libraryClosing) return;
-            var export = TranscriptFileExport.ExportBatchAsync([.. ready.Select(item => item.Export)], folder.Path, format);
+            var export = SaveAsync();
             _export = export;
             var failures = await export;
             Notify(Loc.T("{0} transcripts exported.", ready.Length - failures.Count) + " " + (failures.Count > 0 ? string.Join(" ", failures) : Loc.T("Existing files were preserved.")));
+
+            async Task<IReadOnlyList<string>> SaveAsync()
+            {
+                var texts = new List<TranscriptExport>();
+                foreach (var item in ready) texts.Add(format == "txt" ? item.Export with { Text = await WordsOfAsync(item) } : item.Export);
+                return await TranscriptFileExport.ExportBatchAsync(texts, folder.Path, format);
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Notify(Loc.T("Export could not finish. Your transcripts remain available.")); }
         finally { _picking = false; _export = Task.CompletedTask; }

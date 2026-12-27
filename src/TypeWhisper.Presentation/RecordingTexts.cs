@@ -139,7 +139,7 @@ public sealed class RecordingTexts(RecordingTextStore store,
                 after = new()
                 {
                     Status = RecordingTextStatus.Ready, Text = result.Text, Segments = result.Segments, Language = result.Language, Provider = result.Provider,
-                    Model = result.Model, DisplayName = result.DisplayName, Duration = result.Duration, AllowedService = text.AllowedService,
+                    Model = result.Model, DisplayName = result.DisplayName, RecordId = result.RecordId, Duration = result.Duration, AllowedService = text.AllowedService,
                     Warning = string.Join(" · ", new[] { result.Warning, warning }.Where(item => !string.IsNullOrWhiteSpace(item))) is { Length: > 0 } both ? both : null
                 };
             }

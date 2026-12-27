@@ -66,7 +66,7 @@ internal sealed class WinUIModuleHost : IModuleHost
             listener => plugins.Changed += listener, listener => plugins.Changed -= listener,
             (id, progress, ct) => plugins.PrepareDiarizationModelsAsync(id, progress, ct),
             dictation.DiarizeAsync,
-            MediaFoundationFileDecoder.LoadAsync), Post, AppDiagnostics.WriteFailure);
+            MediaFoundationFileDecoder.LoadAsync, MicrophoneTurns), Post, AppDiagnostics.WriteFailure);
         HistorySearching = new ModuleHistorySearching(searchIndexer, searchIndex, history);
         LanguageModelAnswering = new ModuleLanguageModelAnswering(new(
             () => dictation.WorkflowDefaults.Enforced,
@@ -91,6 +91,23 @@ internal sealed class WinUIModuleHost : IModuleHost
             // Opens a window, so it runs on the UI thread whichever thread the module calls from.
             () => Post(() => ShowLanguageModelSettings?.Invoke())), AppDiagnostics.WriteFailure);
         SpeechInput = new ModuleSpeechInput(dictation.CreateSpeechInputRuntime(), stage => AppDiagnostics.Write(stage));
+    }
+
+    // Which turns the microphone heard, in a recording that keeps its sources apart.
+    private static IReadOnlyList<ModuleSpeakerTurn> MicrophoneTurns(string path, IReadOnlyList<ModuleSpeakerTurn> turns)
+    {
+        try
+        {
+            using var audio = TypeWhisper.Presentation.RecordingAudio.TryOpen(path);
+            return audio is not { KeepsSourcesApart: true } ? turns
+                : [.. turns.Select(turn => turn with { FromMicrophone = audio.MicrophoneShare(turn.StartSeconds, turn.EndSeconds) > 0.5 })];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The speakers are right without it.
+            AppDiagnostics.WriteFailure("modules.diarization.microphone-failed", ex);
+            return turns;
+        }
     }
 
     private static ModuleDiarizationProvider ToModuleProvider(PortableDiarizationProvider provider) =>

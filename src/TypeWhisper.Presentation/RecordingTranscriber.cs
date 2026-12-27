@@ -11,6 +11,9 @@ public sealed record RecordingPart(string Engine, string Text, IReadOnlyList<Tra
 {
     /// <summary>The text as the engine returned it, before anything was corrected in it.</summary>
     public string Raw { get; init; } = Text;
+
+    /// <summary>The single words with their times, if the engine returns any.</summary>
+    public IReadOnlyList<TranscriptionSegment> Words { get; init; } = [];
 }
 
 /// <summary>
@@ -72,13 +75,14 @@ public static class RecordingTranscriber
         var languages = parts.Select(item => item.Part.Language).Where(language => !string.IsNullOrWhiteSpace(language)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         return new(parts.Count == 0 ? "" : parts[0].Part.Engine,
             string.Join(" ", parts.Select(item => item.Part.Text.Trim()).Where(text => text.Length > 0)),
-            parts.SelectMany(item => item.Part.Segments.Select(segment => segment with
-            {
-                Start = segment.Start + item.Offset / (double)Rate,
-                End = segment.End + item.Offset / (double)Rate
-            })).ToArray(),
-            languages is [var only] ? only : null)
-        { Raw = string.Join(" ", parts.Select(item => item.Part.Raw.Trim()).Where(text => text.Length > 0)) };
+            OnTheTimeline(part => part.Segments), languages is [var only] ? only : null)
+        { Raw = string.Join(" ", parts.Select(item => item.Part.Raw.Trim()).Where(text => text.Length > 0)), Words = OnTheTimeline(part => part.Words) };
+
+        TranscriptionSegment[] OnTheTimeline(Func<RecordingPart, IReadOnlyList<TranscriptionSegment>> of) => parts.SelectMany(item => of(item.Part).Select(segment => segment with
+        {
+            Start = segment.Start + item.Offset / (double)Rate,
+            End = segment.End + item.Offset / (double)Rate
+        })).ToArray();
     }
 
     // The middle of the quietest tenth of a second near the end, so that no word is split.

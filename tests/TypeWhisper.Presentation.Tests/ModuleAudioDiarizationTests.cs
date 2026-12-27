@@ -22,13 +22,14 @@ public sealed class ModuleAudioDiarizationTests
         internal string? ProviderId;
         internal Action? Listener;
         internal int Decodes;
+        internal Func<string, IReadOnlyList<ModuleSpeakerTurn>, IReadOnlyList<ModuleSpeakerTurn>>? Mark;
 
         internal ModuleAudioDiarization Create() => new(new(
             () => Providers,
             listener => Listener += listener, listener => Listener -= listener,
             (_, _, _) => Prepared(),
             (id, request, _, _) => { ProviderId = id; Request = request; return Result(request); },
-            (_, _) => { Decodes++; return Task.FromResult(new float[48000]); }), action => action(), (stage, _) => Assert.Fail(stage));
+            (_, _) => { Decodes++; return Task.FromResult(new float[48000]); }, Mark), action => action(), (stage, _) => Assert.Fail(stage));
     }
 
     [Fact]
@@ -72,6 +73,20 @@ public sealed class ModuleAudioDiarizationTests
         Assert.Equal(16000, fake.Request.SampleRate);
         Assert.Equal((3, "de", "C:\\audio.wav"), (fake.Request.SpeakerCount, fake.Request.Language, fake.Request.AudioPath));
         Assert.Equal([new ModuleSpeakerTurn("S1", 0, 1), new ModuleSpeakerTurn("S2", 2, 3)], turns);
+    }
+
+    [Fact]
+    public async Task WhatTheMicrophoneHeardIsMarkedOnTheFinishedTurns()
+    {
+        var fake = new Fake
+        {
+            Result = _ => Task.FromResult(new PluginDiarizationResult([new("x", 2, 3), new("y", 0, 1)], "fake")),
+            Mark = (path, turns) => [.. turns.Select(turn => turn with { FromMicrophone = path == "a.wav" && turn.Speaker == "S1" })]
+        };
+
+        var turns = await fake.Create().DiarizeAsync("counted", "a.wav");
+
+        Assert.Equal([new ModuleSpeakerTurn("S1", 0, 1) { FromMicrophone = true }, new ModuleSpeakerTurn("S2", 2, 3)], turns);
     }
 
     [Fact]

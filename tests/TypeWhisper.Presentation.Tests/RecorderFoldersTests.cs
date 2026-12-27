@@ -155,6 +155,14 @@ public sealed class RecorderFoldersTests : IDisposable
             Assert.Equal(3, two.Length);
             Assert.Equal(one.Read(0, 3), two.Read(0, 3));
             Assert.Equal(one.Read(1, 5), two.Read(1, 5));
+            Assert.False(one.KeepsSourcesApart);
+            Assert.Null(one.MicrophoneShare(0, 1));
+            Assert.Null(two.MicrophoneShare(5, 6));
+            // Loud at the microphone, quiet from the computer.
+            Assert.InRange(two.MicrophoneShare(0, 1)!.Value, 0.9, 1);
+            var peaks = two.Peaks(TimeSpan.Zero, TimeSpan.FromSeconds(1), 3);
+            Assert.Equal(1, peaks.Max());
+            Assert.Equal(new float[4], two.Peaks(TimeSpan.FromHours(1), TimeSpan.FromSeconds(1), 4));
         }
         var entry = _folders.Read(apart);
         Assert.Equal((TimeSpan.FromSeconds(3d / RecorderSpool.SampleRate), "Apart", true, true), (entry.Duration, entry.Info!.Title, entry.Info.Microphone, entry.Info.ComputerSound));

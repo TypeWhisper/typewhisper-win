@@ -101,7 +101,10 @@ internal sealed partial class LocalDictationSession
                         (text, refined) = (checkedText.Text, true);
                         if (checkedText.Error is not null && warnings.Count == 0) warnings.Add(Loc.T("Acoustic vocabulary checking was unavailable. The decoded transcript was retained."));
                     }
-                    return new(engine, text, decoded.Segments.Select(segment => new TranscriptionSegment(segment.Text, segment.Start, segment.End)).ToArray(), decoded.DetectedLanguage) { Raw = decoded.Text };
+                    return new(engine, text, decoded.Segments.Select(segment => new TranscriptionSegment(segment.Text, segment.Start, segment.End)).ToArray(), decoded.DetectedLanguage)
+                    {
+                        Raw = decoded.Text, Words = translate ? [] : RecordingWords.Of([.. decoded.TokenTimings.Select(token => new TranscriptionSegment(token.Text, token.StartSeconds, token.EndSeconds))])
+                    };
                 }
                 finally { LeaveRecordingPart(); }
             }
@@ -133,7 +136,7 @@ internal sealed partial class LocalDictationSession
             AppDiagnostics.Write("recording-text.complete");
             return new(processed.Text, engineId, modelId ?? modelName, duration, result.Segments, warnings.Count == 0 ? null : string.Join(" · ", warnings))
             {
-                DisplayName = registry ? modelName : "NVIDIA · " + modelName, AppliedSnippetIds = processed.AppliedSnippetIds, PendingHistory = history,
+                DisplayName = registry ? modelName : "NVIDIA · " + modelName, AppliedSnippetIds = processed.AppliedSnippetIds, PendingHistory = history, Words = result.Words,
                 Language = translate ? "en" : spoken
             };
         }

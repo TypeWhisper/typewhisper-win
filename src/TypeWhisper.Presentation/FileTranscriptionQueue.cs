@@ -31,6 +31,10 @@ public sealed record FileTranscriptionOutput(string Text, string Provider, strin
     public IReadOnlyList<string> AppliedSnippetIds { get; init; } = [];
     /// <summary>Immutable history data prepared only when saving was allowed at request start. No write occurs until acceptance.</summary>
     public TranscriptionRecord? PendingHistory { get; init; }
+    /// <summary>The single words with their times, when the engine returned them. They are not kept.</summary>
+    public IReadOnlyList<TranscriptionSegment> Words { get; init; } = [];
+    /// <summary>The identifier of its History record, also when that could not be saved, or null when there is none.</summary>
+    public string? RecordId { get => field ?? PendingHistory?.Id; init; }
 }
 
 /// <summary>One file selected by the user; the queue never deletes source media.</summary>

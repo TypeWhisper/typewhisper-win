@@ -11,7 +11,7 @@ public sealed record ModuleFileTranscriptionOption(string Id, Func<UIElement> Cr
 
 /// <summary>A handler called after a file transcription result was accepted.</summary>
 /// <remarks>
-/// It covers files transcribed in the file transcription view. Files from the watched folder and transcriptions
+/// It covers recordings and files transcribed on the Recordings page. Files from the watched folder and transcriptions
 /// requested through the local HTTP API do not call it.
 /// </remarks>
 /// <param name="Id">A stable identifier; see <see cref="ModuleContributions"/>.</param>
@@ -24,7 +24,7 @@ public sealed record ModuleFileTranscriptionHook(string Id, Action<ModuleFileTra
 /// <param name="Text">The text as transcribed and corrected.</param>
 /// <param name="Language">The language code, or null when unknown.</param>
 /// <param name="DurationSeconds">The length of the audio.</param>
-/// <param name="Segments">The timed segments the engine returned, if any.</param>
+/// <param name="Segments">The timed segments or words the engine returned, if any.</param>
 public sealed record ModuleFileTranscription(
     string? RecordId,
     string SourcePath,

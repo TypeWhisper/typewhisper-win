@@ -85,7 +85,11 @@ public sealed partial class RecorderView
         _ = PlayAsync(path);
     }
 
-    private async Task PlayAsync(string path, TimeSpan? start = null)
+    // A sample of a voice ends by itself, and whoever asked for it follows its share.
+    private TimeSpan _sampleStart, _sampleEnd;
+    private Action<double, bool>? _sampleMoved;
+
+    private async Task PlayAsync(string path, TimeSpan? start = null, TimeSpan? end = null, Action<double, bool>? moved = null)
     {
         if (_libraryClosing || !_presented || Find(path) is not { } item) return;
         if (CanPlayAudio?.Invoke() != true) { Notify(Loc.T("Finish the current recording or processing before playing audio.")); return; }
@@ -101,6 +105,7 @@ public sealed partial class RecorderView
             _playerSource = MediaSource.CreateFromStorageFile(file);
             var player = _player = new MediaPlayer { AutoPlay = true };
             _playingPath = path;
+            if (start is { } from && end is { } to) (_sampleStart, _sampleEnd, _sampleMoved) = (from, to, moved);
             // The position can only be set once the media has opened.
             player.MediaOpened += (_, _) => DispatcherQueue.Enqueue(() => { if (ReferenceEquals(player, _player) && start is { } position) Seek(player, position); });
             player.MediaEnded += (_, _) => DispatcherQueue.Enqueue(() =>
@@ -144,6 +149,11 @@ public sealed partial class RecorderView
     {
         if (_player is not { } player || _position is null || !Same(_openedPath, _playingPath)) return;
         var session = player.PlaybackSession;
+        if (_sampleMoved is { } moved)
+        {
+            if (session.Position >= _sampleEnd) { StopAudioPlayback(); return; }
+            moved(Math.Clamp((session.Position - _sampleStart) / (_sampleEnd - _sampleStart), 0, 1), session.PlaybackState == MediaPlaybackState.Playing);
+        }
         var length = session.NaturalDuration;
         if (length > TimeSpan.Zero) _timeline?.Move(session.Position / length, length);
         _position.Text = session.Position > TimeSpan.Zero ? $"{RecordingList.Clock(session.Position)} / {RecordingList.Clock(length)}" : length > TimeSpan.Zero ? RecordingList.Clock(length) : _position.Text;
@@ -165,6 +175,9 @@ public sealed partial class RecorderView
         _playerTimer?.Stop();
         var (player, source) = (_player, _playerSource);
         (_player, _playerSource, _playingPath) = (null, null, null);
+        var moved = _sampleMoved;
+        _sampleMoved = null;
+        moved?.Invoke(0, false);
         try { player?.Dispose(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("recorder.playback.stop-failed", ex); }
         try { source?.Dispose(); }

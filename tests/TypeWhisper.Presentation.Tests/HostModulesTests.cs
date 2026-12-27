@@ -89,7 +89,7 @@ public sealed class HostModulesTests
     [Theory]
     [InlineData(2, 0)]
     [InlineData(0, 9)]
-    [InlineData(1, 4)]
+    [InlineData(1, 5)]
     public void ModulesRequiringAnUnsupportedVersionAreNotCreated(int major, int minor)
     {
         var required = new ModuleKitVersion(major, minor);

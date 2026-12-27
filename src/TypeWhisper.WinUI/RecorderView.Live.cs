@@ -148,6 +148,7 @@ public sealed partial class RecorderView
             rows.Children.Add(model);
             var line = Line(); line.Margin = new Thickness(0, 4, 0, 4);
             rows.Children.Add(line);
+            if (SpeakerSwitch(flyout) is { } speakers) rows.Children.Add(speakers);
             if (options.Children.Count > 0) rows.Children.Add(options);
             rows.Children.Add(Switch("captions", Loc.T("Show text while recording"),
                 service is { } twice ? Loc.T("{0} then receives the sound twice, because the complete text comes after stopping.", twice.Name) : Loc.T("The complete text comes after stopping."),

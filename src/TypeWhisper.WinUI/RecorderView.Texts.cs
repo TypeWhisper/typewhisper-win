@@ -22,6 +22,7 @@ public sealed partial class RecorderView
         _session = session;
         _texts = new(new RecordingTextStore(System.IO.Path.Combine(WinUIProfile.DataPath("recordings"), "texts")), (path, service, progress, ct) => session.TranscribeRecordingAsync(path, service, progress, ct), Accept);
         _texts.Changed += TextChanged;
+        ConnectSpeakers();
     }
 
     /// <summary>Goes on with recordings that were waiting when the app was closed. Called once the model is loaded.</summary>

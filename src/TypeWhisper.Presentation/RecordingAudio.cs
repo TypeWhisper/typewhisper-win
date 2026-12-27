@@ -97,6 +97,50 @@ public sealed class RecordingAudio : IDisposable
         return samples;
     }
 
+    /// <summary>How loud a stretch is over its course, from 0 to 1 with 1 as its loudest moment.</summary>
+    /// <param name="start">Where it begins.</param>
+    /// <param name="length">How long it is, a minute at most.</param>
+    /// <param name="count">How many values.</param>
+    public float[] Peaks(TimeSpan start, TimeSpan length, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(count);
+        var samples = Read((long)Math.Clamp(start.TotalSeconds * RecorderSpool.SampleRate, 0, Length), (int)(Math.Clamp(length.TotalSeconds, 0, 60) * RecorderSpool.SampleRate));
+        var peaks = new float[count];
+        for (var index = 0; index < samples.Length; index++)
+        {
+            var place = (int)((long)index * count / samples.Length);
+            peaks[place] = Math.Max(peaks[place], Math.Abs(samples[index]));
+        }
+        var loudest = peaks.Max();
+        if (loudest > 0) for (var index = 0; index < count; index++) peaks[index] /= loudest;
+        return peaks;
+    }
+
+    /// <summary>Whether the microphone and the sound of the computer are kept apart in it.</summary>
+    public bool KeepsSourcesApart => _channels == 2;
+
+    /// <summary>How much of the loudness of a stretch came from the microphone, from 0 to 1. Null when the sources are not kept apart or nothing is heard.</summary>
+    /// <param name="startSeconds">Where the stretch begins.</param>
+    /// <param name="endSeconds">Where it ends.</param>
+    public double? MicrophoneShare(double startSeconds, double endSeconds)
+    {
+        if (!KeepsSourcesApart) return null;
+        var start = (long)Math.Clamp(startSeconds * RecorderSpool.SampleRate, 0, Length);
+        // Half a minute says enough about who speaks.
+        var count = (int)Math.Clamp((endSeconds - startSeconds) * RecorderSpool.SampleRate, 0, Math.Min(Length - start, 30L * RecorderSpool.SampleRate));
+        var pcm = new short[count * 2];
+        _file!.Position = _start + start * 4;
+        _file.ReadExactly(MemoryMarshal.AsBytes(pcm.AsSpan()));
+        if (!BitConverter.IsLittleEndian) BinaryPrimitives.ReverseEndianness(pcm, pcm);
+        double microphone = 0, computer = 0;
+        for (var index = 0; index < count; index++)
+        {
+            microphone += (double)pcm[index * 2] * pcm[index * 2];
+            computer += (double)pcm[index * 2 + 1] * pcm[index * 2 + 1];
+        }
+        return microphone + computer > 0 ? microphone / (microphone + computer) : null;
+    }
+
     /// <summary>Closes the file.</summary>
     public void Dispose() => _file?.Dispose();
 }

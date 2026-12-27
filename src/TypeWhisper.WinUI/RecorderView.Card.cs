@@ -315,6 +315,7 @@ public sealed partial class RecorderView
         _textsIcon.Kind = cloud ? "upload" : "text";
         _textsHow.Text = !on ? Loc.T("Recordings stay without text") : service is { } sent ? Loc.T("The sound is sent to {0}", sent.Name)
             : missing ? Loc.T("No model is ready") : Loc.T("With {0}, on this PC", session.ActiveModelName);
+        if (on && !missing && SpeakerOption.IsActive) _textsHow.Text += " · " + Loc.T("speakers");
         if (on && !missing && current.ShowTextWhileRecording) _textsHow.Text += " · " + Loc.T("live text");
         _textsHow.Foreground = Look.Brush(cloud ? "AccentBrush" : "MutedBrush");
         _textsHow.FontWeight = cloud ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;

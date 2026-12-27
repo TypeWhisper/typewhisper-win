@@ -43,6 +43,8 @@ public sealed record RecordingText
     public string? Model { get; init; }
     /// <summary>The engine and model as shown to the user.</summary>
     public string? DisplayName { get; init; }
+    /// <summary>The identifier of its History record, or null when there is none.</summary>
+    public string? RecordId { get; init; }
     /// <summary>The length of the recording in seconds.</summary>
     public double Duration { get; init; }
     /// <summary>What did not work although there is a text.</summary>
