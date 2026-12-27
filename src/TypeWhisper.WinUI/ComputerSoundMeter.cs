@@ -8,9 +8,9 @@ namespace TypeWhisper.WinUI;
 /// </summary>
 internal sealed class ComputerSoundMeter : IDisposable
 {
-    private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(30);
     // How often it looks whether Windows plays through another device now.
-    private const int ChecksPerDevice = 20;
+    private const int ChecksPerDevice = 65;
     private CancellationTokenSource? _run;
     private string? _wanted;
     private volatile float _level;

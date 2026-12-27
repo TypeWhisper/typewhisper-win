@@ -1,4 +1,3 @@
-using Microsoft.UI.Dispatching;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Presentation;
 using TypeWhisper.WinUI.Platform;
@@ -17,12 +16,9 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     // gives both the same sound. It is opened with the recording and released after it.
     private readonly AudioRecordingService _microphone = new() { ReleaseCaptureBetweenRecordings = () => true };
     private readonly Func<IReadOnlyList<MicrophonePriorityItem>> _microphones;
-    private readonly DispatcherQueue _dispatcher;
     private readonly SystemAudioCaptureService _system = new();
     private readonly RecorderSourceCoordinator _sources;
-    private float _micLevel;
-    private float _systemLevel;
-    private int _generation;
+    private readonly SoundLevel _micLevel = new(), _systemLevel = new();
     private float[]? _pendingMicrophone;
     private readonly System.Diagnostics.Stopwatch _timeline = new();
     private TimeSpan? _stopAt;
@@ -34,7 +30,6 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     private Task _drain = Task.CompletedTask;
     private volatile string? _writeWarning;
     internal TimeSpan SegmentElapsed => _stopAt ?? _timeline.Elapsed;
-    internal float Level => Math.Max(Microphone.Level, ComputerSound.Level);
     /// <summary>What the user should know about the running recording. A problem costs sound, the rest is only news.</summary>
     internal IReadOnlyList<(string Text, bool Problem)> Notices
     {
@@ -46,23 +41,24 @@ internal sealed class RecorderCaptureAdapter : IDisposable
             return notices;
         }
     }
-    /// <summary>How the sources of the running recording are doing. A lost source keeps its last level, which is not shown.</summary>
-    internal RecorderSourceStatus Microphone => _microphoneStatus with { Level = _microphoneStatus.Missing ? 0 : _micLevel };
+    /// <summary>How the sources of the running recording are doing.</summary>
+    internal RecorderSourceStatus Microphone => _microphoneStatus;
     /// <inheritdoc cref="Microphone" />
-    internal RecorderSourceStatus ComputerSound => _systemStatus with { Level = _systemStatus.Missing ? 0 : _systemLevel };
+    internal RecorderSourceStatus ComputerSound => _systemStatus;
+    /// <summary>The loudest moment of each source since the last look, from 0 to 1.</summary>
+    internal (float Microphone, float ComputerSound) TakeLevels() => (_micLevel.Take(), _systemLevel.Take());
     /// <summary>What is missing from the running recording right now, or null while every source delivers.</summary>
     internal string? Missing => _missing;
     private string? _warning;
     // Written by the drain pass, read by the UI thread.
     private volatile string? _missing;
     private volatile string? _moved;
-    private volatile RecorderSourceStatus _microphoneStatus = new(null, false, false, 0), _systemStatus = new(null, false, false, 0);
+    private volatile RecorderSourceStatus _microphoneStatus = new(null, false, false), _systemStatus = new(null, false, false);
     internal void BeginSession() { _warning = null; _writeWarning = null; _missing = null; _moved = null; }
     /// <param name="microphones">The microphones to use, the first one that is connected.</param>
-    /// <param name="dispatcher">Where the levels are kept.</param>
-    internal RecorderCaptureAdapter(Func<IReadOnlyList<MicrophonePriorityItem>> microphones, DispatcherQueue dispatcher)
+    internal RecorderCaptureAdapter(Func<IReadOnlyList<MicrophonePriorityItem>> microphones)
     {
-        _microphones = microphones; _dispatcher = dispatcher;
+        _microphones = microphones;
         _sources = new(() =>
         {
             StartMicrophone();
@@ -101,7 +97,6 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     {
         _spool = spool;
         _outputDeviceId = outputDeviceId;
-        _generation++;
         _timeline.Restart();
         _stopAt = null;
         _microphone.AudioLevelChanged += MicLevel;
@@ -236,8 +231,8 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     {
         _missing = RecorderSourceMonitor.DescribeMissing(_microphoneSource, _systemSource);
         _moved = RecorderSourceMonitor.DescribeMoved(_microphoneSource, _systemSource);
-        _microphoneStatus = new(_microphoneSource.Device, _microphoneSource.Missing, _microphoneSource.MovedTo is not null, 0);
-        _systemStatus = new(_systemSource.Device, _systemSource.Missing, _systemSource.MovedTo is not null, 0);
+        _microphoneStatus = new(_microphoneSource.Device, _microphoneSource.Missing, _microphoneSource.MovedTo is not null);
+        _systemStatus = new(_systemSource.Device, _systemSource.Missing, _systemSource.MovedTo is not null);
     }
     // A disk that cannot be written keeps the audio queued in memory; the next pass or the save retries it.
     private void TryFlush(RecorderSpool spool)
@@ -255,21 +250,12 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     }
     private void Unsubscribe()
     {
-        _generation++;
         _microphone.AudioLevelChanged -= MicLevel;
         _system.AudioLevelChanged -= SystemLevel;
-        _micLevel = _systemLevel = 0;
     }
-    private void MicLevel(object? sender, AudioLevelEventArgs value)
-    {
-        var generation = _generation;
-        _dispatcher.Enqueue(() => { if (generation == _generation) _micLevel = Math.Clamp(value.PeakLevel, 0, 1); });
-    }
-    private void SystemLevel(float value)
-    {
-        var generation = _generation;
-        _dispatcher.Enqueue(() => { if (generation == _generation) _systemLevel = Math.Clamp(value, 0, 1); });
-    }
+    // Straight from the threads that capture, many times a second. Whoever draws comes and looks.
+    private void MicLevel(object? sender, AudioLevelEventArgs value) => _micLevel.Report(value.PeakLevel);
+    private void SystemLevel(float value) => _systemLevel.Report(value);
     public void Dispose()
     {
         _drainStop?.Cancel();
@@ -283,5 +269,4 @@ internal sealed class RecorderCaptureAdapter : IDisposable
 /// <param name="Device">The device it uses, when known.</param>
 /// <param name="Missing">Whether it does not deliver.</param>
 /// <param name="Moved">Whether it moved to this device while the recording ran.</param>
-/// <param name="Level">How loud it is, from 0 to 1.</param>
-internal sealed record RecorderSourceStatus(string? Device, bool Missing, bool Moved, float Level);
+internal sealed record RecorderSourceStatus(string? Device, bool Missing, bool Moved);

@@ -10,13 +10,14 @@ namespace TypeWhisper.WinUI;
 /// </summary>
 public sealed partial class RecorderView : UserControl
 {
-    private static readonly TimeSpan ShownInterval = TimeSpan.FromMilliseconds(100), HiddenInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan ShownInterval = TimeSpan.FromMilliseconds(30), HiddenInterval = TimeSpan.FromMilliseconds(500);
     private RecorderController? _recorder;
     private RecorderCaptureAdapter? _capture;
     private TimeSpan ActiveDuration => (_recorder?.Duration ?? TimeSpan.Zero)
         + (_recorder?.State == RecorderState.Recording ? _capture?.SegmentElapsed ?? TimeSpan.Zero : TimeSpan.Zero);
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _timer;
     private bool _presented;
+    private long _shownSecond, _refreshedAt;
     private bool _automaticStop;
     // Set when the recorder stopped at its limit; its notice shows until the next recording starts.
     private bool _limitReached;
@@ -38,7 +39,11 @@ public sealed partial class RecorderView : UserControl
         _timer.OnTick(async () =>
         {
             ShowLevels();
-            if (_recorder?.State != RecorderState.Recording) return;
+            // The rest of the page changes with the seconds, and about twice in one to notice anything else.
+            var second = (long)ActiveDuration.TotalSeconds;
+            if (second == _shownSecond && Environment.TickCount64 - _refreshedAt < HiddenInterval.TotalMilliseconds) return;
+            _shownSecond = second; _refreshedAt = Environment.TickCount64;
+            if (_recorder?.State != RecorderState.Recording) { FollowLevels(active: false, _recorder?.Busy == true); return; }
             Refresh();
             AnnounceMissingSource();
             if (_recorder.Busy || ActiveDuration < RecorderController.MaximumDuration || _automaticStop) return;
@@ -224,12 +229,13 @@ public sealed partial class RecorderView : UserControl
         FollowLevels(active, busy);
     }
 
-    // The levels move while the page is open. Without it only the running recording needs a look from time to time.
+    // The levels move while the page is on the screen. Without it only the running recording needs a look from time to time.
     private void FollowLevels(bool active, bool busy)
     {
         var listens = _presented && !active && !busy && _recorderPreferences?.Current.SystemAudioEnabled == true;
-        if (listens) _meter.Start(_recorderPreferences!.Current.OutputDeviceId); else _meter.Stop();
-        var interval = _presented ? ShownInterval : HiddenInterval;
+        // A minimized window keeps the timer, which finds out when it is back.
+        if (listens && Seen) _meter.Start(_recorderPreferences!.Current.OutputDeviceId); else _meter.Stop();
+        var interval = Seen ? ShownInterval : HiddenInterval;
         if (_timer.Interval != interval) _timer.Interval = interval;
         if (!listens && _recorder?.State != RecorderState.Recording) _timer.Stop();
         else if (!_timer.IsRunning) _timer.Start();

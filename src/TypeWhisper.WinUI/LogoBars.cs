@@ -85,6 +85,9 @@ internal sealed class LogoBars : UserControl
     internal static double Loudness(float rms) =>
         !float.IsFinite(rms) || rms <= 0 ? 0 : Math.Clamp((20 * Math.Log10(rms) + 50) / 32, 0, 1);
 
+    /// <summary>The same for the loudest sample of a moment. In speech and music it is about four times the loudness.</summary>
+    internal static double PeakLoudness(float peak) => Loudness(peak / 4);
+
     /// <summary>Shows how loud the microphone is, from 0 (silent) to 1.</summary>
     internal void Level(double level)
     {
