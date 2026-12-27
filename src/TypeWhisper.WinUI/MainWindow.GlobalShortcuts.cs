@@ -51,7 +51,7 @@ public sealed partial class MainWindow
     private ActionShortcut? InitializeActionShortcut(string key, Action callback, int idBase, string fileName, string displayName, string name)
     {
         if (_closing || _profileRestoreClosing) return null;
-        var shortcut = new ActionShortcut(this, key, () => { SuppressStartupWhatsNew(); callback(); }, idBase, fileName, displayName, name, ShortcutConflict);
+        var shortcut = new ActionShortcut(this, key, () => { SuppressStartupWhatsNew(); BesideLiveText(callback); }, idBase, fileName, displayName, name, ShortcutConflict);
         var error = shortcut.Initialize();
         ShortcutLoaded(key, shortcut.Value, shortcut.Saved, shortcut.Refused, error);
         return shortcut;
@@ -65,6 +65,19 @@ public sealed partial class MainWindow
         var error = shortcut.Save(WorkflowShortcutCatalog.Canonical(value));
         ShortcutChanged(shortcut.Key, shortcut.Value, shortcut.Saved, shortcut.Refused, error);
         return error;
+    }
+
+    // The text beside a running recording uses the engine a few seconds at a time. A shortcut gets it back first instead of being refused.
+    private void BesideLiveText(Action callback)
+    {
+        if (_dictation.LivePartRuns) _ = WaitAsync();
+        else callback();
+
+        async Task WaitAsync()
+        {
+            await _dictation.YieldLivePartAsync();
+            if (!_closing) callback();
+        }
     }
 
     // Startup, recording, provider changes and running workflows keep shortcut actions from interfering.

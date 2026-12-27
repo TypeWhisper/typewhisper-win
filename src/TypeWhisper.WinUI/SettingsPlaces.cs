@@ -147,7 +147,8 @@ internal static class SettingsPlaces
     {
         ["StageChoice"] = DisplayStyle, ["StandardChoice"] = DisplayStyle, ["CompactChoice"] = DisplayStyle, ["MinimalChoice"] = DisplayStyle,
         ["RecorderMicEnabled"] = RecorderSources, ["RecorderSystemAudioEnabled"] = RecorderSources, ["RecorderTrackMode"] = RecorderSources,
-        ["RecorderOutputFormat"] = RecorderSources, ["RecorderSystemAudioDeviceId"] = RecorderSources, ["RecorderMicrophoneDevice"] = RecorderSources
+        ["RecorderOutputFormat"] = RecorderSources, ["RecorderSystemAudioDeviceId"] = RecorderSources, ["RecorderMicrophoneDevice"] = RecorderSources,
+        ["RecorderLiveText"] = "RecorderTranscribeAfterStopping"
     };
 
     /// <summary>The row to go to for a setting. A former style and the settings of a recording share one.</summary>

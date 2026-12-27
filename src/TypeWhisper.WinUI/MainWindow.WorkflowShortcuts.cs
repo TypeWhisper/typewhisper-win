@@ -17,7 +17,7 @@ public sealed partial class MainWindow
     private void InitializeWorkflowShortcuts()
     {
         if (_closing) return;
-        _workflowHotkeys = new HotkeyRegistration(this, RunWorkflowShortcut, 0x7800);
+        _workflowHotkeys = new HotkeyRegistration(this, (chord, stale) => BesideLiveText(() => RunWorkflowShortcut(chord, stale)), 0x7800);
         _workflowShortcuts = new(new(WinUIProfile.DataPath("workflows.json")), _workflowHotkeys,
             chord => ShortcutConflict(GlobalShortcuts.Workflows, chord));
         WorkflowsView.Shortcuts = _workflowShortcuts;

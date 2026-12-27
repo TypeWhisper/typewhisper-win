@@ -120,10 +120,10 @@ public sealed partial class RecorderView
         Grid.SetRowSpan(_textsIcon, 2); Grid.SetColumn(_textsTitle, 1);
         Grid.SetColumn(_textsModels, 3); Grid.SetRowSpan(_textsModels, 2); Grid.SetColumn(_textsSwitch, 5); Grid.SetRowSpan(_textsSwitch, 2);
         _textsRow.Children.Add(_textsIcon); _textsRow.Children.Add(_textsTitle); _textsRow.Children.Add(_textsHow); _textsRow.Children.Add(_textsModels); _textsRow.Children.Add(_textsSwitch);
-        if (options is not null) { Grid.SetColumn(options, 4); Grid.SetRowSpan(options, 2); _textsRow.Children.Add(options); }
+        Grid.SetColumn(options, 4); Grid.SetRowSpan(options, 2); _textsRow.Children.Add(options);
 
-        _afterSession = Line(); _beforeTexts = Line();
-        var body = new StackPanel { Children = { _sessionRow, _afterSession, _sources, _notices, _beforeTexts, _textsRow } };
+        _afterSession = Line(); _beforeTexts = Line(); _beforeLive = Line();
+        var body = new StackPanel { Children = { _sessionRow, _afterSession, _sources, _notices, _beforeLive, BuildLive(), _beforeTexts, _textsRow } };
         _card = new Border { Child = body, Padding = new Thickness(16, 0, 16, 0), CornerRadius = Look.CardRadius, Background = Look.Brush("SurfaceBrush"), BorderThickness = new Thickness(1.5) };
 
         _rescueText = Look.Text("", 13); _rescueText.VerticalAlignment = VerticalAlignment.Center;
@@ -234,6 +234,7 @@ public sealed partial class RecorderView
         ShowSources(preferences, active, busy);
         ShowTexts();
         ShowNotices(active);
+        FollowLiveText();
         ShowRescue();
     }
 
@@ -314,6 +315,7 @@ public sealed partial class RecorderView
         _textsIcon.Kind = cloud ? "upload" : "text";
         _textsHow.Text = !on ? Loc.T("Recordings stay without text") : service is { } sent ? Loc.T("The sound is sent to {0}", sent.Name)
             : missing ? Loc.T("No model is ready") : Loc.T("With {0}, on this PC", session.ActiveModelName);
+        if (on && !missing && current.ShowTextWhileRecording) _textsHow.Text += " · " + Loc.T("live text");
         _textsHow.Foreground = Look.Brush(cloud ? "AccentBrush" : "MutedBrush");
         _textsHow.FontWeight = cloud ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         _textsModels.Visibility = Visible(on && missing);

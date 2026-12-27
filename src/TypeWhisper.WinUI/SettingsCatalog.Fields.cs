@@ -92,6 +92,7 @@ internal static partial class SettingsCatalog
         Toggle("Recorder", "RecorderMicEnabled", Loc.T("Record the microphone"), true),
         Toggle("Recorder", "RecorderSystemAudioEnabled", Loc.T("Record the computer sound")),
         Toggle("Recorder", "RecorderTranscribeAfterStopping", Loc.T("Transcribe after stopping"), true),
+        Toggle("Recorder", "RecorderLiveText", Loc.T("Show text while recording")),
         Choice("Recorder", "RecorderOutputFormat", Loc.T("Audio format"), "WAV", ["WAV"], Loc.T("16 kHz mono WAV recording.")),
         Choice("Recorder", "RecorderTrackMode", Loc.T("Tracks"), "Mixed", [Loc.Mark("Mixed")], Loc.T("Microphone and system audio are mixed into one mono track.")),
 

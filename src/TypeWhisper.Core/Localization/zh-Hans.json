@@ -3728,5 +3728,19 @@
   "“{0}” is not connected. {1} is used until it is back.": "“{0}”未连接。在它恢复之前将使用 {1}。",
   "The chosen device is not connected. {0} is used until it is back.": "所选设备未连接。在它恢复之前将使用 {0}。",
   "“{0}” could not be opened. The recording goes on with {1}.": "无法打开“{0}”。录音将继续使用 {1}。",
-  "The chosen device could not be opened. The recording goes on with the one before.": "无法打开所选设备。录音将继续使用之前的设备。"
+  "The chosen device could not be opened. The recording goes on with the one before.": "无法打开所选设备。录音将继续使用之前的设备。",
+  "Text so far": "目前的文字",
+  "The complete text comes after stopping": "停止后会生成完整文字",
+  "The complete text comes after stopping.": "停止后会生成完整文字。",
+  "The text could not keep up and has paused. The recording goes on, and the complete text comes after stopping.": "文字跟不上，已暂停。录音仍在继续，停止后会生成完整文字。",
+  "The model does not answer right now, so the text has paused. The recording goes on, and the complete text comes after stopping.": "模型目前没有响应，文字已暂停。录音仍在继续，停止后会生成完整文字。",
+  "It appears here once somebody speaks.": "有人说话后会显示在这里。",
+  "Hide": "隐藏",
+  "Show": "显示",
+  "Hide the text so far": "隐藏目前的文字",
+  "Show the text so far": "显示目前的文字",
+  "{0}, on this PC": "{0}，在此电脑上",
+  "live text": "实时文字",
+  "Show text while recording": "录音时显示文字",
+  "{0} then receives the sound twice, because the complete text comes after stopping.": "由于停止后才生成完整文字，{0} 会收到两次声音。"
 }

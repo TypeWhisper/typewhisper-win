@@ -63,7 +63,7 @@ public sealed partial class RecorderView : UserControl
         _folders = new(WinUIProfile.DataPath("recordings"), _recorderPreferences);
         _capture = session.CreateRecorderCapture();
         var unpublished = FindUnpublishedRecordings();
-        _recorder = new(() => session.BeginRecording(_preferencesAtStart.SystemAudioEnabled), () => new RecorderSpool(SpoolDirectory),
+        _recorder = new(() => session.BeginRecording(_preferencesAtStart.SystemAudioEnabled), () => _spool = new RecorderSpool(SpoolDirectory),
             async (spool, microphone, system) =>
             {
                 await session.SilenceSpeechAsync();
@@ -153,7 +153,7 @@ public sealed partial class RecorderView : UserControl
     {
         if (presented) Build();
         _presented = presented;
-        if (!presented) { StopAudioPlayback(); _meter.Stop(); }
+        if (!presented) { StopAudioPlayback(); _meter.Stop(); _session?.StopLivePart(); }
         Refresh();
         if (!presented) return;
         BeginLibraryRefresh();
@@ -195,6 +195,7 @@ public sealed partial class RecorderView : UserControl
         _libraryClosing = true;
         IsEnabled = false;
         StopAudioPlayback();
+        EndLiveText();
         _confirmation?.Hide();
         return Task.WhenAll(_queue.ShutdownAsync(), _export, _texts?.ShutdownAsync() ?? Task.CompletedTask);
     }

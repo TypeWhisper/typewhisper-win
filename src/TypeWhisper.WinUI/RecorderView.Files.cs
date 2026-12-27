@@ -242,20 +242,6 @@ public sealed partial class RecorderView
         return warning;
     }
 
-    // Module options for new texts, behind one button that is only there when a module has some.
-    private static HandCursorButton? TextOptions()
-    {
-        // An option whose content cannot be created is left out; ModuleCalls has reported it.
-        var options = HostModules.ActiveCatalog.FileTranscriptionOptions
-            .Select(option => ModuleCalls.Get("file-transcription-option", option.Id, option.CreateContent, AppDiagnostics.WriteFailure)).OfType<UIElement>().ToList();
-        if (options.Count == 0) return null;
-        var content = new StackPanel { Spacing = 14, Width = 340 };
-        foreach (var option in options) content.Children.Add(option);
-        var button = Look.Button(Loc.T("Text options"), "QuietButtonStyle");
-        button.Flyout = new Flyout { Content = content, FlyoutPresenterStyle = Look.Style("RangeFlyoutStyle"), Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
-        return button;
-    }
-
     // Saving texts ------------------------------------------------------------------------
 
     private async Task ExportAsync(string path)
