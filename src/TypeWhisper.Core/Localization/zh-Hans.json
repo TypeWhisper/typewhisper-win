@@ -3594,5 +3594,6 @@
   "Open": "打开",
   "{0} operations": "{0} 个操作",
   "Preparing {0}": "正在准备 {0}",
-  "The processing device was not changed": "处理设备未更改"
+  "The processing device was not changed": "处理设备未更改",
+  "{0} could not be loaded": "无法加载 {0}"
 }

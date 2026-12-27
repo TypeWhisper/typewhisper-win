@@ -3594,5 +3594,6 @@
   "Open": "Открыть",
   "{0} operations": "Операций: {0}",
   "Preparing {0}": "Подготовка {0}",
-  "The processing device was not changed": "Устройство обработки не изменено"
+  "The processing device was not changed": "Устройство обработки не изменено",
+  "{0} could not be loaded": "Не удалось загрузить {0}"
 }

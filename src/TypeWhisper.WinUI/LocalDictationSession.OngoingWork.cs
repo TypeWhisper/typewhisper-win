@@ -102,7 +102,7 @@ internal sealed partial class LocalDictationSession
     {
         if (error is null) work.Succeed(Loc.T("{0} is ready", name));
         else if (error is OperationCanceledException) work.End();
-        else work.Fail(failure ?? Loc.T("{0} could not be loaded.", name), ModelTexts.NotStarted(error, name));
+        else work.Fail(failure ?? Loc.T("{0} could not be loaded", name), ModelTexts.NotStarted(error, name));
     }
 
     // What is refused says so at once.
