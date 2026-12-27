@@ -18,7 +18,7 @@ public sealed partial class RecorderView
     private void ConnectTexts(LocalDictationSession session)
     {
         _session = session;
-        _texts = new(new RecordingTextStore(System.IO.Path.Combine(WinUIProfile.DataPath("recordings"), "texts")), session.TranscribeRecordingAsync, AcceptText);
+        _texts = new(new RecordingTextStore(System.IO.Path.Combine(WinUIProfile.DataPath("recordings"), "texts")), (path, service, progress, ct) => session.TranscribeRecordingAsync(path, service, progress, ct), AcceptText);
         _texts.Changed += TextChanged;
     }
 

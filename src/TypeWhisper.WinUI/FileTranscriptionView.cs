@@ -257,7 +257,7 @@ public sealed partial class FileTranscriptionView : UserControl
             { Stop = Stop, Retry = () => RunAgain(jobs), Open = () => ShowResult(jobs) });
         void Report() => work.Report(null, OngoingFiles.Running(jobs));
         _queue.Changed += Report;
-        try { await _queue.RunAsync(_session.TranscribeFileAsync, AcceptResult, onlyJob); }
+        try { await _queue.RunAsync(TranscribeAsync, AcceptResult, onlyJob); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _notice.Text = Loc.T("File processing failed: {0}", ex.Message); work.Fail(Loc.T("Transcription failed"), ex.Message); return; }
         finally { _queue.Changed -= Report; }
         OngoingFiles.Finish(work, jobs);
@@ -265,6 +265,11 @@ public sealed partial class FileTranscriptionView : UserControl
         if (onlyJob?.Status == FileTranscriptionStatus.Ready) { _selectedJob = onlyJob; _result = onlyJob; }
         if (!_watchTab && (_result is null || onlyJob?.Status == FileTranscriptionStatus.Ready)) Render();
         if (onlyJob?.Status == FileTranscriptionStatus.Ready && !_watchTab) FocusPrimaryAction();
+    }
+    private Task<FileTranscriptionOutput> TranscribeAsync(string path, Action<string> stage, CancellationToken ct)
+    {
+        stage(Loc.T("Transcribing with {0}…", _session!.ActiveModelName));
+        return _session.TranscribeRecordingAsync(path, _session.TranscriptionService?.Id, new Progress<double>(share => _queue.Report(path, share)), ct, file: true);
     }
     // Says whether the files that failed are transcribed again.
     private bool RunAgain(IReadOnlyList<FileTranscriptionJob> jobs)

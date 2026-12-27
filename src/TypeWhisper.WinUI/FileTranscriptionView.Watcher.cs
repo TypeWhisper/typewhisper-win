@@ -39,7 +39,7 @@ public sealed partial class FileTranscriptionView
         _watchTimer.Tick += async (_, _) =>
         {
             if (_session is not null && !_queue.IsShutdown)
-                await _watcher.PollAsync(!_queue.Running && _session.CanTranscribeFile, _session.TranscribeFileAsync);
+                await _watcher.PollAsync(_session.CanTranscribeFile, TranscribeAsync);
         };
         UpdateWatchTimer();
     }

@@ -4,12 +4,14 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-// Transcribes a recording in the background. It takes the session gate for one part at a time, a few seconds each. A dictation
+// Transcribes a recording or a file in the background. It takes the session gate for one part at a time, a few seconds each. A dictation
 // or a new recording can start at any moment and has the engine for itself once that part is done; until then the
 // dictation records like while a model loads. Settings that change the engine stay locked for the whole recording.
 internal sealed partial class LocalDictationSession
 {
     private bool _transcribingRecording;
+    // Recordings, files and the watched folder take turns.
+    private readonly SemaphoreSlim _recordingTurn = new(1, 1);
     // Whether the gate is held for a part right now.
     private bool _recordingPart;
     private CancellationTokenSource? _recordingCancellation;
@@ -19,9 +21,17 @@ internal sealed partial class LocalDictationSession
     internal (string Id, string Name)? TranscriptionService =>
         UsesRegistryProvider && ActiveRegistryProvider is { } provider && !PackageIsLocal(provider.PluginId) ? (provider.PluginId, provider.Name) : null;
 
-    internal async Task<FileTranscriptionOutput> TranscribeRecordingAsync(string path, string? allowedService, IProgress<double> progress, CancellationToken ct)
+    /// <param name="allowedService">The service that may receive the sound.</param>
+    /// <param name="file">Whether it is a file of the user instead of a recording of the recorder.</param>
+    internal async Task<FileTranscriptionOutput> TranscribeRecordingAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, bool file = false)
     {
-        if (_transcribingRecording) throw new InvalidOperationException("Another recording is being transcribed.");
+        await _recordingTurn.WaitAsync(ct);
+        try { return await TranscribeInPartsAsync(path, allowedService, progress, ct, file); }
+        finally { _recordingTurn.Release(); }
+    }
+
+    private async Task<FileTranscriptionOutput> TranscribeInPartsAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, bool file)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         using var cancellation = _recordingCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ct = cancellation.Token;
@@ -31,6 +41,7 @@ internal sealed partial class LocalDictationSession
         AppDiagnostics.Write("recording-text.start");
         try
         {
+            if (!File.Exists(path)) throw new FileNotFoundException(Loc.T("The selected media file no longer exists."), path);
             using var audio = await Task.Run(() => RecordingAudio.TryOpen(path), ct)
                 ?? RecordingAudio.FromSamples(await MediaFoundationFileDecoder.LoadAsync(path, FileTranscriptionQueue.MaximumDuration, ct));
             var task = TranscriptionTaskPreferences.Current;
@@ -89,7 +100,7 @@ internal sealed partial class LocalDictationSession
             }
 
             var result = await RecordingTranscriber.RunAsync(audio, TranscriptionService is null, DecodeAsync, progress, ct);
-            if (string.IsNullOrWhiteSpace(result.Text)) throw new InvalidOperationException(Loc.T("No speech was recognized in this recording."));
+            if (string.IsNullOrWhiteSpace(result.Text)) throw new InvalidOperationException(file ? Loc.T("No speech was recognized in this file.") : Loc.T("No speech was recognized in this recording."));
             var duration = audio.Length / 16000.0;
             var spoken = DictationProvenance.ResolveLanguage(result.Language, language);
             DictationLexiconSnapshot.Result processed;
@@ -99,13 +110,13 @@ internal sealed partial class LocalDictationSession
             try
             {
                 // Nobody chose the clipboard of this moment for a recording that ended some time ago.
-                processed = await lexicon.ProcessAsync(result.Text, textPreferences, language, spoken, boostVocabulary && !refined, _ => Task.FromResult(""), ct,
+                processed = await lexicon.ProcessAsync(result.Text, textPreferences, language, spoken, boostVocabulary && !refined, file ? ReadSnippetClipboardAsync : _ => Task.FromResult(""), ct,
                     task, null, engineId, modelId, textProcessors: BindTextProcessors(processors, spoken, null, null, duration));
                 ct.ThrowIfCancellationRequested();
                 ObjectDisposedException.ThrowIf(_disposed, this);
                 if (string.IsNullOrWhiteSpace(processed.Text)) throw new InvalidOperationException(Loc.T("Text processing produced an empty transcript."));
                 warnings.InsertRange(0, processed.Warnings);
-                history = await PrepareFileHistoryAsync("recording", outputPreferences, new()
+                history = await PrepareFileHistoryAsync(file ? "file" : "recording", outputPreferences, new()
                 {
                     Id = "", Timestamp = default, RawText = string.Join(" ", raw), FinalText = processed.Text, TextProcessors = processed.TextProcessors?.ToArray(), DurationSeconds = duration,
                     EngineUsed = engineId, ModelUsed = modelId, TranscriptionTaskUsed = translate ? "translate" : "transcribe", TranscriptionSeconds = seconds, Language = spoken
