@@ -3159,7 +3159,7 @@
   "The plugin catalog could not be reached, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "无法连接插件目录，因此未安装以下插件：{0}。其设置和模型已保留；请在“插件”中安装。",
   "These plugins could not be downloaded or verified: {0}. Their settings and models were preserved; install them in Plugins.": "以下插件无法下载或验证：{0}。其设置和模型已保留；请在“插件”中安装。",
   "{0}: no compatible plugin is available. Its saved configuration was preserved; install a replacement in Plugins.": "{0}：没有可用的兼容插件。已保留其保存的配置；请在“插件”中安装替代插件。",
-  "Copies the audio of entries created from now on, so you can listen to them on your other devices. Existing audio stays on the device that recorded it. Keep dictation audio must be on in History for this PC to save audio.": "复制从现在起创建的条目的音频，以便你在其他设备上收听。现有音频保留在录制它的设备上。要让这台电脑保存音频，必须在“历史记录”中开启“保留听写音频”。",
+  "Copies the audio of entries created from now on, so you can listen to them on your other devices. Existing audio stays on the device that recorded it. For this PC to save audio, turn on Keep dictation audio under Privacy.": "复制从现在起创建的条目的音频，以便你在其他设备上收听。现有音频保留在录制它的设备上。要让这台电脑保存音频，请在“隐私”中开启“保留听写音频”。",
   "This provider chooses the language itself.": "此提供商会自行判断语言。",
   "Start recorder": "开始录音",
   "Stop recorder": "停止录音",

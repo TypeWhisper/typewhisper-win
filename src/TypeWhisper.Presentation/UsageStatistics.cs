@@ -18,8 +18,9 @@ public enum UsagePeriod
 public sealed record UsageDay(DateOnly Date, int Words);
 /// <summary>The number of retained entries attributed to an app or model.</summary>
 public sealed record UsageRank(string Name, int Count);
-/// <summary>A read-only aggregation; deletion and retention reduce these figures.</summary>
-public sealed record UsageSummary(int Words, double Minutes, int Transcriptions, int ActiveDays,
+/// <summary>A read-only aggregation; deletion and retention reduce these figures. TimedWords are the words of the entries
+/// whose duration is known, the ones that make up Minutes.</summary>
+public sealed record UsageSummary(int Words, int TimedWords, double Minutes, int Transcriptions, int ActiveDays,
     int KnownApps, int KnownModels, UsageDay[] Days, UsageRank[] Apps, UsageRank[] Models, int[,] Hours);
 
 /// <summary>Computes statistics from a history snapshot without accumulating lifetime counters.</summary>
@@ -86,7 +87,7 @@ public sealed class UsageStatistics
             .ThenBy(rank => rank.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         var hours = new int[7, 24];
         foreach (var entry in entries) hours[((int)entry.At.DayOfWeek + 6) % 7, entry.At.Hour]++;
-        return new UsageSummary(entries.Sum(entry => entry.Words), entries.Sum(entry => entry.Minutes), entries.Length, byDay.Count,
+        return new UsageSummary(entries.Sum(entry => entry.Words), entries.Where(entry => entry.Minutes > 0).Sum(entry => entry.Words), entries.Sum(entry => entry.Minutes), entries.Length, byDay.Count,
             entries.Where(entry => entry.App is not null).Select(entry => entry.App).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
             entries.Where(entry => entry.Model is not null).Select(entry => entry.Model).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
             days, Rank(entry => entry.App, Loc.T("App not recorded")), Rank(entry => entry.Model, Loc.T("Model not recorded")), hours);

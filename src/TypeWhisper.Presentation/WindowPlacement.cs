@@ -78,9 +78,10 @@ public sealed record WindowPlacement(int X, int Y, double Width, double Height, 
     }
 
     /// <summary>Saves the placement. A window that opens in the middle again is no reason to bother the user.</summary>
-    public void Save(string path)
+    /// <returns>Whether it was saved.</returns>
+    public bool Save(string path)
     {
-        try { AtomicFileWriter.WriteAllText(path, JsonSerializer.Serialize(this)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try { AtomicFileWriter.WriteAllText(path, JsonSerializer.Serialize(this)); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 }

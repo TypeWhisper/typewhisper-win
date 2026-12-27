@@ -10,6 +10,8 @@ public sealed partial class MainWindow
     private sealed record MicrophoneState(bool Blocked, string? Name);
 
     private MicrophoneState _microphone = new(false, "");
+    private readonly Lock _microphoneLock = new();
+    private int _microphoneAsked, _microphoneAnswered;
     private int _navigationStatusQueued;
     private bool _dictationStarted;
     private ReadinessView? _readiness;
@@ -50,9 +52,19 @@ public sealed partial class MainWindow
     private void LookForMicrophone()
     {
         if (!ShowsStatus) return;
+        var turn = Interlocked.Increment(ref _microphoneAsked);
         _ = Task.Run(() =>
         {
-            try { _microphone = new(SetupWizard.MicrophoneAccessBlocked, _dictation.ActiveMicrophone?.Name); }
+            try
+            {
+                var found = new MicrophoneState(SetupWizard.MicrophoneAccessBlocked, _dictation.ActiveMicrophone?.Name);
+                lock (_microphoneLock)
+                {
+                    // Windows can answer an earlier question last.
+                    if (turn < _microphoneAnswered) return;
+                    (_microphoneAnswered, _microphone) = (turn, found);
+                }
+            }
             catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("navigation.microphone.failed", ex); return; }
             QueueNavigationStatus();
         });
