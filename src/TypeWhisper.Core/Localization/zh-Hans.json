@@ -3632,7 +3632,6 @@
   "Recordings stay without text": "录音不会生成文字",
   "Recording {0}, {1}": "录音 {0} {1}",
   "{0} dictations did not finish. Their sound is still here.": "{0} 次听写未完成。声音仍保留。",
-  "{0}, as in Windows": "{0}，与 Windows 相同",
   "A dictation did not finish. Its sound is still here: {0}, {1} min.": "有一次听写未完成。声音仍保留：{0}，{1} 分钟。",
   "Add your own voice": "同时录下你的声音",
   "As in Windows": "与 Windows 相同",
@@ -3650,7 +3649,6 @@
   "Drop to transcribe": "松开即可转写",
   "Export all texts": "导出所有文本",
   "Export all texts…": "导出所有文本…",
-  "Follows the output you choose in Windows": "跟随你在 Windows 中选择的输出设备",
   "Keep the file list after a restart": "重启后保留文件列表",
   "Keeps their sound": "保留其声音",
   "Keeps their sound for {0} days": "保留其声音 {0} 天",
@@ -3694,7 +3692,6 @@
   "Subtitles need a model that returns times.": "字幕需要能返回时间信息的模型。",
   "Text options": "文本选项",
   "Text, SRT or WebVTT": "文本、SRT 或 WebVTT",
-  "The chosen output is not connected. Connect it, or choose another one under “…”.": "所选输出设备未连接。请连接它，或在“…”中选择其他设备。",
   "The folder could not be opened.": "无法打开文件夹。",
   "The saved file list could not be removed.": "无法移除已保存的文件列表。",
   "The saved file list was removed.": "已移除保存的文件列表。",
@@ -3724,5 +3721,12 @@
   "The folder could not be changed.": "无法更改文件夹。",
   "New recordings are saved in this folder. Choose another one to watch.": "新录音会保存在此文件夹中。请选择其他文件夹进行监视。",
   "“{0}” is the watched folder. New recordings would be transcribed there a second time. Choose another folder.": "“{0}”是被监视的文件夹，新录音会在那里被再次转写。请选择其他文件夹。",
-  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "无法将录音保存到“{0}”。请选择可写入的文件夹。"
+  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "无法将录音保存到“{0}”。请选择可写入的文件夹。",
+  "As for dictation": "与听写相同",
+  "Microphone for recordings": "录音用麦克风",
+  "Device for {0}: {1}": "{0}的设备：{1}",
+  "“{0}” is not connected. {1} is used until it is back.": "“{0}”未连接。在它恢复之前将使用 {1}。",
+  "The chosen device is not connected. {0} is used until it is back.": "所选设备未连接。在它恢复之前将使用 {0}。",
+  "“{0}” could not be opened. The recording goes on with {1}.": "无法打开“{0}”。录音将继续使用 {1}。",
+  "The chosen device could not be opened. The recording goes on with the one before.": "无法打开所选设备。录音将继续使用之前的设备。"
 }

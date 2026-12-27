@@ -1,15 +1,47 @@
+using TypeWhisper.Core.Models;
+using TypeWhisper.Presentation;
+using TypeWhisper.WinUI.Platform;
+
 namespace TypeWhisper.WinUI;
 
 internal sealed partial class LocalDictationSession
 {
     internal TypeWhisper.Presentation.RecorderPreferencesStore RecorderPreferences { get; } = new(WinUIProfile.DataPath("recorder.json"));
-    internal IReadOnlyList<TypeWhisper.WinUI.Platform.SystemAudioOutputDevice> GetRecorderOutputDevices()
+    /// <summary>The outputs whose sound can be recorded.</summary>
+    /// <param name="Devices">All that are connected.</param>
+    /// <param name="Default">The ID of the one Windows uses.</param>
+    internal sealed record RecorderOutputs(IReadOnlyList<SystemAudioOutputDevice> Devices, string? Default);
+    internal RecorderOutputs GetRecorderOutputDevices()
     {
-        using var systemAudio = new TypeWhisper.WinUI.Platform.SystemAudioCaptureService();
-        return systemAudio.GetAvailableOutputDevices();
+        using var systemAudio = new SystemAudioCaptureService();
+        return new(systemAudio.GetAvailableOutputDevices(), systemAudio.DefaultDeviceId);
+    }
+    /// <summary>The microphones of a dictation, when some were chosen for it.</summary>
+    internal IReadOnlyList<MicrophonePriorityItem> DictationMicrophones => _microphones is [{ Id: "default" }, ..] ? [] : _microphones;
+    // Read by the recording while it runs, on any thread. All of it is replaced and never changed.
+    private RecorderDevices RecorderDevices
+    {
+        get
+        {
+            var chosen = RecorderPreferences.Current;
+            return new(chosen.MicrophoneId switch
+            {
+                null => DictationMicrophones,
+                Presentation.RecorderPreferences.WindowsMicrophone => [],
+                var id => [new(id, chosen.MicrophoneName ?? id)]
+            }, chosen.OutputDeviceId, chosen.OutputDeviceName);
+        }
+    }
+    /// <summary>The microphone a recording would open now, or null without one, and the name of the chosen one when another takes its place.</summary>
+    internal (string? Name, string? InsteadOf) FindRecorderMicrophone()
+    {
+        var devices = GetMicrophones();
+        var wanted = RecorderDevices.Microphones;
+        var found = wanted.Select(item => MicrophoneFailure.ResolvePriorityDevice(item, devices)).FirstOrDefault(device => device is not null);
+        return found is not null ? (found.Name, null) : (devices.FirstOrDefault(device => device.IsDefault)?.Name, wanted.Count == 0 ? null : wanted[0].Name);
     }
     private bool _recorderReserved;
-    internal RecorderCaptureAdapter CreateRecorderCapture() => new(() => _microphones);
+    internal RecorderCaptureAdapter CreateRecorderCapture() => new(() => RecorderDevices);
     // For short recordings with the dictation's microphone and model: a word to train, or what a module asks for.
     internal IDisposable ReserveRecorder()
     {

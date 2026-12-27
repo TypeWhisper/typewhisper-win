@@ -3632,7 +3632,6 @@
   "Recordings stay without text": "Записи остаются без текста",
   "Recording {0}, {1}": "Запись {0}, {1}",
   "{0} dictations did not finish. Their sound is still here.": "Незавершённых диктовок: {0}. Их звук сохранён.",
-  "{0}, as in Windows": "{0}, как в Windows",
   "A dictation did not finish. Its sound is still here: {0}, {1} min.": "Диктовка не завершена. Её звук сохранён: {0}, {1} мин.",
   "Add your own voice": "Добавить свой голос",
   "As in Windows": "Как в Windows",
@@ -3650,7 +3649,6 @@
   "Drop to transcribe": "Отпустите, чтобы расшифровать",
   "Export all texts": "Экспорт всех текстов",
   "Export all texts…": "Экспортировать все тексты…",
-  "Follows the output you choose in Windows": "Следует за устройством вывода, выбранным в Windows",
   "Keep the file list after a restart": "Сохранять список файлов после перезапуска",
   "Keeps their sound": "Их звук сохраняется",
   "Keeps their sound for {0} days": "Их звук хранится, дней: {0}",
@@ -3694,7 +3692,6 @@
   "Subtitles need a model that returns times.": "Для субтитров нужна модель, которая возвращает метки времени.",
   "Text options": "Параметры текста",
   "Text, SRT or WebVTT": "Текст, SRT или WebVTT",
-  "The chosen output is not connected. Connect it, or choose another one under “…”.": "Выбранное устройство вывода не подключено. Подключите его или выберите другое в меню «…».",
   "The folder could not be opened.": "Не удалось открыть папку.",
   "The saved file list could not be removed.": "Не удалось удалить сохранённый список файлов.",
   "The saved file list was removed.": "Сохранённый список файлов удалён.",
@@ -3724,5 +3721,12 @@
   "The folder could not be changed.": "Не удалось изменить папку.",
   "New recordings are saved in this folder. Choose another one to watch.": "В эту папку сохраняются новые записи. Выберите для наблюдения другую.",
   "“{0}” is the watched folder. New recordings would be transcribed there a second time. Choose another folder.": "Папка «{0}» отслеживается. Новые записи распознавались бы там второй раз. Выберите другую папку.",
-  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "В папке «{0}» нельзя сохранять записи. Выберите папку, доступную для записи."
+  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "В папке «{0}» нельзя сохранять записи. Выберите папку, доступную для записи.",
+  "As for dictation": "Как при диктовке",
+  "Microphone for recordings": "Микрофон для записей",
+  "Device for {0}: {1}": "Устройство для «{0}»: {1}",
+  "“{0}” is not connected. {1} is used until it is back.": "«{0}» не подключено. Пока его нет, используется {1}.",
+  "The chosen device is not connected. {0} is used until it is back.": "Выбранное устройство не подключено. Пока его нет, используется {0}.",
+  "“{0}” could not be opened. The recording goes on with {1}.": "Не удалось открыть «{0}». Запись продолжается с {1}.",
+  "The chosen device could not be opened. The recording goes on with the one before.": "Не удалось открыть выбранное устройство. Запись продолжается с прежним."
 }

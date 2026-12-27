@@ -165,17 +165,74 @@ public sealed class SystemAudioTimelineTests
     public void ACaptureOfTheDefaultOutputNoticesANewDefault()
     {
         var (service, _, _, _, factory) = StartWithFactory();
-        Assert.False(service.DefaultDeviceMoved);
+        Assert.False(service.DeviceMoved);
         factory.DefaultDeviceId = "speakers";
-        Assert.True(service.DefaultDeviceMoved);
+        Assert.True(service.DeviceMoved);
         factory.DefaultDeviceId = null;
-        Assert.False(service.DefaultDeviceMoved);
+        Assert.False(service.DeviceMoved);
         service.StopCapture();
 
         // A chosen device is never replaced by another one.
         service.StartCapture("headphones");
         factory.DefaultDeviceId = "speakers";
-        Assert.False(service.DefaultDeviceMoved);
+        Assert.False(service.DeviceMoved);
+    }
+
+    // The old device delivers until the new one runs, so moving on purpose leaves nothing out.
+    [Fact]
+    public void AnotherDeviceChosenWhileCapturingFollowsWithoutAGap()
+    {
+        var (service, first, clock, _, factory) = StartWithFactory();
+        clock.Burst(first, seconds: 1.0, packets: 100);
+        var second = new FakeCapture { DeviceId = "speakers", DeviceName = "Speakers" };
+        factory.Next = second;
+        // The old device delivers its last packets while the new one opens, which is heard a little later.
+        second.Starting = () => { Assert.False(first.Disposed); clock.Burst(first, seconds: 2.0, packets: 100); clock.Burst(second, seconds: 2.04, packets: 10); };
+        service.Choose("speakers");
+        Assert.True(service.DeviceMoved);
+        service.Reconnect();
+        Assert.False(service.DeviceMoved);
+        Assert.Equal("speakers", factory.Requested);
+        Assert.True(first.Disposed);
+        clock.Burst(second, seconds: 3.0, packets: 96);
+        var samples = service.StopCapture(TimeSpan.FromSeconds(3.0));
+        Assert.Equal(16000 * 3, samples.Length);
+        Assert.All(samples, sample => Assert.NotEqual(0f, sample));
+    }
+
+    // An output on which nothing plays delivers nothing, so its track lags behind when the new one is heard at once.
+    [Fact]
+    public void TheFirstSoundOfAnotherDeviceIsKeptAfterASilentOne()
+    {
+        var (service, first, clock, _, factory) = StartWithFactory();
+        clock.Burst(first, seconds: 1.0, packets: 100);
+        var second = factory.Next = new FakeCapture { DeviceId = "speakers", DeviceName = "Speakers" };
+        second.Starting = () => clock.Burst(second, seconds: 5.0, packets: 10);
+        service.Choose("speakers");
+        service.Reconnect();
+        clock.Burst(second, seconds: 6.0, packets: 100);
+        var samples = service.StopCapture(TimeSpan.FromSeconds(6.0));
+        Assert.Equal(16000 * 6, samples.Length);
+        Assert.All(samples.AsSpan(16000, 16000 * 4 - 10 * Packet).ToArray(), sample => Assert.Equal(0f, sample));
+        Assert.All(samples.AsSpan(16000 * 5 - 10 * Packet).ToArray(), sample => Assert.NotEqual(0f, sample));
+    }
+
+    [Fact]
+    public void TheDefaultOutputTakesThePlaceOfAMissingDeviceUntilItIsBack()
+    {
+        var factory = new FakeFactory(new FakeCapture { DeviceId = "speakers", DeviceName = "Speakers" }) { DefaultDeviceId = "speakers" };
+        var service = new SystemAudioCaptureService(factory) { FallsBack = true };
+        service.StartCapture("headphones");
+        Assert.Null(factory.Requested);
+        Assert.True(service.UsesFallback);
+        Assert.False(service.DeviceMoved);
+        factory.Devices = [new("headphones", "Headphones")];
+        Assert.True(service.DeviceMoved);
+        factory.Next = new FakeCapture { DeviceId = "headphones", DeviceName = "Headphones" };
+        service.Reconnect();
+        Assert.Equal("headphones", factory.Requested);
+        Assert.False(service.UsesFallback);
+        Assert.False(service.DeviceMoved);
     }
 
     [Fact]
@@ -240,11 +297,13 @@ public sealed class SystemAudioTimelineTests
 
     private sealed class FakeFactory(FakeCapture capture) : ISystemAudioLoopbackCaptureFactory
     {
-        public IReadOnlyList<SystemAudioOutputDevice> GetAvailableDevices() => [];
+        public IReadOnlyList<SystemAudioOutputDevice> GetAvailableDevices() => Devices;
+        internal IReadOnlyList<SystemAudioOutputDevice> Devices { get; set; } = [];
+        internal string? Requested { get; private set; }
         internal FakeCapture? Next { get; set; } = capture;
         internal string? DefaultDeviceId { get; set; }
         public string? GetDefaultDeviceId() => DefaultDeviceId;
-        public ISystemAudioLoopbackCapture Create(string? deviceId) => Next ?? throw new InvalidOperationException("no device");
+        public ISystemAudioLoopbackCapture Create(string? deviceId) => (Requested = deviceId, Next).Next ?? throw new InvalidOperationException("no device");
     }
 
     private sealed class FakeCapture : ISystemAudioLoopbackCapture
@@ -256,7 +315,8 @@ public sealed class SystemAudioTimelineTests
         internal bool FailsToStart { get; init; }
         internal bool Disposed { get; private set; }
         public WaveFormat WaveFormat { get; } = new(16000, 16, 1);
-        public void StartRecording() { if (FailsToStart) throw new IOException("busy"); }
+        internal Action? Starting { get; set; }
+        public void StartRecording() { Starting?.Invoke(); if (FailsToStart) throw new IOException("busy"); }
         public void StopRecording() { }
         internal bool FailsToDispose { get; set; }
         public void Dispose() { if (FailsToDispose) throw new IOException("in use"); Disposed = true; }

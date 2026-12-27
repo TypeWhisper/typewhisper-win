@@ -22,14 +22,21 @@ public sealed class RecorderSourceMonitor
     public string? Device { get; private set; }
     /// <summary>The device the source moved to during this segment, or null while it uses the one it started with.</summary>
     public string? MovedTo { get; private set; }
+    /// <summary>The name of the chosen device while another one takes its place, empty when the name is not known, or null.</summary>
+    public string? Instead { get; private set; }
 
     /// <summary>Starts a segment. A wanted source that could not start counts as missing and is tried again.</summary>
-    public void Begin(bool wanted, bool started, string? device)
+    /// <param name="wanted">Whether the recording uses this source.</param>
+    /// <param name="started">Whether it delivers.</param>
+    /// <param name="device">The device it uses, when known.</param>
+    /// <param name="insteadOf">The name of the chosen device when <paramref name="device"/> takes its place.</param>
+    public void Begin(bool wanted, bool started, string? device, string? insteadOf = null)
     {
         Wanted = wanted;
         Missing = wanted && !started;
         Device = started ? device : null;
         MovedTo = null;
+        Instead = started ? insteadOf : null;
         _attempts = 0;
         _retryAt = QuickRetry;
     }
@@ -60,15 +67,30 @@ public sealed class RecorderSourceMonitor
     }
 
     /// <summary>The source delivers again, possibly from another device.</summary>
-    public void Resumed(string? device)
+    /// <param name="device">The device it uses, when known.</param>
+    /// <param name="insteadOf">The name of the chosen device when <paramref name="device"/> takes its place.</param>
+    public void Resumed(string? device, string? insteadOf = null)
     {
         Missing = false;
+        Instead = insteadOf;
         _attempts = 0;
         if (!string.IsNullOrWhiteSpace(device))
         {
             if (Device is not null && !string.Equals(Device, device, StringComparison.Ordinal)) MovedTo = device;
             Device = device;
         }
+    }
+
+    /// <summary>The source delivers from the device the user chose just now, which is no news to them.</summary>
+    /// <param name="device">The device it uses, when known.</param>
+    /// <param name="insteadOf">The name of the chosen device when <paramref name="device"/> takes its place.</param>
+    public void Switched(string? device, string? insteadOf = null)
+    {
+        Missing = false;
+        MovedTo = null;
+        Instead = insteadOf;
+        _attempts = 0;
+        Device = device;
     }
 
     /// <summary>What to tell about sources that do not deliver, or null while all of them do.</summary>
@@ -87,14 +109,23 @@ public sealed class RecorderSourceMonitor
         return null;
     }
 
+    /// <summary>What to tell while another device takes the place of the chosen one.</summary>
+    /// <param name="chosen">The name of the chosen device, empty when it is not known.</param>
+    /// <param name="used">The device that is used.</param>
+    public static string DescribeInstead(string chosen, string used) => chosen.Length == 0
+        ? Loc.T("The chosen device is not connected. {0} is used until it is back.", used)
+        : Loc.T("“{0}” is not connected. {1} is used until it is back.", chosen, used);
+
     /// <summary>What to tell about sources that moved to another device, or null.</summary>
     public static string? DescribeMoved(RecorderSourceMonitor microphone, RecorderSourceMonitor system)
     {
         ArgumentNullException.ThrowIfNull(microphone);
         ArgumentNullException.ThrowIfNull(system);
         var notices = new List<string>(2);
-        if (system is { Wanted: true, Missing: false, MovedTo: { } output }) notices.Add(Loc.T("Computer sound now comes from {0}.", output));
-        if (microphone is { Wanted: true, Missing: false, MovedTo: { } input }) notices.Add(Loc.T("The microphone is now {0}.", input));
+        if (system is { Wanted: true, Missing: false, Instead: { } speaker, Device: { } usedOutput }) notices.Add(DescribeInstead(speaker, usedOutput));
+        else if (system is { Wanted: true, Missing: false, MovedTo: { } output }) notices.Add(Loc.T("Computer sound now comes from {0}.", output));
+        if (microphone is { Wanted: true, Missing: false, Instead: { } chosen, Device: { } usedInput }) notices.Add(DescribeInstead(chosen, usedInput));
+        else if (microphone is { Wanted: true, Missing: false, MovedTo: { } input }) notices.Add(Loc.T("The microphone is now {0}.", input));
         return notices.Count == 0 ? null : string.Join(" ", notices);
     }
 }

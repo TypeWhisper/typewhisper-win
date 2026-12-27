@@ -26,6 +26,8 @@ public sealed class SystemAudioCaptureService : IDisposable
     // The device ended the capture; the timeline goes on with silence until Reconnect or StopCapture.
     private volatile bool _interrupted;
     private string? _deviceId;
+    // What the running capture was opened for: the chosen device, or null for the default output.
+    private string? _openedFor;
     private float _peakRmsLevel;
     private readonly Func<TimeSpan> _clock;
     private TimeSpan _startedAt;
@@ -44,6 +46,8 @@ public sealed class SystemAudioCaptureService : IDisposable
     private static readonly TimeSpan BurstWindow = TimeSpan.FromMilliseconds(5);
     // Far longer than any burst of buffered loopback packets, which spans tens of milliseconds.
     internal static readonly TimeSpan IdleWindow = TimeSpan.FromSeconds(2);
+    // Two wake-ups of a capture. One that says nothing until then hears nothing, because nothing plays there.
+    private static readonly TimeSpan FirstPackets = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
     /// Initializes a new instance of the SystemAudioCaptureService class.
@@ -69,9 +73,32 @@ public sealed class SystemAudioCaptureService : IDisposable
     public bool IsInterrupted => _interrupted;
     /// <summary>The name of the captured device, when known.</summary>
     public string? DeviceName => _capture?.DeviceName;
-    /// <summary>Whether a capture of the default output still listens to a device that is no longer the default.</summary>
-    public bool DefaultDeviceMoved => _isRecording && string.IsNullOrWhiteSpace(_deviceId) && _capture?.DeviceId is { } active
-        && _captureFactory.GetDefaultDeviceId() is { } current && !string.Equals(active, current, StringComparison.OrdinalIgnoreCase);
+    /// <summary>Whether the default output takes the place of the chosen device while that is not connected.</summary>
+    public bool FallsBack { get; init; }
+    /// <summary>Whether the default output is captured in place of the chosen device.</summary>
+    public bool UsesFallback => _capture is not null && _openedFor is null && _deviceId is not null;
+    /// <summary>The ID of the output Windows uses, or null when there is none.</summary>
+    public string? DefaultDeviceId => _captureFactory.GetDefaultDeviceId();
+    /// <summary>
+    /// Whether a running capture listens to another device than it should: the default output is another one now, the chosen
+    /// device is back, or <see cref="Choose"/> named another one. <see cref="Reconnect"/> moves it.
+    /// </summary>
+    public bool DeviceMoved
+    {
+        get
+        {
+            if (!_isRecording || _capture is not { } capture) return false;
+            var wanted = _deviceId == _openedFor ? _openedFor : Reachable();
+            if (wanted is not null || _openedFor is not null) return wanted != _openedFor;
+            return capture.DeviceId is { } active && _captureFactory.GetDefaultDeviceId() is { } current && !string.Equals(active, current, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    /// <summary>Names the device to capture, or null for the default output. A running capture stays with its device until <see cref="Reconnect"/>.</summary>
+    public void Choose(string? deviceId) => _deviceId = string.IsNullOrWhiteSpace(deviceId) ? null : deviceId;
+
+    // The chosen device, or null when the default output is to be used.
+    private string? Reachable() => _deviceId is { } chosen && (!FallsBack || _captureFactory.GetAvailableDevices().Any(device => string.Equals(device.Id, chosen, StringComparison.OrdinalIgnoreCase))) ? chosen : null;
     /// <summary>
     /// Gets the peak rms level.
     /// </summary>
@@ -111,8 +138,9 @@ public sealed class SystemAudioCaptureService : IDisposable
         }
         _peakRmsLevel = 0;
         _interrupted = false;
-        _deviceId = deviceId;
-        _capture = _captureFactory.Create(deviceId);
+        Choose(deviceId);
+        _openedFor = Reachable();
+        _capture = _captureFactory.Create(_openedFor);
 
         _capture.DataAvailable += OnDataAvailable;
         _capture.RecordingStopped += OnRecordingStopped;
@@ -125,27 +153,61 @@ public sealed class SystemAudioCaptureService : IDisposable
 
     /// <summary>
     /// Opens the device again, or the current default output, and goes on with the same capture: the time without a device
-    /// stays silent and everything captured so far is kept. When it cannot be opened, the capture stays as it was.
+    /// stays silent and everything captured so far is kept. A device that still delivers does so until the new one runs, so
+    /// nothing is missing between them. When the new one cannot be opened, the capture stays as it was.
     /// </summary>
     public void Reconnect()
     {
         if (_capture is not { } previous) throw new InvalidOperationException("There is no capture to reconnect.");
         ReleaseReplaced();
-        var (wasRecording, wasInterrupted) = (_isRecording, _interrupted);
-        var replacement = _captureFactory.Create(_deviceId);
-        replacement.DataAvailable += OnDataAvailable;
+        var target = Reachable();
+        var replacement = _captureFactory.Create(target);
+        // What the new device delivers while the old one is still the current one, and when that ended on the timeline.
+        List<float> lead = [];
+        TimeSpan leadEnd = default, lastPacketAt = default;
+        bool current = false, ended = false;
+        var heard = new ManualResetEventSlim();
+        replacement.RecordingStopped += (_, _) => Volatile.Write(ref ended, true);
         replacement.RecordingStopped += OnRecordingStopped;
-        _capture = replacement;
-        _isRecording = true;
-        _interrupted = false;
-        try { replacement.StartRecording(); }
-        catch
+        replacement.DataAvailable += (sender, e) =>
         {
-            _capture = previous;
-            (_isRecording, _interrupted) = (wasRecording, wasInterrupted);
-            Release(replacement);
-            throw;
+            var receivedAt = _clock();
+            lock (_lock)
+                if (!current)
+                {
+                    if (lead.Count == 0 || receivedAt - lastPacketAt > BurstWindow) leadEnd = receivedAt;
+                    lastPacketAt = receivedAt;
+                    lead.AddRange(ConvertToTranscriptionSamples(e.Buffer, e.BytesRecorded, replacement.WaveFormat));
+                    heard.Set();
+                    return;
+                }
+            OnDataAvailable(sender, e);
+        };
+        try { replacement.StartRecording(); }
+        catch { Release(replacement); throw; }
+        // The rest of the first wake-up follows within the window of a burst.
+        if (_isRecording && heard.Wait(FirstPackets)) Thread.Sleep(BurstWindow * 2);
+        lock (_lock)
+        {
+            // Only what the old device did not deliver any more. One that was silent said nothing for a while.
+            var end = Math.Min(TimelineSample(leadEnd), _stopSample ?? MaximumSamples);
+            var missing = Math.Min(end - Length, lead.Count);
+            if (_isRecording && missing > 0)
+            {
+                PadTo(end - missing);
+                _samples.AddRange(lead.GetRange(lead.Count - missing, missing));
+                _burstBase = _burstStart = _burstEnd = Length;
+                _lastPacketAt = lastPacketAt;
+            }
+            lead = [];
+            current = true;
+            _openedFor = target;
+            _capture = replacement;
+            _isRecording = true;
+            _interrupted = false;
         }
+        // The new device went away again before it was the current one, so nobody else noticed.
+        if (Volatile.Read(ref ended)) { _isRecording = false; _interrupted = true; }
         Release(previous);
     }
 
@@ -507,7 +569,7 @@ internal interface ISystemAudioLoopbackCapture : IDisposable
 
 internal sealed class WasapiLoopbackCaptureFactory : ISystemAudioLoopbackCaptureFactory
 {
-    private const string CaptureDevicePrefix = "capture:";
+    internal const string CaptureDevicePrefix = "capture:";
 
     public IReadOnlyList<SystemAudioOutputDevice> GetAvailableDevices()
     {

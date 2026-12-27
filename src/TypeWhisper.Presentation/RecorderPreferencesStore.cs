@@ -12,6 +12,14 @@ public sealed record RecorderPreferences
     public bool SystemAudioEnabled { get; init; } = true;
     /// <summary>The loopback endpoint ID, or null to use the Windows default output.</summary>
     public string? OutputDeviceId { get; init; }
+    /// <summary>What the chosen output was called, to name it while it is not connected.</summary>
+    public string? OutputDeviceName { get; init; }
+    /// <summary>The microphone of recordings, <see cref="WindowsMicrophone"/>, or null to use the one of dictations.</summary>
+    public string? MicrophoneId { get; init; }
+    /// <summary>What the chosen microphone was called, to find it under another ID and to name it while it is not connected.</summary>
+    public string? MicrophoneName { get; init; }
+    /// <summary>The <see cref="MicrophoneId"/> that follows the default microphone of Windows.</summary>
+    public const string WindowsMicrophone = "default";
     /// <summary>Whether the microphone stays apart from the computer sound: left and right in one file.</summary>
     public bool SeparateTracks { get; init; }
     /// <summary>The folder for new recordings, or null for the one of the app.</summary>
@@ -95,9 +103,15 @@ public sealed class RecorderPreferencesStore
         value with
         {
             OutputDeviceId = string.IsNullOrWhiteSpace(value.OutputDeviceId) ? null : value.OutputDeviceId,
+            OutputDeviceName = Name(value.OutputDeviceName, value.OutputDeviceId),
+            MicrophoneId = Name(value.MicrophoneId, value.MicrophoneId),
+            MicrophoneName = value.MicrophoneId == RecorderPreferences.WindowsMicrophone ? null : Name(value.MicrophoneName, Name(value.MicrophoneId, value.MicrophoneId)),
             Folder = IsFolder(value.Folder) ? value.Folder : null,
             EarlierFolders = [.. (value.EarlierFolders ?? []).Where(IsFolder).Take(RecorderFolders.MaximumEarlierFolders)]
         };
+
+    // A name belongs to a chosen device, and one that cannot be right is as good as none.
+    private static string? Name(string? name, string? id) => string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name) || name.Length > 2048 || name.Any(char.IsControl) ? null : name.Trim();
 
     // A path that cannot be right costs only itself, not the other settings.
     private static bool IsFolder(string? path) => !string.IsNullOrWhiteSpace(path) && path.Length < 32000 && !path.Any(char.IsControl) && Path.IsPathFullyQualified(path);

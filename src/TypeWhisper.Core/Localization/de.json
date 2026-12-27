@@ -3632,7 +3632,6 @@
   "Recordings stay without text": "Aufnahmen bleiben ohne Text",
   "Recording {0}, {1}": "Aufnahme {0}, {1}",
   "{0} dictations did not finish. Their sound is still here.": "{0} Diktate wurden nicht fertig. Ihr Ton ist noch da.",
-  "{0}, as in Windows": "{0}, wie in Windows",
   "A dictation did not finish. Its sound is still here: {0}, {1} min.": "Ein Diktat wurde nicht fertig. Sein Ton ist noch da: {0}, {1} Min.",
   "Add your own voice": "Nimmt deine Stimme mit auf",
   "As in Windows": "Wie in Windows",
@@ -3650,7 +3649,6 @@
   "Drop to transcribe": "Zum Transkribieren ablegen",
   "Export all texts": "Alle Texte exportieren",
   "Export all texts…": "Alle Texte exportieren …",
-  "Follows the output you choose in Windows": "Folgt der Ausgabe, die du in Windows wählst",
   "Keep the file list after a restart": "Dateiliste nach einem Neustart behalten",
   "Keeps their sound": "Bewahrt ihren Ton auf",
   "Keeps their sound for {0} days": "Bewahrt ihren Ton {0} Tage auf",
@@ -3694,7 +3692,6 @@
   "Subtitles need a model that returns times.": "Untertitel brauchen ein Modell, das Zeiten liefert.",
   "Text options": "Textoptionen",
   "Text, SRT or WebVTT": "Text, SRT oder WebVTT",
-  "The chosen output is not connected. Connect it, or choose another one under “…”.": "Die gewählte Ausgabe ist nicht verbunden. Verbinde sie oder wähle unter „…“ eine andere.",
   "The folder could not be opened.": "Der Ordner konnte nicht geöffnet werden.",
   "The saved file list could not be removed.": "Die gespeicherte Dateiliste konnte nicht entfernt werden.",
   "The saved file list was removed.": "Die gespeicherte Dateiliste wurde entfernt.",
@@ -3724,5 +3721,12 @@
   "The folder could not be changed.": "Der Ordner konnte nicht geändert werden.",
   "New recordings are saved in this folder. Choose another one to watch.": "In diesem Ordner werden neue Aufnahmen gespeichert. Wähle zum Überwachen einen anderen.",
   "“{0}” is the watched folder. New recordings would be transcribed there a second time. Choose another folder.": "„{0}“ ist der überwachte Ordner. Neue Aufnahmen würden dort ein zweites Mal transkribiert. Wähle einen anderen Ordner.",
-  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "In „{0}“ lassen sich keine Aufnahmen speichern. Wähle einen Ordner, in den du schreiben kannst."
+  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "In „{0}“ lassen sich keine Aufnahmen speichern. Wähle einen Ordner, in den du schreiben kannst.",
+  "As for dictation": "Wie beim Diktieren",
+  "Microphone for recordings": "Mikrofon für Aufnahmen",
+  "Device for {0}: {1}": "Gerät für {0}: {1}",
+  "“{0}” is not connected. {1} is used until it is back.": "„{0}“ ist nicht verbunden. Bis es wieder da ist, wird {1} benutzt.",
+  "The chosen device is not connected. {0} is used until it is back.": "Das gewählte Gerät ist nicht verbunden. Bis es wieder da ist, wird {0} benutzt.",
+  "“{0}” could not be opened. The recording goes on with {1}.": "„{0}“ ließ sich nicht öffnen. Die Aufnahme läuft mit {1} weiter.",
+  "The chosen device could not be opened. The recording goes on with the one before.": "Das gewählte Gerät ließ sich nicht öffnen. Die Aufnahme läuft mit dem bisherigen weiter."
 }
