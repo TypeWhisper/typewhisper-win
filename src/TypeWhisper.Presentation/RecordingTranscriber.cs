@@ -95,7 +95,7 @@ public static class RecordingTranscriber
         return cut;
     }
 
-    private static bool IsSilent(ReadOnlySpan<float> samples)
+    internal static bool IsSilent(ReadOnlySpan<float> samples)
     {
         foreach (var sample in samples) if (Math.Abs(sample) > SilentPeak) return false;
         return true;
