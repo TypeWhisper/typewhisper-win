@@ -210,7 +210,9 @@ public sealed class OngoingWork(TimeProvider? clock = null)
             stop = entry.Start.Stop;
         }
         Notify();
-        stop();
+        // It can end in the same moment and take its cancellation source along.
+        try { stop(); }
+        catch (ObjectDisposedException) { }
     }
 
     /// <summary>Tries a failed operation again.</summary>

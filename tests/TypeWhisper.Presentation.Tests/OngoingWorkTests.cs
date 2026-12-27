@@ -131,6 +131,18 @@ public sealed class OngoingWorkTests
     }
 
     [Fact]
+    public void StoppingSomethingThatEndsInTheSameMomentDoesNothing()
+    {
+        var source = new CancellationTokenSource();
+        Begin("a", stop: source.Cancel);
+        _clock.Pass(5);
+        var item = Read().Items[0];
+        source.Dispose();
+        _work.Stop(item.Id);
+        Assert.True(Read().Items[0].Stopping);
+    }
+
+    [Fact]
     public void FailuresLieBeforeFinishedBeforeRunningAndTheOldestFirst()
     {
         var a = Begin("a"); Begin("b"); var c = Begin("c"); var d = Begin("d");

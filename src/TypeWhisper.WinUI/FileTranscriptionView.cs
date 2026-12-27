@@ -277,9 +277,11 @@ public sealed partial class FileTranscriptionView : UserControl
     // One file leads to its text, several to the list.
     private void ShowResult(IReadOnlyList<FileTranscriptionJob> jobs)
     {
-        if (jobs is not [{ Status: FileTranscriptionStatus.Ready } job] || !_queue.Jobs.Contains(job)) return;
-        _watchTab = false; _tabs.SetSelected("queue"); _selectedJob = job;
-        OpenSelectedResult();
+        // The page can still show the watched folder or the text of another file.
+        _watchTab = false; _tabs.SetSelected("queue"); _result = null;
+        _selectedJob = jobs.FirstOrDefault(job => job.Status == FileTranscriptionStatus.Failed) ?? jobs[0];
+        if (jobs is [{ Status: FileTranscriptionStatus.Ready } job] && _queue.Jobs.Contains(job)) OpenSelectedResult();
+        else Render();
     }
     // Commits the result like before, then tells module hooks about it once the queue has finished its bookkeeping.
     private string? AcceptResult(FileTranscriptionOutput result)
