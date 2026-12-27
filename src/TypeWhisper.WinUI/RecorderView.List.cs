@@ -460,7 +460,7 @@ internal sealed partial class RecordingRow : UserControl
         }
         else
         {
-            var below = Look.Text(known, 13, item.State is RecordingState.Failed or RecordingState.Damaged ? "DangerBrush" : "MutedBrush");
+            var below = Look.Text(known, 13, !open && item.State is RecordingState.Failed or RecordingState.Damaged ? "DangerBrush" : "MutedBrush");
             below.TextWrapping = TextWrapping.NoWrap; below.TextTrimming = TextTrimming.CharacterEllipsis;
             words.Children.Add(below);
         }

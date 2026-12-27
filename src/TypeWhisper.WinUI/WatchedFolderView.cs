@@ -60,6 +60,7 @@ internal sealed partial class WatchedFolderView : UserControl
         {
             if (_session is { } session && !_closing) await _watcher.PollAsync(session.CanTranscribeFile, (path, stage, ct) => session.TranscribeMediaFileAsync(path, stage, null, ct));
         };
+        Loaded += (_, _) => Show();
         FollowTimer();
         Fill();
 
@@ -86,7 +87,7 @@ internal sealed partial class WatchedFolderView : UserControl
         session.Changed += () => DispatcherQueue.Enqueue(() => { if (IsLoaded) Show(); });
     }
 
-    internal void Present() { if (!_watcher.Watching && !_watcher.Busy) Fill(); Show(); }
+    internal void Present() { if (!_watcher.Watching && !_watcher.Busy) Fill(); }
 
     internal Task ShutdownAsync()
     {

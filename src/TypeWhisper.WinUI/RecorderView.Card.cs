@@ -113,7 +113,7 @@ public sealed partial class RecorderView
         _textsSwitch.Toggled += (_, _) => { if (!_showing) SwitchTexts(_textsSwitch.IsOn); };
         _textsModels = Look.Button(Loc.T("Choose a model"), "QuietButtonStyle", () => ModelsRequested?.Invoke());
         var options = TextOptions();
-        _textsRow = new Grid { ColumnSpacing = 12, RowSpacing = 2, Padding = new Thickness(0, 6, 0, 6), Tag = "RecorderTranscribeAfterStopping" };
+        _textsRow = new Grid { ColumnSpacing = 12, RowSpacing = 2, Padding = new Thickness(0, 8, 0, 8), Tag = "RecorderTranscribeAfterStopping" };
         foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto }) _textsRow.ColumnDefinitions.Add(new() { Width = width });
         _textsRow.RowDefinitions.Add(new() { Height = GridLength.Auto }); _textsRow.RowDefinitions.Add(new() { Height = GridLength.Auto });
         Grid.SetRowSpan(_textsIcon, 2); Grid.SetColumn(_textsTitle, 1);
@@ -184,7 +184,6 @@ public sealed partial class RecorderView
         Grid.SetRow(_microphone, _stacked ? 1 : 0); Grid.SetColumn(_microphone, _stacked ? 0 : 1);
         Grid.SetColumnSpan(_computer, _stacked ? 2 : 1); Grid.SetColumnSpan(_microphone, _stacked ? 2 : 1);
         Grid.SetRowSpan(_record!, _stacked ? 2 : 1);
-        _sources.RowSpacing = _stacked ? 14 : 0;
         // Too narrow for the name beside the time: it gets a line of its own.
         var folded = room < 700;
         _sessionRow.RowSpacing = folded ? 12 : 0;
@@ -192,8 +191,7 @@ public sealed partial class RecorderView
         Grid.SetColumnSpan(_name, folded ? 4 : 1);
         foreach (var part in _sessionRow.Children.OfType<FrameworkElement>().Skip(1)) Grid.SetRow(part, folded ? 1 : 0);
         Grid.SetColumn(_time, folded ? 0 : 1);
-        ShowTexts();
-        ShowWave();
+        RefreshCard();
     }
 
     private void ShowWave()
@@ -245,6 +243,7 @@ public sealed partial class RecorderView
         // The microphone stays closed until something is recorded, and a level that never moves would look broken.
         _microphone.Show(preferences.MicrophoneEnabled, switchable: !_running, enabled: !busy, listens: _running);
         _showing = false;
+        _sources.RowSpacing = _stacked && _computer.Visibility == _microphone.Visibility ? 14 : 0;
         if (active && _capture is { } capture)
         {
             _computer.Say(capture.ComputerSound.Missing ? Loc.T("Not connected") : capture.ComputerSound.Moved ? Loc.T("Now from {0}", Device(capture.ComputerSound.Device)) : Device(capture.ComputerSound.Device),
