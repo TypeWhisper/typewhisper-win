@@ -33,22 +33,23 @@ public sealed class RecordingTexts(RecordingTextStore store,
     public RecordingText? Of(string recording) => _texts.GetValueOrDefault(Key(recording));
 
     /// <summary>Loads the saved texts and goes on with the recordings that were still waiting.</summary>
-    /// <param name="recordings">The recordings that exist, the oldest first.</param>
-    public async Task ResumeAsync(Func<Task<IReadOnlyList<string>>> recordings)
+    /// <param name="recordings">The recordings that exist, the oldest first. A folder that is slow to answer can add more later.</param>
+    public async Task ResumeAsync(IAsyncEnumerable<IReadOnlyList<string>> recordings)
     {
         ArgumentNullException.ThrowIfNull(recordings);
         var saved = await store.ReadAllAsync();
         // What happened since the app started is newer.
         foreach (var (key, text) in saved) _texts.TryAdd(key, text);
         if (!saved.Values.Any(text => text.Status is RecordingTextStatus.Waiting or RecordingTextStatus.Transcribing)) { Notify(""); return; }
-        foreach (var recording in await recordings())
-            if (saved.ContainsKey(Key(recording)) && Of(recording) is { Status: RecordingTextStatus.Waiting or RecordingTextStatus.Transcribing } text
-                && !IsQueued(recording))
-            {
-                if (text.Attempts >= MaximumAttempts)
-                    Fail(recording, text with { Attempts = 0 }, Loc.T("The app ended twice while transcribing. The recording is saved."));
-                else Queue(recording, text with { Status = RecordingTextStatus.Waiting });
-            }
+        await foreach (var found in recordings)
+            foreach (var recording in found)
+                if (saved.ContainsKey(Key(recording)) && Of(recording) is { Status: RecordingTextStatus.Waiting or RecordingTextStatus.Transcribing } text
+                    && !IsQueued(recording))
+                {
+                    if (text.Attempts >= MaximumAttempts)
+                        Fail(recording, text with { Attempts = 0 }, Loc.T("The app ended twice while transcribing. The recording is saved."));
+                    else Queue(recording, text with { Status = RecordingTextStatus.Waiting });
+                }
     }
 
     /// <summary>Transcribes a recording when its turn comes.</summary>
