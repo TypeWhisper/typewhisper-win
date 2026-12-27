@@ -117,9 +117,10 @@ public sealed partial class RecorderView
             if (IsQueuedSource?.Invoke(entry.FilePath) == true)
             { LibraryStatus.Text = Loc.T("Remove this recording from the file queue before deleting it."); return; }
             StopAudioPlayback();
-            // Nothing may read the file any more, and its text goes with it.
-            if (_texts is not null) await _texts.ForgetAsync(entry.FilePath);
+            // Nothing may read the file any more. Its text goes with it, but only once the file is gone.
+            if (_texts is not null) await _texts.StopAsync(entry.FilePath);
             _library.Delete(entry.FilePath, IsQueuedSource);
+            if (_texts is not null) await _texts.ForgetAsync(entry.FilePath);
             if (_recorder?.ForgetDeletedFile(entry.FilePath) == true)
             {
                 _recordingDeleted = true;

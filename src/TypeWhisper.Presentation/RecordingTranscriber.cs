@@ -7,7 +7,11 @@ namespace TypeWhisper.Presentation;
 /// <param name="Text">The recognized text, empty when nobody spoke.</param>
 /// <param name="Segments">The timed segments, if the engine returns any.</param>
 /// <param name="Language">The language the engine detected.</param>
-public sealed record RecordingPart(string Engine, string Text, IReadOnlyList<TranscriptionSegment> Segments, string? Language);
+public sealed record RecordingPart(string Engine, string Text, IReadOnlyList<TranscriptionSegment> Segments, string? Language)
+{
+    /// <summary>The text as the engine returned it, before anything was corrected in it.</summary>
+    public string Raw { get; init; } = Text;
+}
 
 /// <summary>
 /// Transcribes a recording in parts of a few seconds of work each. Dictation and the recorder use the same engine and
@@ -73,7 +77,8 @@ public static class RecordingTranscriber
                 Start = segment.Start + item.Offset / (double)Rate,
                 End = segment.End + item.Offset / (double)Rate
             })).ToArray(),
-            languages is [var only] ? only : null);
+            languages is [var only] ? only : null)
+        { Raw = string.Join(" ", parts.Select(item => item.Part.Raw.Trim()).Where(text => text.Length > 0)) };
     }
 
     // The middle of the quietest tenth of a second near the end, so that no word is split.

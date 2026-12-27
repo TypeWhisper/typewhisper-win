@@ -46,9 +46,11 @@ public sealed partial class RecorderView
     private async Task TranscribeAsync(string path)
     {
         if (_texts is null || _session is null || _recorderPreferences is not { } preferences) return;
-        if (_session.TranscriptionService is { } service && !(preferences.Current.AskedService == service.Id && preferences.Current.ServiceAllowed)
-            && await AskAsync(service) != true) return;
-        if (!_libraryClosing) _texts.Add(path, _session.TranscriptionService?.Id);
+        // The answer is for this service only. When another one is selected meanwhile, it is asked about before it gets anything.
+        var service = _session.TranscriptionService;
+        if (service is { } asked && !(preferences.Current.AskedService == asked.Id && preferences.Current.ServiceAllowed)
+            && await AskAsync(asked) != true) return;
+        if (!_libraryClosing) _texts.Add(path, service?.Id);
     }
 
     // Asks once per service. Without an answer the recordings keep waiting for one.
@@ -126,7 +128,7 @@ public sealed partial class RecorderView
             RecordingTextStatus.Waiting => Loc.T("Waiting to be transcribed"),
             RecordingTextStatus.Asking => Loc.T("Not transcribed yet · your answer is missing"),
             RecordingTextStatus.Transcribing => Loc.T("Transcribing, {0}%", (int)(_texts!.Progress * 100)),
-            RecordingTextStatus.Ready => text.Text.Length > 400 ? text.Text[..400] : text.Text,
+            RecordingTextStatus.Ready => (text.Warning is { } warning ? warning + "\n" : "") + (text.Text.Length > 400 ? text.Text[..400] : text.Text),
             RecordingTextStatus.Failed => Loc.T("Not transcribed: {0}", text.Error ?? ""),
             _ => ""
         };

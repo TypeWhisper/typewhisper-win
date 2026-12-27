@@ -4,13 +4,21 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.Presentation.Tests;
 
-public sealed class RecordingTextTests : IDisposable
+public sealed class RecordingTextTests : IAsyncLifetime
 {
     private const int Rate = 16000;
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "recording-texts-" + Guid.NewGuid().ToString("N"));
     private readonly ManualClock _clock = new();
 
-    public void Dispose() { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); }
+    private readonly List<RecordingTexts> _started = [];
+
+    public Task InitializeAsync() => Task.CompletedTask;
+    public async Task DisposeAsync()
+    {
+        // A text counts as ready before its file is written.
+        foreach (var texts in _started) await texts.ShutdownAsync();
+        if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
+    }
 
     // A part that takes a third of a second per minute lets the next one grow, and each cut is in the pause before a word.
     [Fact]
@@ -69,9 +77,12 @@ public sealed class RecordingTextTests : IDisposable
     {
         var calls = 0;
         var result = await RecordingTranscriber.RunAsync(RecordingAudio.FromSamples(Speech(150)), true,
-            (_, _) => { calls++; return Task.FromResult(new RecordingPart(calls == 1 ? "a" : "b", calls == 1 ? "old" : "new", [], null)); }, null, CancellationToken.None, _clock);
+            (_, _) => { calls++; return Task.FromResult(new RecordingPart(calls == 1 ? "a" : "b", calls == 1 ? "old" : "new", [], null) { Raw = calls == 1 ? "raw old" : "raw " + calls }); }, null, CancellationToken.None, _clock);
         Assert.Equal("b", result.Engine);
         Assert.DoesNotContain("old", result.Text, StringComparison.Ordinal);
+        // The second part showed that the engine is another one. It was read again from the start.
+        Assert.StartsWith("raw 3", result.Raw, StringComparison.Ordinal);
+        Assert.Equal(calls - 2, result.Raw.Split("raw").Length - 1);
     }
 
     [Fact]
@@ -175,6 +186,18 @@ public sealed class RecordingTextTests : IDisposable
     }
 
     [Fact]
+    public async Task StoppingKeepsAFinishedTextAndDropsAWaitingOne()
+    {
+        var texts = Texts(async (path, _, _, ct) => { if (path != "one.wav") await Task.Delay(Timeout.Infinite, ct); return Output(path); });
+        texts.Add("one.wav", null); texts.Add("two.wav", null); texts.Add("three.wav", null);
+        await Until(() => texts.Current == "two.wav");
+        foreach (var path in new[] { "one.wav", "three.wav", "two.wav" }) await texts.StopAsync(path);
+        Assert.Equal("one.wav", texts.Of("one.wav")!.Text);
+        Assert.Null(texts.Of("two.wav"));
+        Assert.Null(texts.Of("three.wav"));
+    }
+
+    [Fact]
     public async Task ForgettingWaitsUntilNothingReadsTheRecording()
     {
         var reading = false;
@@ -192,8 +215,12 @@ public sealed class RecordingTextTests : IDisposable
         Assert.Empty(Directory.EnumerateFiles(_directory));
     }
 
-    private RecordingTexts Texts(Func<string, string?, IProgress<double>, CancellationToken, Task<FileTranscriptionOutput>> transcribe) =>
-        new(new(_directory), transcribe, (_, _) => null);
+    private RecordingTexts Texts(Func<string, string?, IProgress<double>, CancellationToken, Task<FileTranscriptionOutput>> transcribe)
+    {
+        var texts = new RecordingTexts(new(_directory), transcribe, (_, _) => null);
+        _started.Add(texts);
+        return texts;
+    }
     private static FileTranscriptionOutput Output(string text) => new(text, "engine", "model", 1, [new("a", 0, 1)]);
     private static async Task Until(Func<bool> condition)
     {

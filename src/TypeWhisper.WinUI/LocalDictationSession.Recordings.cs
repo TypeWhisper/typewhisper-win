@@ -45,7 +45,6 @@ internal sealed partial class LocalDictationSession
             var (engineId, modelId, modelName, registry) = (ActiveEngineId, ActiveModelId, ActiveModelName, UsesRegistryProvider);
             var refined = false;
             var warnings = new List<string>();
-            var raw = new List<string>();
             double seconds = 0;
 
             async Task<RecordingPart> DecodeAsync(float[] samples, CancellationToken token)
@@ -63,7 +62,7 @@ internal sealed partial class LocalDictationSession
                     {
                         (engineId, modelId, modelName, registry) = (ActiveEngineId, ActiveModelId, ActiveModelName, UsesRegistryProvider);
                         (language, hints) = LanguageRequest;
-                        raw.Clear(); refined = false; seconds = 0;
+                        refined = false; seconds = 0;
                     }
                     await _livePreview.StopAsync();
                     var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -74,7 +73,6 @@ internal sealed partial class LocalDictationSession
                     var engine = engineId + "/" + modelId;
                     if (FinalSpeechPolicy.ShouldReject(decoded.Text, decoded.NoSpeechProbability, false, textPreferences.TranscribeShortQuietClipsAggressively))
                         return new(engine, "", [], null);
-                    raw.Add(decoded.Text.Trim());
                     var text = decoded.Text;
                     if (DictationLexiconSnapshot.CanRefineWithCtc(task, registry, modelId, CtcVocabulary.Enabled, decoded.TokenTimings.Count)
                         && lexicon.Dictionary is { EnabledCtcEntries.Count: > 0 } dictionary)
@@ -83,7 +81,7 @@ internal sealed partial class LocalDictationSession
                         (text, refined) = (checkedText.Text, true);
                         if (checkedText.Error is not null && warnings.Count == 0) warnings.Add(Loc.T("Acoustic vocabulary checking was unavailable. The decoded transcript was retained."));
                     }
-                    return new(engine, text, decoded.Segments.Select(segment => new TranscriptionSegment(segment.Text, segment.Start, segment.End)).ToArray(), decoded.DetectedLanguage);
+                    return new(engine, text, decoded.Segments.Select(segment => new TranscriptionSegment(segment.Text, segment.Start, segment.End)).ToArray(), decoded.DetectedLanguage) { Raw = decoded.Text };
                 }
                 finally { LeaveRecordingPart(); }
             }
@@ -107,7 +105,7 @@ internal sealed partial class LocalDictationSession
                 warnings.InsertRange(0, processed.Warnings);
                 history = await PrepareFileHistoryAsync("recording", outputPreferences, new()
                 {
-                    Id = "", Timestamp = default, RawText = string.Join(" ", raw), FinalText = processed.Text, TextProcessors = processed.TextProcessors?.ToArray(), DurationSeconds = duration,
+                    Id = "", Timestamp = default, RawText = result.Raw, FinalText = processed.Text, TextProcessors = processed.TextProcessors?.ToArray(), DurationSeconds = duration,
                     EngineUsed = engineId, ModelUsed = modelId, TranscriptionTaskUsed = translate ? "translate" : "transcribe", TranscriptionSeconds = seconds, Language = spoken
                 }, warnings, ct);
             }

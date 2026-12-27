@@ -853,7 +853,12 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             if (_disposed) { _gate.Release(); return; }
         }
         // An API start reports to its caller, so it waits for the part of a recording that is being transcribed.
-        else if (!await _gate.WaitAsync(_recordingPart && !_recorderReserved && captureStarted is not null ? Timeout.Infinite : 0))
+        else if (_recordingPart && captureStarted is not null)
+        {
+            // A recording can have been started meanwhile. It keeps the microphone.
+            if (!await EnterBesideRecordingTextAsync(CancellationToken.None)) return;
+        }
+        else if (!await _gate.WaitAsync(0))
         {
             // Return once the microphone is open, so a stop or cancel reaches the capture while the model
             // loads. API starts report their outcome to the caller and are not deferred.

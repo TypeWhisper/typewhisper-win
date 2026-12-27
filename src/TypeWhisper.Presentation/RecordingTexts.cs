@@ -78,14 +78,21 @@ public sealed class RecordingTexts(RecordingTextStore store,
     /// <returns>Completes when nothing reads the recording any more.</returns>
     public async Task ForgetAsync(string recording)
     {
-        _waiting.RemoveAll(waiting => Same(waiting, recording));
+        await StopAsync(recording);
+        Remove(recording);
+    }
+
+    /// <summary>Stops the transcription of a recording. A finished text stays.</summary>
+    /// <returns>Completes when nothing reads the recording any more.</returns>
+    public async Task StopAsync(string recording)
+    {
+        if (_waiting.RemoveAll(waiting => Same(waiting, recording)) > 0) Remove(recording);
         if (Current is { } current && Same(current, recording))
         {
             var run = _run;
             run?.Cancel();
             while (ReferenceEquals(_run, run) && Current is { } still && Same(still, recording)) await Task.Delay(20);
         }
-        Remove(recording);
     }
 
     /// <summary>Stops. A recording that was being transcribed goes on with the next start.</summary>
