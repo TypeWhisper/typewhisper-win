@@ -17,8 +17,14 @@ internal static class Unfold
     private static Action? _finish;
 
     /// <summary>Shows <paramref name="opening"/> and hides <paramref name="closing"/> in one movement.</summary>
-    internal static void Run(FrameworkElement? opening, FrameworkElement? closing)
+    /// <param name="shown">Runs once <paramref name="opening"/> is on the page. Before that nothing in it can take the focus.</param>
+    internal static void Run(FrameworkElement? opening, FrameworkElement? closing, Action? shown = null)
     {
+        void Shown()
+        {
+            opening?.Visibility = Visibility.Visible;
+            if (opening is not null && shown is not null) opening.DispatcherQueue.Enqueue(() => shown());
+        }
         // A second click finishes the movement that is still under way.
         _finish?.Invoke();
         var anchor = opening ?? closing;
@@ -26,7 +32,7 @@ internal static class Unfold
         if (!Look.Motion || anchor.XamlRoot is null || VisualTreeHelper.GetParent(anchor) is null)
         {
             if (closing is not null) closing.Visibility = Visibility.Collapsed;
-            if (opening is not null) opening.Visibility = Visibility.Visible;
+            Shown();
             return;
         }
         var canceled = false;
@@ -34,10 +40,10 @@ internal static class Unfold
         {
             canceled = true; _finish = null;
             if (closing is not null) closing.Visibility = Visibility.Collapsed;
-            if (opening is not null) opening.Visibility = Visibility.Visible;
+            Shown();
         };
         // Layout and movement have to start in the same frame, or the page would jump for one.
-        NextFrame(() => { if (!canceled) Start(opening, closing); });
+        NextFrame(() => { if (canceled) return; Start(opening, closing); Shown(); });
     }
 
     /// <summary>Turns a chevron that points down when closed and up when open.</summary>

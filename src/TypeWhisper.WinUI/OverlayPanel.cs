@@ -532,11 +532,20 @@ internal sealed class OverlayPanel : UserControl
             Text.Visibility = Seen(widget is not (OverlayWidget.None or OverlayWidget.Waveform or OverlayWidget.AppIcon));
         }
 
+        // Only digits are all as wide as each other, so a running time needs no new layout.
+        private static bool SameWidth(string before, string now)
+        {
+            if (before.Length != now.Length) return false;
+            for (var i = 0; i < now.Length; i++)
+                if (before[i] != now[i] && !(char.IsAsciiDigit(before[i]) && char.IsAsciiDigit(now[i]))) return false;
+            return true;
+        }
+
         /// <returns>Whether the words need another place now.</returns>
         internal bool Say(string words)
         {
             if (Text.Text == words) return false;
-            var resized = Text.Text.Length != words.Length;
+            var resized = !SameWidth(Text.Text, words);
             Text.Text = words;
             return resized;
         }

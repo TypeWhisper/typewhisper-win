@@ -58,7 +58,7 @@ public sealed class WindowPlacementTests : IDisposable
     {
         Assert.Null(WindowPlacement.Read(File));
         var placement = new WindowPlacement(-1900, 40, 980.5, 700, true);
-        placement.Save(File);
+        Assert.True(placement.Save(File));
         Assert.Equal(placement, WindowPlacement.Read(File));
     }
 
@@ -80,7 +80,7 @@ public sealed class WindowPlacementTests : IDisposable
     public void AFailedSaveChangesNothing()
     {
         Directory.CreateDirectory(File);
-        new WindowPlacement(0, 0, 900, 700).Save(File);
+        Assert.False(new WindowPlacement(0, 0, 900, 700).Save(File));
         Assert.Null(WindowPlacement.Read(File));
     }
 

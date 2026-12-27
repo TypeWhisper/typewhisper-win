@@ -263,10 +263,9 @@ internal sealed class StartPage : UserControl
             }, _services.Problem);
         _recording = open;
         if (!open) _recorder.Cancel(false);
-        Unfold.Run(open ? _recorderPlace : null, open ? null : _recorderPlace);
-        ShowShortcut();
         // The keys can be pressed right away.
-        if (open) DispatcherQueue.Enqueue(() => { if (_recording && _recorder.IsLoaded) _recorder.StartEditing(); });
+        Unfold.Run(open ? _recorderPlace : null, open ? null : _recorderPlace, () => { if (_recording && _recorder.IsLoaded) _recorder.StartEditing(); });
+        ShowShortcut();
     }
 
     // Microphone -------------------------------------------------------------------------------

@@ -3159,7 +3159,7 @@
   "The plugin catalog could not be reached, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.": "プラグインカタログに接続できなかったため、次のプラグインはインストールされませんでした: {0}。設定とモデルは保持されています。「プラグイン」でインストールしてください。",
   "These plugins could not be downloaded or verified: {0}. Their settings and models were preserved; install them in Plugins.": "次のプラグインはダウンロードまたは検証できませんでした: {0}。設定とモデルは保持されています。「プラグイン」でインストールしてください。",
   "{0}: no compatible plugin is available. Its saved configuration was preserved; install a replacement in Plugins.": "{0}: 互換性のあるプラグインがありません。保存済みの設定は保持されています。「プラグイン」で代わりのプラグインをインストールしてください。",
-  "Copies the audio of entries created from now on, so you can listen to them on your other devices. Existing audio stays on the device that recorded it. Keep dictation audio must be on in History for this PC to save audio.": "これ以降に作成される項目の音声をコピーし、ほかのデバイスでも聴けるようにします。既存の音声は録音したデバイスに残ります。この PC で音声を保存するには、「履歴」で「ディクテーション音声を保持」をオンにする必要があります。",
+  "Copies the audio of entries created from now on, so you can listen to them on your other devices. Existing audio stays on the device that recorded it. For this PC to save audio, turn on Keep dictation audio under Privacy.": "これ以降に作成される項目の音声をコピーし、ほかのデバイスでも聴けるようにします。既存の音声は録音したデバイスに残ります。この PC で音声を保存するには、「プライバシー」で「ディクテーションの音声を保持」をオンにします。",
   "This provider chooses the language itself.": "このプロバイダーは言語を自動的に判断します。",
   "Start recorder": "レコーダーを開始",
   "Stop recorder": "レコーダーを停止",

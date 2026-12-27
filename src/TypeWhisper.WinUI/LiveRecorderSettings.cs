@@ -44,6 +44,7 @@ internal static class LiveRecorderSettings
         var known = _outputs is not null;
         var choices = _outputs ?? [DefaultOutput()];
         string? deviceError = null;
+        var asked = 0;
 
         void RefreshSelection()
         {
@@ -62,6 +63,7 @@ internal static class LiveRecorderSettings
         }
         async void RefreshDevices()
         {
+            var turn = ++asked;
             string? error = null;
             var found = await Task.Run(() =>
             {
@@ -75,9 +77,13 @@ internal static class LiveRecorderSettings
                 { error = Loc.T("Audio devices could not be listed. Your saved selection is unchanged."); }
                 return outputs;
             });
-            known = true; deviceError = error;
-            choices = found;
-            if (error is null) _outputs = found;
+            // Windows can answer an earlier question last.
+            if (turn != asked) return;
+            deviceError = error;
+            // What could be listed before stays, so an output that is still there does not show as unavailable.
+            if (error is null) choices = _outputs = found;
+            else if (!known) choices = found;
+            known = true;
             RefreshSelection();
         }
         void OnPreferencesChanged()
