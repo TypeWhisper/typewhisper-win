@@ -17,12 +17,15 @@ internal static class SpeechModels
     internal static ContentLocality LocalityOf(DictationProviderOption provider, PortableTranscriptionProvider? registered) =>
         !provider.Cloud ? ContentLocality.Local : registered?.Locality is ContentLocality.Configurable or ContentLocality.Unknown ? ContentLocality.Configurable : ContentLocality.Cloud;
 
-    internal static string Name(LocalDictationSession session, DictationProviderOption provider, string id, string name)
-    {
-        var registered = Registered(session, provider);
-        return ModelTexts.Name(id, name, LocalityOf(provider, registered) == ContentLocality.Local, provider.Models.Select(model => (model.Id, model.Name))
-            .Concat(provider.Id == "local" ? session.Models.Models.Select(item => (item.Model.Id, item.Model.DisplayName)) : registered?.ModelStates.Select(model => (model.ModelId, model.DisplayName)) ?? []));
-    }
+    internal static string Name(LocalDictationSession session, DictationProviderOption provider, string id, string name) =>
+        ModelTexts.Name(id, name, LocalityOf(provider, Registered(session, provider)) == ContentLocality.Local, All(session, provider));
+
+    /// <summary>The small file of the same model on this PC, or null when this is no large one.</summary>
+    internal static string? SmallerOf(LocalDictationSession session, DictationProviderOption provider, string id, string name) =>
+        LocalityOf(provider, Registered(session, provider)) == ContentLocality.Local ? ModelTexts.SmallerOf(id, name, All(session, provider)) : null;
+
+    private static IEnumerable<(string Id, string Name)> All(LocalDictationSession session, DictationProviderOption provider) => provider.Models.Select(model => (model.Id, model.Name))
+        .Concat(provider.Id == "local" ? session.Models.Models.Select(item => (item.Model.Id, item.Model.DisplayName)) : Registered(session, provider)?.ModelStates.Select(model => (model.ModelId, model.DisplayName)) ?? []);
 
     internal static string Id(string provider, string model) => "s\n" + provider + "\n" + model;
 
