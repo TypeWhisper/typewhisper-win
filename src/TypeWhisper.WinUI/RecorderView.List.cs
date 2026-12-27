@@ -464,7 +464,8 @@ internal sealed partial class RecordingRow : UserControl
             below.TextWrapping = TextWrapping.NoWrap; below.TextTrimming = TextTrimming.CharacterEllipsis;
             words.Children.Add(below);
         }
-        foreach (var text in words.Children.OfType<TextBlock>().Skip(1)) text.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
+        // The button would make everything in it bold.
+        foreach (var text in words.Children.OfType<TextBlock>().Skip(1).Append(_share).OfType<TextBlock>()) text.FontWeight = Microsoft.UI.Text.FontWeights.Normal;
         Grid.SetColumn(words, 1); line.Children.Add(words);
         Face = new HandCursorButton
         {

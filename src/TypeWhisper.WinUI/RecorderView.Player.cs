@@ -28,7 +28,7 @@ public sealed partial class RecorderView
 
     private Grid BuildPlayer(RecordingItem item)
     {
-        var row = new Grid { ColumnSpacing = 14, MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var row = new Grid { ColumnSpacing = 14 };
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         _playButton = Look.Button("", "PrimaryButtonStyle", () => PlayFrom(item.Path));
         _playButton.Width = _playButton.Height = 38; _playButton.CornerRadius = new CornerRadius(19); _playButton.Padding = new Thickness(0);

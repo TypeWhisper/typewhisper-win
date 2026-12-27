@@ -32,6 +32,7 @@ public sealed partial class RecorderView
     // The card sets its switches itself, which is no choice of the user.
     private bool _showing;
     private bool _stacked;
+    private string? _microphoneName;
 
     /// <summary>Raised when the user wants to go to another page.</summary>
     internal event Action<string>? PageRequested;
@@ -253,11 +254,26 @@ public sealed partial class RecorderView
         else if (!_running)
         {
             _computer.Say(!preferences.SystemAudioEnabled ? Loc.T("What you hear, for example a call") : _meter.Missing ? Loc.T("Not connected") : Device(_meter.Device), preferences.SystemAudioEnabled && _meter.Missing);
-            _microphone.Say(preferences.MicrophoneEnabled ? Device(_session?.SelectedMicrophoneName) : Loc.T("Add your own voice"));
+            _microphone.Say(preferences.MicrophoneEnabled ? Device(_microphoneName ?? _session?.SelectedMicrophoneName) : Loc.T("Add your own voice"));
         }
 
         // Until Windows says which device it is.
         static string Device(string? name) => string.IsNullOrWhiteSpace(name) ? "…" : name;
+    }
+
+    // Which microphone a recording would open. Asking Windows takes a moment; nothing is opened for it.
+    private void FindMicrophone()
+    {
+        if (_session is not { } session || _recorderPreferences?.Current.MicrophoneEnabled != true) return;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                var name = session.ActiveMicrophone?.Name;
+                DispatcherQueue.Enqueue(() => { if (_microphoneName == name) return; _microphoneName = name; Refresh(); });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.microphone.failed", ex); }
+        });
     }
 
     // The levels, the time and what moves with it.
@@ -283,6 +299,7 @@ public sealed partial class RecorderView
         if (_showing || _recorderPreferences is not { } preferences) return;
         preferences.Save(computer ? preferences.Current with { SystemAudioEnabled = on } : preferences.Current with { MicrophoneEnabled = on });
         Refresh();
+        if (on && !computer) FindMicrophone();
     }
 
     // Texts after the recording -----------------------------------------------------------

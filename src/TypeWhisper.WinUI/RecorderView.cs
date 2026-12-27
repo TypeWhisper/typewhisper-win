@@ -148,6 +148,7 @@ public sealed partial class RecorderView : UserControl
         Refresh();
         if (!presented) return;
         BeginLibraryRefresh();
+        FindMicrophone();
         if (_session is { Recovery.Busy: false } session) _ = session.Recovery.RefreshAsync();
         _ = AskAboutServiceAsync();
     }
@@ -244,8 +245,6 @@ public sealed partial class RecorderView : UserControl
             if (recorder.State is RecorderState.Recording or RecorderState.Paused)
             {
                 await StopAsync();
-                Refresh();
-                if (!_running) _record?.Focus(FocusState.Programmatic);
             }
             else if (recorder.State == RecorderState.SaveFailed) await recorder.RetrySaveAsync();
             else
@@ -280,9 +279,16 @@ public sealed partial class RecorderView : UserControl
     private async Task StopAsync()
     {
         if (_recorder is null) return;
+        // What had the focus goes away with the recording. Until there is something to press again the page keeps it, or it would
+        // jump into the list.
+        var focused = _built && Look.HasFocus(_sessionRow);
+        if (focused) { IsTabStop = true; Focus(FocusState.Programmatic); }
         try { await _recorder.StopAndSaveAsync(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.save.failed", ex); }
         Refresh();
+        if (!focused) return;
+        if (FocusState != FocusState.Unfocused) FocusEntry();
+        IsTabStop = false;
     }
 
     private async Task PauseOrResumeAsync()
