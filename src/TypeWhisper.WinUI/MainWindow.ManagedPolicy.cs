@@ -31,6 +31,8 @@ public sealed partial class MainWindow
         if (_closing || _profileRestoreClosing) return;
         WinUILicensing.ApplyPolicyChange();
         _applicationUpdates?.PolicyChanged();
+        // The pages say why nothing is checked and which plugin updates policy still offers.
+        _dictation.Packages.Updates.Reevaluate();
         _ = ReadFlyoutStartupAsync();
         _ = ApplyDictationPolicyAsync();
     }

@@ -33,9 +33,11 @@ public sealed class LegacyWindowsProfileMigrationTests : IDisposable
             LegacyWindowsProfileMigration.PrepareAsync(source, stage, new(1, 1, 5), null, ct,
                 installer ?? ((_, _, _) => Task.FromResult(true))));
     // Uses the real catalog and package store against a stubbed network.
-    private Task<bool> ImportFromCatalog(Func<HttpRequestMessage, HttpResponseMessage> respond, Func<ManagedProviderPolicy>? policy = null) =>
+    private Task<bool> ImportFromCatalog(Func<HttpRequestMessage, HttpResponseMessage> respond, Func<ManagedProviderPolicy>? policy = null,
+        Func<bool>? automaticChecksAllowed = null) =>
         LegacyDailyProfileMigration.ImportAsync(Source, Destination, prepareProfile: (source, stage, ct) =>
-            LegacyWindowsProfileMigration.PrepareAsync(source, stage, new(1, 1, 5), null, ct, handler: new StubHandler(respond), policy: policy));
+            LegacyWindowsProfileMigration.PrepareAsync(source, stage, new(1, 1, 5), null, ct, handler: new StubHandler(respond), policy: policy,
+                automaticChecksAllowed: automaticChecksAllowed));
     private static ManagedProviderPolicy Policy(bool? pluginDownloads = null, string[]? plugins = null) => new(null, null, null, null,
         plugins is null ? null : new HashSet<string>(plugins, StringComparer.OrdinalIgnoreCase), pluginDownloads, null, new HashSet<string>(StringComparer.Ordinal));
     private string Catalog => JsonSerializer.Serialize(new
@@ -168,6 +170,17 @@ public sealed class LegacyWindowsProfileMigrationTests : IDisposable
         Assert.Contains("policy does not allow installing these plugins: " + Plugin, Report);
         Assert.Equal(Plugin, JsonDocument.Parse(Report).RootElement.GetProperty("UnavailablePlugins").EnumerateArray().Single().GetString());
         Assert.Empty(JsonDocument.Parse(Report).RootElement.GetProperty("InstalledPlugins").EnumerateArray());
+    }
+    [Fact]
+    public async Task WithoutAutomaticOnlineChecksTheImportLeavesThePluginsForTheUser()
+    {
+        Seed();
+        Assert.True(await ImportFromCatalog(_ => throw new Exception("No request may leave the device under this policy."),
+            automaticChecksAllowed: () => false));
+        Assert.Equal("test-key", await new WindowsPluginSecretStore(Path.Combine(Destination, "PluginData", Plugin)).LoadAsync("api-key"));
+        Assert.Contains("Automatic online checks are turned off by your organization, so these plugins were not installed: " + Plugin, Report);
+        Assert.DoesNotContain("could not be reached", Report);
+        Assert.Equal(Plugin, JsonDocument.Parse(Report).RootElement.GetProperty("UnavailablePlugins").EnumerateArray().Single().GetString());
     }
     [Fact]
     public async Task PackageOutsideTheAllowlistIsNotDownloaded()

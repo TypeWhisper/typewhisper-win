@@ -6,6 +6,7 @@
     <stringTable>
       <string id="SUPPORTED_TypeWhisper_1_2">TypeWhisper for Windows 1.2 or later</string>
       <string id="SUPPORTED_TypeWhisper_1_3">TypeWhisper for Windows 1.3 or later</string>
+      <string id="SUPPORTED_TypeWhisper_1_4">TypeWhisper for Windows 1.4 or later</string>
       <string id="TypeWhisper">TypeWhisper</string>
       <string id="TypeWhisper_Explain">Settings for TypeWhisper for Windows 1.2 and later. Policies in this folder are enforced: users cannot change them in the app. The app reads them from HKLM\SOFTWARE\Policies\TypeWhisper, notices changes while running and never writes the key.</string>
       <string id="TypeWhisper_Recommended">Recommended settings (users can change)</string>
@@ -56,6 +57,12 @@ Enabled or Not Configured: plugin downloads are allowed.</string>
       <string id="AllowModelDownloads_Explain">Disabled: the app does not download models or runtime assets: local transcription models, plugin models and local text models. Downloaded models keep working. Provision the required models with the deployment.
 
 Enabled or Not Configured: model downloads are allowed.</string>
+      <string id="AllowAutomaticOnlineChecks">Allow automatic online checks</string>
+      <string id="AllowAutomaticOnlineChecks_Explain">Disabled: the app does not contact a server on its own to check or load information, neither at launch, on a schedule nor when a page opens. This turns off the automatic check for app updates, loading the plugin catalog, automatic plugin updates and model lists that a plugin loads by itself. Users can still start each check themselves. Plugins keep their installed version until a user updates them.
+
+Services a user or your organization turned on are not affected, such as cloud transcription and sync. This policy is not a firewall. To block connections reliably, use your network controls.
+
+Enabled or Not Configured: the app checks on its own.</string>
 
       <string id="AllowHistoryAsk">Allow Ask History</string>
       <string id="AllowHistoryAsk_Explain">Disabled: Ask History is turned off. Its search index of the History and its saved conversations are deleted, and History offers no questions about its entries. Ask History is a Premium feature of the official TypeWhisper builds; builds without it report this value as unknown.

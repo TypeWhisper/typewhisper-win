@@ -6,6 +6,7 @@
     <stringTable>
       <string id="SUPPORTED_TypeWhisper_1_2">TypeWhisper für Windows 1.2 oder neuer</string>
       <string id="SUPPORTED_TypeWhisper_1_3">TypeWhisper für Windows 1.3 oder neuer</string>
+      <string id="SUPPORTED_TypeWhisper_1_4">TypeWhisper für Windows 1.4 oder neuer</string>
       <string id="TypeWhisper">TypeWhisper</string>
       <string id="TypeWhisper_Explain">Einstellungen für TypeWhisper für Windows 1.2 und neuer. Richtlinien in diesem Ordner werden erzwungen: Benutzer können sie in der App nicht ändern. Die App liest sie aus HKLM\SOFTWARE\Policies\TypeWhisper, erkennt Änderungen im laufenden Betrieb und schreibt den Schlüssel nie.</string>
       <string id="TypeWhisper_Recommended">Empfohlene Einstellungen (Benutzer können sie ändern)</string>
@@ -56,6 +57,12 @@ Aktiviert oder Nicht konfiguriert: Plugin-Downloads sind erlaubt.</string>
       <string id="AllowModelDownloads_Explain">Deaktiviert: Die App lädt keine Modelle oder Laufzeitdateien herunter: lokale Transkriptionsmodelle, Plugin-Modelle und lokale Textmodelle. Heruntergeladene Modelle funktionieren weiter. Benötigte Modelle sind mit der Bereitstellung auszurollen.
 
 Aktiviert oder Nicht konfiguriert: Modell-Downloads sind erlaubt.</string>
+      <string id="AllowAutomaticOnlineChecks">Automatische Online-Prüfungen erlauben</string>
+      <string id="AllowAutomaticOnlineChecks_Explain">Deaktiviert: Die App wendet sich nicht von selbst an einen Server, um etwas zu prüfen oder zu laden, weder beim Start noch nach Zeitplan noch beim Öffnen einer Seite. Das schaltet die automatische Suche nach App-Updates, das Laden des Plugin-Katalogs, automatische Plugin-Updates und Modelllisten ab, die ein Plugin von selbst lädt. Benutzer können jede Prüfung weiterhin selbst starten. Plugins behalten ihre installierte Version, bis ein Benutzer sie aktualisiert.
+
+Dienste, die ein Benutzer oder Ihre Organisation eingeschaltet hat, sind nicht betroffen, zum Beispiel Cloud-Transkription und Synchronisierung. Diese Richtlinie ist keine Firewall. Um Verbindungen verlässlich zu sperren, verwenden Sie Ihre Netzwerksteuerung.
+
+Aktiviert oder Nicht konfiguriert: Die App prüft von selbst.</string>
 
       <string id="AllowHistoryAsk">Fragen zum Verlauf erlauben</string>
       <string id="AllowHistoryAsk_Explain">Deaktiviert: Fragen zum Verlauf ist ausgeschaltet. Der Suchindex des Verlaufs und die gespeicherten Gespräche werden gelöscht, und der Verlauf bietet keine Fragen zu seinen Einträgen an. Fragen zum Verlauf ist eine Premium-Funktion der offiziellen TypeWhisper-Builds; Builds ohne diese Funktion melden den Wert als unbekannt.

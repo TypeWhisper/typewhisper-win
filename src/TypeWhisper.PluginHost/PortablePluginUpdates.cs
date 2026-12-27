@@ -1,7 +1,8 @@
 namespace TypeWhisper.PluginHost;
 
 /// <summary>Shared installed-update state and one coordinated operation for all eligible packages.</summary>
-public sealed class PortablePluginUpdates(PortablePluginStore store, PortablePluginCatalog catalog, Version hostVersion, string architecture)
+public sealed class PortablePluginUpdates(PortablePluginStore store, PortablePluginCatalog catalog, Version hostVersion, string architecture,
+    Func<bool>? automaticChecksAllowed = null)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
@@ -21,7 +22,13 @@ public sealed class PortablePluginUpdates(PortablePluginStore store, PortablePlu
     public (string Name, int Index, int Total)? Progress { get; private set; }
     /// <summary>How many packages the latest update run installed.</summary>
     public int Updated { get; private set; }
-    public bool RestartRequired => _entries.Any(entry => store.PendingRestart(entry.Id));
+    public bool RestartRequired => store.AnyPendingRestart;
+    /// <summary>The catalog received last, or an empty list.</summary>
+    public IReadOnlyList<PortableCatalogEntry> Entries => _entries;
+    /// <summary>Whether machine policy keeps the app from loading the catalog or updating plugins on its own.</summary>
+    public bool AutomaticChecksOff => automaticChecksAllowed?.Invoke() == false;
+    /// <summary>Why machine policy refuses the catalog and every plugin download, or null.</summary>
+    public string? Refusal => catalog.Refusal ?? store.DownloadRefusal;
     public IReadOnlyList<PortableCatalogEntry> Available => _entries.Where(IsAvailable).ToArray();
     // Packages that policy would refuse to download are not offered, so automatic updates never attempt them. Neither
     // are updates only Premium can download while this PC cannot.
@@ -41,10 +48,13 @@ public sealed class PortablePluginUpdates(PortablePluginStore store, PortablePlu
         Changed?.Invoke();
     }
 
-    /// <summary>Fetches the catalog; true only when this call received a new one.</summary>
+    /// <summary>Fetches the catalog without a user asking for it: at startup, on schedule or because a page opened.</summary>
+    public Task<bool> RefreshAutomaticallyAsync() => AutomaticChecksOff ? Task.FromResult(false) : RefreshAsync();
+
+    /// <summary>Fetches the catalog for a user who asked for it; true only when this call received a new one.</summary>
     public async Task<bool> RefreshAsync()
     {
-        if (_shutdown.IsCancellationRequested || !await _gate.WaitAsync(0)) return false;
+        if (_shutdown.IsCancellationRequested || Refusal is not null || !await _gate.WaitAsync(0)) return false;
         Checking = true;
         Changed?.Invoke();
         try
@@ -56,12 +66,19 @@ public sealed class PortablePluginUpdates(PortablePluginStore store, PortablePlu
             AcceptCatalog(entries);
             return true;
         }
+        // Turned off by policy meanwhile; that is not a failed check.
+        catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException) { return false; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { if (!_shutdown.IsCancellationRequested) { CheckFailed = true; Status = "Update check unavailable. Try opening Plugins again."; } return false; }
         finally { Checking = false; _gate.Release(); Changed?.Invoke(); }
     }
 
-    public async Task UpdateAsync(string? pluginId = null)
+    /// <summary>Installs the available updates without a user asking for it. Policy can stop the rest of them.</summary>
+    public Task UpdateAutomaticallyAsync() => AutomaticChecksOff ? Task.CompletedTask : UpdateAsync(null, automatic: true);
+
+    public Task UpdateAsync(string? pluginId = null) => UpdateAsync(pluginId, automatic: false);
+
+    private async Task UpdateAsync(string? pluginId, bool automatic)
     {
         if (_shutdown.IsCancellationRequested || Busy) return;
         Busy = true;
@@ -78,6 +95,7 @@ public sealed class PortablePluginUpdates(PortablePluginStore store, PortablePlu
             for (var i = 0; i < plan.Length; i++)
             {
                 _shutdown.Token.ThrowIfCancellationRequested();
+                if (automatic && AutomaticChecksOff) break;
                 var entry = plan[i];
                 if (!IsAvailable(entry)) continue;
                 Progress = (entry.Name, i + 1, plan.Length);

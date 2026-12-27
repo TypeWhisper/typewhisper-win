@@ -610,6 +610,24 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         return changed;
     }
 
+    /// <summary>
+    /// Ends the model list refresh of every loaded package that runs one on its own (<see cref="AutomaticModelRefresh"/>).
+    /// Waits for an activation in progress, which may have read the switch before it changed.
+    /// </summary>
+    public async Task StopAutomaticModelRefreshAsync()
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            ITypeWhisperPlugin[] plugins;
+            lock (_sync) plugins = [.. _slots.Values.Select(slot => slot.Package?.Plugin).OfType<ITypeWhisperPlugin>()];
+            foreach (var plugin in plugins)
+                try { AutomaticModelRefresh.Stop(plugin); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { PluginHostDiagnostics.Write("plugin.model-refresh.stop-failed", ex); }
+        }
+        finally { _gate.Release(); }
+    }
+
     // Cancels the running request of a package whose active role the policy now refuses. A package that serves
     // several roles loses its current request even when the running role is still allowed; its next call is judged
     // again at the lease. Callers hold _sync.

@@ -19,7 +19,7 @@ internal static class LegacyWindowsProfileMigration
     internal static async Task PrepareAsync(string source, string stage, Version hostVersion,
         Action<string>? progress, CancellationToken ct,
         Func<string, string, CancellationToken, Task<bool>>? install = null, HttpMessageHandler? handler = null,
-        Func<TypeWhisper.Core.Models.ManagedProviderPolicy>? policy = null)
+        Func<TypeWhisper.Core.Models.ManagedProviderPolicy>? policy = null, Func<bool>? automaticChecksAllowed = null)
     {
         var notes = new List<string>();
         var settingsPath = Path.Combine(source, "settings.json");
@@ -80,8 +80,12 @@ internal static class LegacyWindowsProfileMigration
         // Machine policy that turns plugin downloads off keeps the import off the network entirely; packages it
         // refuses are deferred like an unreachable catalog, with their settings and models preserved.
         var downloadsRefused = install is null && policy?.Invoke().PluginDownloadRefusal() is not null;
+        // The import runs on its own at the first start. Without automatic online checks it defers the plugins too, and
+        // the user installs them with a click.
+        var checksRefused = install is null && !downloadsRefused && automaticChecksAllowed?.Invoke() == false;
         List<string> refusedByPolicy = [];
-        if (ids.Count > 0 && install is null && !downloadsRefused)
+        if (checksRefused) offline = true;
+        else if (ids.Count > 0 && install is null && !downloadsRefused)
         {
             progress?.Invoke(Loc.T("Finding compatible plugins…"));
             // Downloads are best-effort: plugins can be installed later in Plugins. Only cancellation aborts.
@@ -172,7 +176,9 @@ internal static class LegacyWindowsProfileMigration
             notes.Add(Loc.T("Your organization's policy does not allow installing these plugins: {0}. Their settings and models were preserved.", string.Join(", ", refusedByPolicy)));
         deferred.RemoveAll(refusedByPolicy.Contains);
         if (deferred.Count > 0)
-            notes.Add(offline
+            notes.Add(checksRefused
+                ? Loc.T("Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.", string.Join(", ", deferred))
+                : offline
                 ? Loc.T("The plugin catalog could not be reached, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.", string.Join(", ", deferred))
                 : Loc.T("These plugins could not be downloaded or verified: {0}. Their settings and models were preserved; install them in Plugins.", string.Join(", ", deferred)));
         if (keys.Count > 0)

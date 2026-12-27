@@ -13,6 +13,10 @@ internal static class PluginUpdateStatus
         : updates.RestartRequired ? Loc.T("Updates ready. Restart TypeWhisper to apply them.")
         : updates.CheckFailed ? Loc.T("Plugin updates could not be checked. Check your connection and try again.")
         : null;
+
+    /// <summary>Why no plugin updates are looked for on their own, or null. Without plugin downloads there are none at all.</summary>
+    internal static string? Refusal(PortablePluginUpdates updates) => updates.Refusal
+        ?? (updates.AutomaticChecksOff ? WinUIManagedPolicy.AutomaticOnlineChecksRefusal : null);
 }
 
 /// <summary>Whether plugin updates are installed without asking; on unless the user turned it off.</summary>
