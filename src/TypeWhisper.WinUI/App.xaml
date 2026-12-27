@@ -540,7 +540,7 @@
             <!-- WinUI's own expander template binds the corner radius of the header while it unfolds. That binding can be empty
                  for a moment, and WinUI ends the app when it draws the keyboard focus around the header then. This is the
                  same template with fixed corners, for expanders that open downwards. -->
-            <Style x:Key="FoldOutStyle" TargetType="controls:Expander" BasedOn="{StaticResource DefaultExpanderStyle}">
+            <Style x:Key="FoldOutStyle" TargetType="controls:Expander">
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="controls:Expander">
