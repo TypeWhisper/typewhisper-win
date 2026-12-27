@@ -221,7 +221,7 @@ public sealed partial class RecorderView
     // Told apart in both themes. With more speakers the colors begin again; the name says who it is.
     private static readonly (Color Dark, Color Light)[] SpeakerColors =
     [
-        (Color.FromArgb(255, 0xFF, 0xB3, 0x5C), Color.FromArgb(255, 0xA8, 0x5A, 0x00)), (Color.FromArgb(255, 0x54, 0xAE, 0xFF), Color.FromArgb(255, 0x00, 0x6F, 0xC8)),
+        (Color.FromArgb(255, 0x54, 0xAE, 0xFF), Color.FromArgb(255, 0x00, 0x6F, 0xC8)), (Color.FromArgb(255, 0xFF, 0xB3, 0x5C), Color.FromArgb(255, 0xA8, 0x5A, 0x00)),
         (Color.FromArgb(255, 0x7F, 0xD9, 0xA0), Color.FromArgb(255, 0x0B, 0x7A, 0x3B)), (Color.FromArgb(255, 0xC9, 0xA6, 0xFF), Color.FromArgb(255, 0x7A, 0x3F, 0xC4)),
         (Color.FromArgb(255, 0xFF, 0x9E, 0xC4), Color.FromArgb(255, 0xB3, 0x28, 0x6B)), (Color.FromArgb(255, 0x5F, 0xD6, 0xD6), Color.FromArgb(255, 0x0A, 0x74, 0x74))
     ];
@@ -249,11 +249,9 @@ public sealed partial class RecorderView
         sample.Children.Add(play); sample.Children.Add(wave); sample.Children.Add(time);
         ShowPlay(false);
 
-        var name = new TextBox { Text = speaker.Name ?? "", PlaceholderText = SpeakerName(speaker), MaxLength = 100, Height = 38, Padding = new Thickness(10, 8, 10, 8), Style = Look.Style("SearchTextBoxStyle"), IsSpellCheckEnabled = false };
+        var name = new TextBox { Text = speaker.Name ?? "", PlaceholderText = SpeakerName(speaker), MaxLength = 100, IsSpellCheckEnabled = false };
         AutomationProperties.SetName(name, Loc.T("Name of the speaker"));
         AutomationProperties.SetAutomationId(name, "RecorderSpeakerName");
-        var field = new Border { Child = name, BorderThickness = new Thickness(1), BorderBrush = Look.Brush("HairlineBrush"), CornerRadius = Look.ControlRadius, Background = Look.Brush("InkBrush") };
-        name.GotFocus += (_, _) => field.BorderBrush = Look.Brush("FocusBrush"); name.LostFocus += (_, _) => field.BorderBrush = Look.Brush("HairlineBrush");
         var flyout = new Flyout { FlyoutPresenterStyle = Look.Style("ChoiceFlyoutStyle"), Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
         var save = Look.Button(Loc.T("Save name"), "PrimaryButtonStyle");
         save.Click += (_, _) => _ = SaveAsync();
@@ -263,7 +261,7 @@ public sealed partial class RecorderView
         {
             Width = 280, Padding = new Thickness(8, 6, 8, 6), Spacing = 10, Children =
             {
-                title, sample, field, Look.Caption(Loc.T("Only for this recording.")), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, cancel } }
+                title, sample, name, Look.Caption(Loc.T("Only for this recording.")), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, cancel } }
             }
         };
         var asked = false;
