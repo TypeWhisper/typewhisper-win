@@ -18,6 +18,8 @@ internal static class SettingsPlaces
     internal const string Start = "Start", More = "More", Memory = "Memory";
     /// <summary>The page with the plugins that can be installed, a tab beside the installed ones.</summary>
     internal const string Discover = "Discover";
+    /// <summary>The page with the models that write, a tab beside the ones that hear the user.</summary>
+    internal const string TextModels = "Text models";
     private const string PluginPrefix = "plugin:";
 
     internal static IReadOnlyList<SettingsPlace> Tiles { get; } =
@@ -39,7 +41,7 @@ internal static class SettingsPlaces
         ]),
         new(Loc.Mark("Models and plugins"),
         [
-            new(Loc.Mark("All models"), Loc.Mark("Download, cloud keys, rewriting"), "packs", "Models"),
+            new(Loc.Mark("Models"), Loc.Mark("Download, cloud keys, rewriting"), "packs", "Models", TextModels),
             new(Loc.Mark("Plugins"), Loc.Mark("Installed and discover"), "plugin", "Integrations"),
             new(Loc.Mark("Memory and reading aloud"), Loc.Mark("Unload models, voice"), "headphones", Memory)
         ]),
@@ -84,7 +86,16 @@ internal static class SettingsPlaces
         "Files & recovery" => Loc.T("Recovery"),
         "Appearance" => Loc.T("Display while dictating"),
         "Account & about" => Loc.T("Account and updates"),
+        TextModels => Loc.T("Models"),
         _ => Of(page) is { Pages.Length: 1 } place ? Loc.T(place.Name) : Loc.T(page)
+    };
+
+    /// <summary>What the tab of a page says, beside the title they share.</summary>
+    internal static string Tab(string page) => page switch
+    {
+        "Models" => Loc.T("Dictation"),
+        TextModels => Loc.T("Workflows"),
+        _ => Name(page)
     };
 
     /// <summary>The title of a page. Tabs share the one of what they belong to.</summary>
@@ -93,6 +104,7 @@ internal static class SettingsPlaces
     // Rows that left the page they were on. Links from before still name the old one.
     private static readonly Dictionary<string, string[]> Moved = new(StringComparer.OrdinalIgnoreCase)
     {
+        ["DefaultTextModel"] = ["Models", TextModels],
         ["AutostartEnabled"] = ["General", Start],
         ["Language"] = ["Dictation", Start],
         ["DictationModel"] = ["Dictation", Start],

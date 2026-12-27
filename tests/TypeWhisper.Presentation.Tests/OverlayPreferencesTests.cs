@@ -17,7 +17,7 @@ public sealed class OverlayPreferencesTests : IDisposable
         var loaded = OverlayPreferencesStore.Read(FilePath);
         Assert.Equal(OverlayScreen.ActiveScreen, loaded.Screen);
         Assert.Equal(12, loaded.LiveTranscriptionFontSize);
-        Assert.False(loaded.FloatingLiveText);
+        Assert.Equal((null, 400d, 5), (loaded.Place, loaded.TextWidth, loaded.Lines));
         Assert.Equal(1500, loaded.PreviewBubbleAutoHideMilliseconds);
         Assert.Equal(OverlayMode.Overlay, loaded.Mode);
         Assert.Equal(OverlayDesign.Classic, loaded.Design);
@@ -46,7 +46,7 @@ public sealed class OverlayPreferencesTests : IDisposable
             Write($"{{\"Mode\":{saved},\"LiveText\":false,\"TechnicalDetails\":true,\"Anchor\":{(int)anchor},\"Left\":4,\"Right\":7,"
                 + "\"LiveTranscriptionFontSize\":16,\"PreviewBubbleAutoHideMilliseconds\":3000,\"Screen\":1,\"FloatingLiveText\":true}");
             Assert.Equal(new OverlayPreferences((OverlayMode)expected, false, true, anchor, OverlayWidget.Clock, OverlayWidget.AppName, 16, 3000,
-                OverlayScreen.PrimaryScreen, true), OverlayPreferencesStore.Read(FilePath));
+                OverlayScreen.PrimaryScreen), OverlayPreferencesStore.Read(FilePath));
         }
     }
 
@@ -62,6 +62,40 @@ public sealed class OverlayPreferencesTests : IDisposable
         Write($"{{{saved},\"LiveText\":true,\"TechnicalDetails\":false,\"Left\":{left},\"Right\":{right}}}");
         var loaded = OverlayPreferencesStore.Read(FilePath);
         Assert.Equal(renewed ? (OverlayWidget.Timer, OverlayWidget.Waveform) : ((OverlayWidget)left, (OverlayWidget)right), (loaded.Left, loaded.Right));
+    }
+
+    // The live text had a window of its own before. Whether the words show is a different choice, and it stays.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheWindowForTheLiveTextIsGoneAndTheChoiceToSeeItStays(bool liveText)
+    {
+        var words = liveText ? "true" : "false";
+        Write($"{{\"Mode\":0,\"LiveText\":{words},\"TechnicalDetails\":false,\"Anchor\":4,\"FloatingLiveText\":true}}");
+        var loaded = OverlayPreferencesStore.Read(FilePath);
+        Assert.Equal((liveText, OverlayAnchor.BottomCenter, null, 5), (loaded.LiveText, loaded.Anchor, loaded.Place, loaded.Lines));
+        OverlayPreferencesStore.Save(FilePath, loaded);
+        Assert.DoesNotContain("FloatingLiveText", File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void ThePlaceAndTheSizeOfTheTextAreKept()
+    {
+        var chosen = OverlayPreferences.Default with { Place = new(0.25, 0.75), TextWidth = 520, Lines = 8 };
+        Directory.CreateDirectory(_directory);
+        OverlayPreferencesStore.Save(FilePath, chosen);
+        Assert.Equal(chosen, OverlayPreferencesStore.Read(FilePath));
+    }
+
+    [Theory]
+    [InlineData("\"Place\":{\"X\":4,\"Y\":0.5}", null, 400d, 5)]
+    [InlineData("\"TextWidth\":5000,\"Lines\":90", null, 900d, 14)]
+    [InlineData("\"TextWidth\":-1,\"Lines\":0", null, 320d, 2)]
+    public void APlaceOutsideTheDisplayAndAnImpossibleSizeDoNotLoseTheRest(string saved, string? place, double width, int lines)
+    {
+        Write($"{{\"Mode\":0,\"LiveText\":false,\"TechnicalDetails\":false,\"Anchor\":1,{saved}}}");
+        var loaded = OverlayPreferencesStore.Read(FilePath);
+        Assert.Equal((place, width, lines, OverlayAnchor.TopCenter), (loaded.Place?.ToString(), loaded.TextWidth, loaded.Lines, loaded.Anchor));
     }
 
     [Fact]
