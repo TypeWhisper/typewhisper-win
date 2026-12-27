@@ -311,6 +311,8 @@ public sealed class LocalStartLoadTests : IAsyncLifetime
         _load.SetResult();
         await applying.WaitAsync(Limit);
         Assert.True(_session.IsReady);
+        // Still recording: the state every stop button reads must not say that nothing runs.
+        Assert.Null(_session.Status);
     }
 
     // The phase lets a dictation record at once, and the held gate keeps it until the model can transcribe it.
