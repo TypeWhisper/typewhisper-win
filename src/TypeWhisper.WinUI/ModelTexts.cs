@@ -221,7 +221,11 @@ internal static partial class ModelTexts
         Services.Where(service => !installed.Contains(service.PluginId)).Select(service => service.Name).Take(3).ToArray() is [var first, var second, var third] ? Loc.T("{0}, {1}, {2} and more", first, second, third) : "";
 
     /// <summary>The size of the model alone, without a sign for an estimate and without what else its plugin loads.</summary>
-    internal static string? Size(string? size) => size?.Split(" + ")[0].TrimStart('~', '≈', ' ') is { Length: > 0 } model ? model : null;
+    internal static string? Size(string? size, string? language = null) => size?.Split(" + ")[0].TrimStart('~', '≈', ' ') is { Length: > 0 } model ? Decimal().Replace(model, System.Globalization.CultureInfo.GetCultureInfo(language ?? Loc.Language).NumberFormat.NumberDecimalSeparator) : null;
+
+    // The point in a number that a plugin writes, such as “1.5 GB”.
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d)\.(?=\d)")]
+    private static partial System.Text.RegularExpressions.Regex Decimal();
 
     /// <summary>What the row of a model says below its name. Its place, its size and its errors stand elsewhere.</summary>
     /// <param name="noBetter">Whether a large file is wrong as often as the small one.</param>

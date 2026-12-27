@@ -175,7 +175,8 @@ internal sealed partial class ModelsView : UserControl
     private void Unfold()
     {
         var known = Rows.ToHashSet();
-        var state = _files.FocusState;
+        // A screen reader can press the row without the focus on it.
+        var state = _files.FocusState == FocusState.Unfocused ? FocusState.Programmatic : _files.FocusState;
         _unfolded = true;
         Refresh();
         Rows.FirstOrDefault(row => !known.Contains(row))?.First.Focus(state);

@@ -235,6 +235,8 @@ public sealed class ModelTextsTests : IDisposable
         Assert.Equal("25 languages, its program is downloaded as well, no more accurate", ModelTexts.Line(entry with { Downloaded = false }, true));
         Assert.Equal("Needs your API key", ModelTexts.Line(new("g", "groq", "groq", null, "Groq", "Groq", new(true, ContentLocality.Cloud), ModelState.NeedsKey), false));
         Assert.Equal("1.5 GB", ModelTexts.Size("~1.5 GB + local runtime"));
+        Assert.Equal("1,5 GB", ModelTexts.Size("~1.5 GB", "de"));
+        Assert.Equal("670 MB", ModelTexts.Size("~670 MB", "de"));
         Assert.Null(ModelTexts.Size(null));
     }
 
