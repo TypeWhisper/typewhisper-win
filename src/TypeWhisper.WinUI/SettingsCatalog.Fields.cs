@@ -83,7 +83,6 @@ internal static partial class SettingsCatalog
         Text("Shortcuts", "WorkflowPaletteHotkeys", Loc.T("Workflow palette")),
         Text("Shortcuts", "RecorderToggleHotkeys", Loc.T("Recorder")),
 
-        Choice("Live text", "LiveTextPlacement", Loc.T("Live text in its own window"), "Off", ["Off", "On"]),
         Choice("Live text", "LiveTranscriptionFontSize", Loc.T("Text size"), "12", ["10", "11", "12", "13", "14", "15", "16", "17", "18"], ""),
         Choice("Live text", "PreviewBubbleAutoHideMilliseconds", Loc.T("Result preview duration"), "1.5 seconds", [Loc.Mark("Immediately"), Loc.Mark("0.5 seconds"), Loc.Mark("1 second"), Loc.Mark("1.5 seconds"), Loc.Mark("2 seconds"), Loc.Mark("3 seconds"), Loc.Mark("5 seconds")], Loc.T("After successful paste. Review windows stay open; errors remain visible for five seconds.")),
 
@@ -168,8 +167,8 @@ internal static partial class SettingsCatalog
         new("Account & about", "", Loc.T("Account and updates"), Loc.T("License, Premium, updates and app information."), "info", "", Loc.T("Account & about")),
         new("Account & about", WhatsNewKey, Loc.T("What's new in TypeWhisper"), Loc.T("Review the latest feature highlights."), "info", "news release features updates"),
         new("Home", "", Loc.T("History"), Loc.T("Everything you said, with its text and audio."), "history", "home dashboard overview start inbox transcriptions"),
-        new("Models", "", Loc.T("All models"), Loc.T("What understands you and what writes for you."), "packs", "speech recognition engine download provider LLM " + Loc.T("Speech recognition"), Loc.T("Models")),
-        new("Models", "DefaultTextModel", Loc.T("Rewrite text"), Loc.T("Choose the model that writes for your workflows."), "text", "default LLM provider language model AI"),
+        new("Models", "", Loc.T("Models"), Loc.T("What understands you and what writes for you."), "packs", "all speech recognition engine download provider LLM " + Loc.T("Speech recognition"), Loc.T("Models")),
+        new(SettingsPlaces.TextModels, "DefaultTextModel", Loc.T("Rewrite text"), Loc.T("Choose the model that writes for your workflows."), "text", "default LLM provider language model AI"),
         new("Workflows", "", Loc.T("Workflows"), Loc.T("Create and edit workflows, triggers and their LLM."), "workflow", "prompt template automation selected text"),
         new("Dictionary", "", Loc.T("Dictionary"), Loc.T("Your words, corrections and term packs."), "dictionary", "vocabulary words corrections spelling"),
         new("Snippets", "", Loc.T("Snippets"), Loc.T("Reusable text with spoken triggers."), "text", "text expansion shortcut"),

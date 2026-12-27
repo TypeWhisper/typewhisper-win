@@ -190,7 +190,9 @@ internal sealed class NoticeWindow : Window
     // The window follows the measured card height, so a longer message is never cut off.
     private void Place(double contentHeight)
     {
-        if (_area is not { } area || _layout is not { } layout) return;
+        if (_area is not { } area || _layout is not { } chosen) return;
+        // It comes at the edge of the display, also for a user who put the overlay somewhere else.
+        var layout = chosen with { Place = null };
         var scale = Math.Max(96u, NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this))) / 96d;
         var work = area.WorkArea;
         var width = Math.Min((int)Math.Round(CardWidth * scale), work.Width - (int)(32 * scale));

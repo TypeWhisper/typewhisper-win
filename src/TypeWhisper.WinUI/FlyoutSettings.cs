@@ -42,7 +42,7 @@ internal static class FlyoutSettings
     internal static FlyoutSettingKind? KindOf(string category, string key) => (category, key) switch
     {
         (SettingsPlaces.Start, "DictationModel") => FlyoutSettingKind.Model,
-        ("Models", "DefaultTextModel") => FlyoutSettingKind.TextModel,
+        (SettingsPlaces.TextModels, "DefaultTextModel") => FlyoutSettingKind.TextModel,
         ("Appearance", SettingsPlaces.DisplayStyle) => FlyoutSettingKind.DictationView,
         (SettingsPlaces.Start, "AutostartEnabled") => FlyoutSettingKind.Autostart,
         ("Shortcuts", var shortcut) when shortcut.Contains("Hotkey", StringComparison.Ordinal) => FlyoutSettingKind.Shortcut,
@@ -121,7 +121,7 @@ internal static class FlyoutSettings
     /// <param name="writer">What the model that writes is called, or null while none can.</param>
     /// <param name="issue">Why the chosen one cannot write, or null when there is nothing to say.</param>
     internal static FlyoutSettingView TextModel(string? writer, bool loading, string? issue) => new(writer ?? (loading ? Loc.T("Getting ready…")
-        : issue ?? string.Concat(ModelTexts.Writer(null, ContentLocality.Unknown, false).Select(words => words.Text))), []);
+        : issue ?? Loc.T("No model writes for your workflows yet.")), []);
 
     /// <summary>What shows while the user dictates.</summary>
     internal static FlyoutSettingView DictationView(OverlayMode mode)

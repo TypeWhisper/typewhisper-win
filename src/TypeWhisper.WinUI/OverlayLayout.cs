@@ -16,25 +16,30 @@ internal sealed record OverlayPreferences(OverlayMode Mode, bool LiveText, bool 
     double LiveTranscriptionFontSize = TypeWhisper.Core.Models.AppSettings.DefaultLiveTranscriptionFontSize,
     int PreviewBubbleAutoHideMilliseconds = TypeWhisper.Core.Models.AppSettings.DefaultPreviewBubbleAutoHideMilliseconds,
     OverlayScreen Screen = OverlayScreen.ActiveScreen,
-    bool FloatingLiveText = false,
     OverlayDesign Design = OverlayDesign.Classic,
     OverlayVisibility Visibility = OverlayVisibility.DuringActivity,
-    bool ShowInCaptures = true)
+    bool ShowInCaptures = true,
+    OverlayPlace? Place = null,
+    double TextWidth = 400,
+    int Lines = 5)
 {
+    internal const double MinimumTextWidth = 320, MaximumTextWidth = 900;
+    internal const int MinimumLines = 2, MaximumLines = 14;
+
     /// <summary>What applies until the user changes something.</summary>
     internal static OverlayPreferences Default { get; } = new(OverlayMode.Overlay, true, false, Left: OverlayWidget.Timer, Right: OverlayWidget.Waveform);
     internal bool IsValid => Enum.IsDefined(Screen) && Enum.IsDefined(Mode) && Enum.IsDefined(Design) && Enum.IsDefined(Visibility) && Enum.IsDefined(Anchor) && Enum.IsDefined(Left) && Enum.IsDefined(Right)
         && double.IsFinite(LiveTranscriptionFontSize) && LiveTranscriptionFontSize is >= 10 and <= 18
         && PreviewBubbleAutoHideMilliseconds is >= 0 and <= 5000;
-    internal bool AtTop => Anchor is OverlayAnchor.TopLeft or OverlayAnchor.TopCenter or OverlayAnchor.TopRight;
-    internal int HorizontalIndex => Anchor switch
+    /// <summary>Whether it stands in the upper half and grows down.</summary>
+    internal bool AtTop => Place?.AtTop ?? Anchor is OverlayAnchor.TopLeft or OverlayAnchor.TopCenter or OverlayAnchor.TopRight;
+    /// <summary>The side it keeps to while it grows: 0 left, 1 the middle, 2 right.</summary>
+    internal int HorizontalIndex => Place is not null ? 1 : Anchor switch
     {
         OverlayAnchor.TopLeft or OverlayAnchor.BottomLeft => 0,
         OverlayAnchor.TopRight or OverlayAnchor.BottomRight => 2,
         _ => 1
     };
-    internal static OverlayAnchor Snap(double x, double y) =>
-        (OverlayAnchor)((y < 0.5 ? 0 : 3) + (x < 0.25 ? 0 : x > 0.75 ? 2 : 1));
 
     internal OverlayPreferences SelectWidget(bool left, OverlayWidget widget)
     {

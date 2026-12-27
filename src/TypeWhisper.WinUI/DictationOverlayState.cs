@@ -43,11 +43,9 @@ internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Dura
             ? earlyStop ? DictationPhase.LoadingModel : DictationPhase.Recording
             : phase == DictationPhase.LoadingModel && !dictationAttempted ? DictationPhase.Configuring : phase;
 
-    /// <summary>Whether the words show. A window of its own keeps them after the recording, the overlay itself does not.</summary>
-    internal bool ShouldShowTranscript(OverlayMode mode, bool enabled, bool supportsLiveTranscription, bool floating) => enabled &&
-        mode != OverlayMode.Minimal && (floating || Phase == DictationPhase.Recording) &&
-        (Phase == DictationPhase.Completed || supportsLiveTranscription &&
-            Phase is DictationPhase.Recording or DictationPhase.Processing or DictationPhase.Error);
+    /// <summary>Whether the words show. They go when the recording ends.</summary>
+    internal bool ShouldShowTranscript(OverlayMode mode, bool enabled, bool supportsLiveTranscription) =>
+        enabled && supportsLiveTranscription && mode != OverlayMode.Minimal && Phase == DictationPhase.Recording;
 
     internal string RecordingModeLabel => RecordingMode switch
     {

@@ -37,6 +37,18 @@ public sealed class SettingsPlacesTests
     }
 
     // People look for the pages by the names they had before.
+    [Fact]
+    public void WhatHearsAndWhatWritesAreTabsOfOnePage()
+    {
+        Assert.Equal(["Models", SettingsPlaces.TextModels], SettingsPlaces.Tabs("Models"));
+        Assert.Equal(["Dictation", "Workflows"], SettingsPlaces.Tabs("Models").Select(SettingsPlaces.Tab));
+        Assert.All(SettingsPlaces.Tabs("Models"), page => Assert.Equal("Models", SettingsPlaces.Name(page)));
+        // Links from before name the page that had both.
+        Assert.Equal(SettingsPlaces.TextModels, SettingsPlaces.PageOfRow("Models", "DefaultTextModel"));
+        // Other tabs keep the names of their pages.
+        Assert.Equal("Snippets", SettingsPlaces.Tab("Snippets"));
+    }
+
     [Theory]
     [InlineData("General", "General")]
     [InlineData("Speech recognition", "Dictation")]
