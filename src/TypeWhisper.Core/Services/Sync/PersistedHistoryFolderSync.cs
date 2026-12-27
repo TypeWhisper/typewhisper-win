@@ -105,9 +105,11 @@ public sealed class PersistedHistoryFolderSync
             state = Copy(State);
             if (HistoryFolderSync.EnterFolder(state, transportDeviceId, snapshot)) Save(Copy(state));
         }
+        var missingAudio = new Lazy<IReadOnlySet<string>>(() => history.FindMissingAudio(snapshot.Select(record => record.AudioFileName)));
         var audio = state.AudioEnabled
             ? new HistorySyncAudioAccess(record => history.ResolveAudioPath(record.AudioFileName),
                 (path, sha256, bytes) => history.ImportSyncedAudio(path, sha256, bytes, ct), state.AudioSince ?? DateTime.UtcNow)
+                { IsMissing = record => record.AudioFileName is { } name && missingAudio.Value.Contains(name) }
             : null;
         var deletionsBefore = state.ExplicitDeletions.Keys.ToArray();
         var result = await CloudFolderSyncWork.RunAsync(() => HistoryFolderSync.Sync(folder, transportDeviceId, state, snapshot, _deviceName, _appVersion,

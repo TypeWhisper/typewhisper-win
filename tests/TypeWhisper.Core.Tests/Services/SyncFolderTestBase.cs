@@ -111,6 +111,7 @@ public abstract class SyncFolderTestBase : IDisposable
         public TranscriptionRecord this[string id] => History.Records.Single(record => record.Id == id);
         public string Texts => string.Join(", ", History.Records.Select(record => record.FinalText).Order(StringComparer.Ordinal));
         public byte[] Audio(string id) => File.ReadAllBytes(History.ResolveAudioPath(this[id].AudioFileName)!);
+        public string AudioFolder => Path.Join(_profile, "audio");
 
         public string[] Words
         {

@@ -49,6 +49,9 @@ public sealed record HistorySyncState
 public sealed record HistorySyncAudioAccess(Func<TranscriptionRecord, string?> LocalPath, Func<string, string, long, string?> Import, DateTime Since)
 {
     internal CancellationToken Cancellation { get; init; }
+
+    /// <summary>Whether the audio that a record names is gone from this PC.</summary>
+    public Func<TranscriptionRecord, bool> IsMissing { get; init; } = _ => false;
 }
 
 /// <summary>What one History sync pass did.</summary>
@@ -436,8 +439,12 @@ public static partial class HistoryFolderSync
                 Received("#inbox", Version(inbox.UpdatedAt));
             }
             // As on macOS, audio of entries created before audio sync was turned on stays on its device.
-            var wantsAudio = audio is not null && current.AudioFileName is null && entry.Audio is { HistoryAudio: { } described }
-                && (isNewHere || IsNew(entry.Audio)) && Utc(described.CreatedAt) >= Utc(audio.Since).AddMinutes(-5);
+            // Audio received before that is gone here is fetched again, for example after versions up to 1.3.1 lost it. A
+            // recording made here is not, as on macOS.
+            var wantsAudio = audio is not null && entry.Audio is { HistoryAudio: { } described }
+                && (current.AudioFileName is null ? isNewHere || IsNew(entry.Audio)
+                    : current.OriginDeviceId is { } origin && origin != state.HistoryDeviceId && audio.IsMissing(current))
+                && Utc(described.CreatedAt) >= Utc(audio.Since).AddMinutes(-5);
             if (wantsAudio && Counts(entry.Audio!) && ReceiveAudio(package, entry.Audio!.HistoryAudio!, audio!) is { } name)
             {
                 current = current with { AudioFileName = name };
