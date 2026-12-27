@@ -102,6 +102,22 @@ public sealed class RecordingLiveTextTests
     }
 
     [Fact]
+    public async Task ASlowEngineRestsAlsoWhenItIsBehindAndThenGivesUp()
+    {
+        var text = Create();
+        _answer = _ => { _clock.Now += TimeSpan.FromSeconds(10); return "slow"; };
+        _length = 20 * Rate;
+        Assert.True(await text.StepAsync(true, default));
+        _length = 40 * Rate;
+        Assert.False(await text.StepAsync(true, default));
+        Assert.Single(_decoded);
+        // Ten seconds of work for fifteen of sound is more than its share, so it falls back until it ends.
+        for (; !text.Ended && _length < 600 * Rate; _length += Rate) { _clock.Now += TimeSpan.FromSeconds(1); await text.StepAsync(true, default); }
+        Assert.True(text.TooSlow);
+        Assert.True(_decoded.Count * 10 * 3 <= _length / Rate + 60);
+    }
+
+    [Fact]
     public void ARunningRecordingCanBeReadWhileItGrows()
     {
         var folder = Directory.CreateTempSubdirectory("live").FullName;

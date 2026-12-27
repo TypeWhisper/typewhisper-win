@@ -17,6 +17,6 @@ public sealed partial class MainWindow
         { ShowActivationNotice(refusal); return; }
         // The small window for the app in front, on its display.
         _workflowPalette?.Dismiss();
-        ToggleFlyout(ForegroundWindowHistory.CurrentTarget);
+        ToggleFlyout(ForegroundWindowHistory.TargetOf(ShortcutWindow));
     }
 }

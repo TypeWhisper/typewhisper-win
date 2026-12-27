@@ -78,7 +78,9 @@ public sealed class RecordingLiveText(Func<long> length, Func<long, int, float[]
         var waiting = available - _settled;
         if (waiting > MostBehind) { End(tooSlow: true); return false; }
         var full = waiting >= PartSamples;
-        if (!full && (!local || waiting - _heard < Fresh || _clock.GetElapsedTime(_rested) < _rest)) return false;
+        if (!full && (!local || waiting - _heard < Fresh)) return false;
+        // Also when it is behind: an engine that needs more than its share falls back further and ends above.
+        if (local && _clock.GetElapsedTime(_rested) < _rest) return false;
         var count = (int)Math.Min(waiting, PartSamples);
         try
         {

@@ -14,7 +14,7 @@ public sealed partial class MainWindow
         _foregroundHistory.Changed += () => { if (_dictation.ShowsTargetIndicator != _targetIndicatorShown) UpdateLiveDictation(); };
         // The shortcut pastes into the app window it was pressed in.
         _pasteLastShortcut = InitializeActionShortcut(GlobalShortcuts.PasteLastTranscription,
-            () => _ = PasteLastTranscriptionAsync(ForegroundWindowHistory.CurrentTarget, activate: false), 0x8A00,
+            () => _ = PasteLastTranscriptionAsync(ForegroundWindowHistory.TargetOf(ShortcutWindow), activate: false), 0x8A00,
             "paste-last-transcription-hotkeys.txt", Loc.T("Paste last transcription shortcuts"), Loc.T("paste-last"));
     }
 

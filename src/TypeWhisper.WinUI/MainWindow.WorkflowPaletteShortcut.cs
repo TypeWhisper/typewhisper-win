@@ -21,7 +21,7 @@ public sealed partial class MainWindow
         if (_workflowPalette is { } open) { open.Dismiss(); return; }
         if (ShortcutAdmission.Rejection(Loc.T("the workflow palette"), ShortcutActionBusy || WorkflowsView.IsBusy || _dictation.Models.Busy) is { } refusal)
         { ShowActivationNotice(refusal); return; }
-        var target = ForegroundWindowHistory.CurrentTarget;
+        var target = ForegroundWindowHistory.TargetOf(ShortcutWindow);
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _workflowTask = completion.Task;
         _ = OpenWorkflowPaletteAsync(target, completion);

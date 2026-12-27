@@ -87,7 +87,7 @@ public sealed partial class MainWindow
             }, () => CanStartDictation(() => _dictation.WorkflowModelShortcutStartRefusal(snapshot.TranscriptionModel)));
             return;
         }
-        var target = NativeMethods.GetForegroundWindow();
+        var target = ShortcutWindow;
         NativeMethods.GetWindowThreadProcessId(target, out var processId);
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _workflowTask = completion.Task;
