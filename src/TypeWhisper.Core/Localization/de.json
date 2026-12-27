@@ -3628,5 +3628,6 @@
   "Not transcribed yet · your answer is missing": "Noch nicht transkribiert · deine Antwort fehlt",
   "Transcribing, {0}%": "Wird transkribiert, {0} %",
   "Not transcribed: {0}": "Nicht transkribiert: {0}",
-  "Clipboard is unavailable. Try again.": "Die Zwischenablage ist nicht verfügbar. Versuche es noch einmal."
+  "Clipboard is unavailable. Try again.": "Die Zwischenablage ist nicht verfügbar. Versuche es noch einmal.",
+  "Recordings stay without text": "Aufnahmen bleiben ohne Text"
 }

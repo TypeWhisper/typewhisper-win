@@ -58,7 +58,7 @@ internal static class LiveRecorderSettings
             var service = session.TranscriptionService;
             // A service the user said no to gets nothing, so the switch is off for it. Turning it on asks again.
             transcribe.IsOn = current.TranscribeAfterStopping && !(service is { } refused && current.AskedService == refused.Id && !current.ServiceAllowed);
-            transcribeRow.Set(Loc.T("Transcribe after stopping"), service is { } cloud ? Loc.T("The sound is sent to {0}", cloud.Name)
+            transcribeRow.Set(Loc.T("Transcribe after stopping"), !transcribe.IsOn ? Loc.T("Recordings stay without text") : service is { } cloud ? Loc.T("The sound is sent to {0}", cloud.Name)
                 : session.IsReady ? Loc.T("With {0}, on this PC", session.ActiveModelName) : Loc.T("No model is ready"), transcribe);
             var available = choices.Any(choice => choice.Id == id);
             if (!available && !known) { device.SetOptions(choices, id, "…"); refreshing = false; return; }

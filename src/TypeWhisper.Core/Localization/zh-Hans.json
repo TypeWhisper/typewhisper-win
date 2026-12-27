@@ -3628,5 +3628,6 @@
   "Not transcribed yet · your answer is missing": "尚未转写 · 需要你的回答",
   "Transcribing, {0}%": "正在转写，{0}%",
   "Not transcribed: {0}": "未转写：{0}",
-  "Clipboard is unavailable. Try again.": "剪贴板不可用。请重试。"
+  "Clipboard is unavailable. Try again.": "剪贴板不可用。请重试。",
+  "Recordings stay without text": "录音不会生成文字"
 }

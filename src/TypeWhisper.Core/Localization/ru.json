@@ -3628,5 +3628,6 @@
   "Not transcribed yet · your answer is missing": "Ещё не расшифровано · нужен ваш ответ",
   "Transcribing, {0}%": "Расшифровка, {0} %",
   "Not transcribed: {0}": "Не расшифровано: {0}",
-  "Clipboard is unavailable. Try again.": "Буфер обмена недоступен. Повторите попытку."
+  "Clipboard is unavailable. Try again.": "Буфер обмена недоступен. Повторите попытку.",
+  "Recordings stay without text": "Записи остаются без текста"
 }

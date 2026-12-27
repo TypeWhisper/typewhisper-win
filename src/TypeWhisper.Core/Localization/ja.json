@@ -3628,5 +3628,6 @@
   "Not transcribed yet · your answer is missing": "まだ文字起こしされていません · 回答が必要です",
   "Transcribing, {0}%": "文字起こし中、{0}%",
   "Not transcribed: {0}": "文字起こしできませんでした: {0}",
-  "Clipboard is unavailable. Try again.": "クリップボードを使用できません。もう一度お試しください。"
+  "Clipboard is unavailable. Try again.": "クリップボードを使用できません。もう一度お試しください。",
+  "Recordings stay without text": "録音はテキストなしのままです"
 }
