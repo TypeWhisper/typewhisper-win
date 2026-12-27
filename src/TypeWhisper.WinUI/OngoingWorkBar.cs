@@ -256,7 +256,7 @@ internal sealed class OngoingWorkBar : UserControl
         {
             _item = item; _count = count;
             var running = item.State == OngoingWorkState.Running;
-            _icon.Kind = item.State switch { OngoingWorkState.Ready => "complete", OngoingWorkState.Failed => "warning", _ => item.Kind switch { OngoingWorkKind.Download => "download", OngoingWorkKind.Preparation => "library", OngoingWorkKind.Speakers => "people", _ => "text-file" } };
+            _icon.Kind = item.State switch { OngoingWorkState.Ready => "complete", OngoingWorkState.Failed => "warning", _ => item.Kind switch { OngoingWorkKind.Download => "download", OngoingWorkKind.Preparation => "packs", OngoingWorkKind.Speakers => "people", _ => "text-file" } };
             _icon.Foreground = Look.Brush(item.State switch { OngoingWorkState.Ready => "SuccessBrush", OngoingWorkState.Failed => "DangerBrush", _ => "AccentBrush" });
             _text.Text = item.Text;
             _percent.Text = item.Progress is { } progress ? progress.ToString("P0", System.Globalization.CultureInfo.CurrentCulture) : "";
