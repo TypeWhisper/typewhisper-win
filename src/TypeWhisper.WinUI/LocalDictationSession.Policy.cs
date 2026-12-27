@@ -87,6 +87,8 @@ internal sealed partial class LocalDictationSession
             {
                 if (_audio.IsRecording || _fileBusy || _speechInputActive || _phase == DictationPhase.Processing) RequestCancel(refused);
                 _training?.CancelDecode();
+                _recordingRefusal = refused;
+                _recordingCancellation?.Cancel();
             }
             // Refused dictionary boosting ends alone: a dictation or file that runs now keeps its text without it.
             Task boostingEnds = Task.CompletedTask;

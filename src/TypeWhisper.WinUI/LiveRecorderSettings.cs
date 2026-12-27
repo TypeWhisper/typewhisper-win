@@ -14,7 +14,7 @@ internal static class LiveRecorderSettings
     private static Choice DefaultOutput() => new("", Loc.T("System default"), Loc.T("Windows default audio output"));
 
     internal static void Configure(string category, StackPanel parent, List<ChoicePicker> pickers,
-        RecorderPreferencesStore preferences, Func<IReadOnlyList<SystemAudioOutputDevice>> getDevices)
+        RecorderPreferencesStore preferences, Func<IReadOnlyList<SystemAudioOutputDevice>> getDevices, LocalDictationSession session)
     {
         if (category != "Recorder") return;
         parent.Children.Clear();
@@ -35,9 +35,13 @@ internal static class LiveRecorderSettings
         deviceControls.Children.Add(device); deviceControls.Children.Add(refreshDevices);
         var deviceRow = new SettingsRow("RecorderSystemAudioDeviceId").Set(Loc.T("System audio device"),
             Loc.T("The microphone uses the priority list under Sound and silence. This output selection controls which system audio is recorded, independently of feedback sounds."), deviceControls);
+        var transcribe = AppToggleSwitch.Create(false);
+        AutomationProperties.SetName(transcribe, Loc.T("Transcribe after stopping"));
+        var transcribeRow = new SettingsRow("RecorderTranscribeAfterStopping");
+        card.Children.Add(transcribeRow);
         card.Children.Add(deviceRow);
         card.Children.Add(new SettingsRow(SettingsPlaces.RecorderFormat).Set(Loc.T("Audio format: WAV · 16 kHz mono"), Loc.T("Tracks: Mixed · microphone ducking off"),
-            Loc.T("Recordings are saved locally. Choose Transcribe on a saved recording to process it.")));
+            Loc.T("Recordings are saved on this PC.")));
         var refreshing = false;
         var subscribed = false;
         // Asking Windows for its outputs holds up the page, so the last answer stands until the new one is there.
@@ -51,6 +55,11 @@ internal static class LiveRecorderSettings
             refreshing = true;
             var current = preferences.Current;
             var id = current.OutputDeviceId ?? "";
+            var service = session.TranscriptionService;
+            // A service the user said no to gets nothing, so the switch is off for it. Turning it on asks again.
+            transcribe.IsOn = current.TranscribeAfterStopping && !(service is { } refused && current.AskedService == refused.Id && !current.ServiceAllowed);
+            transcribeRow.Set(Loc.T("Transcribe after stopping"), service is { } cloud ? Loc.T("The sound is sent to {0}", cloud.Name)
+                : session.IsReady ? Loc.T("With {0}, on this PC", session.ActiveModelName) : Loc.T("No model is ready"), transcribe);
             var available = choices.Any(choice => choice.Id == id);
             if (!available && !known) { device.SetOptions(choices, id, "…"); refreshing = false; return; }
             var options = available ? choices : choices.Concat([new Choice(id,
@@ -92,6 +101,17 @@ internal static class LiveRecorderSettings
             else content.DispatcherQueue.Enqueue(() => { if (content.IsLoaded) RefreshSelection(); });
         }
         device.SelectionChanged += id => { if (!refreshing) { preferences.Save(preferences.Current with { OutputDeviceId = id }); RefreshSelection(); } };
+        transcribe.Toggled += (_, _) =>
+        {
+            if (refreshing) return;
+            var current = preferences.Current;
+            preferences.Save(current with
+            {
+                TranscribeAfterStopping = transcribe.IsOn,
+                AskedService = transcribe.IsOn && !current.ServiceAllowed ? null : current.AskedService
+            });
+            RefreshSelection();
+        };
         refreshDevices.Click += (_, _) => RefreshDevices();
         void Attach()
         {

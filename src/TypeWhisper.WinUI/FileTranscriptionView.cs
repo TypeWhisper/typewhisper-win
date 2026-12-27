@@ -399,16 +399,6 @@ public sealed partial class FileTranscriptionView : UserControl
         _primaryAction = () => CopyResult(job.Result.Text);
         _actions.Children.Add(Button(Loc.T("Copy text · Enter"), _primaryAction, primary: true));
     }
-    internal async void AddRecording(string path)
-    {
-        _watchTab = false; _tabs.SetSelected("queue"); _result = null;
-        var existing = _queue.Jobs.FirstOrDefault(j => string.Equals(j.Path, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase));
-        if (existing is null) { AddPaths([path]); existing = _queue.Jobs.LastOrDefault(j => string.Equals(j.Path, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase)); }
-        if (existing is null) return;
-        if (existing.Status == FileTranscriptionStatus.Ready) { _result = existing; Render(); return; }
-        if (existing.Status is FileTranscriptionStatus.Failed or FileTranscriptionStatus.Canceled) _queue.Retry(existing);
-        if (_session?.CanTranscribeFile == true) await RunQueue(existing);
-    }
     internal bool CanAcceptActivation => !(_watchTab && (_watchEditing || _watchResult is not null)) && !_queue.IsShutdown && !_queue.Running && !_picking && _result is null
         && _recoveryDialog is null && _recoveryOperation.IsCompleted && _exportOperation.IsCompleted;
     internal string AddActivatedFiles(IReadOnlyList<string> paths)

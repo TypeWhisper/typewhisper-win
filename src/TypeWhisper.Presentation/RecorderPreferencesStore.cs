@@ -12,9 +12,32 @@ public sealed record RecorderPreferences
     public bool SystemAudioEnabled { get; init; }
     /// <summary>The loopback endpoint ID, or null to use the Windows default output.</summary>
     public string? OutputDeviceId { get; init; }
+    /// <summary>Whether a recording is transcribed by itself after it was stopped.</summary>
+    public bool TranscribeAfterStopping { get; init; } = true;
+    /// <summary>The service the user was last asked about, or null when never asked.</summary>
+    public string? AskedService { get; init; }
+    /// <summary>Whether <see cref="AskedService"/> may receive recordings.</summary>
+    public bool ServiceAllowed { get; init; }
+    /// <summary>What happens to a recording after it was stopped.</summary>
+    /// <param name="service">The selected transcription service, or null when the model runs on this PC.</param>
+    public RecordingTextPlan PlanFor(string? service) => !TranscribeAfterStopping ? RecordingTextPlan.Nothing
+        : service is null ? RecordingTextPlan.Transcribe
+        : service != AskedService ? RecordingTextPlan.Ask
+        : ServiceAllowed ? RecordingTextPlan.Transcribe : RecordingTextPlan.Nothing;
     /// <summary>Whether the endpoint ID can be persisted without malformed control characters.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsValid => OutputDeviceId is null || OutputDeviceId.Length <= 2048 && !OutputDeviceId.Any(char.IsControl);
+}
+
+/// <summary>What happens to a recording after it was stopped.</summary>
+public enum RecordingTextPlan
+{
+    /// <summary>It stays a recording.</summary>
+    Nothing,
+    /// <summary>It is transcribed.</summary>
+    Transcribe,
+    /// <summary>The user is asked first whether its sound may be sent to the service.</summary>
+    Ask
 }
 
 /// <summary>Atomically stores recorder preferences in an explicit profile. Mutations belong to the UI owner thread.</summary>

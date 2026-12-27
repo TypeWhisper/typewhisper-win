@@ -20,6 +20,8 @@ public sealed partial class RecorderView
     private bool _refreshingLibrary;
     private RecorderLibraryEntry? SelectedRecording => (LibraryEntries.SelectedItem as ListViewItem)?.Tag as RecorderLibraryEntry;
     internal Func<string, bool>? IsQueuedSource { get; set; }
+    // The line below a recording that shows its text or how far it is.
+    private readonly Dictionary<string, TextBlock> _textLines = new(StringComparer.OrdinalIgnoreCase);
 
     internal void ShowLibrary(bool open)
     {
@@ -57,6 +59,7 @@ public sealed partial class RecorderView
             try
             {
                 LibraryEntries.Items.Clear();
+                _textLines.Clear();
                 foreach (var entry in entries) LibraryEntries.Items.Add(BuildLibraryEntry(entry));
                 LibraryEntries.SelectedItem = LibraryEntries.Items.OfType<ListViewItem>().FirstOrDefault(item => (item.Tag as RecorderLibraryEntry)?.FilePath == selected)
                     ?? LibraryEntries.Items.FirstOrDefault();
@@ -83,6 +86,9 @@ public sealed partial class RecorderView
         var date = entry.CreatedAt == DateTimeOffset.MinValue ? Loc.T("Date unavailable") : entry.CreatedAt.ToLocalTime().ToString("g");
         row.Children.Add(new TextBlock { Text = $"{duration} · {date}", FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["MutedBrush"] });
         if (entry.Error is not null) row.Children.Add(new TextBlock { Text = Loc.T("Could not read recording: {0}", entry.Error), TextWrapping = TextWrapping.Wrap });
+        var text = _textLines[entry.FilePath] = new TextBlock { FontSize = 12, MaxLines = 2, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis };
+        row.Children.Add(text);
+        ShowText(entry.FilePath, text);
         row.Padding = new Thickness(12);
         return new ListViewItem { Content = row, Tag = entry };
     }
@@ -111,6 +117,8 @@ public sealed partial class RecorderView
             if (IsQueuedSource?.Invoke(entry.FilePath) == true)
             { LibraryStatus.Text = Loc.T("Remove this recording from the file queue before deleting it."); return; }
             StopAudioPlayback();
+            // Nothing may read the file any more, and its text goes with it.
+            if (_texts is not null) await _texts.ForgetAsync(entry.FilePath);
             _library.Delete(entry.FilePath, IsQueuedSource);
             if (_recorder?.ForgetDeletedFile(entry.FilePath) == true)
             {
@@ -133,7 +141,7 @@ public sealed partial class RecorderView
             if (_recorder?.ForgetDeletedFile(path) == true) { _recordingDeleted = true; Refresh(); }
             return;
         }
-        TranscribeRequested?.Invoke(path);
+        _ = TranscribeAsync(path);
     }
 
     private async Task ShutdownLibraryAsync()

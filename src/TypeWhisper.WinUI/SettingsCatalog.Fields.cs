@@ -18,6 +18,7 @@ internal static partial class SettingsCatalog
         "SoundFeedbackEnabled" => Loc.T("Play a short sound when recording starts or stops."),
         "SpokenFeedbackEnabled" => Loc.T("Read recording feedback aloud using the selected voice."),
         "SilenceAutoStopEnabled" => Loc.T("Finish the recording after a period without speech."),
+        "RecorderTranscribeAfterStopping" => Loc.T("Turns a recording into text by itself once you stop it."),
         "RecorderMicEnabled" => Loc.T("Start new recorder sessions with your microphone enabled."),
         "RecorderSystemAudioEnabled" => Loc.T("Start new recorder sessions with sound from your computer enabled."),
         "RecorderTranscriptionEnabled" => Loc.T("Create a transcript when you finish a recorder session."),
@@ -89,6 +90,7 @@ internal static partial class SettingsCatalog
         Choice("Recorder", "RecorderSystemAudioDeviceId", Loc.T("System audio device"), "System default", [Loc.Mark("System default")]),
         Toggle("Recorder", "RecorderMicEnabled", Loc.T("Microphone on by default"), true),
         Toggle("Recorder", "RecorderSystemAudioEnabled", Loc.T("System audio on by default")),
+        Toggle("Recorder", "RecorderTranscribeAfterStopping", Loc.T("Transcribe after stopping"), true),
         Choice("Recorder", "RecorderOutputFormat", Loc.T("Audio format"), "WAV", ["WAV"], Loc.T("16 kHz mono WAV recording.")),
         Choice("Recorder", "RecorderTrackMode", Loc.T("Tracks"), "Mixed", [Loc.Mark("Mixed")], Loc.T("Microphone and system audio are mixed into one mono track.")),
 

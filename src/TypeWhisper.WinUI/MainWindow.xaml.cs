@@ -113,6 +113,7 @@ public sealed partial class MainWindow : Window
             InitializeEscapeCancel();
             await _dictation.InitializeAsync();
             DictationStarted();
+            if (!_closing) _ = RecorderView.ResumeTextsAsync();
             // A dictation captured while the model loaded is waiting to be adopted; the remaining
             // startup steps yield in between so they do not freeze it or its overlay in one block.
             await YieldToQueuedWorkAsync();
@@ -488,7 +489,7 @@ public sealed partial class MainWindow : Window
         _httpApi.RecorderRequest = RecorderView.HandleApiAsync;
         _httpApi.ImportSettings = (store, preview) => RestoreApiProfile?.Invoke(store, preview) ?? Task.CompletedTask;
         RecorderView.IsQueuedSource = path => _fileTranscription?.ContainsSource(path) == true;
-        RecorderView.TranscribeRequested += path => OpenFileTranscription(() => _fileTranscription?.AddRecording(path));
+        RecorderView.ModelsRequested += () => OpenSettingsPage("Models");
         MarketplaceView.ConfigureRuntime(_dictation);
         MarketplaceView.ManageRequested += id => OpenProviderSettings(id);
         MarketplaceView.PremiumRequested += () => OpenSettingsPage("Premium");

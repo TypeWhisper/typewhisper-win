@@ -1,0 +1,220 @@
+using Xunit;
+using TypeWhisper.Core.Models;
+using TypeWhisper.Presentation;
+
+namespace TypeWhisper.Presentation.Tests;
+
+public sealed class RecordingTextTests : IDisposable
+{
+    private const int Rate = 16000;
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "recording-texts-" + Guid.NewGuid().ToString("N"));
+    private readonly ManualClock _clock = new();
+
+    public void Dispose() { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); }
+
+    // A part that takes a third of a second per minute lets the next one grow, and each cut is in the pause before a word.
+    [Fact]
+    public async Task ALongRecordingIsReadInPartsCutWhereNobodySpeaks()
+    {
+        var samples = Speech(40 * 60);
+        var lengths = new List<int>();
+        var progress = new List<double>();
+        var result = await RecordingTranscriber.RunAsync(RecordingAudio.FromSamples(samples), local: true, (part, _) =>
+        {
+            Assert.Equal(0f, part[0]);
+            lengths.Add(part.Length);
+            if (lengths.Sum() < samples.Length) Assert.Equal(0f, part[^1]);
+            _clock.Advance(TimeSpan.FromSeconds(part.Length / (double)Rate / 180));
+            return Task.FromResult(new RecordingPart("a", $"part {lengths.Count}", [new("x", 0, 1)], "de"));
+        }, new Collect(progress), CancellationToken.None, _clock);
+
+        Assert.InRange(lengths[0], 45 * Rate, 60 * Rate);
+        Assert.InRange(lengths[1], 585 * Rate, 600 * Rate);
+        Assert.Equal(samples.Length, lengths.Sum());
+        Assert.StartsWith("part 1 part 2", result.Text, StringComparison.Ordinal);
+        Assert.Equal(lengths[0] / (double)Rate, result.Segments[1].Start, 6);
+        Assert.Equal("de", result.Language);
+        Assert.Equal(1, progress[^1]);
+        Assert.Equal(progress.Order(), progress);
+    }
+
+    [Fact]
+    public async Task ASlowEngineGetsPartsOfHalfAMinuteAndAServiceLongerOnes()
+    {
+        async Task<List<int>> Lengths(bool local, double speed)
+        {
+            var lengths = new List<int>();
+            await RecordingTranscriber.RunAsync(RecordingAudio.FromSamples(Speech(20 * 60)), local, (part, _) =>
+            {
+                lengths.Add(part.Length / Rate);
+                _clock.Advance(TimeSpan.FromSeconds(part.Length / (double)Rate / speed));
+                return Task.FromResult(new RecordingPart("a", "x", [], null));
+            }, null, CancellationToken.None, _clock);
+            return lengths;
+        }
+        Assert.All((await Lengths(local: true, speed: 1)).Skip(1).SkipLast(1), seconds => Assert.InRange(seconds, 14, 30));
+        Assert.InRange((await Lengths(local: false, speed: 50))[0], 285, 300);
+    }
+
+    [Fact]
+    public async Task SilenceIsNeverHandedToAnEngine()
+    {
+        var samples = new float[Rate * 60 * 10];
+        var result = await RecordingTranscriber.RunAsync(RecordingAudio.FromSamples(samples), true, (_, _) => throw new InvalidOperationException("silent"), null, CancellationToken.None, _clock);
+        Assert.Equal("", result.Text);
+    }
+
+    [Fact]
+    public async Task AnotherEngineStartsTheRecordingOver()
+    {
+        var calls = 0;
+        var result = await RecordingTranscriber.RunAsync(RecordingAudio.FromSamples(Speech(150)), true,
+            (_, _) => { calls++; return Task.FromResult(new RecordingPart(calls == 1 ? "a" : "b", calls == 1 ? "old" : "new", [], null)); }, null, CancellationToken.None, _clock);
+        Assert.Equal("b", result.Engine);
+        Assert.DoesNotContain("old", result.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARecordingOfTheRecorderIsReadFromDisk()
+    {
+        var spool = new RecorderSpool(Path.Combine(_directory, "unsaved"));
+        var samples = Speech(3);
+        spool.Append(RecorderTrack.System, samples);
+        spool.EndSegment(TimeSpan.FromSeconds(3));
+        var path = await RecorderWavStore.SaveAsync(_directory, spool);
+        spool.Delete();
+        using var audio = Assert.IsType<RecordingAudio>(RecordingAudio.TryOpen(path));
+        Assert.Equal(samples.Length, audio.Length);
+        var read = audio.Read(Rate, Rate * 5);
+        Assert.Equal(Rate * 2, read.Length);
+        for (var index = 0; index < read.Length; index += 97) Assert.InRange(read[index] - samples[Rate + index], -0.0001f, 0.0001f);
+        await File.WriteAllTextAsync(path + ".wav", "something else entirely");
+        Assert.Null(RecordingAudio.TryOpen(path + ".wav"));
+    }
+
+    [Theory]
+    [InlineData(null, RecordingTextPlan.Transcribe)]
+    [InlineData("cloud", RecordingTextPlan.Ask)]
+    public void AModelOnThisPcStartsAtOnceAndAServiceIsAskedAboutOnce(string? service, RecordingTextPlan expected)
+    {
+        var preferences = new RecorderPreferences();
+        Assert.Equal(expected, preferences.PlanFor(service));
+        Assert.Equal(RecordingTextPlan.Nothing, (preferences with { TranscribeAfterStopping = false }).PlanFor(service));
+        var allowed = preferences with { AskedService = "cloud", ServiceAllowed = true };
+        Assert.Equal(RecordingTextPlan.Transcribe, allowed.PlanFor("cloud"));
+        Assert.Equal(RecordingTextPlan.Ask, allowed.PlanFor("other"));
+        Assert.Equal(RecordingTextPlan.Nothing, (allowed with { ServiceAllowed = false }).PlanFor("cloud"));
+        Assert.Equal(RecordingTextPlan.Transcribe, (allowed with { ServiceAllowed = false }).PlanFor(null));
+    }
+
+    [Fact]
+    public async Task RecordingsAreTranscribedOneAfterAnotherAndTheTextsStay()
+    {
+        var running = 0;
+        var texts = Texts(async (path, service, _, ct) =>
+        {
+            Assert.Equal(1, Interlocked.Increment(ref running));
+            await Task.Delay(5, ct);
+            Interlocked.Decrement(ref running);
+            return Output($"{path} {service}");
+        });
+        texts.Add("one.wav", null); texts.Add("two.wav", "cloud"); texts.Add("two.wav", null);
+        await Until(() => texts.Of("two.wav")?.Status == RecordingTextStatus.Ready);
+        Assert.Equal("two.wav cloud", texts.Of("two.wav")!.Text);
+
+        var next = Texts((_, _, _, _) => throw new InvalidOperationException("must not run again"));
+        await next.ResumeAsync(() => Task.FromResult<IReadOnlyList<string>>(["one.wav", "two.wav"]));
+        Assert.Equal("one.wav ", next.Of("one.wav")!.Text);
+        Assert.Equal(new TranscriptionSegment("a", 0, 1), Assert.Single(next.Of("one.wav")!.Segments));
+    }
+
+    [Fact]
+    public async Task AFailureKeepsItsReasonAndCanBeTriedAgain()
+    {
+        var fail = true;
+        var texts = Texts((_, _, _, _) => fail ? throw new IOException("no answer") : Task.FromResult(Output("text")));
+        texts.Add("one.wav", null);
+        await Until(() => texts.Of("one.wav")?.Status == RecordingTextStatus.Failed);
+        Assert.Equal("no answer", texts.Of("one.wav")!.Error);
+        fail = false;
+        texts.Add("one.wav", null);
+        await Until(() => texts.Of("one.wav")?.Status == RecordingTextStatus.Ready);
+    }
+
+    [Fact]
+    public async Task AServiceTheUserDidNotAllowLeadsToTheQuestion()
+    {
+        var texts = Texts((_, service, _, _) => service == "new" ? Task.FromResult(Output("text")) : throw new RecordingServiceNotAllowedException());
+        texts.Add("one.wav", "old"); texts.Add("two.wav", null);
+        await Until(() => texts.Of("two.wav")?.Status == RecordingTextStatus.Asking);
+        texts.Answer(["one.wav"], "new", transcribe: true);
+        texts.Answer(["two.wav"], null, transcribe: false);
+        await Until(() => texts.Of("one.wav")?.Status == RecordingTextStatus.Ready);
+        Assert.Null(texts.Of("two.wav"));
+    }
+
+    [Fact]
+    public async Task ClosingTheAppGoesOnWithTheNextStartButNotForever()
+    {
+        var started = new TaskCompletionSource();
+        async Task<FileTranscriptionOutput> Endless(string path, string? service, IProgress<double> progress, CancellationToken ct)
+        { started.TrySetResult(); await Task.Delay(Timeout.Infinite, ct); return Output("never"); }
+        var texts = Texts(Endless);
+        texts.Add("one.wav", null); texts.Add("two.wav", null);
+        await started.Task;
+        await texts.ShutdownAsync();
+        Assert.Equal(RecordingTextStatus.Waiting, texts.Of("one.wav")!.Status);
+
+        // The app ended while it transcribed this one, twice.
+        new RecordingTextStore(_directory).Write("one.wav", new() { Status = RecordingTextStatus.Transcribing, Attempts = 2 });
+        var next = Texts((path, _, _, _) => Task.FromResult(Output(path)));
+        await next.ResumeAsync(() => Task.FromResult<IReadOnlyList<string>>(["one.wav", "two.wav", "never-asked.wav"]));
+        await Until(() => next.Of("two.wav")?.Status == RecordingTextStatus.Ready);
+        Assert.Equal(RecordingTextStatus.Failed, next.Of("one.wav")!.Status);
+        Assert.Null(next.Of("never-asked.wav"));
+    }
+
+    [Fact]
+    public async Task ForgettingWaitsUntilNothingReadsTheRecording()
+    {
+        var reading = false;
+        var texts = Texts(async (_, _, _, ct) =>
+        {
+            reading = true;
+            try { await Task.Delay(Timeout.Infinite, ct); } finally { await Task.Delay(50, CancellationToken.None); reading = false; }
+            return Output("never");
+        });
+        texts.Add("one.wav", null);
+        await Until(() => reading);
+        await texts.ForgetAsync("one.wav");
+        Assert.False(reading);
+        Assert.Null(texts.Of("one.wav"));
+        Assert.Empty(Directory.EnumerateFiles(_directory));
+    }
+
+    private RecordingTexts Texts(Func<string, string?, IProgress<double>, CancellationToken, Task<FileTranscriptionOutput>> transcribe) =>
+        new(new(_directory), transcribe, (_, _) => null);
+    private static FileTranscriptionOutput Output(string text) => new(text, "engine", "model", 1, [new("a", 0, 1)]);
+    private static async Task Until(Func<bool> condition)
+    {
+        for (var attempt = 0; attempt < 500 && !condition(); attempt++) await Task.Delay(10);
+        Assert.True(condition());
+    }
+
+    // Two seconds of sound, then a pause of a fifth of a second.
+    private static float[] Speech(int seconds)
+    {
+        var samples = new float[seconds * Rate];
+        for (var index = 0; index < samples.Length; index++)
+            if (index % (Rate * 22 / 10) is var at && at > Rate / 10 && at < Rate * 21 / 10) samples[index] = 0.3f * MathF.Sin(index * 0.2f);
+        return samples;
+    }
+    private sealed class Collect(List<double> values) : IProgress<double> { public void Report(double value) => values.Add(value); }
+    private sealed class ManualClock : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _ticks;
+        internal void Advance(TimeSpan time) => _ticks += time.Ticks;
+    }
+}

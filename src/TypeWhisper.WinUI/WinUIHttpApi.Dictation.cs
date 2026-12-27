@@ -67,7 +67,7 @@ internal sealed partial class WinUIHttpApi
             var workflowModel = LocalDictationSession.TranscriptionSelectionLocked ? null : workflow?.TranscriptionModel;
             if (workflowModel is null && session.TranscriptionPolicyRefusal() is { } refusedByPolicy)
                 throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("transcription", refusedByPolicy);
-            if (workflowModel is null && !session.CanTranscribeFile) return Error(409, "Finish the current operation before starting dictation.");
+            if (workflowModel is null && !session.CanTranscribeFile && !session.CanDictateBesideRecordingText) return Error(409, "Finish the current operation before starting dictation.");
             _startingDictation = true;
             try
             {
