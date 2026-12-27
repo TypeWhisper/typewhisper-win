@@ -7,7 +7,7 @@ public sealed class QueuedCallbackTests
 {
     // An exception that leaves a callback of the queue ends the app without a line in the diagnostic log.
     [Fact]
-    public void TheAppQueuesItsWorkOnlyThroughUiQueue()
+    public void TheAppAvoidsCallsThatCanEndIt()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);
         while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "src", "TypeWhisper.WinUI"))) root = root.Parent;
@@ -21,6 +21,8 @@ public sealed class QueuedCallbackTests
             var text = File.ReadAllText(file);
             if (Regex.IsMatch(text, @"\bTryEnqueue\s*\(")) failures.Add(name + ": use DispatcherQueue.Enqueue");
             if (text.Contains("DispatcherQueueSynchronizationContext", StringComparison.Ordinal)) failures.Add(name + ": use UiQueue.Context");
+            // WinUI's own expander can end the app while the keyboard focus is on its header.
+            if (name != "FoldOut.cs" && Regex.IsMatch(text, @"\bnew Expander\b")) failures.Add(name + ": use FoldOut");
             // A DispatcherTimer belongs to XAML, which reports its exceptions to the app.
             if (Regex.IsMatch(text, @"\.Tick\s*\+=") && !Regex.IsMatch(text, @"\bDispatcherTimer\b")) failures.Add(name + ": use OnTick");
         }

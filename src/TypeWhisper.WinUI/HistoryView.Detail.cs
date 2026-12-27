@@ -190,9 +190,9 @@ public sealed partial class HistoryView
         }
     }
 
-    private Expander Details(TranscriptionRecord record)
+    private FoldOut Details(TranscriptionRecord record)
     {
-        var details = new Expander { Header = Loc.T("Details"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 0, 0) };
+        var details = new FoldOut { Header = Loc.T("Details"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 0, 0) };
         // Most entries are left again without a look at these.
         details.Expanding += (_, _) => details.Content ??= DetailRows(record);
 #if DEBUG

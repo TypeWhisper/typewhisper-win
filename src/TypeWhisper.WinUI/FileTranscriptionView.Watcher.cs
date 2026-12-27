@@ -173,7 +173,7 @@ public sealed partial class FileTranscriptionView
         choose.VerticalAlignment = VerticalAlignment.Bottom;
         AutomationProperties.SetName(choose, Loc.T("Browse {0}", label));
         Grid.SetColumn(choose, 1); row.Children.Add(choose);
-        if (advanced) _body.Children.Add(new Expander { Header = Loc.T("Output folder · Transcripts subfolder by default"), Content = row, HorizontalAlignment = HorizontalAlignment.Stretch });
+        if (advanced) _body.Children.Add(new FoldOut { Header = Loc.T("Output folder · Transcripts subfolder by default"), Content = row, HorizontalAlignment = HorizontalAlignment.Stretch });
         else _body.Children.Add(row);
         return input;
     }
