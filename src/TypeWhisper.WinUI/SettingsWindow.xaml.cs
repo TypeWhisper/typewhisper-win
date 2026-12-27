@@ -95,8 +95,9 @@ public sealed partial class SettingsWindow : Window
             UnappliedEdits.Settled -= RetryRefreshAfterStartup;
             SavePlacement();
             _ = ShutdownSetupImportAsync();
-            // Release the hosted view so the next settings window can show it.
+            // Release the hosted views so the next settings window can show them.
             WorkspaceHost.Child = null;
+            HeadActions.Child = null;
             WorkspaceChanged?.Invoke(null);
         });
         AppWindow.Closing += async (_, args) =>
