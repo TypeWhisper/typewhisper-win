@@ -41,6 +41,8 @@ internal sealed partial class RowList : UserControl
         _scroll = scroll;
         scroll.ViewChanged += (_, _) => Fill();
         scroll.SizeChanged += (_, _) => Fill();
+        // A row that turns out lower than expected leaves room for further ones.
+        _panel.SizeChanged += (_, _) => DispatcherQueue.Enqueue(Fill);
     }
 
     /// <summary>The row at this place, built if it lies outside the visible part.</summary>

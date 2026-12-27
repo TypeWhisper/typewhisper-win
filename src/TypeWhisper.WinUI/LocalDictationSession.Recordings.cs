@@ -51,6 +51,8 @@ internal sealed partial class LocalDictationSession
             if (!File.Exists(path)) throw new FileNotFoundException(Loc.T("The selected media file no longer exists."), path);
             using var audio = await Task.Run(() => RecordingAudio.TryOpen(path), ct)
                 ?? RecordingAudio.FromSamples(await MediaFoundationFileDecoder.LoadAsync(path, FileTranscriptionQueue.MaximumDuration, ct));
+            if (file && audio.Length / 16000.0 > FileTranscriptionQueue.MaximumDuration.TotalSeconds)
+                throw MediaFoundationFileDecoder.TooLong(FileTranscriptionQueue.MaximumDuration);
             var task = TranscriptionTaskPreferences.Current;
             var translate = task == TranscriptionTask.Translate;
             var textPreferences = TextPreferences.Current;
