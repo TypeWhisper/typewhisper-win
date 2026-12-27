@@ -34,6 +34,41 @@ public sealed class FileTranscriptionQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task AnotherAttemptKeepsTheEarlierTextUntilItSucceeds()
+    {
+        var queue = new FileTranscriptionQueue();
+        Assert.Null(queue.Add(Source("again.wav")));
+        var job = queue.Jobs[0];
+        Assert.False(queue.Repeat(job));
+        await queue.RunAsync((_, _, _) => Task.FromResult(Output("first text")), onlyJob: job);
+        var first = job.Result;
+
+        Assert.True(queue.Repeat(job));
+        await queue.RunAsync((_, _, _) => throw new InvalidOperationException("no answer"), onlyJob: job);
+        Assert.Equal(FileTranscriptionStatus.Ready, job.Status);
+        Assert.Same(first, job.Result);
+        Assert.NotNull(job.RepeatError);
+
+        Assert.True(queue.Repeat(job));
+        Assert.Null(job.RepeatError);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var run = queue.RunAsync(async (_, _, token) => { started.SetResult(); await Task.Delay(Timeout.Infinite, token); return Output(); }, onlyJob: job);
+        await started.Task;
+        queue.Cancel(job);
+        await run;
+        Assert.Equal(FileTranscriptionStatus.Ready, job.Status);
+        Assert.Same(first, job.Result);
+        Assert.True(job.RepeatStopped);
+        Assert.Null(job.RepeatError);
+
+        Assert.True(queue.Repeat(job));
+        await queue.RunAsync((_, _, _) => Task.FromResult(Output("second text")), onlyJob: job);
+        Assert.Equal("second text", job.Result!.Text);
+        Assert.False(job.RepeatStopped);
+        Assert.Null(job.Earlier);
+    }
+
+    [Fact]
     public async Task RunsSeriallyAndTakesFilesAddedMeanwhile()
     {
         var queue = new FileTranscriptionQueue();

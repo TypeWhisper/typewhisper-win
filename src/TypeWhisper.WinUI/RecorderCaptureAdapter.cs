@@ -30,7 +30,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     private Task _drain = Task.CompletedTask;
     private volatile string? _writeWarning;
     internal TimeSpan SegmentElapsed => _stopAt ?? _timeline.Elapsed;
-    internal float Level => Math.Max(_micLevel, _systemLevel);
+    internal float Level => Math.Max(Microphone.Level, ComputerSound.Level);
     /// <summary>What the user should know about the running recording. A problem costs sound, the rest is only news.</summary>
     internal IReadOnlyList<(string Text, bool Problem)> Notices
     {
@@ -42,10 +42,10 @@ internal sealed class RecorderCaptureAdapter : IDisposable
             return notices;
         }
     }
-    /// <summary>How the sources of the running recording are doing.</summary>
-    internal RecorderSourceStatus Microphone => _microphoneStatus with { Level = _micLevel };
+    /// <summary>How the sources of the running recording are doing. A lost source keeps its last level, which is not shown.</summary>
+    internal RecorderSourceStatus Microphone => _microphoneStatus with { Level = _microphoneStatus.Missing ? 0 : _micLevel };
     /// <inheritdoc cref="Microphone" />
-    internal RecorderSourceStatus ComputerSound => _systemStatus with { Level = _systemLevel };
+    internal RecorderSourceStatus ComputerSound => _systemStatus with { Level = _systemStatus.Missing ? 0 : _systemLevel };
     /// <summary>What is missing from the running recording right now, or null while every source delivers.</summary>
     internal string? Missing => _missing;
     private string? _warning;

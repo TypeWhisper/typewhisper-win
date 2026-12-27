@@ -485,8 +485,8 @@ internal sealed partial class RecordingRow : UserControl
             AutomationProperties.SetName(main, main.Tag + ", " + item.Title);
             actions.Children.Add(main);
         }
-        if (!open && item.State != RecordingState.Damaged) actions.Children.Add(Icon("play", Loc.T("Play audio"), () => PlayRequested?.Invoke()));
-        var more = Icon("more", Loc.T("More actions"), null);
+        if (!open && item.State != RecordingState.Damaged) actions.Children.Add(Icon("play", Loc.T("Play audio"), item.Title, () => PlayRequested?.Invoke()));
+        var more = Icon("more", Loc.T("More actions"), item.Title, null);
         // A menu without any item never opens, so it starts with one.
         var menu = EntryActionMenu.Create([new("…", () => { })]);
         menu.Opening += (_, _) => FillMenu?.Invoke(menu);
@@ -553,12 +553,12 @@ internal sealed partial class RecordingRow : UserControl
         return button;
     }
 
-    private static HandCursorButton Icon(string icon, string name, Action? click)
+    private static HandCursorButton Icon(string icon, string name, string title, Action? click)
     {
         var button = Look.Button("", "IconButtonStyle", click);
         button.Content = new TypeWhisperGlyph { Kind = icon, Width = 15, Height = 15, Foreground = Look.Brush("MutedBrush") };
         button.Padding = new Thickness(0); button.Width = 36; button.Height = 34;
-        AutomationProperties.SetName(button, name);
+        AutomationProperties.SetName(button, name + ", " + title);
         ToolTipService.SetToolTip(button, name);
         return button;
     }
