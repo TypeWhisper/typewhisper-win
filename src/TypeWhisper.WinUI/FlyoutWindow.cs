@@ -31,8 +31,8 @@ internal sealed class FlyoutServices
     internal required Action<string> Failed { get; init; }
     /// <summary>The button on the blue stage: starts or stops a dictation, or takes the step that is missing.</summary>
     internal required Action<DictationReadiness> Stage { get; init; }
+    /// <summary>Opens the start page of the large window.</summary>
     internal required Action OpenWindow { get; init; }
-    internal required Action OpenSettings { get; init; }
     internal required Func<float> Level { get; init; }
     /// <summary>The user left the window with Esc, so the app in use before gets the focus back.</summary>
     internal required Action Returned { get; init; }
@@ -160,18 +160,13 @@ internal sealed partial class FlyoutWindow : Window
     {
         var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         words.Children.Add(new TypeWhisperGlyph { Kind = "expand", Width = 15, Height = 15, Foreground = Look.Brush("TextBrush") });
-        words.Children.Add(Look.Text(Loc.T("Large window")));
+        words.Children.Add(Look.Text(Loc.T("Open TypeWhisper")));
         var large = Look.Button("", "MenuButtonStyle", _services.OpenWindow);
         large.Content = words;
-        AutomationProperties.SetName(large, Loc.T("Large window"));
-        var settings = Look.Button("", "IconButtonStyle", _services.OpenSettings);
-        settings.Content = new TypeWhisperGlyph { Kind = "settings", Width = 18, Height = 18, Foreground = Look.Brush("TextBrush") };
-        AutomationProperties.SetName(settings, Loc.T("Settings"));
-        ToolTipService.SetToolTip(settings, Loc.T("Settings"));
+        AutomationProperties.SetName(large, Loc.T("Open TypeWhisper"));
+        large.VerticalAlignment = VerticalAlignment.Center; large.HorizontalAlignment = HorizontalAlignment.Left;
         var line = new Grid { Padding = new Thickness(8, 0, 10, 0), Height = 51 };
-        line.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new()); line.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        large.VerticalAlignment = VerticalAlignment.Center;
-        line.Children.Add(large); Grid.SetColumn(settings, 2); line.Children.Add(settings);
+        line.Children.Add(large);
         return new Border { Child = line, Background = Look.Brush("SidebarBrush"), BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(0, 1, 0, 0), CornerRadius = new CornerRadius(0, 0, 7, 7) };
     }
 

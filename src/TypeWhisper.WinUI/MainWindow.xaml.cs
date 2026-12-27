@@ -696,7 +696,6 @@ public sealed partial class MainWindow : Window
             _settingsWindow.PreferencesChanged += preferences => { if (ApplyOverlayPreferences(preferences) is { } error) _settingsWindow?.ShowOverlaySaveError(error); };
             _settingsWindow.PreviewSizeRequested += (width, height) => _overlay?.SetFloatingTextSize(width, height);
             _settingsWindow.PreviewDismissed += () => { HideOverlayPreview(); RefreshOverlay(); };
-            _settingsWindow.DictationRequested += PressDictationButton;
             _settingsWindow.PausePreviewRequested += PausePreview_Click;
             _settingsWindow.PreviewRequested += (_, _) =>
             {

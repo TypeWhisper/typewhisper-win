@@ -168,7 +168,8 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
         var now = InputEventTiming.Now;
         var pressedAt = now - InputEventTiming.Age(unchecked((uint)NativeMethods.GetMessageTime()), now);
         // Like in the hook: pausing the media must not stop the dictation, and resuming it must not start another one.
-        if (ShortcutKeys.TryParse(chord.Split('+')[^1], out var main) && OwnKeyboardInput.Triggered(main, pressedAt)) return;
+        var parts = chord.Split('+');
+        if (ShortcutKeys.TryParse(parts[^1], out var main) && OwnKeyboardInput.Triggered(main, HotkeyRegistration.Modifiers(parts), pressedAt)) return;
         if (_repeated is { } repeated && repeated.Chord == chord)
         {
             if (repeated.Repeats) { repeated.Repeat(pressedAt); return; }

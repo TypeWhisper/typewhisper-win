@@ -91,7 +91,7 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
         return null;
     }
 
-    private static uint Modifiers(string[] parts) => parts[..^1].Aggregate(0u, (all, modifier) =>
+    internal static uint Modifiers(string[] parts) => parts[..^1].Aggregate(0u, (all, modifier) =>
         all | modifier switch { "ALT" => ModAlt, "CTRL" => ModControl, "SHIFT" => 4u, "WIN" => 8u, _ => 0u });
 
     /// <summary>Reports a registered shortcut again with every key repeat while it is held, or only once per press.</summary>
