@@ -180,6 +180,7 @@ public sealed partial class WorkflowsView : UserControl
     public WorkflowsView()
     {
         InitializeComponent();
+        OngoingWorkBar.KeepClear(ConfigurationValidation, ContextActionsFooter);
         AutomationProperties.SetName(WorkflowList, Loc.T("Saved workflows"));
         KeepWorkflowEditing.Content = Loc.T("Keep editing");
         AutomationProperties.SetName(KeepWorkflowEditing, Loc.T("Keep workflow changes"));

@@ -44,6 +44,7 @@ public sealed partial class MarketplaceView : UserControl
     public MarketplaceView()
     {
         InitializeComponent();
+        OngoingWorkBar.KeepClear(ContextActionsFooter);
         AutomationProperties.SetName(MarketList, Loc.T("Available plugins"));
         AutomationProperties.SetName(InstallProgress, Loc.T("Plugin installation progress"));
         MarketAccessHeading.Text = Loc.T("Good to know");

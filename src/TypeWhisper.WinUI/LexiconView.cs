@@ -84,6 +84,7 @@ public sealed partial class LexiconView : UserControl
         Grid.SetColumn(_actions, 1); footer.Children.Add(_actions);
         var border = new Border { Child = footer, BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(0, 1, 0, 0) };
         Grid.SetRow(border, 3); root.Children.Add(border); Content = root;
+        OngoingWorkBar.KeepClear(_notice, border);
         EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(_actions).Concat(!_showPacks && _draft is null && _listed == _kind ? MoreActions() : []));
     }
 

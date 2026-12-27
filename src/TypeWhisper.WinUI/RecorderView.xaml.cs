@@ -34,6 +34,7 @@ public sealed partial class RecorderView : UserControl
     public RecorderView()
     {
         InitializeComponent();
+        OngoingWorkBar.KeepClear(LibraryPlaybackPanel, ContextActionsFooter);
         RecordingName.Header = Loc.T("Recording name (optional)");
         RecordingName.PlaceholderText = Loc.T("Untitled recording");
         AutomationProperties.SetName(RecordingName, Loc.T("Recording name"));

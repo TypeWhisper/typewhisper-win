@@ -130,6 +130,7 @@ public sealed partial class PluginsView : UserControl
     public PluginsView()
     {
         InitializeComponent();
+        OngoingWorkBar.KeepClear(ContextActionsFooter);
         // A policy change re-judges every package without waiting for a runtime event.
         WinUIManagedPolicy.Changed += _ => DispatcherQueue.Enqueue(RefreshWhenShown);
         PluginPageTitle.Text = Loc.T("Plugins");
