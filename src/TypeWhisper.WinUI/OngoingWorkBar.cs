@@ -251,8 +251,8 @@ internal sealed class OngoingWorkBar : UserControl
                 number.Children.Add(new TypeWhisperGlyph { Kind = "chevron-up", Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center });
                 Small(number, Loc.T("Show all"), () => _bar.Press(_item, true), 44);
             }
-            else if (_item.CanStop) Small(new TypeWhisperGlyph { Kind = "stop", Width = 13, Height = 13 }, Loc.T("Stop"), () => _bar._session.Ongoing.Stop(_item.Id), 32);
-            else if (_item.State == OngoingWorkState.Failed) Small(new TypeWhisperGlyph { Kind = "cancel", Width = 11, Height = 11 }, Loc.T("Close"), () => _bar._session.Ongoing.Dismiss(_item.Id), 32);
+            else if (_item.CanStop) Small(new TypeWhisperGlyph { Kind = "stop", Width = 13, Height = 13, Foreground = Look.Brush("TextBrush") }, Loc.T("Stop"), () => _bar._session.Ongoing.Stop(_item.Id), 32);
+            else if (_item.State == OngoingWorkState.Failed) Small(new TypeWhisperGlyph { Kind = "cancel", Width = 11, Height = 11, Foreground = Look.Brush("TextBrush") }, Loc.T("Close"), () => _bar._session.Ongoing.Dismiss(_item.Id), 32);
 
             void Word(string text, Action press)
             {
@@ -264,6 +264,8 @@ internal sealed class OngoingWorkBar : UserControl
             void Small(UIElement content, string name, Action press, double width)
             {
                 var button = new HandCursorButton { Content = content, Style = Look.Style("SecondaryButtonStyle"), Padding = new Thickness(0), MinWidth = width, MinHeight = 32, BorderThickness = new Thickness(Look.HighContrast ? 1 : 0) };
+                // The usual fill is as white as the card in the light design.
+                if (!Look.HighContrast) button.Background = new SolidColorBrush(Look.Color("StateOverlayBrush")) { Opacity = 0.07 };
                 button.Click += (_, _) => press();
                 AutomationProperties.SetName(button, name);
                 ToolTipService.SetToolTip(button, name);
