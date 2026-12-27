@@ -122,4 +122,7 @@
     <!-- The app files compiled into these tests rely on the app's project-wide import. -->
     <Using Include="TypeWhisper.Core" />
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="Fixtures/*.wav" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
