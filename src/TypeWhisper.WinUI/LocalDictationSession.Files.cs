@@ -113,7 +113,7 @@ internal sealed partial class LocalDictationSession
                     apiRequest.ResponseFormat == "text" ? [] : segments,
                     apiRequest.ApplyCorrections, translation,
                     segmentTranslation,
-                    lexicon.Dictionary is { } apiDictionary ? apiDictionary.ApplyCorrections : null, ct);
+                    lexicon.Dictionary is { } apiDictionary ? text => apiDictionary.ApplyCorrections(apiDictionary.WriteEmailAddresses(text)) : null, ct);
                 segments = apiText.Segments;
                 processed = new(apiText.Text, [], []);
             }
