@@ -24,7 +24,7 @@ public sealed partial class PluginsView
         var notice = _updateError ?? PluginUpdateStatus.Text(updates)
             // Until someone checks, the page cannot know about updates and says where to look for them.
             ?? (updates.AutomaticChecksOff && updates.Refusal is null && !updates.Checked && !updates.Checking
-                ? WinUIManagedPolicy.AutomaticOnlineChecksRefusal + " " + Loc.T("You can check for plugin updates yourself under Account & about.") : null);
+                ? WinUIManagedPolicy.AutomaticOnlineChecksRefusal + " " + Loc.T("You can check for plugin updates yourself under Account and updates.") : null);
         UpdateNotice.Text = notice ?? "";
         UpdateNotice.Visibility = notice is not null ? Visibility.Visible : Visibility.Collapsed;
     }

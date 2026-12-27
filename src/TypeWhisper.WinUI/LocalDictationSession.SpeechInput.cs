@@ -148,7 +148,9 @@ internal sealed partial class LocalDictationSession
             Unsubscribe();
             var peak = _owner._audio.PreGainPeakRmsLevel;
             var samples = _owner._audio.IsRecording ? await _owner._audio.StopRecordingAsync() : null;
-            return new(samples, peak);
+            var speech = samples is not null && ShortClipCapturePolicy.NeedsSpeechCheck(samples.Length / 16000.0, false, RecognizeQuietClips)
+                ? await Task.Run(() => SpeechCheck.Check(samples)) : SpeechVerdict.Unknown;
+            return new(samples, peak, speech);
         }
 
         public async Task<SpeechInputTranscript> TranscribeAsync(float[] samples, CancellationToken cancellationToken)

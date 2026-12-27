@@ -24,6 +24,11 @@ internal static class Look
     /// <summary>Whether Windows shows animations. Without them everything takes its final place at once.</summary>
     internal static bool Motion => Settings.AnimationsEnabled;
 
+    /// <summary>The user switched the animations of Windows on or off. Raised on any thread.</summary>
+    internal static event Action? MotionChanged;
+
+    static Look() => Settings.AnimationsEnabledChanged += (_, _) => MotionChanged?.Invoke();
+
     internal static bool HighContrast => new global::Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
 
     internal static Brush Brush(string key) => (Brush)Resource(key);

@@ -226,6 +226,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private DictationPhase _phase;
     private TimeSpan _lastDuration;
     private bool _hasConfirmedPreviewText;
+    private bool _previewHeardSpeech;
     private string _targetApp = "";
     private uint _targetProcessId;
     private bool _showModelLoadingForDictation;
@@ -1007,6 +1008,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _recoveryAtStart = RecoveryPreferences.Current;
                 LivePreviewText = "";
                 _hasConfirmedPreviewText = false;
+                _previewHeardSpeech = false;
                 preparingRecording = true;
                 // Buffer locally while context matching is pending, even if the global task
                 // is Translate: the matched workflow may explicitly request Transcribe.
@@ -1165,9 +1167,12 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // Use captured samples for the policy and history, never decoder padding or elapsed stop time.
             _operationCancellation.Token.ThrowIfCancellationRequested();
             var rawDuration = (samples?.Length ?? 0) / 16000.0;
+            var recognizeQuietClips = _textAtStart.TranscribeShortQuietClipsAggressively;
+            var speech = samples is not null && ShortClipCapturePolicy.NeedsSpeechCheck(rawDuration, _hasConfirmedPreviewText, recognizeQuietClips)
+                ? await Task.Run(() => SpeechCheck.Check(samples, _operationCancellation.Token), _operationCancellation.Token) : SpeechVerdict.Unknown;
             var captureDecision = ShortClipCapturePolicy.Classify(rawDuration, preGainPeakRms,
-                _hasConfirmedPreviewText, _textAtStart.TranscribeShortQuietClipsAggressively);
-            AppDiagnostics.Write($"dictation.captured decision={captureDecision} streaming={_cloudStream is not null} previewOnly={_cloudStream?.IsPreviewOnly == true}");
+                _hasConfirmedPreviewText, recognizeQuietClips, speech);
+            AppDiagnostics.Write($"dictation.captured {ShortClipCapturePolicy.Describe(captureDecision, rawDuration, preGainPeakRms, speech)} streaming={_cloudStream is not null} previewOnly={_cloudStream?.IsPreviewOnly == true}");
             if (samples is null || captureDecision == ShortClipCaptureDecision.TooShort)
             { SetStatus(Loc.T("Recording was too short. Hold the shortcut a little longer.")); return; }
             if (captureDecision == ShortClipCaptureDecision.NoSpeech)
@@ -1434,6 +1439,12 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         using var dictation = TranscriptionRequestContext.Begin(TranscriptionPurpose.Dictation);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _operationCancellation.Token);
         if (!UsesRegistryProvider) DenyLocalTranscriptionIfRefused();
+        // An engine writes text for a noise in the preview too, and preview text counts as proof of speech at the stop.
+        if (!_previewHeardSpeech && !_textAtStart.TranscribeShortQuietClipsAggressively)
+        {
+            if (await Task.Run(() => SpeechCheck.Check(samples, linked.Token), linked.Token) == SpeechVerdict.NoSpeech) return "";
+            _previewHeardSpeech = true;
+        }
         return (UsesRegistryProvider ? await DecodeRegistryAsync(samples, linked.Token)
             : await _transcriptionPlugin.DecodeAsync(samples, false, _taskAtStart == TranscriptionTask.Translate, linked.Token, new(_languageAtStart, _hintsAtStart))).Text;
     }

@@ -132,8 +132,8 @@ public sealed partial class SettingsWindow
     private void SavePlacement()
     {
         if (SmallWindow || _placement is null || _placement == _savedPlacement) return;
-        _savedPlacement = _placement;
-        _placement.Save(PlacementPath);
+        // One that could not be saved is tried again the next time.
+        if (_placement.Save(PlacementPath)) _savedPlacement = _placement;
     }
 
     private static DisplayWorkArea WorkArea(DisplayArea area) =>

@@ -344,7 +344,9 @@ public sealed partial class MainWindow : Window
     // After something other than the dictation changed, such as a setting. An error that had its time does not come back.
     private void RefreshOverlay()
     {
-        var onScreen = _liveOverlay is { IsPreviewVisible: true, Resting: false };
+        // The notice about learned words is no message of the dictation. It ends by itself and calls this again.
+        if (_liveOverlay?.IsCorrectionFeedbackVisible == true && OverlayPreferences.Visibility != OverlayVisibility.Never) return;
+        var onScreen = _liveOverlay is { IsPreviewVisible: true, Resting: false, IsCorrectionFeedbackVisible: false };
         if (_dictation.OverlayState.PresenceAfterChange(OverlayPreferences.Visibility, onScreen) == OverlayPresence.Dictation) UpdateLiveDictation();
         else RestOverlay();
     }
