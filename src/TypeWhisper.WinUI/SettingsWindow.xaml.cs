@@ -20,7 +20,7 @@ public sealed partial class SettingsWindow : Window
     internal Action<string, StackPanel, List<ChoicePicker>>? ConfigureLiveSettings { get; set; }
     // Pages that host an app view instead of catalog settings. The same view instance
     // moves into whichever settings window is open.
-    internal static readonly string[] WorkspaceCategories = ["Home", "File transcription", "Recorder", "Statistics", "Dictionary", "Snippets", "Workflows", "Models", "Sync & backup"];
+    internal static readonly string[] WorkspaceCategories = ["Home", "File transcription", "Recorder", "Statistics", "Dictionary", "Snippets", "Workflows", "Models", SettingsPlaces.TextModels, "Sync & backup"];
     internal Func<string, FrameworkElement?>? WorkspacePage { get; set; }
     internal Func<string, bool>? WorkspaceBack { get; set; }
     internal Action<string, KeyRoutedEventArgs>? WorkspaceKey { get; set; }
@@ -61,9 +61,7 @@ public sealed partial class SettingsWindow : Window
     internal event EventHandler? PreviewRequested;
     internal event EventHandler? PausePreviewRequested;
     internal event Action? PreviewDismissed;
-    internal event Action<double, double>? PreviewSizeRequested;
     private bool _previewVisible, _previewPaused;
-    private LiveTextPreviewFrame? _floatingFrame;
     private DisplayPage? _display;
 
     private readonly Dictionary<string, string> _values;
@@ -132,12 +130,6 @@ public sealed partial class SettingsWindow : Window
         _display?.ShowPreview(visible, paused);
     }
 
-    internal void SetFloatingPlacement(LiveTextPreviewFrame? frame)
-    {
-        _floatingFrame = frame;
-        _display?.ShowPlacement(frame);
-    }
-
     /// <summary>The page for the display while dictating, made the first time it is shown.</summary>
     private void ShowDisplayPage()
     {
@@ -146,13 +138,10 @@ public sealed partial class SettingsWindow : Window
             _display = new DisplayPage(Publish);
             _display.PreviewRequested += () => PreviewRequested?.Invoke(this, EventArgs.Empty);
             _display.PauseRequested += () => PausePreviewRequested?.Invoke(this, EventArgs.Empty);
-            _display.SizeRequested += (width, height) => PreviewSizeRequested?.Invoke(width, height);
             _display.Show(_preferences, _liveTranscriptionAvailable);
-            _display.ShowPlacement(_floatingFrame);
             _display.ShowPreview(_previewVisible, _previewPaused);
             DisplayScroll.Content = _display;
         }
-        _display.ReadWindowSize();
     }
 
     private void Publish(OverlayPreferences preferences)

@@ -29,7 +29,7 @@ internal sealed class ProfileOperationWindow : Window
         _message = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, Foreground = (Brush)Application.Current.Resources["TextBrush"] };
         body.Children.Add(_message);
         _diagnostic = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, FontSize = 12 };
-        _details = new Expander { Header = Loc.T("Technical details"), Content = _diagnostic, Visibility = Visibility.Collapsed,
+        _details = new Expander { Style = Look.Style("FoldOutStyle"), Header = Loc.T("Technical details"), Content = _diagnostic, Visibility = Visibility.Collapsed,
             HorizontalAlignment = HorizontalAlignment.Stretch };
         body.Children.Add(_details);
         _retry = new HandCursorButton { Content = Loc.T("Retry saving and restoring"), Visibility = Visibility.Collapsed,

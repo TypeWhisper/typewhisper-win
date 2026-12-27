@@ -315,7 +315,7 @@ public sealed partial class MainWindow : Window
             || _dictation.OverlayState.ShowsCancelled || _dictation.OverlayState.ShowsCancelWarning)
         {
             HideOverlayPreview();
-            var showTranscript = _dictation.OverlayState.ShouldShowTranscript(_overlayMode, _transcriptPreviewEnabled, _dictation.SupportsLiveTranscription, OverlayPreferences.FloatingLiveText);
+            var showTranscript = _dictation.OverlayState.ShouldShowTranscript(_overlayMode, _transcriptPreviewEnabled, _dictation.SupportsLiveTranscription);
             _liveOverlay ??= CreateLiveOverlay(showTranscript);
             // Apply before showing a reused overlay, so a cloud recording cannot flash its old text window.
             _liveOverlay.SetTranscriptPreviewEnabled(showTranscript);
@@ -337,6 +337,7 @@ public sealed partial class MainWindow : Window
         var overlay = new OverlayWindow(showTranscript, () => _dictation.IsRecording ? _dictation.CurrentLevel : 0,
             () => _dictation.OverlayState, () => _dictation.LivePreviewText);
         overlay.CorrectionFeedbackEnded += RefreshOverlay;
+        overlay.LayoutChosen += ChooseOverlayLayout;
         return overlay;
     }
 
@@ -530,7 +531,7 @@ public sealed partial class MainWindow : Window
             if (_overlay is null)
             {
                 _overlay = new OverlayWindow(_transcriptPreviewEnabled);
-                _overlay.FloatingPlacementChanged += frame => _settingsWindow?.SetFloatingPlacement(frame);
+                _overlay.LayoutChosen += ChooseOverlayLayout;
                 _overlay.WhenClosed(() => _overlay = null);
             }
             var area = ResolveOverlayDisplayArea();
@@ -589,6 +590,13 @@ public sealed partial class MainWindow : Window
         { _overlayPreferencesError = Loc.T("Could not save overlay preferences: {0}", ex.Message); return false; }
     }
 
+    // The user moved the overlay itself or changed its size.
+    private void ChooseOverlayLayout(Func<OverlayPreferences, OverlayPreferences> change)
+    {
+        if (ApplyOverlayPreferences(change(OverlayPreferences)) is { } error) ShowNotice(new AppNotice(error));
+        else _settingsWindow?.SetPreferences(OverlayPreferences);
+    }
+
     // Saves what the user chose for the display while dictating and shows it everywhere, or says why it could not be saved.
     private string? ApplyOverlayPreferences(OverlayPreferences preferences)
     {
@@ -598,7 +606,8 @@ public sealed partial class MainWindow : Window
             return _overlayPreferencesError ?? Loc.T("Could not save overlay preferences.");
         }
         var modeChanged = _overlayMode != preferences.Mode || _layoutPreferences.Screen != preferences.Screen || _layoutPreferences.Anchor != preferences.Anchor
-            || _layoutPreferences.Left != preferences.Left || _layoutPreferences.Right != preferences.Right;
+            || _layoutPreferences.Left != preferences.Left || _layoutPreferences.Right != preferences.Right || _layoutPreferences.Place != preferences.Place
+            || _layoutPreferences.TextWidth != preferences.TextWidth || _layoutPreferences.Lines != preferences.Lines || _layoutPreferences.LiveTranscriptionFontSize != preferences.LiveTranscriptionFontSize;
         _layoutPreferences = preferences;
         _overlayMode = preferences.Mode;
         _transcriptPreviewEnabled = preferences.LiveText;
@@ -694,9 +703,7 @@ public sealed partial class MainWindow : Window
             });
             _settingsWindow.SmallRequested += () => ShowSmall(ResolveInvocationDisplayArea());
             _settingsWindow.PreferencesChanged += preferences => { if (ApplyOverlayPreferences(preferences) is { } error) _settingsWindow?.ShowOverlaySaveError(error); };
-            _settingsWindow.PreviewSizeRequested += (width, height) => _overlay?.SetFloatingTextSize(width, height);
             _settingsWindow.PreviewDismissed += () => { HideOverlayPreview(); RefreshOverlay(); };
-            _settingsWindow.DictationRequested += PressDictationButton;
             _settingsWindow.PausePreviewRequested += PausePreview_Click;
             _settingsWindow.PreviewRequested += (_, _) =>
             {
@@ -705,7 +712,6 @@ public sealed partial class MainWindow : Window
             };
         }
         ShowNavigationStatus();
-        _settingsWindow.SetFloatingPlacement(_overlay?.FloatingPlacement);
         _settingsWindow.SetPreferences(OverlayPreferences);
         _settingsWindow.SetPreviewVisible(_overlay?.IsPreviewVisible == true, _overlay?.IsPaused == true);
         _settingsWindow.ShowOn(ResolveInvocationDisplayArea());

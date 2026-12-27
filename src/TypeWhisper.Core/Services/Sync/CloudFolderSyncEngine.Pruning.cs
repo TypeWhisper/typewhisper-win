@@ -5,8 +5,8 @@ public static partial class CloudFolderSyncEngine
     /// <summary>How long a device keeps its own operations at least, so devices that sync rarely still read them.</summary>
     public static readonly TimeSpan OperationRetention = TimeSpan.FromDays(90);
 
-    // Removes this device's operations that no device needs anymore: superseded ones, and deletions once no other
-    // operation of their item is left that they would have to outweigh. When in doubt, the file stays.
+    // Removes this device's superseded operations. The change that wins stays for good, deletions included: a device
+    // that was off for months still has the entry and would bring it back. When in doubt, the file stays.
     private static void PruneOwnOperations(
         OperationFolder folder,
         string deviceOperationsPath,
@@ -16,7 +16,7 @@ public static partial class CloudFolderSyncEngine
         IReadOnlyCollection<string> observedOperationIds,
         DateTime now)
     {
-        // A file that is not downloaded yet could be the older entry a deletion still has to outweigh.
+        // A file that is not downloaded yet could be a deletion that needs an upsert to find its entry.
         if (folder.HasUnreadableFiles) return;
         var expired = folder.Operations.Zip(folder.Paths)
             .Where(file => file.First.DeviceId == deviceId && now - LatestDate(file.First) > OperationRetention &&
@@ -33,7 +33,6 @@ public static partial class CloudFolderSyncEngine
         // Every operation counts here, whether or not this device can apply it.
         var byItemId = Group(folder.Operations.SelectMany(operation => ItemIds(operation, resolvedIds).Select(id => (id, operation))));
         var legacyDeletes = Group(folder.Operations.Where(IsLegacyDelete).Select(operation => (operation.ItemId, operation)));
-        var legacyCorrections = Group(folder.Operations.Where(IsLegacyCorrection).Select(operation => (FoldedId(operation), operation)));
 
         foreach (var (operation, path) in expired)
         {
@@ -47,18 +46,11 @@ public static partial class CloudFolderSyncEngine
             // An operation without a resolved ID lost against another version-1 correction with the same folded pattern.
             var wins = resolvedIds.TryGetValue(operation.OperationId, out var itemId) &&
                 winners.TryGetValue(itemId, out var winner) && winner.OperationId == operation.OperationId;
-            if (operation.Kind == CloudFolderSyncOperationKind.Delete)
-                return wins && ItemIds(operation, resolvedIds).Any(id => folder.UnsupportedItemIds.Contains(id) ||
-                    byItemId.GetValueOrDefault(id, []).Any(other => !IsSame(other, operation)));
-            return wins || HidesLegacyCorrection(operation, survivedFoldedConflict: itemId is not null) ||
-                SuppliesAlias(operation) || NamesDeletedItem(operation);
+            if (operation.Kind == CloudFolderSyncOperationKind.Delete) return wins;
+            // Version-1 corrections share one folded ID, where the newest hides the others. Devices from before regex
+            // support look them up when they upgrade.
+            return wins || IsLegacyCorrection(operation) || SuppliesAlias(operation) || NamesDeletedItem(operation);
         }
-
-        // Version-1 corrections share one folded ID, where the newest hides the others. Without a literal, an older
-        // regex with that ID would come back, and without a regex that a version-2 operation replaced, an older literal.
-        bool HidesLegacyCorrection(CloudFolderSyncOperation operation, bool survivedFoldedConflict) =>
-            IsLegacyCorrection(operation) && legacyCorrections[FoldedId(operation)].Any(other => !IsSame(other, operation) &&
-                Prefers(operation, other) && (survivedFoldedConflict || !operation.Dictionary!.IsRegex && other.Dictionary!.IsRegex));
 
         // A version-1 deletion under an old ID finds its entry only through an upsert that knows this ID.
         bool SuppliesAlias(CloudFolderSyncOperation operation) => operation.SchemaVersion == 1 &&
@@ -77,10 +69,6 @@ public static partial class CloudFolderSyncEngine
     private static bool IsLegacyCorrection(CloudFolderSyncOperation operation) =>
         operation is { SchemaVersion: 1, Kind: CloudFolderSyncOperationKind.Upsert, Collection: UserDataSyncCollection.Dictionary,
             Dictionary.EntryType: UserDataSyncDictionaryEntryType.Correction };
-
-    // A cloud provider's conflict copy repeats the operation under another file name.
-    private static bool IsSame(CloudFolderSyncOperation a, CloudFolderSyncOperation b) =>
-        a.OperationId == b.OperationId && a.DeviceId == b.DeviceId && a.Kind == b.Kind;
 
     private static DateTime LatestDate(CloudFolderSyncOperation operation) => new[]
     {

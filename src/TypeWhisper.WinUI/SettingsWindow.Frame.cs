@@ -36,8 +36,7 @@ public sealed partial class SettingsWindow
             if (closed) SmallRequested?.Invoke();
         });
         _small = small;
-        _dictate.Requested += state => DictationRequested?.Invoke(state);
-        TitleButtons.Children.Add(_dictate); TitleButtons.Children.Add(small);
+        TitleButtons.Children.Add(small);
         small.LayoutUpdated += LetTitleBarBeClicked;
         // It comes with every layout on this thread, also in other windows and after this one closed.
         this.WhenClosed(() => small.LayoutUpdated -= LetTitleBarBeClicked);
@@ -52,9 +51,6 @@ public sealed partial class SettingsWindow
 
     /// <summary>Raised after the window closed for the small one.</summary>
     internal event Action? SmallRequested;
-    /// <summary>The user pressed the button that starts and stops a dictation; the state says what it stands for.</summary>
-    internal event Action<DictationReadiness>? DictationRequested;
-    private readonly DictationButton _dictate = new();
     private HandCursorButton? _small;
     private RectInt32[] _titleBarRegions = [];
 
@@ -62,7 +58,7 @@ public sealed partial class SettingsWindow
     private void LetTitleBarBeClicked(object? sender, object args)
     {
         if (SettingsRoot.XamlRoot is not { } root || _small is not { } small) return;
-        var regions = new FrameworkElement[] { BackButton, _dictate, small }.Where(part => part.ActualWidth > 0 && part.Parent is FrameworkElement { Visibility: Visibility.Visible } && part.Visibility == Visibility.Visible)
+        var regions = new FrameworkElement[] { BackButton, small }.Where(part => part.ActualWidth > 0 && part.Parent is FrameworkElement { Visibility: Visibility.Visible } && part.Visibility == Visibility.Visible)
             .Select(part => SmallWindowButton.Region(part, root.RasterizationScale)).ToArray();
         if (regions.SequenceEqual(_titleBarRegions)) return;
         _titleBarRegions = regions;

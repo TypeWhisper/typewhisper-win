@@ -41,7 +41,7 @@ public sealed partial class MainWindow
         "Workflows" when !WorkflowsView.IsDetail => new(Loc.T("Search workflows…"), () => _workflowQuery, SearchWorkflows, move => { if (move != 0) WorkflowsView.MoveSelection(move); }),
         "Dictionary" or "Snippets" => _lexicon?.Search,
         "Integrations" or SettingsWindow.DiscoverCategory => PluginSearch,
-        "Models" => _models?.Search,
+        "Models" or SettingsPlaces.TextModels => _models?.Search,
         _ => null
     };
 
@@ -75,7 +75,7 @@ public sealed partial class MainWindow
                 EnsureLexicon();
                 if (entering) _lexicon!.Present(category == "Snippets");
                 return _lexicon;
-            case "Models":
+            case "Models" or SettingsPlaces.TextModels:
                 if (_models is null)
                 {
                     _models = new ModelsView(_dictation);
@@ -83,7 +83,7 @@ public sealed partial class MainWindow
                     _models.PageRequested += page => OpenSettingsPage(page);
                     _models.DefaultsSaved += WorkflowsView.DefaultModelChanged;
                 }
-                if (entering) _models.Present();
+                if (entering) _models.Present(category == SettingsPlaces.TextModels);
                 return _models;
             case "Recorder":
                 return RecorderView;

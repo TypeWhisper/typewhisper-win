@@ -115,7 +115,7 @@ public sealed class DictionaryService : IDictionaryService
         if (idx >= 0)
         {
             var existing = _cache[idx];
-            _cache[idx] = BackfillTimestamps(entry) with { UpdatedAt = NextUpdatedAt(existing.UpdatedAt) };
+            _cache[idx] = BackfillTimestamps(entry) with { UpdatedAt = ChangeDate.NextEntry(existing.UpdatedAt) };
         }
         TryCommitMutation(rollback);
     }
@@ -359,7 +359,7 @@ public sealed class DictionaryService : IDictionaryService
                     {
                         Original = desiredTerm,
                         IsEnabled = true,
-                        UpdatedAt = NextUpdatedAt(entry.UpdatedAt)
+                        UpdatedAt = ChangeDate.NextEntry(entry.UpdatedAt)
                     };
                     _cache[idx] = updated;
                     touchedTerms.Add(updated);
@@ -458,7 +458,7 @@ public sealed class DictionaryService : IDictionaryService
                     Replacement = replacement,
                     CaseSensitive = caseSensitive,
                     IsEnabled = true,
-                    UpdatedAt = NextUpdatedAt(existing.UpdatedAt)
+                    UpdatedAt = ChangeDate.NextEntry(existing.UpdatedAt)
                 };
             }
         }
@@ -748,9 +748,6 @@ public sealed class DictionaryService : IDictionaryService
             entry.EntryType == targetType &&
             IsUserAuthored(entry) &&
             UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex) == targetId);
-        if (idx < 0 && targetType == DictionaryEntryType.Correction && !synced.IsRegexFieldPresent)
-            idx = _cache.FindIndex(entry => IsUserAuthored(entry) && entry.EntryType == DictionaryEntryType.Correction && entry.IsRegex &&
-                string.Equals(entry.Original, synced.Original, StringComparison.Ordinal));
 
         if (idx >= 0)
         {
@@ -760,7 +757,7 @@ public sealed class DictionaryService : IDictionaryService
                 Original = synced.Original,
                 Replacement = replacement,
                 CaseSensitive = synced.CaseSensitive,
-                IsRegex = targetType == DictionaryEntryType.Correction && (synced.IsRegexFieldPresent ? synced.IsRegex : existing.IsRegex),
+                IsRegex = targetType == DictionaryEntryType.Correction && synced.IsRegex,
                 CtcMinSimilarity = synced.StoredCtcMinSimilarity(existing.CtcMinSimilarity),
                 IsEnabled = synced.IsEnabled,
                 Source = synced.Source,
@@ -959,13 +956,6 @@ public sealed class DictionaryService : IDictionaryService
         var createdAt = entry.CreatedAt == default ? DateTime.UtcNow : NormalizeUtc(entry.CreatedAt);
         var updatedAt = entry.UpdatedAt == default ? createdAt : NormalizeUtc(entry.UpdatedAt);
         return entry with { CreatedAt = createdAt, UpdatedAt = updatedAt };
-    }
-
-    private static DateTime NextUpdatedAt(DateTime previousUpdatedAt)
-    {
-        var previous = previousUpdatedAt == default ? DateTime.UtcNow : NormalizeUtc(previousUpdatedAt);
-        var now = DateTime.UtcNow;
-        return now > previous ? now : previous.AddTicks(1);
     }
 
     private static DateTime NormalizeUtc(DateTime date) =>

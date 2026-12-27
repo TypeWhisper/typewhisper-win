@@ -136,6 +136,7 @@ public sealed class HistoryBulkActionsTests : IDisposable
     {
         var service = new Mock<IHistoryService>();
         service.Setup(history => history.EnsureLoadedAsync()).Returns(Task.CompletedTask);
+        service.Setup(history => history.Records).Returns([]);
         service.Setup(history => history.TryDeleteRecords(It.IsAny<IReadOnlyCollection<string>>())).Returns(false);
         Assert.False(await new HistoryActions(service.Object).DeleteAsync(new[] { "one", "two" }));
         service.Verify(history => history.DeleteRecord(It.IsAny<string>()), Times.Never);

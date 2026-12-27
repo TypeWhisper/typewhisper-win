@@ -49,7 +49,8 @@ public sealed class RunningWorkflowChoice
     /// <param name="ready">Whether the model, action and memory a workflow needs are there. It is asked again for a choice.</param>
     public void Offer(AutomaticWorkflowSnapshot? start, IEnumerable<Workflow> workflows, RunningRecording recording, Func<Workflow, bool> ready)
     {
-        (_start, _ready, ChosenId) = (start, ready, null);
+        // First without any, so a list that cannot be read leaves none of the previous recording.
+        (_start, _ready, ChosenId, Workflows) = (start, ready, null, []);
         Workflows = workflows.Where(workflow => workflow.Id != start?.Id && Fits(workflow, recording) && ready(workflow)).ToArray();
     }
 

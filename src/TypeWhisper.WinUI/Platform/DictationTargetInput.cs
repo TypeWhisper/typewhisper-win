@@ -43,7 +43,7 @@ internal sealed class DictationTargetInput(IntPtr target, Func<string, Cancellat
     {
         if (chord.Count == 0) return false;
         var keys = new SyntheticKeys(NativeMethods.GetWindowThreadProcessId(target, out _));
-        var inputs = chord.Select(keys.Down).Concat(chord.Reverse().Select(keys.Up)).ToArray();
+        var inputs = keys.Press(chord);
         var sent = NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.Input>());
         if (sent > 0 && sent < inputs.Length)
         {
