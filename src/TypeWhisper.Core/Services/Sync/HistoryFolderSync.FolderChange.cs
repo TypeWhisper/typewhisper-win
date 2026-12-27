@@ -35,6 +35,10 @@ public static partial class HistoryFolderSync
         foreach (var key in state.ExportedVersions.Keys.Where(key => key.EndsWith("#delete", StringComparison.Ordinal)))
             if (RecordUuid(key[..^"#delete".Length]) is { } id && LastDeletion(state, id) is { } deletedAt) Add(id, deletedAt);
 
+        foreach (var key in state.ExportedVersions.Keys.Where(key => key.EndsWith("#audio", StringComparison.Ordinal)))
+            if (RecordUuid(key[..^"#audio".Length]) is { } id) state.SharedAudio.Add(id.ToString());
+        state.SharedAudio.IntersectWith(present.Select(id => id.ToString()));
+
         state.ExplicitDeletions = deletions;
         state.ExportedVersions = new(StringComparer.Ordinal);
         state.AppliedOperationIds = new(StringComparer.Ordinal);
