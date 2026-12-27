@@ -411,7 +411,7 @@ internal sealed partial class FlyoutWindow : Window
     private void Settle(double wanted, bool forward, bool animate = true)
     {
         if (_room.ActualHeight <= 0) return;
-        var (offset, height) = FlyoutRest.At(Parts(), ((FrameworkElement)_scroll.Content).ActualHeight, _room.ActualHeight, wanted, forward);
+        var (offset, height) = FlyoutRest.At(Parts(), ((FrameworkElement)_scroll.Content).ActualHeight, _room.ActualHeight, _rest, wanted, forward);
         _rest = offset;
         if (Math.Abs(_scroll.Height - height) > 0.5 || double.IsNaN(_scroll.Height))
         {

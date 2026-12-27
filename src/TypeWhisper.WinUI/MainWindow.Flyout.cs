@@ -162,8 +162,12 @@ public sealed partial class MainWindow
                 case DictationReadiness.Ready:
                     // The text goes to the app in use before, so that one comes to the front before the recording starts.
                     _flyout?.Hide();
-                    if (_flyoutTarget is { IsCurrent: true } target)
-                        await WindowActivation.ActivateAsync(target.Window, target.ProcessId, "flyout.start", CancellationToken.None, TimeSpan.FromSeconds(1));
+                    if (_flyoutTarget is { } target && !await BringForwardAsync(target))
+                    {
+                        // Another app that came to the front instead must not get the text.
+                        if (!_closing) ShowNotice(new AppNotice(Loc.T("Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.")));
+                        break;
+                    }
                     if (!_closing && _dictationInput is { } input) await input.SubmitAsync(DictationInputAction.Start);
                     break;
                 case DictationReadiness.Starting or DictationReadiness.Writing or DictationReadiness.Installing: break;
@@ -181,6 +185,11 @@ public sealed partial class MainWindow
             if (!_closing) ShowNotice(new AppNotice(Loc.T("Dictation could not start. Try again.")));
         }
     }
+
+    // An app can show a dialog in front of its window, or have closed only that window. The text then still goes to it.
+    private static async Task<bool> BringForwardAsync(PasteTarget target) =>
+        target.IsCurrent && await WindowActivation.ActivateAsync(target.Window, target.ProcessId, "flyout.start", CancellationToken.None, TimeSpan.FromSeconds(1))
+            || ForegroundWindowHistory.ProcessOf(NativeMethods.GetForegroundWindow()) == target.ProcessId;
 
     // The window stays until the keys that chose the text are up, so the app behind it never sees them.
     private async void InsertFromFlyout(TranscriptionRecord record)

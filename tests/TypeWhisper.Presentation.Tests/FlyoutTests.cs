@@ -256,7 +256,7 @@ public sealed class FlyoutTests
     public void TheListEndsBehindTheLastEntryThatFits()
     {
         var parts = Parts(10);
-        var (offset, height) = FlyoutRest.At(parts, parts[^1].Bottom + 10, 500, 0, forward: false);
+        var (offset, height) = FlyoutRest.At(parts, parts[^1].Bottom + 10, 500, 0, 0, forward: false);
 
         Assert.Equal(0, offset);
         Assert.Equal(parts[5].Bottom, height);
@@ -264,7 +264,7 @@ public sealed class FlyoutTests
     }
 
     [Fact]
-    public void AShortListUsesTheWholeRoom() => Assert.Equal((0d, 500d), FlyoutRest.At(Parts(2), 400, 500, 0, forward: false));
+    public void AShortListUsesTheWholeRoom() => Assert.Equal((0d, 500d), FlyoutRest.At(Parts(2), 400, 500, 0, 0, forward: false));
 
     [Theory]
     [InlineData(230, true)]
@@ -277,7 +277,7 @@ public sealed class FlyoutTests
     {
         var parts = Parts(20, selected: 180);
         var length = parts[^1].Bottom + 10;
-        var (offset, height) = FlyoutRest.At(parts, length, 500, wanted, forward);
+        var (offset, height) = FlyoutRest.At(parts, length, 500, forward ? 0 : length - 500, wanted, forward);
 
         Assert.InRange(height, 1, 500);
         Assert.InRange(offset, 0, length - height + 0.01);
@@ -286,15 +286,43 @@ public sealed class FlyoutTests
         // Scrolling always moves on, however small the step is.
         if (wanted < length - 500) Assert.True(forward ? offset >= wanted : offset <= wanted);
         // The place it rests at is not left again.
-        Assert.Equal((offset, height), FlyoutRest.At(parts, length, 500, offset, forward));
-        Assert.Equal((offset, height), FlyoutRest.At(parts, length, 500, offset, !forward));
+        Assert.Equal((offset, height), FlyoutRest.At(parts, length, 500, offset, offset, forward));
+        Assert.Equal((offset, height), FlyoutRest.At(parts, length, 500, offset, offset, !forward));
     }
 
     [Fact]
     public void ATextLongerThanTheWindowCanBeRead()
     {
         var parts = Parts(5, selected: 1500);
-        Assert.Equal((600d, 500d), FlyoutRest.At(parts, parts[^1].Bottom + 10, 500, 600, forward: true));
+        Assert.Equal((600d, 500d), FlyoutRest.At(parts, parts[^1].Bottom + 10, 500, 480, 600, forward: true));
+    }
+
+    // The entry goes from 241 to 1741 and the next one starts at 1742.
+    [Theory]
+    [InlineData(1180, 1300, true, 1241)]
+    [InlineData(1241, 1361, true, 1742)]
+    [InlineData(1742, 1622, false, 1241)]
+    [InlineData(1241, 1121, false, 1121)]
+    [InlineData(1180, 2000, true, 2047)]
+    public void TheEndOfALongTextIsNotSkipped(double from, double wanted, bool forward, double expected)
+    {
+        var parts = Parts(20, selected: 1500);
+        var length = parts[^1].Bottom + 10;
+        var (offset, _) = FlyoutRest.At(parts, length, 500, from, wanted, forward);
+
+        Assert.Equal(expected, offset);
+        Assert.Equal(offset, FlyoutRest.At(parts, length, 500, offset, offset, forward).Offset);
+        Assert.Equal(offset, FlyoutRest.At(parts, length, 500, offset, offset, !forward).Offset);
+    }
+
+    [Fact]
+    public void ALongTextAtTheEndOfTheListIsReadToTheEnd()
+    {
+        var parts = Parts(1, selected: 1500);
+        var length = parts[^1].Bottom + 10;
+
+        Assert.Equal(length - 500, FlyoutRest.At(parts, length, 500, 1100, length - 500, forward: true).Offset);
+        Assert.Equal(length - 500, FlyoutRest.At(parts, length, 500, length - 500, length - 500, forward: false).Offset);
     }
 
     [Fact]
@@ -304,7 +332,7 @@ public sealed class FlyoutTests
         for (var index = 2; index < parts.Length; index++)
         {
             var length = parts[^1].Bottom + 10;
-            var (offset, height) = FlyoutRest.At(parts, length, 500, FlyoutRest.Showing(parts, 500, 0, index), forward: false);
+            var (offset, height) = FlyoutRest.At(parts, length, 500, 0, FlyoutRest.Showing(parts, 500, 0, index), forward: false);
             Assert.True(parts[index].Top >= offset - 0.5 && parts[index].Bottom <= offset + height + 0.5, $"entry {index}");
         }
         // Going up to the first entry of a day brings its heading along.
