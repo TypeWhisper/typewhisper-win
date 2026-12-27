@@ -116,6 +116,23 @@ public sealed class RunningWorkflowChoiceTests
     }
 
     [Fact]
+    public void AListThatCannotBeReadOffersNothingOfThePreviousRecording()
+    {
+        var choice = Offered(null, Item("mail"));
+
+        Assert.Throws<IOException>(() => choice.Offer(null, Unreadable(), Recording, _ => true));
+
+        Assert.Empty(choice.Workflows);
+        Assert.False(choice.TryChoose("mail", out _));
+
+        static IEnumerable<Workflow> Unreadable()
+        {
+            yield return Item("note");
+            throw new IOException();
+        }
+    }
+
+    [Fact]
     public void AfterTheRecordingNothingCanBeChosen()
     {
         var choice = Offered(null, Item("mail"));

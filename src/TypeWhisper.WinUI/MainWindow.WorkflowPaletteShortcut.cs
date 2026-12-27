@@ -64,7 +64,7 @@ public sealed partial class MainWindow
         var capture = new WindowsSelectedTextCapture(WinRT.Interop.WindowNative.GetWindowHandle(this));
         return WorkflowPaletteSource.ReadAsync(
             target is { } source ? async () => new(await capture.CaptureAsync(source.Window, source.ProcessId), capture.SelectionIsPrivate) : null,
-            async () => { var state = await capture.ReadClipboardAsync(); return new(state.Text, state.IsPrivate); });
+            async () => { var state = await WindowsSelectedTextCapture.ReadClipboardAsync(); return new(state.Text, state.IsPrivate); });
     }
 
     private async Task RunPaletteWorkflowAsync(WorkflowPaletteWindow palette, Workflow workflow, string text, PasteTarget? target)

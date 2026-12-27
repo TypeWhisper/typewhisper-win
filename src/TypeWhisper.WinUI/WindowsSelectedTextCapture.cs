@@ -28,16 +28,21 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
         finally { ClipboardTextInserter.TransactionGate.Release(); }
     }
 
-    /// <summary>Reads the text that is already in the clipboard, without copying anything.</summary>
-    internal async Task<ClipboardTextState> ReadClipboardAsync(CancellationToken ct = default)
+    private static readonly TimeSpan ClipboardTimeout = TimeSpan.FromSeconds(3);
+
+    /// <summary>Reads the text that is already in the clipboard, without copying anything. The app that copied it can hang,
+    /// so the caller waits only for a while. The clipboard stays reserved until the read has ended.</summary>
+    /// <exception cref="TimeoutException">The app did not hand over its text in time.</exception>
+    internal static async Task<ClipboardTextState> ReadClipboardAsync(CancellationToken ct = default)
     {
         await ClipboardTextInserter.TransactionGate.WaitAsync(ct);
-        try
+        return await ReadAsync().WaitAsync(ClipboardTimeout, ct);
+
+        static async Task<ClipboardTextState> ReadAsync()
         {
-            using var clipboard = new WindowsClipboardTransaction(ownerHandle);
-            return await clipboard.ReadTextStateAsync(ct);
+            try { return await WindowsClipboardTransaction.ReadTextStateInBackgroundAsync().ConfigureAwait(false); }
+            finally { ClipboardTextInserter.TransactionGate.Release(); }
         }
-        finally { ClipboardTextInserter.TransactionGate.Release(); }
     }
 
     private sealed class Lease(IClipboardLease inner, uint markerSequence) : ISelectedTextCaptureLease
