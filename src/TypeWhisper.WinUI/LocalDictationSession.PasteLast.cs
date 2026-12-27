@@ -32,19 +32,20 @@ internal sealed partial class LocalDictationSession
         finally { _gate.Release(); }
     }
 
-    // Brings back the window the workflow palette was opened from and pastes into it. Its selection is still
-    // active there, so the text replaces it. The clipboard follows Preserve clipboard content, as after dictation.
-    internal async Task<bool> InsertIntoAsync(string text, PasteTarget target)
+    // Brings back the window the workflow palette or the small window was opened from and pastes into it. Its selection
+    // is still active there, so the text replaces it. The clipboard follows Preserve clipboard content, as after dictation.
+    // released runs once the keys that chose the text are up, right before the window comes to the front.
+    internal async Task<bool> InsertIntoAsync(string text, PasteTarget target, Action? released = null)
     {
         if (_disposed || string.IsNullOrEmpty(text) || !await _gate.WaitAsync(0)) return false;
         try
         {
             var outputAtStart = OutputPreferences.Current;
-            if (!target.IsCurrent || !await ActivateAsync(target.Window)) return false;
-            for (var attempt = 0; attempt < 80 && ModifiersHeld(); attempt++) await Task.Delay(25);
-            if (_disposed || !target.IsCurrent) return false;
-            return (await _inserter.InsertAsync(text, target.Window, () => !_disposed && target.IsCurrent,
-                preserveClipboard: () => outputAtStart.RestrictedBy(OutputPreferences.Current).PreserveClipboard)).Inserted;
+            return await ReleasedInsertion.RunAsync(() => FlyoutKeys.Held(key => (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0),
+                () => Task.Delay(25), () => !_disposed && target.IsCurrent,
+                () => { released?.Invoke(); return ActivateAsync(target.Window); },
+                async () => (await _inserter.InsertAsync(text, target.Window, () => !_disposed && target.IsCurrent,
+                    preserveClipboard: () => outputAtStart.RestrictedBy(OutputPreferences.Current).PreserveClipboard)).Inserted);
         }
         finally { _gate.Release(); }
     }
