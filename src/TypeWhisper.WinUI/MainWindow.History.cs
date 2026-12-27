@@ -40,7 +40,7 @@ public sealed partial class MainWindow
         page.StepChanged += () => _settingsWindow?.RefreshSearch();
         page.SettingsSearchRequested += text => _settingsWindow?.SearchSettings(text);
         page.WordLearned += () => _lexicon?.RefreshApiData();
-        WinUICloudSync.HistoryDevicesChanged += () => page.DispatcherQueue.TryEnqueue(page.RefreshDevices);
+        WinUICloudSync.HistoryDevicesChanged += () => page.DispatcherQueue.Enqueue(page.RefreshDevices);
         return page;
     }
 

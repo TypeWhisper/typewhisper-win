@@ -99,7 +99,7 @@ internal sealed class SystemVoiceSettingsControl : UserControl
     private void SessionChanged()
     {
         if (DispatcherQueue.HasThreadAccess) { if (IsLoaded) UpdateButtons(); }
-        else DispatcherQueue.TryEnqueue(() => { if (IsLoaded) UpdateButtons(); });
+        else DispatcherQueue.Enqueue(() => { if (IsLoaded) UpdateButtons(); });
     }
 
     private async Task StopAsync()

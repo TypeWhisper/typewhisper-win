@@ -83,7 +83,7 @@ internal static class LiveRecorderSettings
         void OnPreferencesChanged()
         {
             if (content.DispatcherQueue.HasThreadAccess) RefreshSelection();
-            else content.DispatcherQueue.TryEnqueue(() => { if (content.IsLoaded) RefreshSelection(); });
+            else content.DispatcherQueue.Enqueue(() => { if (content.IsLoaded) RefreshSelection(); });
         }
         device.SelectionChanged += id => { if (!refreshing) { preferences.Save(preferences.Current with { OutputDeviceId = id }); RefreshSelection(); } };
         refreshDevices.Click += (_, _) => RefreshDevices();

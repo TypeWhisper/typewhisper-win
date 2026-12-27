@@ -122,7 +122,7 @@ internal sealed partial class LocalDictationSession
     {
         _targetIndicatorTimer = dispatcher.CreateTimer();
         _targetIndicatorTimer.IsRepeating = false;
-        _targetIndicatorTimer.Tick += (_, _) => { if (!_disposed) Changed?.Invoke(); };
+        _targetIndicatorTimer.OnTick(() => { if (!_disposed) Changed?.Invoke(); });
     }
 
     // Partial delivery reports failure, so the review and the clipboard keep the full text for the parts that did not arrive.

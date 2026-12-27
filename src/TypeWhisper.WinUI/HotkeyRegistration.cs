@@ -134,7 +134,7 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
         {
             // On the hook thread, while the Alt of this click is still the one that is held.
             AltMenuMask.SendIfHeld(pressed);
-            _queue.TryEnqueue(() =>
+            _queue.Enqueue(() =>
             {
                 if (_registered && _mouseChords.Contains(pressed))
                     _dispatch.Invoke(pressed, time, InputEventTiming.Now, ShortcutRecorder.CaptureRegisteredShortcut);

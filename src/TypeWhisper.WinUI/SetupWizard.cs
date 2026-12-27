@@ -165,7 +165,7 @@ public sealed partial class SetupWizard : UserControl
     {
         if (_refreshPending) return;
         _refreshPending = true;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             _refreshPending = false;
             if (!_closing && IsLoaded) Refresh();
@@ -246,7 +246,7 @@ public sealed partial class SetupWizard : UserControl
         _progress.Visibility = _progress.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void FocusMain() => DispatcherQueue.TryEnqueue(() =>
+    private void FocusMain() => DispatcherQueue.Enqueue(() =>
     {
         if (_closing || !IsLoaded) return;
         if (_state.Step == SetupState.Welcome) _start.Focus(FocusState.Programmatic);

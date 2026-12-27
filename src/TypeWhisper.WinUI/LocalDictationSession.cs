@@ -527,7 +527,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
 
     // Resume may recreate the capture without a device-list change, so publish its result explicitly.
     internal void RefreshMicrophoneAfterResume() =>
-        Task.Run(_audio.RefreshAfterDisplayOrPowerChange).ContinueWith(_ => _fileDispatcher.TryEnqueue(OnMicrophonesChanged), TaskScheduler.Default);
+        Task.Run(_audio.RefreshAfterDisplayOrPowerChange).ContinueWith(_ => _fileDispatcher.Enqueue(OnMicrophonesChanged), TaskScheduler.Default);
 
     private void OnMicrophonesChanged()
     {
@@ -608,11 +608,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         _inserter = new(owner);
         _effects = new(_ducking, new MediaPauseService());
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        _recoveryAudio.Changed += () => dispatcher.TryEnqueue(ReportRecoveryStorageError);
+        _recoveryAudio.Changed += () => dispatcher.Enqueue(ReportRecoveryStorageError);
         _fileDispatcher = dispatcher;
         _retentionTimer = dispatcher.CreateTimer();
         _retentionTimer.Interval = TimeSpan.FromMinutes(1);
-        _retentionTimer.Tick += async (_, _) => await ApplyHistoryRetentionAsync();
+        _retentionTimer.OnTick(async () => await ApplyHistoryRetentionAsync());
         CreateTargetIndicatorTimer(dispatcher);
         // Plugins may ask for the shared workflow LLM from their own threads; its store is created here, once.
         _ = WorkflowDefaults;
@@ -623,18 +623,18 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         PremiumView.Access.Changed += Packages.Updates.Reevaluate;
         _silenceTimer = dispatcher.CreateTimer();
         _silenceTimer.Interval = TimeSpan.FromMilliseconds(100);
-        _silenceTimer.Tick += async (_, _) =>
+        _silenceTimer.OnTick(async () =>
         {
             if (_disposed || !_audio.IsRecording) { StopSilenceMonitoring(); return; }
             if (_silence?.ShouldStop(_silenceClock.Elapsed, ModifiersHeld()) == true)
                 await StopAsync();
-        };
+        });
         _audio.SamplesAvailable += (_, args) => _streamAudio.Append(args.Samples);
         _audio.AudioLevelChanged += (_, level) => _silence?.Observe(_silenceClock.Elapsed, level.RmsLevel);
-        _audio.DevicesChanged += (_, _) => dispatcher.TryEnqueue(OnMicrophonesChanged);
-        _audio.DeviceAvailable += (_, _) => dispatcher.TryEnqueue(OnMicrophonesChanged);
-        _audio.DeviceLost += (_, _) => dispatcher.TryEnqueue(OnMicrophonesChanged);
-        _audio.DeviceLost += (_, _) => dispatcher.TryEnqueue(() =>
+        _audio.DevicesChanged += (_, _) => dispatcher.Enqueue(OnMicrophonesChanged);
+        _audio.DeviceAvailable += (_, _) => dispatcher.Enqueue(OnMicrophonesChanged);
+        _audio.DeviceLost += (_, _) => dispatcher.Enqueue(OnMicrophonesChanged);
+        _audio.DeviceLost += (_, _) => dispatcher.Enqueue(() =>
         {
             if (_disposed || _audio.IsRecording) return;
             StopSilenceMonitoring();

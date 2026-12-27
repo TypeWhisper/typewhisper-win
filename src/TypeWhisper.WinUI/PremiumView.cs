@@ -57,7 +57,7 @@ internal sealed partial class PremiumView : UserControl
     }
 
     // SuppressOptionalPrompts and the managed license state are read while rendering; a policy change re-renders.
-    private void RefreshOnPolicy(TypeWhisper.Core.Models.ManagedPolicySnapshot _) => DispatcherQueue.TryEnqueue(Refresh);
+    private void RefreshOnPolicy(TypeWhisper.Core.Models.ManagedPolicySnapshot _) => DispatcherQueue.Enqueue(Refresh);
 
     private void Refresh()
     {

@@ -33,7 +33,7 @@ internal sealed partial class LocalDictationSession
         {
             var timer = owner._fileDispatcher.CreateTimer();
             timer.Interval = interval;
-            timer.Tick += (_, _) => tick();
+            timer.OnTick(() => tick());
             timer.Start();
             return new Ticks(timer);
         }
@@ -42,7 +42,7 @@ internal sealed partial class LocalDictationSession
         {
             var dispatcher = owner._fileDispatcher;
             if (dispatcher.HasThreadAccess) action();
-            else if (!dispatcher.TryEnqueue(() => action())) AppDiagnostics.Write("modules.speech-input.dispatch-unavailable");
+            else if (!dispatcher.Enqueue(() => action())) AppDiagnostics.Write("modules.speech-input.dispatch-unavailable");
         }
 
         private sealed class Ticks(Microsoft.UI.Dispatching.DispatcherQueueTimer timer) : IDisposable

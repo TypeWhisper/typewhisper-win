@@ -104,13 +104,13 @@ internal sealed class NoticeWindow : Window
 
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(50);
-        _timer.Tick += (_, _) =>
+        _timer.OnTick(() =>
         {
             var elapsed = _elapsedBeforePause + _clock.Elapsed;
             var remaining = Math.Clamp(1 - elapsed.TotalMilliseconds / _duration.TotalMilliseconds, 0, 1);
             _countdown.ScaleX = remaining;
             if (remaining == 0) Dismiss();
-        };
+        });
         NativeWindowAppearance.RemoveOverlayFrame(this);
         this.WhenClosed(() => { _closed = true; _timer.Stop(); SystemBackdrop = null; });
     }
@@ -160,7 +160,7 @@ internal sealed class NoticeWindow : Window
         _clock.Restart();
         _timer.Start();
         // The card measures its text only once it is part of the shown window.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Fit);
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Fit);
     }
 
     /// <summary>Starts the time of the visible notice anew. Returns false when it is gone.</summary>

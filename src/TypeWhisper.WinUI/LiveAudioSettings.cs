@@ -16,7 +16,7 @@ internal sealed class LiveAudioSettings(LocalDictationSession session)
         content.Children.Clear();
         var input = new SettingsCard();
         // The HTTP API can change these settings while the page is open; show the saved values again.
-        void Rerender() => input.DispatcherQueue.TryEnqueue(() =>
+        void Rerender() => input.DispatcherQueue.Enqueue(() =>
         {
             if (!input.IsLoaded) return;
             pickers.Clear();
