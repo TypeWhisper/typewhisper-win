@@ -46,6 +46,8 @@ public sealed class SystemAudioCaptureService : IDisposable
     private static readonly TimeSpan BurstWindow = TimeSpan.FromMilliseconds(5);
     // Far longer than any burst of buffered loopback packets, which spans tens of milliseconds.
     internal static readonly TimeSpan IdleWindow = TimeSpan.FromSeconds(2);
+    // Two wake-ups of a capture. One that says nothing until then hears nothing, because nothing plays there.
+    private static readonly TimeSpan FirstPackets = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
     /// Initializes a new instance of the SystemAudioCaptureService class.
@@ -160,16 +162,48 @@ public sealed class SystemAudioCaptureService : IDisposable
         ReleaseReplaced();
         var target = Reachable();
         var replacement = _captureFactory.Create(target);
-        var ended = false;
+        // What the new device delivers while the old one is still the current one, and when that ended on the timeline.
+        List<float> lead = [];
+        TimeSpan leadEnd = default, lastPacketAt = default;
+        bool current = false, ended = false;
+        var heard = new ManualResetEventSlim();
         replacement.RecordingStopped += (_, _) => Volatile.Write(ref ended, true);
-        replacement.DataAvailable += OnDataAvailable;
         replacement.RecordingStopped += OnRecordingStopped;
+        replacement.DataAvailable += (sender, e) =>
+        {
+            var receivedAt = _clock();
+            lock (_lock)
+                if (!current)
+                {
+                    if (lead.Count == 0 || receivedAt - lastPacketAt > BurstWindow) leadEnd = receivedAt;
+                    lastPacketAt = receivedAt;
+                    lead.AddRange(ConvertToTranscriptionSamples(e.Buffer, e.BytesRecorded, replacement.WaveFormat));
+                    heard.Set();
+                    return;
+                }
+            OnDataAvailable(sender, e);
+        };
         try { replacement.StartRecording(); }
         catch { Release(replacement); throw; }
-        _openedFor = target;
-        _capture = replacement;
-        _isRecording = true;
-        _interrupted = false;
+        // The rest of the first wake-up follows within the window of a burst.
+        if (_isRecording && heard.Wait(FirstPackets)) Thread.Sleep(BurstWindow * 2);
+        lock (_lock)
+        {
+            // Only what the old device did not deliver any more.
+            var missing = lead.Count == 0 ? 0 : Math.Min(TimelineSample(leadEnd), _stopSample ?? MaximumSamples) - Length;
+            if (_isRecording && missing > 0 && missing <= lead.Count)
+            {
+                _samples.AddRange(lead.GetRange(lead.Count - missing, missing));
+                _burstBase = _burstStart = _burstEnd = Length;
+                _lastPacketAt = lastPacketAt;
+            }
+            lead = [];
+            current = true;
+            _openedFor = target;
+            _capture = replacement;
+            _isRecording = true;
+            _interrupted = false;
+        }
         // The new device went away again before it was the current one, so nobody else noticed.
         if (Volatile.Read(ref ended)) { _isRecording = false; _interrupted = true; }
         Release(previous);

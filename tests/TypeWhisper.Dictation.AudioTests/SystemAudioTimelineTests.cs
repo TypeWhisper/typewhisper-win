@@ -186,15 +186,15 @@ public sealed class SystemAudioTimelineTests
         clock.Burst(first, seconds: 1.0, packets: 100);
         var second = new FakeCapture { DeviceId = "speakers", DeviceName = "Speakers" };
         factory.Next = second;
-        // The last packet of the old device comes in while the new one opens.
-        second.Starting = () => { Assert.False(first.Disposed); clock.Burst(first, seconds: 2.0, packets: 100); };
+        // The old device delivers its last packets while the new one opens, which is heard a little later.
+        second.Starting = () => { Assert.False(first.Disposed); clock.Burst(first, seconds: 2.0, packets: 100); clock.Burst(second, seconds: 2.04, packets: 10); };
         service.Choose("speakers");
         Assert.True(service.DeviceMoved);
         service.Reconnect();
         Assert.False(service.DeviceMoved);
         Assert.Equal("speakers", factory.Requested);
         Assert.True(first.Disposed);
-        clock.Burst(second, seconds: 3.0, packets: 100);
+        clock.Burst(second, seconds: 3.0, packets: 96);
         var samples = service.StopCapture(TimeSpan.FromSeconds(3.0));
         Assert.Equal(16000 * 3, samples.Length);
         Assert.All(samples, sample => Assert.NotEqual(0f, sample));
