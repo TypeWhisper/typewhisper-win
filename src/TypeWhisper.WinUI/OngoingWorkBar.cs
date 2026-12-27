@@ -261,7 +261,7 @@ internal sealed class OngoingWorkBar : UserControl
             _text.Text = item.Text;
             // Why something failed is read in full, even with a long name and next to two buttons.
             var failed = item.State == OngoingWorkState.Failed;
-            _text.TextWrapping = failed ? TextWrapping.Wrap : TextWrapping.NoWrap; _text.MaxLines = failed ? 2 : 1;
+            _text.TextWrapping = failed ? TextWrapping.Wrap : TextWrapping.NoWrap; _text.MaxLines = failed ? 3 : 1;
             _percent.Text = item.Progress is { } progress ? progress.ToString("P0", System.Globalization.CultureInfo.CurrentCulture) : "";
             _percent.Visibility = _track.Visibility = item.Progress is null ? Visibility.Collapsed : Visibility.Visible;
             _ring.IsActive = running && item.Progress is null;
