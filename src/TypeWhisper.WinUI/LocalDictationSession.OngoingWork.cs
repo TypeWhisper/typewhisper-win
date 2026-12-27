@@ -10,8 +10,8 @@ internal sealed partial class LocalDictationSession
     internal OngoingWork Ongoing { get; } = new();
     /// <summary>Whether a dictation or the recorder records.</summary>
     internal bool IsCapturing => _recorderReserved || _audio.IsRecording;
-    /// <summary>Downloads a model again, given its plugin, its ID and whether it hears the user. Says whether that began.</summary>
-    internal Func<string, string, bool, bool>? DownloadAgain { get; set; }
+    /// <summary>Downloads a model again, given its plugin, its ID, its name and whether it hears the user. Says whether that began.</summary>
+    internal Func<string, string, string, bool, bool>? DownloadAgain { get; set; }
 
     // The downloads say themselves how far they are, whoever started them: the models page, the settings of a plugin, setup or the API.
     private void FollowDownloads()
@@ -73,7 +73,7 @@ internal sealed partial class LocalDictationSession
 
     private (OngoingWorkStart Start, string Name) Download(string pluginId, string modelId, string name, bool speech, Action stop) =>
         (new(OngoingWorkKind.Download, "model:" + pluginId + ":" + modelId, Loc.T("Downloading {0}", name), [speech ? "Models" : SettingsPlaces.TextModels, SettingsPlaces.PluginPage(pluginId), SettingsPlaces.Setup])
-        { Stop = stop, Retry = () => DownloadAgain?.Invoke(pluginId, modelId, speech) == true }, name);
+        { Stop = stop, Retry = () => DownloadAgain?.Invoke(pluginId, modelId, name, speech) == true }, name);
 
     private string SpeechName(Func<DictationProviderOption, bool> of, string id, string name) =>
         DictationProviders.FirstOrDefault(of) is { } provider ? SpeechModels.Name(this, provider, id, name) : name;

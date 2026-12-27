@@ -25,7 +25,7 @@ public sealed partial class MainWindow
     private void InitializeSettingsPages()
     {
         SettingsWindow.InstalledEntries = InstalledSearchEntries;
-        _dictation.DownloadAgain = (plugin, model, speech) => EnsureModels().DownloadAgain(plugin, model, speech);
+        _dictation.DownloadAgain = (plugin, model, name, speech) => EnsureModels().DownloadAgain(plugin, model, name, speech);
         // A dictation that starts on the history shows its text there. The view of a module takes its own.
         _dictation.PageTarget = window => _settingsWindow?.ShowsPage("Home", window) == true && _history?.ShowsModule != true ? _pageDictation : null;
         WorkflowsView.ClearSearchRequested += (_, _) => { SearchWorkflows(""); _settingsWindow?.RefreshSearch(); };

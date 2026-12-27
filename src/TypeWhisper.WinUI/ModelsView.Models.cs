@@ -380,9 +380,15 @@ internal sealed partial class ModelsView
     }
 
     /// <summary>Downloads a model again after that failed, without the page having to be open. Says whether it began.</summary>
-    internal bool DownloadAgain(string pluginId, string modelId, bool speech)
+    internal bool DownloadAgain(string pluginId, string modelId, string name, bool speech)
     {
-        if (!CanStart || (speech ? SpeechEntries() : TextEntries()).FirstOrDefault(entry => entry.PluginId == pluginId && entry.ModelId == modelId && entry.State == ModelState.Available) is not { } again) return false;
+        if (!CanStart) return false;
+        var again = (speech ? SpeechEntries() : TextEntries()).FirstOrDefault(entry => entry.PluginId == pluginId && entry.ModelId == modelId);
+        // A plugin says which text models it could download only after this page asked it. The download can come from its settings.
+        if (again is null && !speech && LocalDictationSession.ModelDownloadRefusal() is null && _session.LlmProviders.FirstOrDefault(item => item.PluginId == pluginId && item.ManagesLocalModels) is { } provider
+            && _session.PluginRuntime.LlmRefusal(provider.SelectionId) is null)
+            again = new("text:" + provider.SelectionId + ":" + modelId, provider.SelectionId, pluginId, modelId, name, provider.Name, new(false, provider.Locality), ModelState.Available);
+        if (again is not { State: ModelState.Available }) return false;
         Download(again);
         return true;
     }
