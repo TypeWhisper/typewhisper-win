@@ -27,6 +27,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     private string? _outputUsed;
     private string? _microphoneInstead;
     private TimeSpan _moveMicrophoneAt, _moveOutputAt;
+    private bool _microphoneMoves;
     // What to tell about a device that could not be opened while the source still has its old one.
     private string? _microphoneRefused, _outputRefused;
     private readonly RecorderSourceCoordinator _sources;
@@ -290,7 +291,6 @@ internal sealed class RecorderCaptureAdapter : IDisposable
             _moveMicrophoneAt = _timeline.Elapsed + MoveAgain;
         }
     }
-    private bool _microphoneMoves;
     // Closing a device can take a moment, and nothing waits for it.
     private static void Release(AudioRecordingService service) => _ = Task.Run(() =>
     {
