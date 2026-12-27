@@ -18,13 +18,9 @@ public sealed class HistoryService : IHistoryAudioService
     private readonly string? _audioDirectory;
     private readonly HistoryAudioStore? _audioStore;
     private string? _legacyAudioError;
-    // Guards the published list and its totals, never a save: rewriting a large History takes long enough for a reader on
-    // the UI thread to notice. Saves are already one at a time through ProfileMutationCoordinator.
     private readonly object _gate = new();
-    // Replaced as a whole and never changed once published, so readers can keep it.
     private List<TranscriptionRecord> _cache = [];
-    // Set once the first list and its audio are settled. Volatile: a save reads the list without the gate.
-    private volatile bool _cacheLoaded;
+    private bool _cacheLoaded;
     private readonly SemaphoreSlim _loadLock = new(1, 1);
 
     private long _version;
@@ -41,7 +37,10 @@ public sealed class HistoryService : IHistoryAudioService
         get
         {
             EnsureCacheLoaded();
-            lock (_gate) return _cache.AsReadOnly();
+            lock (_gate)
+            {
+                return _cache.ToList();
+            }
         }
     }
 
@@ -106,10 +105,9 @@ public sealed class HistoryService : IHistoryAudioService
             {
                 _cache = records;
                 RebuildStats();
+                _cacheLoaded = true;
+                _audioStore?.Reconcile(AudioReferences());
             }
-            // Before the first save may start: its new audio is not referenced yet and would be removed here.
-            _audioStore?.Reconcile(AudioReferences());
-            _cacheLoaded = true;
         }
         finally
         {
@@ -142,15 +140,20 @@ public sealed class HistoryService : IHistoryAudioService
     {
         using var mutation = ProfileMutationCoordinator.Enter();
         EnsureCacheLoaded();
-        if (_cache.Any(existing => string.Equals(existing.Id, record.Id, StringComparison.Ordinal)))
-            return false;
+        lock (_gate)
+        {
+            if (_cache.Any(existing => string.Equals(existing.Id, record.Id, StringComparison.Ordinal)))
+                return false;
 
-        var updated = _cache.ToList();
-        updated.Insert(0, record);
-        if (!SaveToDisk(updated))
-            return false;
+            var updated = _cache.ToList();
+            updated.Insert(0, record);
+            if (!SaveToDisk(updated))
+                return false;
 
-        Publish(updated);
+            _cache = updated;
+            RebuildStats();
+        }
+
         RaiseRecordsChanged();
         return true;
     }
@@ -163,7 +166,7 @@ public sealed class HistoryService : IHistoryAudioService
     {
         using var mutation = ProfileMutationCoordinator.Enter();
         EnsureCacheLoaded();
-        return _audioStore?.Reconcile(AudioReferences()) ?? _legacyAudioError;
+        lock (_gate) return _audioStore?.Reconcile(AudioReferences()) ?? _legacyAudioError;
     }
 
     /// <inheritdoc />
@@ -176,38 +179,7 @@ public sealed class HistoryService : IHistoryAudioService
     public string? ImportSyncedAudio(string sourcePath, string sha256, long byteCount, CancellationToken cancellationToken = default) =>
         _audioStore?.Import(sourcePath, sha256, byteCount, cancellationToken);
 
-    /// <summary>
-    /// Saves the result of a sync pass in one step. Audio only the replaced entries used is removed, received audio stays.
-    /// Returns false and leaves History unchanged when it no longer holds exactly <paramref name="expected"/>, when
-    /// received audio was cleaned up before its entry was saved, or when saving fails. The next pass then merges again.
-    /// </summary>
-    public bool TryApplySync(IReadOnlyList<TranscriptionRecord> expected, IReadOnlyList<TranscriptionRecord> merged)
-    {
-        ArgumentNullException.ThrowIfNull(expected);
-        ArgumentNullException.ThrowIfNull(merged);
-        using var mutation = ProfileMutationCoordinator.Enter();
-        EnsureCacheLoaded();
-        // A dictation can finish on another thread while the pass runs.
-        if (!_cache.SequenceEqual(expected, ReferenceEqualityComparer.Instance)) return false;
-        var replacement = merged.OrderByDescending(record => record.Timestamp).ToList();
-        var before = AudioReferences();
-        var after = AudioReferences(replacement);
-        var received = after.Except(before, StringComparer.OrdinalIgnoreCase).ToArray();
-        // Without new audio, text is saved even while the audio index cannot be read.
-        if (received.Length > 0 && _audioStore?.Holds(received) == false) return false;
-        var dropped = before.Except(after, StringComparer.OrdinalIgnoreCase).ToArray();
-        if (dropped.Length > 0 && _audioStore?.MarkDeletion(dropped) == false) return false;
-        if (!SaveToDisk(replacement)) return false;
-        Publish(replacement);
-        if (_audioStore is not null) _audioStore.Reconcile(AudioReferences());
-        else DeleteAudioFiles(dropped);
-        RaiseRecordsChanged();
-        return true;
-    }
-
-    private string[] AudioReferences() => AudioReferences(_cache);
-
-    private static string[] AudioReferences(IEnumerable<TranscriptionRecord> records) => records.Select(record => record.AudioFileName)
+    private string[] AudioReferences() => _cache.Select(record => record.AudioFileName)
         .Where(name => !string.IsNullOrWhiteSpace(name)).Cast<string>().Distinct(StringComparer.Ordinal).ToArray();
 
     /// <inheritdoc />
@@ -223,40 +195,43 @@ public sealed class HistoryService : IHistoryAudioService
         string? warning = null;
         var saved = false;
         var suppressed = false;
-        cancellationToken.ThrowIfCancellationRequested();
-        if (maySaveHistory?.Invoke() == false) return new(actual, false, null) { Suppressed = true };
-        if (_cache.Any(existing => existing.Id == record.Id)) return new(actual, false, null);
-        try
+        lock (_gate)
         {
-            if (maySaveAudio())
+            cancellationToken.ThrowIfCancellationRequested();
+            if (maySaveHistory?.Invoke() == false) return new(actual, false, null) { Suppressed = true };
+            if (_cache.Any(existing => existing.Id == record.Id)) return new(actual, false, null);
+            try
             {
-                try
+                if (maySaveAudio())
                 {
-                    if (_audioStore is null) warning = Loc.T("Audio storage is unavailable. The text can still be saved.");
-                    else actual = actual with { AudioFileName = _audioStore.Prepare(samples, sampleRate, cancellationToken) };
+                    try
+                    {
+                        if (_audioStore is null) warning = Loc.T("Audio storage is unavailable. The text can still be saved.");
+                        else actual = actual with { AudioFileName = _audioStore.Prepare(samples, sampleRate, cancellationToken) };
+                    }
+                    catch (Exception ex) when (HistoryAudioStore.Recoverable(ex))
+                    { warning = Loc.T("Audio could not be saved. The text can still be saved to History."); }
                 }
-                catch (Exception ex) when (HistoryAudioStore.Recoverable(ex))
-                { warning = Loc.T("Audio could not be saved. The text can still be saved to History."); }
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            // Last synchronous permission boundary before committing the History reference.
-            if (!maySaveAudio()) actual = actual with { AudioFileName = null };
-            cancellationToken.ThrowIfCancellationRequested();
-            if (maySaveHistory?.Invoke() == false)
-            { suppressed = true; actual = actual with { AudioFileName = null }; warning = null; }
-            else
-            {
                 cancellationToken.ThrowIfCancellationRequested();
-                var updated = _cache.ToList();
-                updated.Insert(0, actual);
-                saved = SaveToDisk(updated);
-                if (saved) Publish(updated);
+                // Last synchronous permission boundary before committing the History reference.
+                if (!maySaveAudio()) actual = actual with { AudioFileName = null };
+                cancellationToken.ThrowIfCancellationRequested();
+                if (maySaveHistory?.Invoke() == false)
+                { suppressed = true; actual = actual with { AudioFileName = null }; warning = null; }
+                else
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var updated = _cache.ToList();
+                    updated.Insert(0, actual);
+                    saved = SaveToDisk(updated);
+                    if (saved) { _cache = updated; RebuildStats(); }
+                }
             }
-        }
-        finally
-        {
-            var cleanup = _audioStore?.Reconcile(AudioReferences());
-            if (cleanup is not null) warning = warning is null ? cleanup : warning + " " + cleanup;
+            finally
+            {
+                var cleanup = _audioStore?.Reconcile(AudioReferences());
+                if (cleanup is not null) warning = warning is null ? cleanup : warning + " " + cleanup;
+            }
         }
         if (saved) RaiseRecordsChanged();
         else actual = actual with { AudioFileName = null };
@@ -270,17 +245,25 @@ public sealed class HistoryService : IHistoryAudioService
     {
         using var mutation = ProfileMutationCoordinator.Enter();
         EnsureCacheLoaded();
-        var idx = _cache.FindIndex(r => r.Id == id);
-        if (idx < 0)
-            return;
+        var changed = false;
+        lock (_gate)
+        {
+            var idx = _cache.FindIndex(r => r.Id == id);
+            if (idx < 0)
+                return;
 
-        var updated = _cache.ToList();
-        updated[idx] = updated[idx] with { FinalText = finalText };
-        if (!SaveToDisk(updated))
-            return;
+            var updated = _cache.ToList();
+            updated[idx] = updated[idx] with { FinalText = finalText };
+            if (!SaveToDisk(updated))
+                return;
 
-        Publish(updated);
-        RaiseRecordsChanged();
+            _cache = updated;
+            RebuildStats();
+            changed = true;
+        }
+
+        if (changed)
+            RaiseRecordsChanged();
     }
 
     /// <inheritdoc />
@@ -292,30 +275,34 @@ public sealed class HistoryService : IHistoryAudioService
         if (records.Count == 0) return true;
         using var mutation = ProfileMutationCoordinator.Enter();
         EnsureCacheLoaded();
-        var updated = _cache.ToList();
-        var previousAudio = new List<string>();
-        foreach (var record in records)
+        lock (_gate)
         {
-            var index = updated.FindIndex(existing =>
-                string.Equals(existing.Id, record.Id, StringComparison.Ordinal));
-            if (index < 0)
+            var updated = _cache.ToList();
+            var previousAudio = new List<string>();
+            foreach (var record in records)
+            {
+                var index = updated.FindIndex(existing =>
+                    string.Equals(existing.Id, record.Id, StringComparison.Ordinal));
+                if (index < 0)
+                    return false;
+                if (!string.IsNullOrWhiteSpace(updated[index].AudioFileName)) previousAudio.Add(updated[index].AudioFileName!);
+                updated[index] = record;
+            }
+
+            var removedAudio = previousAudio.Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(audio => !updated.Any(item => string.Equals(item.AudioFileName, audio, StringComparison.OrdinalIgnoreCase)))
+                .ToArray();
+            if (removedAudio.Length > 0 && _audioStore?.MarkDeletion(removedAudio) == false) return false;
+            if (!SaveToDisk(updated))
                 return false;
-            if (!string.IsNullOrWhiteSpace(updated[index].AudioFileName)) previousAudio.Add(updated[index].AudioFileName!);
-            updated[index] = record;
-        }
 
-        var removedAudio = previousAudio.Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(audio => !updated.Any(item => string.Equals(item.AudioFileName, audio, StringComparison.OrdinalIgnoreCase)))
-            .ToArray();
-        if (removedAudio.Length > 0 && _audioStore?.MarkDeletion(removedAudio) == false) return false;
-        if (!SaveToDisk(updated))
-            return false;
-
-        Publish(updated);
-        if (removedAudio.Length > 0)
-        {
-            if (_audioStore is not null) _audioStore.Reconcile(AudioReferences());
-            else foreach (var audio in removedAudio) DeleteAudioFile(audio);
+            _cache = updated;
+            RebuildStats();
+            if (removedAudio.Length > 0)
+            {
+                if (_audioStore is not null) _audioStore.Reconcile(AudioReferences());
+                else foreach (var audio in removedAudio) DeleteAudioFile(audio);
+            }
         }
 
         RaiseRecordsChanged();
@@ -342,16 +329,20 @@ public sealed class HistoryService : IHistoryAudioService
     {
         using var mutation = ProfileMutationCoordinator.Enter();
         EnsureCacheLoaded();
-        var removed = _cache.Where(remove).ToArray();
-        if (removed.Length == 0) return true;
-        var remaining = _cache.Where(record => !remove(record)).ToList();
-        var references = remaining.Select(record => record.AudioFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var audioFiles = removed.Select(record => record.AudioFileName).Where(name => !string.IsNullOrWhiteSpace(name) && !references.Contains(name)).ToArray();
-        if (audioFiles.Length > 0 && _audioStore?.MarkDeletion(audioFiles) == false) return false;
-        if (!SaveToDisk(remaining)) return false;
-        Publish(remaining);
-        if (_audioStore is not null) _audioStore.Reconcile(AudioReferences());
-        else DeleteAudioFiles(audioFiles);
+        lock (_gate)
+        {
+            var removed = _cache.Where(remove).ToArray();
+            if (removed.Length == 0) return true;
+            var remaining = _cache.Where(record => !remove(record)).ToList();
+            var references = remaining.Select(record => record.AudioFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var audioFiles = removed.Select(record => record.AudioFileName).Where(name => !string.IsNullOrWhiteSpace(name) && !references.Contains(name)).ToArray();
+            if (audioFiles.Length > 0 && _audioStore?.MarkDeletion(audioFiles) == false) return false;
+            if (!SaveToDisk(remaining)) return false;
+            _cache = remaining;
+            RebuildStats();
+            if (_audioStore is not null) _audioStore.Reconcile(AudioReferences());
+            else DeleteAudioFiles(audioFiles);
+        }
         RaiseRecordsChanged();
         return true;
     }
@@ -362,15 +353,16 @@ public sealed class HistoryService : IHistoryAudioService
     public IReadOnlyList<TranscriptionRecord> Search(string query)
     {
         EnsureCacheLoaded();
-        List<TranscriptionRecord> records;
-        lock (_gate) records = _cache;
-        if (string.IsNullOrWhiteSpace(query)) return records.AsReadOnly();
+        lock (_gate)
+        {
+            if (string.IsNullOrWhiteSpace(query)) return _cache.ToList();
 
-        return records.Where(r =>
-            r.DisplayText.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            r.RawText.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            (r.AppName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-        ).ToList();
+            return _cache.Where(r =>
+                r.DisplayText.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                r.RawText.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                (r.AppName?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+            ).ToList();
+        }
     }
 
     /// <summary>
@@ -490,13 +482,18 @@ public sealed class HistoryService : IHistoryAudioService
     {
         using var mutation = ProfileMutationCoordinator.Enter();
         EnsureCacheLoaded();
-        var replacement = records
-            .OrderByDescending(record => record.Timestamp)
-            .ToList();
-        if (!SaveToDisk(replacement))
-            return false;
+        lock (_gate)
+        {
+            var replacement = records
+                .OrderByDescending(record => record.Timestamp)
+                .ToList();
+            if (!SaveToDisk(replacement))
+                return false;
 
-        Publish(replacement);
+            _cache = replacement;
+            RebuildStats();
+        }
+
         RaiseRecordsChanged();
         return true;
     }
@@ -514,10 +511,9 @@ public sealed class HistoryService : IHistoryAudioService
             {
                 _cache = records;
                 RebuildStats();
+                _cacheLoaded = true;
+                _audioStore?.Reconcile(AudioReferences());
             }
-            // Before the first save may start: its new audio is not referenced yet and would be removed here.
-            _audioStore?.Reconcile(AudioReferences());
-            _cacheLoaded = true;
         }
         finally
         {
@@ -548,16 +544,6 @@ public sealed class HistoryService : IHistoryAudioService
         try { json = JsonSerializer.SerializeToUtf8Bytes(records, SaveOptions); }
         catch { return false; }
         return AtomicFileWriter.TryWriteAllBytes(_filePath, json);
-    }
-
-    // Only called within a profile mutation, after the save.
-    private void Publish(List<TranscriptionRecord> records)
-    {
-        lock (_gate)
-        {
-            _cache = records;
-            RebuildStats();
-        }
     }
 
     private void RebuildStats()
