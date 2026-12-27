@@ -35,7 +35,8 @@ public sealed class PluginRequestRetryTests
             .ReturnsAsync(response);
         var stages = new List<string>();
         var errors = new List<Exception?>();
-        PluginHostDiagnostics.Sink = (stage, error) => { stages.Add(stage); errors.Add(error); };
+        // Tests that run at the same time report here as well.
+        PluginHostDiagnostics.Sink = (stage, error) => { if (stage.Contains("com.example.cloud")) { stages.Add(stage); errors.Add(error); } };
         try
         {
             var actual = await LanguageHintTranscription.DecodeAsync(engine.Object, new float[1], () => wav, "en", [], false, default,

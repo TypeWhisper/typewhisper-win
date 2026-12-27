@@ -15,7 +15,7 @@ public sealed class FlyoutSettingsTests : IDisposable
 
     [Theory]
     [InlineData("Start", "DictationModel", (int)FlyoutSettingKind.Model)]
-    [InlineData("Models", "DefaultTextModel", (int)FlyoutSettingKind.TextModel)]
+    [InlineData("Text models", "DefaultTextModel", (int)FlyoutSettingKind.TextModel)]
     [InlineData("Appearance", SettingsPlaces.DisplayStyle, (int)FlyoutSettingKind.DictationView)]
     [InlineData("Start", "AutostartEnabled", (int)FlyoutSettingKind.Autostart)]
     [InlineData("Shortcuts", "MainDictationHotkeys", (int)FlyoutSettingKind.Shortcut)]
@@ -37,7 +37,7 @@ public sealed class FlyoutSettingsTests : IDisposable
     [InlineData("SettingsCatalog.Fields.cs", "Toggle(SettingsPlaces.Start, \"AutostartEnabled\"")]
     [InlineData("SettingsCatalog.Fields.cs", "Text(\"Shortcuts\", \"MainDictationHotkeys\"")]
     [InlineData("SettingsCatalog.Fields.cs", "new(\"Appearance\", SettingsPlaces.DisplayStyle")]
-    [InlineData("SettingsCatalog.Fields.cs", "new(\"Models\", \"DefaultTextModel\"")]
+    [InlineData("SettingsCatalog.Fields.cs", "new(SettingsPlaces.TextModels, \"DefaultTextModel\"")]
     public void TheSearchStillKnowsTheseSettings(string file, string entry) => Assert.Contains(entry, Source(file), StringComparison.Ordinal);
 
     // Enter opens the first hit, so it has to be the one that people mean and can change right there.
@@ -45,8 +45,8 @@ public sealed class FlyoutSettingsTests : IDisposable
     [InlineData("en", "Display", "Display while dictating|Set up the display")]
     [InlineData("de", "Anzeige", "Anzeige beim Diktieren|Anzeige einrichten")]
     [InlineData("de", "Display", "Anzeige beim Diktieren")]
-    [InlineData("en", "Model", "Dictation model|Unload idle models|All models")]
-    [InlineData("de", "Modell", "Diktatmodell|Inaktive Modelle entladen|Alle Modelle")]
+    [InlineData("en", "Model", "Dictation model|Models|Unload idle models")]
+    [InlineData("de", "Modell", "Diktatmodell|Modelle|Inaktive Modelle entladen")]
     [InlineData("en", "Shortcut", "Main dictation|Cancel processing|Push to talk|Toggle recording|Hold to record|All shortcuts")]
     [InlineData("de", "Kürzel", "Hauptdiktat|Verarbeitung abbrechen|Push-to-Talk|Aufnahme umschalten|Zum Aufnehmen halten|Alle Tastenkürzel")]
     [InlineData("de", "Shortcut", "Hauptdiktat|Verarbeitung abbrechen|Push-to-Talk|Aufnahme umschalten|Zum Aufnehmen halten|Alle Tastenkürzel")]
