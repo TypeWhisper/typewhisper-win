@@ -58,8 +58,12 @@ public sealed partial class RecorderView : UserControl
         _folders = new(WinUIProfile.DataPath("recordings"), _recorderPreferences);
         _capture = session.CreateRecorderCapture();
         var unpublished = FindUnpublishedRecordings();
-        _recorder = new(session.ReserveRecording, () => new RecorderSpool(SpoolDirectory),
-            (spool, microphone, system) => _capture.StartAsync(spool, microphone, system, _preferencesAtStart.OutputDeviceId), _capture.StopAsync, SaveRecordingAsync);
+        _recorder = new(() => session.BeginRecording(_preferencesAtStart.SystemAudioEnabled), () => new RecorderSpool(SpoolDirectory),
+            async (spool, microphone, system) =>
+            {
+                await session.SilenceSpeechAsync();
+                await _capture.StartAsync(spool, microphone, system, _preferencesAtStart.OutputDeviceId);
+            }, _capture.StopAsync, SaveRecordingAsync);
         _recorder.Changed += Refresh;
         ConnectTexts(session);
         ConnectFiles();

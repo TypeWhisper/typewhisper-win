@@ -208,7 +208,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private bool CanStartSessionOperation => SessionOperationRefusal() is null;
     internal bool CanChangeProvider => CanStartSessionOperation && !PluginRuntime.IsBusy;
     internal bool CanStartPluginSettingsAction => CanChangeProvider && _gate.CurrentCount > 0;
-    internal bool HasActiveUserWork => _fileBusy || _transcribingRecording || _recorderReserved || _workflowReserved || IsRecording || _phase == DictationPhase.Processing;
+    internal bool HasActiveUserWork => _fileBusy || _transcribingRecording || RecorderRuns || _recorderReserved || _workflowReserved || IsRecording || _phase == DictationPhase.Processing;
     internal event Action? DictationRequested;
     internal event Action? RecordingStarting;
     /// <summary>Raised with what to do when the user asks for a dictation and no other app is in front to get the text.</summary>

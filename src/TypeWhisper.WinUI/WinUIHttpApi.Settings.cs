@@ -31,7 +31,7 @@ internal sealed partial class WinUIHttpApi
         if (request.Method != "POST") return Error(405, "Use POST.");
         if (request.Body.Length == 0) return Error(400, "Request body must contain a TypeWhisper settings backup.");
         if (ImportSettings is null) return Error(503, "Settings restoration is unavailable.");
-        if (!session.CanChangeProvider) return Error(409, "Finish active recording and processing before importing settings.");
+        if (!session.CanRestart) return Error(409, "Finish active recording and processing before importing settings.");
         if (_importReserved) return Error(409, "Another settings import is already in progress.");
         _importReserved = true;
         var handedOff = false;
@@ -43,7 +43,7 @@ internal sealed partial class WinUIHttpApi
         { return Error(400, "Request body is not a valid supported TypeWhisper settings backup."); }
         ct.ThrowIfCancellationRequested();
         if (_closed || _importPending) return Error(503, "The app is shutting down.");
-        if (!session.CanChangeProvider) return Error(409, "The app became busy. Retry after processing finishes.");
+        if (!session.CanRestart) return Error(409, "The app became busy. Retry after processing finishes.");
         if (preview.ChangedFileCount == 0) return LocalApiResponse.Json(200, new { status = "unchanged", restart_required = false });
         // Restore drains all live writers and reopens the profile. Schedule only after the HTTP response.
         handedOff = true;

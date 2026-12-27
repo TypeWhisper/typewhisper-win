@@ -1,4 +1,5 @@
 using Microsoft.UI.Dispatching;
+using TypeWhisper.Core.Models;
 using TypeWhisper.Presentation;
 using TypeWhisper.WinUI.Platform;
 
@@ -12,7 +13,10 @@ namespace TypeWhisper.WinUI;
 internal sealed class RecorderCaptureAdapter : IDisposable
 {
     private static readonly TimeSpan DrainInterval = TimeSpan.FromSeconds(1);
-    private readonly AudioRecordingService _microphone;
+    // Its own capture of the microphone, so a dictation can begin and end beside a recording without touching it. Windows
+    // gives both the same sound. It is opened with the recording and released after it.
+    private readonly AudioRecordingService _microphone = new() { ReleaseCaptureBetweenRecordings = () => true };
+    private readonly Func<IReadOnlyList<MicrophonePriorityItem>> _microphones;
     private readonly DispatcherQueue _dispatcher;
     private readonly SystemAudioCaptureService _system = new();
     private readonly RecorderSourceCoordinator _sources;
@@ -54,9 +58,11 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     private volatile string? _moved;
     private volatile RecorderSourceStatus _microphoneStatus = new(null, false, false, 0), _systemStatus = new(null, false, false, 0);
     internal void BeginSession() { _warning = null; _writeWarning = null; _missing = null; _moved = null; }
-    internal RecorderCaptureAdapter(AudioRecordingService microphone, DispatcherQueue dispatcher)
+    /// <param name="microphones">The microphones to use, the first one that is connected.</param>
+    /// <param name="dispatcher">Where the levels are kept.</param>
+    internal RecorderCaptureAdapter(Func<IReadOnlyList<MicrophonePriorityItem>> microphones, DispatcherQueue dispatcher)
     {
-        _microphone = microphone; _dispatcher = dispatcher;
+        _microphones = microphones; _dispatcher = dispatcher;
         _sources = new(() =>
         {
             StartMicrophone();
@@ -70,12 +76,12 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         {
             try
             {
-                _pendingMicrophone ??= await microphone.StopRecordingAsync() ?? [];
-                microphone.RetryFailedCaptureCleanup();
+                _pendingMicrophone ??= await _microphone.StopRecordingAsync() ?? [];
+                _microphone.RetryFailedCaptureCleanup();
                 var samples = _pendingMicrophone; _pendingMicrophone = null;
                 return samples;
             }
-            catch (Exception ex) when (ex is not OutOfMemoryException && (microphone.IsRecording || microphone.HasUnreleasedCapture))
+            catch (Exception ex) when (ex is not OutOfMemoryException && (_microphone.IsRecording || _microphone.HasUnreleasedCapture))
             { throw new RecorderCleanupException(Loc.T("Microphone cleanup failed. Retry stopping before starting another recording."), ex); }
         }, () =>
         {
@@ -86,7 +92,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     }
     private void StartMicrophone()
     {
-        _microphone.WhisperModeEnabled = false;
+        _microphone.SetMicrophonePriorityList(_microphones());
         // The spool normalizes the whole microphone track when it is published.
         _microphone.StartRecording(enableRecovery: false, normalize: false);
         if (!_microphone.IsRecording) throw new InvalidOperationException(Loc.T("The microphone could not start. Check microphone access and your input device."));
@@ -269,6 +275,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         _drainStop?.Cancel();
         Unsubscribe();
         _system.Dispose();
+        _microphone.Dispose();
     }
 }
 

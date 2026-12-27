@@ -9,7 +9,8 @@ internal sealed partial class LocalDictationSession
         return systemAudio.GetAvailableOutputDevices();
     }
     private bool _recorderReserved;
-    internal RecorderCaptureAdapter CreateRecorderCapture() => new(_audio, _fileDispatcher);
+    internal RecorderCaptureAdapter CreateRecorderCapture() => new(() => _microphones, _fileDispatcher);
+    // For short recordings with the dictation's microphone and model: a word to train, or what a module asks for.
     internal IDisposable ReserveRecorder()
     {
         if (SpokenFeedback.IsBusy)
@@ -21,31 +22,40 @@ internal sealed partial class LocalDictationSession
         catch { _recorderReserved = false; _gate.Release(); throw; }
     }
     /// <summary>
-    /// Reserves the microphone for a recording. A recording that is being transcribed does not hold it up: its current part
-    /// ends by itself, and the next one waits until this recording is over.
+    /// Whether a recording runs or is paused. It has a microphone of its own and needs no model, so it goes on beside
+    /// dictations, workflows, files and another model. Only what ends the app has to wait for it.
     /// </summary>
-    internal IDisposable ReserveRecording()
+    internal bool RecorderRuns { get; private set; }
+    /// <summary>Whether the app can close to start again: nothing records, is processed or changes a plugin.</summary>
+    internal bool CanRestart => CanChangeProvider && !RecorderRuns;
+    /// <param name="computerSound">Whether the recording takes the sound of this PC.</param>
+    internal IDisposable BeginRecording(bool computerSound)
     {
-        if (!_transcribingRecording) return ReserveRecorder();
-        if (SpokenFeedback.IsBusy)
-            throw new InvalidOperationException(Loc.T("Stop spoken feedback under Memory and reading aloud before starting the recorder."));
-        if (SessionOperationRefusal(besideRecordingText: true) is not null || Models.Busy)
-            throw new InvalidOperationException(Loc.T("Finish dictation, file transcription or model setup before starting the recorder."));
-        _recorderReserved = true;
-        var gate = _gate.WaitAsync();
-        try { StopHistoryPlayback?.Invoke(); Changed?.Invoke(); return new RecordingReservation(this, gate); }
-        catch { _recorderReserved = false; ReleaseAfter(gate); throw; }
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        // What TypeWhisper plays itself does not belong in the recording.
+        StopHistoryPlayback?.Invoke();
+        RecorderRuns = true;
+        _effects.Suspended = computerSound;
+        Changed?.Invoke();
+        return new RunningRecording(this);
     }
-    private void ReleaseAfter(Task gate) => _ = gate.ContinueWith(_ => _gate.Release(), TaskScheduler.Default);
-    private sealed class RecordingReservation(LocalDictationSession session, Task gate) : IDisposable
+    /// <summary>
+    /// Stops what is being read aloud and waits until it is silent, or a recording would begin with its end. A voice that
+    /// does not come to an end holds the recording up only briefly.
+    /// </summary>
+    internal async Task SilenceSpeechAsync()
     {
-        private bool _released;
+        var silent = SpokenFeedback.CancelAndDrainAsync();
+        if (await Task.WhenAny(silent, Task.Delay(TimeSpan.FromSeconds(2))) != silent) AppDiagnostics.Write("recorder.speech.still-playing");
+        else if (silent.Exception is { } error) AppDiagnostics.WriteFailure("recorder.speech.stop-failed", error);
+    }
+    private sealed class RunningRecording(LocalDictationSession session) : IDisposable
+    {
         public void Dispose()
         {
-            if (_released) return;
-            _released = true;
-            session._recorderReserved = false;
-            session.ReleaseAfter(gate);
+            if (!session.RecorderRuns) return;
+            session.RecorderRuns = false;
+            session._effects.Suspended = false;
             session.Changed?.Invoke();
         }
     }
