@@ -8,23 +8,10 @@ internal static class ViewSubscriptions
 {
     internal static void Attach(FrameworkElement view, Action subscribe, Action unsubscribe)
     {
-        var attached = false;
-        void Load()
-        {
-            if (attached) return;
-            attached = true;
-            try { subscribe(); }
-            catch { attached = false; unsubscribe(); throw; }
-        }
-        void Unload()
-        {
-            if (!attached) return;
-            attached = false;
-            unsubscribe();
-        }
-        view.Loaded += (_, _) => Load();
-        view.Unloaded += (_, _) => Unload();
-        if (view.IsLoaded) Load();
+        var attachment = new TypeWhisper.Presentation.ViewAttachment(() => view.IsLoaded, subscribe, unsubscribe);
+        view.Loaded += (_, _) => attachment.OnLoaded();
+        view.Unloaded += (_, _) => attachment.OnUnloaded();
+        if (view.IsLoaded) attachment.OnLoaded();
     }
 
     // Whether the view is in the visual tree and neither it nor an ancestor is collapsed. Settings keeps its

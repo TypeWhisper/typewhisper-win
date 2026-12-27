@@ -3,7 +3,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>1.0.2</Version>
+    <Version>1.0.3</Version>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <ItemGroup>
@@ -13,6 +13,7 @@
     <Compile Include="../shared/TranscribeCppAssets.cs" Link="Shared/TranscribeCppAssets.cs" />
     <Compile Include="../shared/ResumableModelDownloader.cs" Link="Shared/ResumableModelDownloader.cs" />
     <Compile Include="../shared/PluginLocalization.cs" Link="Shared/PluginLocalization.cs" />
+    <Compile Include="../shared/StalledDownloadHandler.cs" Link="Shared/StalledDownloadHandler.cs" />
     <Using Include="TypeWhisper.Plugin.Shared" />
     <InternalsVisibleTo Include="TypeWhisper.Plugin.VoxtralLocal.Tests" />
     <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />

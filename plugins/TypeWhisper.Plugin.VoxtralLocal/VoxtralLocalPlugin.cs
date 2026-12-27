@@ -32,7 +32,7 @@ public sealed partial class VoxtralLocalPlugin : IPcmTranscriptionEnginePlugin, 
     private bool _disposed;
 
     /// <summary>Creates the Voxtral provider.</summary>
-    public VoxtralLocalPlugin() : this(new HttpClient { Timeout = TimeSpan.FromHours(2) }) { }
+    public VoxtralLocalPlugin() : this(new HttpClient(new StalledDownloadHandler()) { Timeout = TimeSpan.FromHours(2) }) { }
 
     // Tests download through a fake handler with a small model and runtime whose hashes they control, and replace
     // the native recognizer: the factory receives the model path, the runtime directory and the processing device.
@@ -61,7 +61,7 @@ public sealed partial class VoxtralLocalPlugin : IPcmTranscriptionEnginePlugin, 
     /// <inheritdoc />
     public string PluginName => "Voxtral (Local)";
     /// <inheritdoc />
-    public string PluginVersion => "1.0.2";
+    public string PluginVersion => "1.0.3";
     /// <inheritdoc />
     public string ProviderId => "voxtral-local";
     /// <inheritdoc />

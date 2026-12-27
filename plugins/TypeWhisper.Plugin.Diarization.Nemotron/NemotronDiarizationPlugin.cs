@@ -27,7 +27,7 @@ public sealed partial class NemotronDiarizationPlugin : IAudioDiarizationProvide
     private Timer? _idle;
 
     /// <summary>Creates the plugin with its own HTTP client for model downloads.</summary>
-    public NemotronDiarizationPlugin() : this(new HttpClient { Timeout = TimeSpan.FromHours(2) }, ownsHttp: true) { }
+    public NemotronDiarizationPlugin() : this(new HttpClient(new StalledDownloadHandler()) { Timeout = TimeSpan.FromHours(2) }, ownsHttp: true) { }
 
     internal NemotronDiarizationPlugin(HttpClient http, bool ownsHttp = false, Func<IReadOnlyList<DirectMlAdapter>>? adapters = null,
         Func<NemotronModelAssets, NemotronProfile, DirectMlAdapter?, INemotronStep>? openStep = null,
@@ -46,7 +46,7 @@ public sealed partial class NemotronDiarizationPlugin : IAudioDiarizationProvide
     /// <inheritdoc />
     public string PluginName => "NVIDIA Nemotron Diarization";
     /// <inheritdoc />
-    public string PluginVersion => "1.0.1";
+    public string PluginVersion => "1.0.2";
     /// <inheritdoc />
     public string DiarizationProviderId => Id;
     /// <inheritdoc />

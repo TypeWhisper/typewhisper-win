@@ -85,6 +85,9 @@ internal sealed class TrayMenuWindow : Window
                 action.Click += (_, _) => Hide();
             }
         }
+        // Loading the content sets the focus, which would take the foreground from the app the user works in although
+        // the window is hidden. A disabled window cannot get it.
+        NativeMethods.EnableWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), false);
         Content = _presenter;
         ExtendsContentIntoTitleBar = true;
         AppWindow.IsShownInSwitchers = false;
@@ -126,6 +129,7 @@ internal sealed class TrayMenuWindow : Window
     {
         NativeMethods.GetCursorPos(out _anchor);
         _opening = true;
+        NativeMethods.EnableWindow(WinRT.Interop.WindowNative.GetWindowHandle(this), true);
         // Initial activation loads XAML off-screen, without a visible empty surface.
         if (!_presenter.IsLoaded)
         {

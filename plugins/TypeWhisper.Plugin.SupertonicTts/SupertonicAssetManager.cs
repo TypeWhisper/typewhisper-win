@@ -25,7 +25,7 @@ internal sealed class SupertonicAssetManager : ISupertonicAssetManager, IDisposa
     /// Performs supertonic asset manager.
     /// </summary>
     public SupertonicAssetManager(string assetRoot)
-        : this(assetRoot, new HttpClient { Timeout = TimeSpan.FromHours(1) }, DefaultFiles, LicenseDownloadUrl, ownsHttpClient: true)
+        : this(assetRoot, new HttpClient(new StalledDownloadHandler()) { Timeout = TimeSpan.FromHours(1) }, DefaultFiles, LicenseDownloadUrl, ownsHttpClient: true)
     {
     }
 

@@ -84,14 +84,13 @@ internal sealed class LivePortableModelSettings : UserControl
         Content = content;
         AutomationProperties.SetLiveSetting(_status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         _refresh.Click += (_, _) => RequestRefresh();
-        Loaded += (_, _) =>
+        // The plugin page moves this view whenever it renders again, for example after a download.
+        ViewSubscriptions.Attach(this, () =>
         {
             _lifetime = new();
             session.Changed += Changed;
             session.RegistryModelDownload.Changed += Changed;
-            RequestRefresh();
-        };
-        Unloaded += (_, _) =>
+        }, () =>
         {
             foreach (var row in _items.Values) foreach (var credential in row.Credentials.Values) credential.Input.Password = "";
             session.Changed -= Changed;
@@ -100,7 +99,8 @@ internal sealed class LivePortableModelSettings : UserControl
             catch (AggregateException) { /* The canceled view cannot admit another read or command. */ }
             _lifetime?.Dispose();
             _lifetime = null;
-        };
+        });
+        Loaded += (_, _) => RequestRefresh();
     }
 
     // Provider state reads acquire a lease and notify Session. Never call them from Changed.

@@ -13,6 +13,10 @@ internal static partial class NativeMethods
     public static partial bool SetForegroundWindow(IntPtr window);
 
     [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool EnableWindow(IntPtr window, [MarshalAs(UnmanagedType.Bool)] bool enable);
+
+    [LibraryImport("user32.dll")]
     public static partial uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
     [LibraryImport("user32.dll")]

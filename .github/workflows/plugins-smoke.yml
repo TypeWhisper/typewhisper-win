@@ -238,7 +238,14 @@ jobs:
       # Runners have the Visual C++ runtime installed, so a package without it only fails on users' PCs.
       - name: Check that the package brings the Visual C++ runtime it needs
         shell: pwsh
-        run: python eng/native_runtime.py (Join-Path (Split-Path "${{ matrix.plugin.path }}" -Parent) 'bin/Release/portable-host/Plugins')
+        run: |
+          $directory = Split-Path "${{ matrix.plugin.path }}" -Parent
+          # ParakeetCtc has no package of its own. The Parakeet package takes over its build output.
+          $packaged = Test-Path (Join-Path $directory 'portable.proj')
+          $arguments = @(Join-Path $directory ($packaged ? 'bin/Release/portable-host/Plugins' : 'bin/Release'))
+          # A project that adds the runtime ships native files.
+          if (Select-String -LiteralPath "${{ matrix.plugin.path }}" -SimpleMatch 'Copy-MsvcRuntime.ps1' -Quiet) { $arguments += '--native' }
+          python eng/native_runtime.py @arguments
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

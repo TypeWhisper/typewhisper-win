@@ -236,7 +236,7 @@ public sealed class NemotronDiarizationPluginTests : IDisposable
         var project = Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", ".."));
         var manifest = PortablePluginPackage.ReadManifest(project);
         var source = Path.Join(project, "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", manifest.Id);
-        Assert.Equal(("1.0.1", "1.3.0", "local"), (manifest.Version, manifest.MinHostVersion, manifest.Locality));
+        Assert.Equal(("1.0.2", "1.3.0", "local"), (manifest.Version, manifest.MinHostVersion, manifest.Locality));
         Assert.Equal(["diarization"], manifest.Categories);
         foreach (var license in new[] { "ONNXRuntime-LICENSE.txt", "DirectML-LICENSE.txt", "OpenMDW-1.1.txt" })
             Assert.True(File.Exists(Path.Join(source, "Licenses", license)), license);

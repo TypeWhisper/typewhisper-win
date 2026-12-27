@@ -48,17 +48,16 @@ internal sealed class LiveDiarizationModelSettings : UserControl
         _download.Click += async (_, _) => await RunAsync(download: true);
         _remove.Click += async (_, _) => await RunAsync(download: false);
         _cancel.Click += (_, _) => { _operation?.Cancel(); _cancel.IsEnabled = false; };
-        Loaded += (_, _) =>
+        ViewSubscriptions.Attach(this, () =>
         {
             _lifetime = new();
             session.Changed += Update;
-            Update();
-        };
-        Unloaded += (_, _) =>
+        }, () =>
         {
             session.Changed -= Update;
             _lifetime?.Cancel(); _lifetime?.Dispose(); _lifetime = null;
-        };
+        });
+        Loaded += (_, _) => Update();
     }
 
     // Reads the published snapshot only; it never runs the plugin.
@@ -120,7 +119,8 @@ internal sealed class LiveDiarizationModelSettings : UserControl
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppDiagnostics.WriteFailure(AppDiagnostics.PluginStage("plugin.diarization.models-failed", _pluginId), ex);
-            if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = Loc.T("The model operation failed. Check the connection and available disk space, then retry.");
+            if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = (download ? ModelDownloadFailure.DescribeStall(ex) : null)
+                ?? Loc.T("The model operation failed. Check the connection and available disk space, then retry.");
         }
         finally
         {

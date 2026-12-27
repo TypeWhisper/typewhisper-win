@@ -36,21 +36,23 @@ internal sealed class LiveLocalLlmModelSettings : UserControl
                 await _session.LocalLlmDownload.CancelAndDrainAsync();
         };
         _cancelLoad.Click += (_, _) => { _cancelLoad.IsEnabled = false; _status.Text = Loc.T("Stopping…"); _session.CancelLocalLlmLoad(); };
-        Loaded += async (_, _) =>
+        ViewSubscriptions.Attach(this, () =>
         {
             _lifetime = new();
             _session.LocalLlmDownload.Changed += DownloadChanged;
             _session.LocalLlmLoadChanged += LoadChanged;
             _session.PluginRuntime.Changed += ModelStateChanged;
-            if (AutomaticLoadStatus() is { } status) _status.Text = status;
-            await RefreshAsync();
-        };
-        Unloaded += (_, _) =>
+        }, () =>
         {
             _session.LocalLlmDownload.Changed -= DownloadChanged;
             _session.LocalLlmLoadChanged -= LoadChanged;
             _session.PluginRuntime.Changed -= ModelStateChanged;
             _lifetime?.Cancel(); _lifetime?.Dispose(); _lifetime = null;
+        });
+        Loaded += async (_, _) =>
+        {
+            if (AutomaticLoadStatus() is { } status) _status.Text = status;
+            await RefreshAsync();
         };
     }
 

@@ -63,6 +63,17 @@ public sealed class HistoryDeletionSyncTests : IDisposable
         Assert.Equal(1, _saves);
     }
 
+    // The entry came back after a deletion that was sent with a date ahead of this clock.
+    [Fact]
+    public async Task RepeatedDeletionIsNewerThanTheLastOneSent()
+    {
+        var last = DateTime.UtcNow.Date.AddHours(DateTime.UtcNow.Hour + 2);
+        _state.Enabled = true;
+        _state.ExportedVersions[HistoryFolderSync.ItemId(Guid.Parse(Deleted)) + "#delete"] = last.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
+        await DeleteThroughApiAsync(Deleted);
+        Assert.Equal(last.AddMilliseconds(1), Assert.Single(_state.ExplicitDeletions).Value);
+    }
+
     [Fact]
     public async Task ApiDeletionWithHistorySyncOffOnlyDeletesLocally()
     {

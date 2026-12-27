@@ -4,6 +4,7 @@ Windows does not include that runtime. Build machines have it installed, so a pa
 fails on PCs without the redistributable. Copy-MsvcRuntime.ps1 adds them to a package.
 """
 
+import argparse
 import pathlib
 import re
 import struct
@@ -52,26 +53,46 @@ def imported_libraries(data):
     return [*names(IMPORTS, 20, 12), *names(DELAY_IMPORTS, 32, 4)]
 
 
+def native_files(package):
+    """Yields each native x64 file below package with the names of the DLLs it imports."""
+    for path in sorted(pathlib.Path(package).rglob("*")):
+        if path.suffix.lower() in (".dll", ".exe", ".node") and path.is_file():
+            imports = imported_libraries(path.read_bytes())
+            if imports is not None:
+                yield path, imports
+
+
 def missing_runtime_files(package):
     """Maps each native file below package to the Visual C++ runtime files it imports that are not in its folder."""
     result = {}
-    for path in sorted(pathlib.Path(package).rglob("*")):
-        if path.suffix.lower() not in (".dll", ".exe", ".node") or not path.is_file():
-            continue
+    for path, imports in native_files(package):
         beside = {item.name.lower() for item in path.parent.iterdir()}
-        missing = sorted({name.lower() for name in imported_libraries(path.read_bytes()) or []
-                          if RUNTIME.fullmatch(name)} - beside)
+        missing = sorted({name.lower() for name in imports if RUNTIME.fullmatch(name)} - beside)
         if missing:
             result[path.relative_to(package).as_posix()] = missing
     return result
 
 
-def main():
-    failures = {path: missing for package in sys.argv[1:] for path, missing in missing_runtime_files(package).items()}
+def main(arguments):
+    """Checks one folder. With --native it must hold native files, so a wrong folder does not pass as a clean one."""
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("package", type=pathlib.Path)
+    parser.add_argument("--native", action="store_true")
+    options = parser.parse_args(arguments)
+    if not options.package.is_dir():
+        print(f"{options.package} does not exist")
+        return 1
+    count = sum(1 for _ in native_files(options.package))
+    if options.native and not count:
+        print(f"{options.package} has no native x64 files, but this plugin ships some")
+        return 1
+    failures = missing_runtime_files(options.package)
     for path, missing in failures.items():
         print(f"{path} needs {', '.join(missing)} beside it (see eng/Copy-MsvcRuntime.ps1)")
+    if not failures:
+        print(f"{count} native files checked")
     return 1 if failures else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
