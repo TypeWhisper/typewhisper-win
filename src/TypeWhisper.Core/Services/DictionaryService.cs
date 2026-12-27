@@ -748,9 +748,6 @@ public sealed class DictionaryService : IDictionaryService
             entry.EntryType == targetType &&
             IsUserAuthored(entry) &&
             UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex) == targetId);
-        if (idx < 0 && targetType == DictionaryEntryType.Correction && !synced.IsRegexFieldPresent)
-            idx = _cache.FindIndex(entry => IsUserAuthored(entry) && entry.EntryType == DictionaryEntryType.Correction && entry.IsRegex &&
-                string.Equals(entry.Original, synced.Original, StringComparison.Ordinal));
 
         if (idx >= 0)
         {
@@ -760,7 +757,7 @@ public sealed class DictionaryService : IDictionaryService
                 Original = synced.Original,
                 Replacement = replacement,
                 CaseSensitive = synced.CaseSensitive,
-                IsRegex = targetType == DictionaryEntryType.Correction && (synced.IsRegexFieldPresent ? synced.IsRegex : existing.IsRegex),
+                IsRegex = targetType == DictionaryEntryType.Correction && synced.IsRegex,
                 CtcMinSimilarity = synced.StoredCtcMinSimilarity(existing.CtcMinSimilarity),
                 IsEnabled = synced.IsEnabled,
                 Source = synced.Source,
