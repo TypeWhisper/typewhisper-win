@@ -555,10 +555,15 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// Takes the samples recorded since the start or the previous call while recording continues; the stop then
     /// returns only what came after. A long recording drained this way does not grow in memory.
     /// </summary>
-    public float[] TakeRecordedSamples()
+    public float[] TakeRecordedSamples() => TakeRecordedSamples(out _);
+
+    /// <inheritdoc cref="TakeRecordedSamples()" />
+    /// <param name="endedAt">When the last sample came in.</param>
+    internal float[] TakeRecordedSamples(out DateTime endedAt)
     {
         lock (_bufferLock)
         {
+            endedAt = _lastSamplesAvailableUtc ?? default;
             if (_interruptedSamples is { } interrupted)
             {
                 _interruptedSamples = null;

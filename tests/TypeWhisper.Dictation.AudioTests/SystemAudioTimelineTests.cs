@@ -200,6 +200,23 @@ public sealed class SystemAudioTimelineTests
         Assert.All(samples, sample => Assert.NotEqual(0f, sample));
     }
 
+    // An output on which nothing plays delivers nothing, so its track lags behind when the new one is heard at once.
+    [Fact]
+    public void TheFirstSoundOfAnotherDeviceIsKeptAfterASilentOne()
+    {
+        var (service, first, clock, _, factory) = StartWithFactory();
+        clock.Burst(first, seconds: 1.0, packets: 100);
+        var second = factory.Next = new FakeCapture { DeviceId = "speakers", DeviceName = "Speakers" };
+        second.Starting = () => clock.Burst(second, seconds: 5.0, packets: 10);
+        service.Choose("speakers");
+        service.Reconnect();
+        clock.Burst(second, seconds: 6.0, packets: 100);
+        var samples = service.StopCapture(TimeSpan.FromSeconds(6.0));
+        Assert.Equal(16000 * 6, samples.Length);
+        Assert.All(samples.AsSpan(16000, 16000 * 4 - 10 * Packet).ToArray(), sample => Assert.Equal(0f, sample));
+        Assert.All(samples.AsSpan(16000 * 5 - 10 * Packet).ToArray(), sample => Assert.NotEqual(0f, sample));
+    }
+
     [Fact]
     public void TheDefaultOutputTakesThePlaceOfAMissingDeviceUntilItIsBack()
     {

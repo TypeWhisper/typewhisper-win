@@ -20,6 +20,8 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     // Its own capture of the microphone, so a dictation can begin and end beside a recording without touching it. Windows
     // gives both the same sound. It is opened with the recording and released after it.
     private volatile AudioRecordingService _microphone = NewMicrophone();
+    // Microphones a move left behind, until they are closed.
+    private readonly List<AudioRecordingService> _replaced = [];
     private readonly Func<RecorderDevices> _devices;
     private readonly SystemAudioCaptureService _system = new() { FallsBack = true };
     // What the sources were last opened for.
@@ -170,7 +172,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
                 });
             }
         }
-        finally { Unsubscribe(); }
+        finally { Unsubscribe(); _ = Task.Run(() => ReleaseReplaced()); }
     }
     private async Task StopDrainAsync()
     {
@@ -269,12 +271,20 @@ internal sealed class RecorderCaptureAdapter : IDisposable
             else
             {
                 Open(next);
-                // Both run now. The track goes on with the old one until the new one is heard.
-                for (var until = _timeline.Elapsed + FirstSound; next.TakeRecordedSamples().Length == 0 && _timeline.Elapsed < until && _drainStop?.IsCancellationRequested != true;) Thread.Sleep(10);
+                // Both run now. The track goes on with the old one until the new one is heard; one that stays mute is not used.
+                var lead = new List<float>(next.TakeRecordedSamples(out var leadEnd));
+                for (var until = _timeline.Elapsed + FirstSound; lead.Count == 0; lead.AddRange(next.TakeRecordedSamples(out leadEnd)))
+                {
+                    if (_timeline.Elapsed >= until || _drainStop?.IsCancellationRequested == true) throw new TimeoutException("The microphone delivers nothing.");
+                    Thread.Sleep(10);
+                }
+                // The new one takes over where the old one ended, so the track neither loses nor repeats anything.
+                spool.Append(RecorderTrack.Microphone, current.TakeRecordedSamples(out var oldEnd));
+                for (var until = _timeline.Elapsed + FirstSound; leadEnd < oldEnd && _timeline.Elapsed < until; lead.AddRange(next.TakeRecordedSamples(out leadEnd))) Thread.Sleep(5);
+                var rest = (int)Math.Clamp((leadEnd - oldEnd).TotalSeconds * RecorderSpool.SampleRate, 0, lead.Count);
+                spool.Append(RecorderTrack.Microphone, lead.GetRange(lead.Count - rest, rest).ToArray());
                 next.AudioLevelChanged += MicLevel;
                 current.AudioLevelChanged -= MicLevel;
-                spool.Append(RecorderTrack.Microphone, current.TakeRecordedSamples());
-                next.TakeRecordedSamples();
                 _microphone = next;
                 if (chosen || _microphoneRefused is not null) _microphoneSource.Switched(next.ActiveDeviceName, instead);
                 else _microphoneSource.Resumed(next.ActiveDeviceName, instead);
@@ -294,11 +304,20 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         }
     }
     // Closing a device can take a moment, and nothing waits for it.
-    private static void Release(AudioRecordingService service) => _ = Task.Run(() =>
+    private void Release(AudioRecordingService service) => _ = Task.Run(() => ReleaseReplaced(service));
+    // One that cannot be closed is tried again with every later move, stop and at the end.
+    private void ReleaseReplaced(AudioRecordingService? service = null)
     {
-        try { service.StopRecording(); service.Dispose(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.source.microphone.release-failed", ex); }
-    });
+        lock (_replaced)
+        {
+            if (service is not null) _replaced.Add(service);
+            _replaced.RemoveAll(replaced =>
+            {
+                try { replaced.StopRecording(); replaced.Dispose(); return true; }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.source.microphone.release-failed", ex); return false; }
+            });
+        }
+    }
     private void MoveOutput(RecorderDevices devices, bool chosen)
     {
         try
@@ -383,6 +402,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         Unsubscribe();
         _system.Dispose();
         _microphone.Dispose();
+        ReleaseReplaced();
     }
 }
 

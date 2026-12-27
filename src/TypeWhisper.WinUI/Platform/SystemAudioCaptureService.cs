@@ -189,10 +189,12 @@ public sealed class SystemAudioCaptureService : IDisposable
         if (_isRecording && heard.Wait(FirstPackets)) Thread.Sleep(BurstWindow * 2);
         lock (_lock)
         {
-            // Only what the old device did not deliver any more.
-            var missing = lead.Count == 0 ? 0 : Math.Min(TimelineSample(leadEnd), _stopSample ?? MaximumSamples) - Length;
-            if (_isRecording && missing > 0 && missing <= lead.Count)
+            // Only what the old device did not deliver any more. One that was silent said nothing for a while.
+            var end = Math.Min(TimelineSample(leadEnd), _stopSample ?? MaximumSamples);
+            var missing = Math.Min(end - Length, lead.Count);
+            if (_isRecording && missing > 0)
             {
+                PadTo(end - missing);
                 _samples.AddRange(lead.GetRange(lead.Count - missing, missing));
                 _burstBase = _burstStart = _burstEnd = Length;
                 _lastPacketAt = lastPacketAt;
