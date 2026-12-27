@@ -129,28 +129,30 @@ public sealed partial class HistoryView
             var player = _player = new MediaPlayer { AutoPlay = play, Source = MediaSource.CreateFromStorageFile(file) };
             _playerId = id;
             // The position can only be set once the media has opened; seeks until then leave only the latest time.
-            player.MediaOpened += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            player.MediaOpened += (_, _) => DispatcherQueue.Enqueue(() =>
             {
                 if (ReferenceEquals(_player, player) && _audioLoads.Opened(load) is { } position) SetPosition(player, position);
             });
-            player.MediaEnded += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            player.MediaEnded += (_, _) => DispatcherQueue.Enqueue(() =>
             {
                 if (!ReferenceEquals(_player, player)) return;
                 player.Pause();
                 player.PlaybackSession.Position = TimeSpan.Zero;
                 UpdatePosition();
             });
-            player.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            player.MediaFailed += (_, _) => DispatcherQueue.Enqueue(() =>
             {
                 if (!ReferenceEquals(_player, player)) return;
                 StopAudioPlayback();
                 Notify(Loc.T("Audio playback failed. Check your audio output and try again."));
             });
-            player.PlaybackSession.PlaybackStateChanged += (_, _) => DispatcherQueue.TryEnqueue(() => { if (ReferenceEquals(_player, player)) UpdatePosition(); });
-            _playerTimer ??= DispatcherQueue.CreateTimer();
-            _playerTimer.Interval = TimeSpan.FromMilliseconds(250);
-            _playerTimer.Tick -= PlayerTimer_Tick;
-            _playerTimer.Tick += PlayerTimer_Tick;
+            player.PlaybackSession.PlaybackStateChanged += (_, _) => DispatcherQueue.Enqueue(() => { if (ReferenceEquals(_player, player)) UpdatePosition(); });
+            if (_playerTimer is null)
+            {
+                _playerTimer = DispatcherQueue.CreateTimer();
+                _playerTimer.Interval = TimeSpan.FromMilliseconds(250);
+                _playerTimer.OnTick(UpdatePosition);
+            }
             _playerTimer.Start();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -162,8 +164,6 @@ public sealed partial class HistoryView
             Notify(Loc.T("The saved audio could not be played. Check the file and audio output."));
         }
     }
-
-    private void PlayerTimer_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args) => UpdatePosition();
 
     private void UpdatePosition()
     {

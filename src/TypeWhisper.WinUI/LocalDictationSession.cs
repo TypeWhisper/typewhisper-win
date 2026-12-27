@@ -226,6 +226,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private DictationPhase _phase;
     private TimeSpan _lastDuration;
     private bool _hasConfirmedPreviewText;
+    private bool _previewHeardSpeech;
     private string _targetApp = "";
     private uint _targetProcessId;
     private bool _showModelLoadingForDictation;
@@ -527,7 +528,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
 
     // Resume may recreate the capture without a device-list change, so publish its result explicitly.
     internal void RefreshMicrophoneAfterResume() =>
-        Task.Run(_audio.RefreshAfterDisplayOrPowerChange).ContinueWith(_ => _fileDispatcher.TryEnqueue(OnMicrophonesChanged), TaskScheduler.Default);
+        Task.Run(_audio.RefreshAfterDisplayOrPowerChange).ContinueWith(_ => _fileDispatcher.Enqueue(OnMicrophonesChanged), TaskScheduler.Default);
 
     private void OnMicrophonesChanged()
     {
@@ -608,11 +609,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         _inserter = new(owner);
         _effects = new(_ducking, new MediaPauseService());
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        _recoveryAudio.Changed += () => dispatcher.TryEnqueue(ReportRecoveryStorageError);
+        _recoveryAudio.Changed += () => dispatcher.Enqueue(ReportRecoveryStorageError);
         _fileDispatcher = dispatcher;
         _retentionTimer = dispatcher.CreateTimer();
         _retentionTimer.Interval = TimeSpan.FromMinutes(1);
-        _retentionTimer.Tick += async (_, _) => await ApplyHistoryRetentionAsync();
+        _retentionTimer.OnTick(async () => await ApplyHistoryRetentionAsync());
         CreateTargetIndicatorTimer(dispatcher);
         // Plugins may ask for the shared workflow LLM from their own threads; its store is created here, once.
         _ = WorkflowDefaults;
@@ -623,18 +624,18 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         PremiumView.Access.Changed += Packages.Updates.Reevaluate;
         _silenceTimer = dispatcher.CreateTimer();
         _silenceTimer.Interval = TimeSpan.FromMilliseconds(100);
-        _silenceTimer.Tick += async (_, _) =>
+        _silenceTimer.OnTick(async () =>
         {
             if (_disposed || !_audio.IsRecording) { StopSilenceMonitoring(); return; }
             if (_silence?.ShouldStop(_silenceClock.Elapsed, ModifiersHeld()) == true)
                 await StopAsync();
-        };
+        });
         _audio.SamplesAvailable += (_, args) => _streamAudio.Append(args.Samples);
         _audio.AudioLevelChanged += (_, level) => _silence?.Observe(_silenceClock.Elapsed, level.RmsLevel);
-        _audio.DevicesChanged += (_, _) => dispatcher.TryEnqueue(OnMicrophonesChanged);
-        _audio.DeviceAvailable += (_, _) => dispatcher.TryEnqueue(OnMicrophonesChanged);
-        _audio.DeviceLost += (_, _) => dispatcher.TryEnqueue(OnMicrophonesChanged);
-        _audio.DeviceLost += (_, _) => dispatcher.TryEnqueue(() =>
+        _audio.DevicesChanged += (_, _) => dispatcher.Enqueue(OnMicrophonesChanged);
+        _audio.DeviceAvailable += (_, _) => dispatcher.Enqueue(OnMicrophonesChanged);
+        _audio.DeviceLost += (_, _) => dispatcher.Enqueue(OnMicrophonesChanged);
+        _audio.DeviceLost += (_, _) => dispatcher.Enqueue(() =>
         {
             if (_disposed || _audio.IsRecording) return;
             StopSilenceMonitoring();
@@ -1008,6 +1009,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _recoveryAtStart = RecoveryPreferences.Current;
                 LivePreviewText = "";
                 _hasConfirmedPreviewText = false;
+                _previewHeardSpeech = false;
                 preparingRecording = true;
                 // Buffer locally while context matching is pending, even if the global task
                 // is Translate: the matched workflow may explicitly request Transcribe.
@@ -1170,9 +1172,12 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             if (_operationCancellation.Refusal is null) _operationCancellation.Token.ThrowIfCancellationRequested();
             // Use captured samples for the policy and history, never decoder padding or elapsed stop time.
             var rawDuration = (samples?.Length ?? 0) / 16000.0;
+            var recognizeQuietClips = _textAtStart.TranscribeShortQuietClipsAggressively;
+            var speech = samples is not null && ShortClipCapturePolicy.NeedsSpeechCheck(rawDuration, _hasConfirmedPreviewText, recognizeQuietClips)
+                ? await Task.Run(() => SpeechCheck.Check(samples, _operationCancellation.Token), _operationCancellation.Token) : SpeechVerdict.Unknown;
             var captureDecision = ShortClipCapturePolicy.Classify(rawDuration, preGainPeakRms,
-                _hasConfirmedPreviewText, _textAtStart.TranscribeShortQuietClipsAggressively);
-            AppDiagnostics.Write($"dictation.captured decision={captureDecision} streaming={_cloudStream is not null} previewOnly={_cloudStream?.IsPreviewOnly == true}");
+                _hasConfirmedPreviewText, recognizeQuietClips, speech);
+            AppDiagnostics.Write($"dictation.captured {ShortClipCapturePolicy.Describe(captureDecision, rawDuration, preGainPeakRms, speech)} streaming={_cloudStream is not null} previewOnly={_cloudStream?.IsPreviewOnly == true}");
             if (samples is null || captureDecision == ShortClipCaptureDecision.TooShort)
             { SetStatus(KeepDictationRefusal() ?? Loc.T("Recording was too short. Hold the shortcut a little longer.")); return; }
             if (captureDecision == ShortClipCaptureDecision.NoSpeech)
@@ -1449,6 +1454,12 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         using var dictation = TranscriptionRequestContext.Begin(TranscriptionPurpose.Dictation);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _operationCancellation.Token);
         if (!UsesRegistryProvider) DenyLocalTranscriptionIfRefused();
+        // An engine writes text for a noise in the preview too, and preview text counts as proof of speech at the stop.
+        if (!_previewHeardSpeech && !_textAtStart.TranscribeShortQuietClipsAggressively)
+        {
+            if (await Task.Run(() => SpeechCheck.Check(samples, linked.Token), linked.Token) == SpeechVerdict.NoSpeech) return "";
+            _previewHeardSpeech = true;
+        }
         return (UsesRegistryProvider ? await DecodeRegistryAsync(samples, linked.Token)
             : await _transcriptionPlugin.DecodeAsync(samples, false, _taskAtStart == TranscriptionTask.Translate, linked.Token, new(_languageAtStart, _hintsAtStart))).Text;
     }

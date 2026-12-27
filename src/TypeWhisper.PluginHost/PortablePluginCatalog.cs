@@ -93,17 +93,20 @@ public sealed record PortableCatalogEntry
     }
 }
 
-public sealed class PortablePluginCatalog(HttpClient http, Uri? feed = null)
+public sealed class PortablePluginCatalog(HttpClient http, Uri? feed = null, Func<string?>? refusal = null)
 {
     // Hosts from 1.3 (plugin API 1.3.0, .NET 11) read plugins-v3.json. plugins-v2.json stays frozen for 1.1 and 1.2
     // hosts, which run on .NET 10 and cannot load packages built for .NET 11.
     public const string FeedUrl = "https://typewhisper.github.io/typewhisper-win/plugins-v3.json";
     public Uri Feed { get; } = feed ?? new(FeedUrl);
+    /// <summary>Why machine policy refuses loading the catalog, also for a user who asks for it, or null.</summary>
+    public string? Refusal => refusal?.Invoke();
     internal static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
     internal TimeSpan SilenceLimit { get; init; } = DownloadSilence.Limit;
 
     public async Task<IReadOnlyList<PortableCatalogEntry>> FetchAsync(CancellationToken ct = default)
     {
+        if (Refusal is { } refused) throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("plugin-download", refused);
         if (Feed.Scheme != "https") throw new InvalidDataException("The plugin feed must use HTTPS.");
         using var response = await DownloadSilence.WithinAsync(SilenceLimit, token => http.GetAsync(Feed, HttpCompletionOption.ResponseHeadersRead, token), ct);
         response.EnsureSuccessStatusCode();

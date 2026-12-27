@@ -1,7 +1,7 @@
 <Project>
   <!-- NuGet Central Package Management: every PackageReference in this repository takes its
        version from here. A project that has to stay on another version sets VersionOverride on
-       its own PackageReference and says why (see TypeWhisper.Plugin.GemmaLocal for LLamaSharp). -->
+       its own PackageReference and says why. -->
   <PropertyGroup>
     <!-- A nested worktree with its own Directory.Build.props is a separate checkout. Do not
          enable central versions there when its branch does not contain this file yet. -->

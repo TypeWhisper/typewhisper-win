@@ -91,7 +91,7 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
         return null;
     }
 
-    private static uint Modifiers(string[] parts) => parts[..^1].Aggregate(0u, (all, modifier) =>
+    internal static uint Modifiers(string[] parts) => parts[..^1].Aggregate(0u, (all, modifier) =>
         all | modifier switch { "ALT" => ModAlt, "CTRL" => ModControl, "SHIFT" => 4u, "WIN" => 8u, _ => 0u });
 
     /// <summary>Reports a registered shortcut again with every key repeat while it is held, or only once per press.</summary>
@@ -134,7 +134,7 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
         {
             // On the hook thread, while the Alt of this click is still the one that is held.
             AltMenuMask.SendIfHeld(pressed);
-            _queue.TryEnqueue(() =>
+            _queue.Enqueue(() =>
             {
                 if (_registered && _mouseChords.Contains(pressed))
                     _dispatch.Invoke(pressed, time, InputEventTiming.Now, ShortcutRecorder.CaptureRegisteredShortcut);

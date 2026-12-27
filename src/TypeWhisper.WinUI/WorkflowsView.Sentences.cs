@@ -55,6 +55,8 @@ public sealed partial class WorkflowsView
             var renamed = names.Count != _appNames.Count || names.Any(pair => _appNames.GetValueOrDefault(pair.Key) != pair.Value);
             var changed = examples.Count != _examples.Count || examples.Any(pair => _examples.GetValueOrDefault(pair.Key)?.Id != pair.Value.Id);
             (_appNames, _openApps, _examples) = (names, open, examples);
+            // The search also looks for the names of the apps.
+            if (renamed && _query.Length > 0) Filter(_query);
             if (renamed || changed) ShowRows();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("workflow.examples.failed", ex); }
@@ -231,7 +233,7 @@ public sealed partial class WorkflowsView
     private void EditOccasion(WorkflowDraft workflow, SettingsRow row, Control field)
     {
         Edit(workflow);
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (_page != Page.Configuration) return;
             field.Focus(FocusState.Programmatic);
@@ -279,7 +281,7 @@ public sealed partial class WorkflowsView
             Edit(workflow);
             if (_page != Page.Configuration) return;
             ConfigTemplate.Choose(nameof(WorkflowTemplate.Custom));
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { ConfigInstruction.Focus(FocusState.Programmatic); Reveal(ConfigInstructionSection); });
+            DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { ConfigInstruction.Focus(FocusState.Programmatic); Reveal(ConfigInstructionSection); });
         }));
 
         static string LanguageName(string english) => SpokenLanguageEditor.LanguageName(System.Globalization.CultureInfo.GetCultures(System.Globalization.CultureTypes.NeutralCultures)
@@ -292,7 +294,8 @@ public sealed partial class WorkflowsView
         Template = template, TranslationTarget = language ?? draft.TranslationTarget,
         Title = WorkflowTemplateNames.ForSelection(draft.Title, Loc.T(WorkflowTemplateCatalog.DefinitionFor(draft.Template).Name), Loc.T(WorkflowTemplateCatalog.DefinitionFor(template).Name)),
         // A dictation that the transcription model translates does not leave the text as it is.
-        SelectedTask = template == WorkflowTemplate.Dictation && draft.SelectedTask == "translate" ? null : draft.SelectedTask,
+        // Without a task of its own it would follow the global one, which can translate, too.
+        SelectedTask = template == WorkflowTemplate.Dictation && draft.SelectedTask == "translate" ? "transcribe" : draft.SelectedTask,
         // Only a dictation without further work can use a model of its own.
         TranscriptionModel = template == WorkflowTemplate.Dictation ? draft.TranscriptionModel : null
     });
@@ -369,7 +372,7 @@ public sealed partial class WorkflowsView
         FilteredWorkflows[index] = updated;
         if (selected) WorkflowList.SelectedItem = updated;
         ShowFallback();
-        DispatcherQueue.TryEnqueue(() => { if (WorkflowList.ContainerFromItem(updated) is ListViewItem row) focused(row)?.Focus(FocusState.Programmatic); });
+        DispatcherQueue.Enqueue(() => { if (WorkflowList.ContainerFromItem(updated) is ListViewItem row) focused(row)?.Focus(FocusState.Programmatic); });
     }
 
     private WorkflowDraft Store(WorkflowDraft before, WorkflowDraft updated)

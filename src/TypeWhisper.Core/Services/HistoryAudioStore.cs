@@ -52,6 +52,8 @@ public sealed class HistoryAudioStore
         {
             ct.ThrowIfCancellationRequested();
             if (expectedBytes is <= 44 or > MaximumWaveBytes) throw new InvalidDataException("Synchronized audio is empty or too large.");
+            // First, or every pass would read the whole file in vain while the index is damaged.
+            var index = ReadIndex();
             CheckOrdinaryFile(sourcePath);
             var bytes = File.ReadAllBytes(sourcePath);
             var hash = Convert.ToHexString(SHA256.HashData(bytes));
@@ -59,7 +61,6 @@ public sealed class HistoryAudioStore
                 throw new InvalidDataException("Synchronized audio does not match its description.");
             if (bytes.AsSpan(0, 4).SequenceCompareTo("RIFF"u8) != 0 || bytes.AsSpan(8, 4).SequenceCompareTo("WAVE"u8) != 0)
                 throw new InvalidDataException("Synchronized audio is not a WAV file.");
-            var index = ReadIndex();
             var name = "history-" + Guid.NewGuid().ToString("N") + ".wav";
             index.Owned.Add(name, hash);
             index.Pending.Add(name);
@@ -84,6 +85,26 @@ public sealed class HistoryAudioStore
                 return names.All(name => index.Owned.ContainsKey(name) && File.Exists(SafePath(name)));
             }
             catch (Exception ex) when (Recoverable(ex)) { return false; }
+        }
+    }
+
+    /// <summary>
+    /// The named copies that are gone from the disk. A changed or unfinished one is not. Every sync pass asks, so this
+    /// lists the folder once and reads no audio.
+    /// </summary>
+    internal IReadOnlySet<string> FindMissing(IEnumerable<string?> names)
+    {
+        lock (_gate)
+        {
+            try
+            {
+                CheckDirectory();
+                var files = Directory.Exists(_directory)
+                    ? Directory.EnumerateFiles(_directory, "history-*").Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase) : [];
+                return names.OfType<string>().Where(name => ValidName(name) && !files.Contains(name) && !files.Contains(name + ".tmp"))
+                    .ToHashSet(StringComparer.Ordinal);
+            }
+            catch (Exception ex) when (Recoverable(ex)) { return new HashSet<string>(); }
         }
     }
 
@@ -180,6 +201,13 @@ public sealed class HistoryAudioStore
     }
 
     private Index ReadIndex()
+    {
+        try { return ReadValidIndex(); }
+        // Damaged like any other invalid index, so callers have to expect only one kind of failure.
+        catch (JsonException ex) { throw new InvalidDataException("Invalid audio ownership index.", ex); }
+    }
+
+    private Index ReadValidIndex()
     {
         var path = SafePath("index.json");
         if (!File.Exists(path)) return new();

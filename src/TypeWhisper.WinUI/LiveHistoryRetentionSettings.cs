@@ -40,7 +40,7 @@ internal static class LiveHistoryRetentionSettings
         var busy = false;
         var dirty = false;
         UnappliedEdits.Track(row, () => dirty);
-        void OnChanged() => row.DispatcherQueue.TryEnqueue(() =>
+        void OnChanged() => row.DispatcherQueue.Enqueue(() =>
         {
             if (row.IsLoaded && !dirty && !busy) row.Status = controller.Error ?? "";
         });

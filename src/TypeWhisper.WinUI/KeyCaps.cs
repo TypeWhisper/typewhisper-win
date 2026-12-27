@@ -112,7 +112,7 @@ internal sealed class KeyCaps : UserControl
         {
             _timer = DispatcherQueue.CreateTimer();
             _timer.Interval = TimeSpan.FromMilliseconds(30);
-            _timer.Tick += (_, _) => Read();
+            _timer.OnTick(() => Read());
         }
         _timer.Start();
     }

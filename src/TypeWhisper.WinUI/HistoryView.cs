@@ -49,6 +49,8 @@ public sealed partial class HistoryView : UserControl
     private bool _loading = true, _refreshing, _refreshAgain;
     private string? _loadError;
     private bool _dialogOpen;
+    // What to do with a row once the list is in the window again.
+    private Action? _waiting;
 
     internal Func<bool>? CanPlayAudio { get; set; }
     internal Func<Task>? PrepareAudioPlayback { get; set; }
@@ -106,11 +108,12 @@ public sealed partial class HistoryView : UserControl
         Content = root;
 
         SizeChanged += (_, _) => SizeList();
+        _list.Loaded += (_, _) => ListLoaded();
         KeyDown += Page_KeyDown;
         _noticeTimer = DispatcherQueue.CreateTimer();
         _noticeTimer.Interval = TimeSpan.FromSeconds(6);
         _noticeTimer.IsRepeating = false;
-        _noticeTimer.Tick += (_, _) => Notify("");
+        _noticeTimer.OnTick(() => Notify(""));
         // A view that moves is loaded at the new place before it is unloaded at the old one.
         Unloaded += (_, _) =>
         {
@@ -121,7 +124,7 @@ public sealed partial class HistoryView : UserControl
             _groupView = null;
             _detailHost.Child = null;
         };
-        _dictated.Changed += () => DispatcherQueue.TryEnqueue(ShowDictated);
+        _dictated.Changed += () => DispatcherQueue.Enqueue(ShowDictated);
         foreach (var group in SidebarGroups) group.Changed += GroupChanged;
         ShowHeader();
         ShowEmpty();
@@ -144,6 +147,7 @@ public sealed partial class HistoryView : UserControl
     internal void Present()
     {
         if (!Editing && _pendingReveal is null) _follow = true;
+        _waiting = null;
         _ = RefreshAsync();
     }
 
@@ -437,7 +441,21 @@ public sealed partial class HistoryView : UserControl
     private bool IsSelected(string id) => _group is null ? _selection.Contains(id) : id == _groupEntry;
     private void PaintSelection() { foreach (var row in _rows.Values) row.Selected = IsSelected(row.Id); }
 
-    private void BringIntoView(string id, bool focus = false) => DispatcherQueue.TryEnqueue(() =>
+    // The list builds rows only while it is in a window. Closing the window can take it out before the request runs, and a
+    // page that opens is not in there yet. The last request then waits for the list.
+    private void WithList(Action show) => DispatcherQueue.Enqueue(() =>
+    {
+        if (_list.IsLoaded) show(); else _waiting = show;
+    });
+
+    private void ListLoaded()
+    {
+        if (_waiting is not { } show) return;
+        _waiting = null;
+        WithList(show);
+    }
+
+    private void BringIntoView(string id, bool focus = false) => WithList(() =>
     {
         if (!_index.TryGetValue(id, out var index) || _listScroll.Visibility == Visibility.Collapsed) return;
         // A row created outside the viewport needs a layout pass before it has a position to scroll to.
@@ -449,8 +467,9 @@ public sealed partial class HistoryView : UserControl
         if (focus) _rows.GetValueOrDefault(id)?.Button.Focus(FocusState.Keyboard);
     });
 
-    private void FocusRow(int index) => DispatcherQueue.TryEnqueue(() =>
+    private void FocusRow(int index) => WithList(() =>
     {
+        if (index >= _index.Count) return;
         var row = _list.Row(index);
         row.UpdateLayout();
         (FocusManager.FindFirstFocusableElement(row) as Control)?.Focus(FocusState.Keyboard);

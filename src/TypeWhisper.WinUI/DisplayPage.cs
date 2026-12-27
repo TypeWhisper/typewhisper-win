@@ -15,6 +15,8 @@ internal sealed class DisplayPage : UserControl
     private static readonly (string Label, int Milliseconds)[] Durations =
     [(Loc.Mark("Immediately"), 0), (Loc.Mark("0.5 seconds"), 500), (Loc.Mark("1 second"), 1000), (Loc.Mark("1.5 seconds"), 1500), (Loc.Mark("2 seconds"), 2000), (Loc.Mark("3 seconds"), 3000), (Loc.Mark("5 seconds"), 5000)];
 
+    private const string OwnPlace = "Own";
+
     private sealed record Tile(Enum Value, HandCursorButton Button, TextBlock Name);
 
     private readonly Action<OverlayPreferences> _publish;
@@ -23,21 +25,15 @@ internal sealed class DisplayPage : UserControl
     private readonly TextBlock _designHint = Look.Caption(Loc.T("Only for the overlay"));
     private readonly SettingsRow _previewRow = new("OverlayPreview"), _previewRuns = new() { Visibility = Visibility.Collapsed }, _more = new();
     private readonly SettingsRow _liveText = new("LiveTextToggle"), _position = new("OverlayAnchor"), _screen = new("OverlayScreen"), _visibility = new("OverlayVisibility"), _left = new("OverlayLeft"), _right = new("OverlayRight"),
-        _size = new("LiveTranscriptionFontSize"), _duration = new("PreviewBubbleAutoHideMilliseconds"), _captures = new("OverlayCaptures"), _floating = new("LiveTextPlacement"), _details = new("DetailsToggle"), _reset = new("OverlayReset");
-    private readonly ToggleSwitch _liveTextSwitch = AppToggleSwitch.Create(false), _capturesSwitch = AppToggleSwitch.Create(true), _floatingSwitch = AppToggleSwitch.Create(false), _detailsSwitch = AppToggleSwitch.Create(false);
+        _size = new("LiveTranscriptionFontSize"), _duration = new("PreviewBubbleAutoHideMilliseconds"), _captures = new("OverlayCaptures"), _details = new("DetailsToggle"), _reset = new("OverlayReset");
+    private readonly ToggleSwitch _liveTextSwitch = AppToggleSwitch.Create(false), _capturesSwitch = AppToggleSwitch.Create(true), _detailsSwitch = AppToggleSwitch.Create(false);
     private readonly ChoicePicker _positions = new(), _screens = new(), _visibilities = new(), _leftWidgets = new(), _rightWidgets = new(), _sizes = new(), _durations = new();
-    private readonly NumberBox _width = Number(420, 280), _height = Number(220, 140);
-    private readonly StackPanel _windowSize = new() { Spacing = 8, Visibility = Visibility.Collapsed };
-    private readonly TextBlock _windowHint = Look.Caption("");
     private readonly HandCursorButton _preview, _pause;
     private OverlayPreferences _preferences = OverlayPreferences.Default;
-    private LiveTextPreviewFrame? _frame;
-    private bool _liveAvailable = true, _updating, _previewVisible, _moreOpen;
+    private bool _updating, _previewVisible, _moreOpen;
 
     /// <summary>The user starts or stops the preview, or holds it.</summary>
     internal event Action? PreviewRequested, PauseRequested;
-    /// <summary>The user gives the window with the live text another size.</summary>
-    internal event Action<double, double>? SizeRequested;
     /// <summary>The choices of the rows, so that Esc closes an open one first.</summary>
     internal IReadOnlyList<ChoicePicker> Pickers { get; }
 
@@ -66,7 +62,8 @@ internal sealed class DisplayPage : UserControl
         var live = new SettingsCard();
         live.Add(_liveText);
 
-        Choices(_position, _positions, Loc.T("Position"), "desktop", value => _preferences with { Anchor = Enum.Parse<OverlayAnchor>(value) });
+        Choices(_position, _positions, Loc.T("Position"), "desktop", value => value == OwnPlace ? _preferences : _preferences with { Anchor = Enum.Parse<OverlayAnchor>(value), Place = null },
+            Loc.T("You can also drag the overlay with the mouse. Its corner changes the size of the live text."));
         Choices(_screen, _screens, Loc.T("Screen"), "desktop", value => _preferences with { Screen = Enum.Parse<OverlayScreen>(value) });
         Choices(_visibility, _visibilities, Loc.T("Visibility"), "desktop", value => _preferences with { Visibility = Enum.Parse<OverlayVisibility>(value) });
         Choices(_left, _leftWidgets, Loc.T("Left side"), "layout", value => _preferences.SelectWidget(true, Enum.Parse<OverlayWidget>(value)));
@@ -77,33 +74,23 @@ internal sealed class DisplayPage : UserControl
         Spoken(_capturesSwitch, Loc.T("Show in screen recordings"));
         _capturesSwitch.Toggled += (_, _) => { if (!_updating) _publish(_preferences with { ShowInCaptures = _capturesSwitch.IsOn }); };
         _captures.Set(Loc.T("Show in screen recordings"), "", Loc.T("When this is off, screenshots and a shared screen leave the display out too."), _capturesSwitch);
-        Spoken(_floatingSwitch, Loc.T("Live text in its own window"));
-        _floatingSwitch.Toggled += (_, _) => { if (!_updating) _publish(_preferences with { FloatingLiveText = _floatingSwitch.IsOn }); };
-        _width.Header = Loc.T("Width"); AutomationProperties.SetName(_width, Loc.T("Floating live-text width"));
-        _height.Header = Loc.T("Height"); AutomationProperties.SetName(_height, Loc.T("Floating live-text height"));
-        _width.ValueChanged += SizeChangedByUser; _height.ValueChanged += SizeChangedByUser;
-        var sizes = new Grid { ColumnSpacing = 10 };
-        sizes.ColumnDefinitions.Add(new()); sizes.ColumnDefinitions.Add(new());
-        Grid.SetColumn(_height, 1); sizes.Children.Add(_width); sizes.Children.Add(_height);
-        AutomationProperties.SetLiveSetting(_windowHint, AutomationLiveSetting.Polite);
-        _windowSize.Children.Add(_windowHint); _windowSize.Children.Add(sizes);
-        _floating.Set(Loc.T("Live text in its own window"), "", Loc.T("Show live text in a floating window. Drag its header to move it or its edges to resize it. Longer text scrolls."), _floatingSwitch).Below(_windowSize);
         Spoken(_detailsSwitch, Loc.T("Technical details"));
         _detailsSwitch.Toggled += (_, _) => { if (!_updating) _publish(_preferences with { TechnicalDetails = _detailsSwitch.IsOn }); };
         _details.Set(Loc.T("Technical details"), "", Loc.T("Show the audio level in dBFS and measured render frequency. Off by default."), _detailsSwitch);
         var reset = Look.Button(Loc.T("Reset"), "SecondaryButtonStyle", () => _publish(_preferences with
         {
-            Screen = OverlayPreferences.Default.Screen, Anchor = OverlayPreferences.Default.Anchor, Left = OverlayPreferences.Default.Left, Right = OverlayPreferences.Default.Right
+            Screen = OverlayPreferences.Default.Screen, Anchor = OverlayPreferences.Default.Anchor, Left = OverlayPreferences.Default.Left, Right = OverlayPreferences.Default.Right,
+            Place = null, TextWidth = OverlayPreferences.Default.TextWidth, Lines = OverlayPreferences.Default.Lines
         }));
         AutomationProperties.SetName(reset, Loc.T("Reset layout"));
-        _reset.Set(Loc.T("Reset layout"), Loc.T("Position, screen and both sides"), reset);
+        _reset.Set(Loc.T("Reset layout"), Loc.T("Position, size, screen and both sides"), reset);
         _preview = Look.Button(Loc.T("Start"), "SecondaryButtonStyle", () => PreviewRequested?.Invoke());
         _pause = Look.Button(Loc.T("Pause"), "QuietButtonStyle", () => PauseRequested?.Invoke());
         _pause.Visibility = Visibility.Collapsed;
         _previewRow.Set(Loc.T("Preview"), "", Loc.T("Preview uses your microphone level when available, otherwise a simulated signal. Transcript text is a sample; no audio is saved."),
             new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { _pause, _preview } });
         var rows = new SettingsRows();
-        foreach (var row in new[] { _previewRow, _position, _screen, _visibility, _left, _right, _size, _captures, _floating, _details, _duration, _reset }) rows.Add(row);
+        foreach (var row in new[] { _previewRow, _position, _screen, _visibility, _left, _right, _size, _captures, _details, _duration, _reset }) rows.Add(row);
         var more = new SettingsCard();
         more.Add(_more.Fold(Loc.T("More settings"), "", rows, open => { _moreOpen = open; ShowPreviewRuns(); }));
         // The preview can be stopped without opening the settings again.
@@ -122,11 +109,6 @@ internal sealed class DisplayPage : UserControl
         // A scroll viewer places content with a maximum width beside the middle after a resize, a grid does not.
         Content = new Grid { Children = { page } };
     }
-
-    private static NumberBox Number(double value, double minimum) => new()
-    {
-        Value = value, Minimum = minimum, Maximum = 8192, SmallChange = 10, LargeChange = 50, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline
-    };
 
     private static void Spoken(FrameworkElement control, string name) => AutomationProperties.SetName(control, name);
 
@@ -230,7 +212,7 @@ internal sealed class DisplayPage : UserControl
     internal void Show(OverlayPreferences preferences, bool liveAvailable)
     {
         _updating = true;
-        _preferences = preferences; _liveAvailable = liveAvailable;
+        _preferences = preferences;
         foreach (var (value, button, name) in _tiles)
         {
             var selected = value.Equals(preferences.Mode) || value.Equals(preferences.Design);
@@ -253,8 +235,9 @@ internal sealed class DisplayPage : UserControl
         _liveTextSwitch.IsEnabled = liveAvailable && !minimal;
         _liveText.State(!liveAvailable ? Loc.T("Your model gives the text after the recording.") : minimal ? Loc.T("Not shown in Minimal") : Loc.T("Your words appear while you speak"));
 
-        _positions.SetOptions([new(nameof(OverlayAnchor.TopLeft), Loc.T("Top left"), ""), new(nameof(OverlayAnchor.TopCenter), Loc.T("Top center"), ""), new(nameof(OverlayAnchor.TopRight), Loc.T("Top right"), ""),
-            new(nameof(OverlayAnchor.BottomLeft), Loc.T("Bottom left"), ""), new(nameof(OverlayAnchor.BottomCenter), Loc.T("Bottom center"), ""), new(nameof(OverlayAnchor.BottomRight), Loc.T("Bottom right"), "")], preferences.Anchor.ToString());
+        Choice[] own = preferences.Place is null ? [] : [new(OwnPlace, Loc.T("Where you put it"), "")];
+        _positions.SetOptions([.. own, new(nameof(OverlayAnchor.TopLeft), Loc.T("Top left"), ""), new(nameof(OverlayAnchor.TopCenter), Loc.T("Top center"), ""), new(nameof(OverlayAnchor.TopRight), Loc.T("Top right"), ""),
+            new(nameof(OverlayAnchor.BottomLeft), Loc.T("Bottom left"), ""), new(nameof(OverlayAnchor.BottomCenter), Loc.T("Bottom center"), ""), new(nameof(OverlayAnchor.BottomRight), Loc.T("Bottom right"), "")], preferences.Place is null ? preferences.Anchor.ToString() : OwnPlace);
         _screens.SetOptions([new(nameof(OverlayScreen.ActiveScreen), Loc.T("Active screen"), Loc.T("Follow the screen containing the active window")),
             new(nameof(OverlayScreen.PrimaryScreen), Loc.T("Primary screen"), Loc.T("Always use your main Windows display"))], preferences.Screen.ToString());
         var never = Loc.T("Errors, copied text and the Esc warning still show");
@@ -272,11 +255,8 @@ internal sealed class DisplayPage : UserControl
             preferences.PreviewBubbleAutoHideMilliseconds.ToString(System.Globalization.CultureInfo.InvariantCulture), Loc.T("{0} milliseconds", preferences.PreviewBubbleAutoHideMilliseconds));
 
         _capturesSwitch.IsOn = preferences.ShowInCaptures;
-        _floatingSwitch.IsOn = preferences.FloatingLiveText; _floatingSwitch.IsEnabled = !minimal;
-        _floating.State(onlyOverlay);
         _detailsSwitch.IsOn = preferences.TechnicalDetails; _detailsSwitch.IsEnabled = !minimal;
         _details.State(onlyOverlay);
-        ShowWindowSize();
         _updating = false;
     }
 
@@ -294,11 +274,10 @@ internal sealed class DisplayPage : UserControl
         _ => widget.ToString()
     };
 
-    // Preview and the window with the live text --------------------------------------------------
+    // Preview ----------------------------------------------------------------------------------
 
     internal void ShowPreview(bool visible, bool paused)
     {
-        if (visible && !_previewVisible) ReadWindowSize();
         _previewVisible = visible;
         _preview.Content = visible ? Loc.T("Stop") : Loc.T("Start");
         Spoken(_preview, visible ? Loc.T("Stop preview") : Loc.T("Start preview"));
@@ -306,51 +285,7 @@ internal sealed class DisplayPage : UserControl
         _pause.Content = paused ? Loc.T("Resume") : Loc.T("Pause");
         Spoken(_pause, paused ? Loc.T("Resume preview") : Loc.T("Pause preview"));
         ShowPreviewRuns();
-        ShowWindowSize();
     }
 
     private void ShowPreviewRuns() => _previewRuns.Visibility = _previewVisible && !_moreOpen ? Visibility.Visible : Visibility.Collapsed;
-
-    internal void ShowPlacement(LiveTextPreviewFrame? frame)
-    {
-        _frame = frame;
-        if (frame is not null) SetWindowSize(frame.Width, frame.Height);
-        ShowWindowSize();
-    }
-
-    internal void ReadWindowSize()
-    {
-        var saved = LiveTextPlacement.Read(WinUIProfile.DataPath("live-text-position.json"));
-        SetWindowSize(_frame?.Width ?? saved?.Width ?? 420, _frame?.Height ?? saved?.Height ?? 220);
-    }
-
-    private void ShowWindowSize()
-    {
-        _windowSize.Visibility = _preferences.FloatingLiveText && _preferences.Mode != OverlayMode.Minimal ? Visibility.Visible : Visibility.Collapsed;
-        _width.IsEnabled = _height.IsEnabled = _previewVisible && _liveAvailable && _preferences.LiveText;
-        _windowHint.Text = !_width.IsEnabled ? Loc.T("Start the preview to change the size.")
-            : _frame is { } frame ? Loc.T("Live text · {0:0}% from left · {1:0}% from top", 100d * (frame.Window.X - frame.WorkArea.X) / Math.Max(1, frame.WorkArea.Width),
-                100d * (frame.Window.Y - frame.WorkArea.Y) / Math.Max(1, frame.WorkArea.Height)) : "";
-        _windowHint.Visibility = _windowHint.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private void SetWindowSize(double width, double height)
-    {
-        var updating = _updating;
-        _updating = true;
-        _width.Value = Math.Round(width); _height.Value = Math.Round(height);
-        _updating = updating;
-    }
-
-    private void SizeChangedByUser(NumberBox sender, NumberBoxValueChangedEventArgs args)
-    {
-        if (_updating || !_width.IsEnabled || !double.IsFinite(args.NewValue)) return;
-        // Keeps the other side if the window was resized with the pointer since this page opened.
-        var saved = LiveTextPlacement.Read(WinUIProfile.DataPath("live-text-position.json"));
-        var width = ReferenceEquals(sender, _width) ? args.NewValue : _frame?.Width ?? saved?.Width ?? _width.Value;
-        var height = ReferenceEquals(sender, _height) ? args.NewValue : _frame?.Height ?? saved?.Height ?? _height.Value;
-        if (!double.IsFinite(width) || !double.IsFinite(height)) return;
-        SizeRequested?.Invoke(width, height);
-        ReadWindowSize();
-    }
 }

@@ -110,6 +110,7 @@ internal sealed partial class LocalDictationSession
             // An installation in progress that the policy refuses now is cancelled, hook included.
             Packages.Store.ReapplyPolicy();
             await PluginRuntime.ReapplyPolicyAsync();
+            if (!WinUIManagedPolicy.AutomaticOnlineChecksAllowed) await PluginRuntime.StopAutomaticModelRefreshAsync();
             await boostingEnds;
             // The registry may have unloaded the input's package only now; the input holds the gate until it ends.
             CancelRefusedSpeechInput();

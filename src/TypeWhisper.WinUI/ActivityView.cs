@@ -26,6 +26,8 @@ public sealed class ActivityView : UserControl
     private string? _loadError;
     // What the page shows, and the last page asked for.
     private object? _shown;
+    // The day on the page, and how many entries of a clock that runs ahead it left out.
+    private (DateOnly Day, int Ahead) _shownAt;
     private int _turn;
     private DateOnly _rangeStart = DateOnly.FromDateTime(DateTime.Today).AddDays(-29);
     private DateOnly _rangeEnd = DateOnly.FromDateTime(DateTime.Today);
@@ -73,6 +75,8 @@ public sealed class ActivityView : UserControl
                 // Thousands of entries are read and put in order in the background.
                 var records = await Task.Run(() => _reader.ReadAsync());
                 if (!records.SequenceEqual(_records)) { _records = records; changed = true; }
+                // At midnight a week loses its first day, although the history has nothing new.
+                if (TimeOf(_records, DateTime.UtcNow) != _shownAt) changed = true;
                 _loadError = null;
             } while (_refreshAgain);
         }
@@ -95,6 +99,8 @@ public sealed class ActivityView : UserControl
         if (_rangePicker?.IsOpen != true) return false;
         _rangePicker.Close(); return true;
     }
+    private static (DateOnly Day, int Ahead) TimeOf(IReadOnlyList<TranscriptionRecord> records, DateTime now) =>
+        (DateOnly.FromDateTime(DateTime.Today), records.Count(record => record.Timestamp > now));
     private async void Render()
     {
         var turn = ++_turn;
@@ -103,13 +109,13 @@ public sealed class ActivityView : UserControl
         var waiting = _loading && records.Count == 0;
         // Coming back to the page needs no new one while it would show the same. Entries of a clock that runs ahead
         // count as soon as their time has come.
-        var shown = (records, chosen, start, end, DateOnly.FromDateTime(DateTime.Today), records.Count(record => record.Timestamp > now),
-            _historySavingEnabled(), waiting, _loadError, _reader is null, Look.Color("TextBrush"));
+        var time = TimeOf(records, now);
+        var shown = (records, chosen, start, end, time, _historySavingEnabled(), waiting, _loadError, _reader is null, Look.Color("TextBrush"));
         if (shown.Equals(_shown)) { _scroll.ChangeView(null, 0, null, true); return; }
         // Every word of the history is counted, which takes a moment for thousands of texts. The page stays as it is until then.
         var summary = records.Count == 0 ? Summarize() : await Task.Run(Summarize);
         if (turn != _turn) return;
-        _shown = shown;
+        (_shown, _shownAt) = (shown, time);
         _rangePicker?.Close(); _rangePicker = null;
         _body.Children.Clear(); _periods.Children.Clear(); _responsive.Clear();
         SentenceBlock.Show(_title, waiting || _loadError is not null ? [new(Loc.T("Statistics"), SentencePart.Plain)] : PageSentences.Usage(summary.Words, _period switch

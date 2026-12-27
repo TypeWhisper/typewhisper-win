@@ -76,7 +76,7 @@ public sealed partial class HistoryView
         width.SizeChanged += (_, e) => body.Width = Math.Min(e.NewSize.Width, body.MaxWidth);
         _detailHost.Child = new ScrollViewer { Content = width, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false };
 
-        void FocusTabs() => DispatcherQueue.TryEnqueue(() =>
+        void FocusTabs() => DispatcherQueue.Enqueue(() =>
         {
             if (_detailHost.Child is ScrollViewer { Content: Grid { Children: [StackPanel panel] } }) panel.Children.OfType<TabBar>().FirstOrDefault()?.SelectedControl.Focus(FocusState.Programmatic);
         });
@@ -192,7 +192,7 @@ public sealed partial class HistoryView
 
     private Expander Details(TranscriptionRecord record)
     {
-        var details = new Expander { Header = Loc.T("Details"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 0, 0) };
+        var details = new Expander { Style = Look.Style("FoldOutStyle"), Header = Loc.T("Details"), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 6, 0, 0) };
         // Most entries are left again without a look at these.
         details.Expanding += (_, _) => details.Content ??= DetailRows(record);
 #if DEBUG

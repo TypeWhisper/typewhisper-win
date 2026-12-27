@@ -30,33 +30,16 @@ public sealed class DictationOverlayStateTests
     }
 
     [Theory]
-    [InlineData(1, true, false, false)]
-    [InlineData(2, true, false, false)]
-    [InlineData(3, true, false, false)]
-    [InlineData(5, true, false, true)]
-    [InlineData(5, false, false, false)]
-    [InlineData(1, true, true, true)]
-    [InlineData(1, false, true, false)]
-    [InlineData(4, true, true, false)]
-    [InlineData(6, true, true, false)]
-    [InlineData(6, true, false, false)]
-    public void TranscriptWindowRespectsLiveCapabilityWithoutHidingCompletedOutput(int phase, bool enabled, bool supported, bool visible)
-    {
-        var state = new DictationOverlayState((DictationPhase)phase, TimeSpan.Zero, "Status", "Notepad");
-        Assert.Equal(visible, state.ShouldShowTranscript(OverlayMode.Overlay, enabled, supported, floating: true));
-    }
-
-    [Theory]
     [InlineData(true, true, true)]
     [InlineData(false, true, false)]
     [InlineData(true, false, false)]
     public void WordsInTheOverlayHideWhenRecordingStops(bool enabled, bool supported, bool visibleWhileRecording)
     {
         var state = new DictationOverlayState(DictationPhase.Recording, TimeSpan.Zero, "Recording", "Notepad");
-        Assert.Equal(visibleWhileRecording, state.ShouldShowTranscript(OverlayMode.Overlay, enabled, supported, floating: false));
+        Assert.Equal(visibleWhileRecording, state.ShouldShowTranscript(OverlayMode.Overlay, enabled, supported));
 
         foreach (var phase in Enum.GetValues<DictationPhase>().Where(phase => phase != DictationPhase.Recording))
-            Assert.False((state with { Phase = phase }).ShouldShowTranscript(OverlayMode.Overlay, enabled, supported, floating: false));
+            Assert.False((state with { Phase = phase }).ShouldShowTranscript(OverlayMode.Overlay, enabled, supported));
     }
 
     [Fact]
@@ -65,7 +48,7 @@ public sealed class DictationOverlayStateTests
         foreach (var phase in Enum.GetValues<DictationPhase>())
         {
             var state = new DictationOverlayState(phase, TimeSpan.Zero, "Status", "Notepad");
-            Assert.False(state.ShouldShowTranscript(OverlayMode.Minimal, true, true, floating: true));
+            Assert.False(state.ShouldShowTranscript(OverlayMode.Minimal, true, true));
         }
     }
 
@@ -170,6 +153,5 @@ public sealed class DictationOverlayStateTests
         var chosen = new DictationOverlayState(DictationPhase.Completed, TimeSpan.Zero, "Copied to clipboard", "Notepad", CopyChosen: true);
         Assert.Equal("COPIED", chosen.Label);
         Assert.Equal("DONE", (chosen with { CopyChosen = false }).Label);
-        Assert.True(chosen.ShouldShowTranscript(OverlayMode.Overlay, true, false, floating: true));
     }
 }

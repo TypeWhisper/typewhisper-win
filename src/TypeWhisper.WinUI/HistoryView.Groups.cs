@@ -22,7 +22,7 @@ public sealed partial class HistoryView
     /// <summary>Whether a module's view is shown, which takes its own text.</summary>
     internal bool ShowsModule => _group is not null;
 
-    private void GroupChanged() => DispatcherQueue.TryEnqueue(() =>
+    private void GroupChanged() => DispatcherQueue.Enqueue(() =>
     {
         if (!IsLoaded) return;
         if (_group is { } group && !IsShown(group)) { LeaveGroup(); _follow = true; }
@@ -89,14 +89,6 @@ public sealed partial class HistoryView
             _groupEntryListed = EntriesOf(group).Any(entry => entry.Id == id);
             Notify("");
         }
-        _ = RefilterAsync();
-    }
-
-    /// <summary>Leaves a module's view, so that a new dictation can show its text.</summary>
-    internal void ShowEntries()
-    {
-        if (_group is null) return;
-        LeaveGroup();
         _ = RefilterAsync();
     }
 

@@ -82,7 +82,7 @@ public sealed partial class MainWindow
                 var error = ChangeGlobalShortcut(key, value);
                 QueueNavigationStatus();
                 // The field still records at this moment, and the large window waits for that to end.
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (!_closing) _settingsWindow?.RefreshAfterStartup(); });
+                DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { if (!_closing) _settingsWindow?.RefreshAfterStartup(); });
                 return error;
             }, compact: true, problem: _shortcutProblems.Of)
         };

@@ -245,9 +245,9 @@ internal sealed class FlyoutRow : UserControl
         var open = Look.Button("", "SecondaryButtonStyle", Open); open.CornerRadius = new CornerRadius(5);
         var large = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         large.Children.Add(new TypeWhisperGlyph { Kind = "expand", Width = 13, Height = 13, Foreground = Look.Brush("TextBrush") });
-        large.Children.Add(Look.Text(Loc.T("Open large"), 13));
+        large.Children.Add(Look.Text(Loc.T("Show in History"), 13));
         open.Content = large;
-        AutomationProperties.SetName(open, Loc.T("Open large"));
+        AutomationProperties.SetName(open, Loc.T("Show in History"));
         AutomationProperties.SetAcceleratorKey(open, ShortcutKeys.Display("Ctrl+Enter", ShortcutKeys.LayoutCharacter));
         ToolTipService.SetToolTip(open, ShortcutKeys.Display("Ctrl+Enter", ShortcutKeys.LayoutCharacter));
         var line = new Grid { ColumnSpacing = 8, Margin = new Thickness(12, 0, 12, 10) };

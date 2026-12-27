@@ -171,7 +171,7 @@ public sealed partial class SetupWizard
         {
             _levelTimer = DispatcherQueue.CreateTimer();
             _levelTimer.Interval = TimeSpan.FromMilliseconds(30);
-            _levelTimer.Tick += (_, _) => { if (_session.IsRecording) _bars.Level(LogoBars.Loudness(_session.CurrentLevel)); else Listen(false); };
+            _levelTimer.OnTick(() => { if (_session.IsRecording) _bars.Level(LogoBars.Loudness(_session.CurrentLevel)); else Listen(false); });
         }
         _levelTimer.Start();
     }
@@ -183,7 +183,7 @@ public sealed partial class SetupWizard
         if (_closing || _state.Step != SetupState.Dictation || _testBox is null || !ReferenceEquals(FocusManager.GetFocusedElement(XamlRoot), _testBox)) return null;
         if (Microsoft.UI.Win32Interop.GetWindowIdFromWindow(window).Value != XamlRoot.ContentIslandEnvironment.AppWindowId.Value) return null;
         var target = _testBox;
-        return text => DispatcherQueue.TryEnqueue(() =>
+        return text => DispatcherQueue.Enqueue(() =>
         {
             if (_closing || _testBox != target || !target.IsLoaded) return;
             var at = target.SelectionStart;

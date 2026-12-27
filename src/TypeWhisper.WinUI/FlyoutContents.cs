@@ -27,14 +27,22 @@ internal static class FlyoutRest
     /// <param name="parts">Everything in the list from top to bottom.</param>
     /// <param name="length">The length of the whole list.</param>
     /// <param name="room">How much of it fits into the window.</param>
+    /// <param name="from">Where the list rested before.</param>
     /// <param name="wanted">How far the user scrolled.</param>
     /// <param name="forward">Whether the user scrolled down. The list then goes on to the next part instead of back.</param>
-    internal static (double Offset, double Height) At(IReadOnlyList<FlyoutPart> parts, double length, double room, double wanted, bool forward)
+    internal static (double Offset, double Height) At(IReadOnlyList<FlyoutPart> parts, double length, double room, double from, double wanted, bool forward)
     {
         if (length <= room + Rounding || parts.Count == 0) return (0, room);
-        // A part with more text than the window shows is read by scrolling through it.
-        if (parts.Any(part => part.Bottom - part.Top > room && part.Top < wanted - Rounding && part.Bottom > wanted + room + Rounding)) return (wanted, room);
         var end = parts.Select(part => part.Top).Where(top => length - top <= room + Rounding).DefaultIfEmpty(length - room).First();
+        if (wanted >= end - Rounding) return (end, length - end);
+        foreach (var part in parts.Where(part => part.Bottom - part.Top > room && part.Top < wanted - Rounding && part.Bottom > wanted + Rounding))
+        {
+            // A part with more text than the window shows is read by scrolling through it. Its last lines are not
+            // skipped: from both sides the list first stops where they are at the bottom edge.
+            var last = part.Bottom - room;
+            if (wanted <= last + Rounding) return (wanted, room);
+            if (forward ? from < last - Rounding : from > last + Rounding) return (last, room);
+        }
         var offset = parts.Select(part => part.Top).Where(top => forward ? top >= wanted - Rounding : top <= wanted + Rounding)
             .DefaultIfEmpty(forward ? end : 0).Aggregate(forward ? Math.Min : Math.Max);
         if (offset >= end - Rounding) return (end, length - end);

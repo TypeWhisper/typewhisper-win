@@ -22,8 +22,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/DictationDisplays.cs" Link="DictationDisplays.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/FlyoutSettings.cs" Link="FlyoutSettings.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/WorkflowDraft.cs" Link="WorkflowDraft.cs" />
-    <Compile Include="../../src/TypeWhisper.WinUI/LiveTextPlacement.cs" Link="LiveTextPlacement.cs" />
-    <Compile Include="../../src/TypeWhisper.WinUI/TranscriptScrollFollow.cs" Link="TranscriptScrollFollow.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/OverlayPlacement.cs" Link="OverlayPlacement.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/OverlayPreferencesStore.cs" Link="OverlayPreferencesStore.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="coverlet.collector" PrivateAssets="all" />
@@ -54,6 +53,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/UsageData.cs" Link="UsageData.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/WorkflowSentence.cs" Link="WorkflowSentence.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModelTexts.cs" Link="ModelTexts.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/ModelAccuracy.cs" Link="ModelAccuracy.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ModelRemoval.cs" Link="ModelRemoval.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/PageSentences.cs" Link="PageSentences.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ReadinessTexts.cs" Link="ReadinessTexts.cs" />
@@ -121,5 +121,8 @@
   <ItemGroup>
     <!-- The app files compiled into these tests rely on the app's project-wide import. -->
     <Using Include="TypeWhisper.Core" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Fixtures/*.wav" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

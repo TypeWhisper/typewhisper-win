@@ -39,7 +39,7 @@ public sealed partial class MainWindow
     private void InitializeNoTargetHint()
     {
         _noTargetHint = new(text => ShowNotice(new AppNotice(text, IsError: false)), () => _notice?.Extend() == true, () => _notice?.Dismiss());
-        _dictation.TargetMissing += text => DispatcherQueue.TryEnqueue(() =>
+        _dictation.TargetMissing += text => DispatcherQueue.Enqueue(() =>
         {
             // Setup says itself where the text goes.
             if (!_closing && _settingsWindow?.ShowsSetup != true) _noTargetHint.Missed(text);

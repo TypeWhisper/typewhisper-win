@@ -69,6 +69,9 @@ public sealed class PortablePluginStore
         try { cancel?.Cancel(); } catch (ObjectDisposedException) { }
     }
 
+    /// <summary>Why machine policy refuses every plugin download, or null.</summary>
+    public string? DownloadRefusal => _policy?.Invoke().PluginDownloadRefusal();
+
     /// <summary>Why machine policy refuses installing or updating a package, or null.</summary>
     public string? InstallRefusal(string pluginId)
     {
@@ -196,6 +199,17 @@ public sealed class PortablePluginStore
         lock (_sync) receipt = _installed.GetValueOrDefault(id);
         if (receipt?.PendingDirectory is not { } pending) return false;
         return _policy is null || !(UpdateRefused(id) || RefusedForExecution(id, PackagePath(pending)));
+    }
+    /// <summary>Whether any installed package waits for a restart to use its update. Asks the installation index, so it
+    /// is known without a catalog.</summary>
+    public bool AnyPendingRestart
+    {
+        get
+        {
+            string[] waiting;
+            lock (_sync) waiting = [.. _installed.Where(entry => entry.Value.PendingDirectory is not null).Select(entry => entry.Key)];
+            return waiting.Any(PendingRestart);
+        }
     }
     public string Resolve(string id)
     {

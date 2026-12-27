@@ -176,6 +176,9 @@ public sealed class HistoryService : IHistoryAudioService
     public string? ImportSyncedAudio(string sourcePath, string sha256, long byteCount, CancellationToken cancellationToken = default) =>
         _audioStore?.Import(sourcePath, sha256, byteCount, cancellationToken);
 
+    /// <summary>The named audio copies that are gone from the disk; see <see cref="HistoryAudioStore.FindMissing"/>.</summary>
+    internal IReadOnlySet<string> FindMissingAudio(IEnumerable<string?> names) => _audioStore?.FindMissing(names) ?? new HashSet<string>();
+
     /// <summary>
     /// Saves the result of a sync pass in one step. Audio only the replaced entries used is removed, received audio stays.
     /// Returns false and leaves History unchanged when it no longer holds exactly <paramref name="expected"/>, when
@@ -531,14 +534,30 @@ public sealed class HistoryService : IHistoryAudioService
         {
             if (!ThrowOnLoadFailure && _audioStore is null && !File.Exists(_filePath)) return [];
 
-            var json = File.ReadAllText(_filePath);
-            return JsonSerializer.Deserialize<List<TranscriptionRecord>>(json) ?? [];
+            return ReadFile() ?? [];
         }
         catch (FileNotFoundException) { return []; }
         catch (DirectoryNotFoundException) { return []; }
         catch when (!ThrowOnLoadFailure && _audioStore is null)
         {
             return [];
+        }
+    }
+
+    // Read as one text, a long History leaves several times its size behind in memory, so the entries come straight
+    // from the file. That way accepts only valid UTF-8. A file with damaged characters or in UTF-16 is still read as
+    // text: otherwise it would not load any more, and where a failed load counts as empty, the next save would
+    // replace all its entries.
+    private List<TranscriptionRecord>? ReadFile()
+    {
+        try
+        {
+            using var file = File.OpenRead(_filePath);
+            return JsonSerializer.Deserialize<List<TranscriptionRecord>>(file);
+        }
+        catch (Exception ex) when (ex is not (IOException or UnauthorizedAccessException or OutOfMemoryException))
+        {
+            return JsonSerializer.Deserialize<List<TranscriptionRecord>>(File.ReadAllText(_filePath));
         }
     }
 

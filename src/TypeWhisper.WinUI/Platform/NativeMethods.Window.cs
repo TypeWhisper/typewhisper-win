@@ -30,9 +30,6 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     public static partial uint GetDpiForWindow(IntPtr window);
 
-    [LibraryImport("user32.dll")]
-    public static partial short GetAsyncKeyState(int virtualKey);
-
     // Reports ERROR_ACCESS_DENIED while an app with higher rights is in front; the state is 0 then, whatever is held.
     [LibraryImport("user32.dll", EntryPoint = "GetAsyncKeyState", SetLastError = true)]
     public static partial short GetAsyncKeyStateOrError(int virtualKey);

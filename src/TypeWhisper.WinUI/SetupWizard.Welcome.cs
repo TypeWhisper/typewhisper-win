@@ -95,7 +95,7 @@ public sealed partial class SetupWizard
             _microphoneCheck = DispatcherQueue.CreateTimer();
             _microphoneCheck.Interval = TimeSpan.FromSeconds(1.5);
             _microphoneCheck.IsRepeating = false;
-            _microphoneCheck.Tick += (_, _) => { if (!_closing && _state.Step == SetupState.Welcome) RefreshWelcome(); };
+            _microphoneCheck.OnTick(() => { if (!_closing && _state.Step == SetupState.Welcome) RefreshWelcome(); });
         }
         _microphoneCheck.Start();
     }

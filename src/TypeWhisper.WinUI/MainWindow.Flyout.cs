@@ -102,8 +102,7 @@ public sealed partial class MainWindow
             Setting = FlyoutSettingOf,
             Failed = error => { if (!_closing) ShowNotice(new AppNotice(error)); },
             Stage = PressFlyoutStage,
-            OpenWindow = () => { _flyout?.Hide(); OpenSettingsPage("Home"); },
-            OpenSettings = () => { _flyout?.Hide(); OpenSettingsPage(SettingsPlaces.Start); },
+            OpenWindow = () => { _flyout?.Hide(); OpenSettingsPage(SettingsPlaces.Start); },
             Level = () => _dictation.CurrentLevel,
             Returned = ReturnFocus,
             LostFocus = () => _flyoutToggle.LostFocus(Environment.TickCount64)
@@ -163,8 +162,12 @@ public sealed partial class MainWindow
                 case DictationReadiness.Ready:
                     // The text goes to the app in use before, so that one comes to the front before the recording starts.
                     _flyout?.Hide();
-                    if (_flyoutTarget is { IsCurrent: true } target)
-                        await WindowActivation.ActivateAsync(target.Window, target.ProcessId, "flyout.start", CancellationToken.None, TimeSpan.FromSeconds(1));
+                    if (_flyoutTarget is { } target && !await BringForwardAsync(target))
+                    {
+                        // Another app that came to the front instead must not get the text.
+                        if (!_closing) ShowNotice(new AppNotice(Loc.T("Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.")));
+                        break;
+                    }
                     if (!_closing && _dictationInput is { } input) await input.SubmitAsync(DictationInputAction.Start);
                     break;
                 case DictationReadiness.Starting or DictationReadiness.Writing or DictationReadiness.Installing: break;
@@ -182,6 +185,11 @@ public sealed partial class MainWindow
             if (!_closing) ShowNotice(new AppNotice(Loc.T("Dictation could not start. Try again.")));
         }
     }
+
+    // An app can show a dialog in front of its window, or have closed only that window. The text then still goes to it.
+    private static async Task<bool> BringForwardAsync(PasteTarget target) =>
+        target.IsCurrent && await WindowActivation.ActivateAsync(target.Window, target.ProcessId, "flyout.start", CancellationToken.None, TimeSpan.FromSeconds(1))
+            || ForegroundWindowHistory.ProcessOf(NativeMethods.GetForegroundWindow()) == target.ProcessId;
 
     // The window stays until the keys that chose the text are up, so the app behind it never sees them.
     private async void InsertFromFlyout(TranscriptionRecord record)
@@ -240,7 +248,7 @@ public sealed partial class MainWindow
         try
         {
             var found = _dictation.GetMicrophones().Select(device => new Choice(device.Id, device.Name, "")).ToArray();
-            DispatcherQueue.TryEnqueue(() => { if (!_closing && _flyout?.IsOpen == true) ShowFlyoutMicrophones(found); });
+            DispatcherQueue.Enqueue(() => { if (!_closing && _flyout?.IsOpen == true) ShowFlyoutMicrophones(found); });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("flyout.microphones.failed", ex); }
     });
@@ -298,6 +306,8 @@ public sealed partial class MainWindow
         var taken = _flyoutWorkflow.Choose(id, _dictation.ChooseWorkflow);
         // The running dictation checks a workflow itself.
         var error = !(running && taken) && ReadWorkflows().FirstOrDefault(workflow => workflow.Id == id) is { } workflow ? WorkflowProblem(workflow) : null;
+        // The dictation has just ended, for example.
+        if (!taken) error ??= Loc.T("The workflow of this dictation could not be changed.");
         if (error is not null && !running) _flyoutWorkflow.NextId = null;
         if (error is not null || !taken) { _flyoutRunning = null; ShowFlyoutWorkflow(); }
         _flyout?.ShowNotice(error ?? "");
@@ -333,5 +343,5 @@ public sealed partial class MainWindow
         ? _dictation.WorkflowModelShortcutStartRefusal(next.Snapshot.TranscriptionModel) : _dictation.ShortcutStartRefusal;
 
     /// <summary>Leaves a large window for the small one.</summary>
-    private void ShowSmall(DisplayArea area) => DispatcherQueue.TryEnqueue(() => OpenFlyout(_foregroundHistory.LastTarget, area));
+    private void ShowSmall(DisplayArea area) => DispatcherQueue.Enqueue(() => OpenFlyout(_foregroundHistory.LastTarget, area));
 }

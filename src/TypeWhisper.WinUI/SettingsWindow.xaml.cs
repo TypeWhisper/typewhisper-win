@@ -20,7 +20,7 @@ public sealed partial class SettingsWindow : Window
     internal Action<string, StackPanel, List<ChoicePicker>>? ConfigureLiveSettings { get; set; }
     // Pages that host an app view instead of catalog settings. The same view instance
     // moves into whichever settings window is open.
-    internal static readonly string[] WorkspaceCategories = ["Home", "File transcription", "Recorder", "Statistics", "Dictionary", "Snippets", "Workflows", "Models", "Sync & backup"];
+    internal static readonly string[] WorkspaceCategories = ["Home", "File transcription", "Recorder", "Statistics", "Dictionary", "Snippets", "Workflows", "Models", SettingsPlaces.TextModels, "Sync & backup"];
     internal Func<string, FrameworkElement?>? WorkspacePage { get; set; }
     internal Func<string, bool>? WorkspaceBack { get; set; }
     internal Action<string, KeyRoutedEventArgs>? WorkspaceKey { get; set; }
@@ -61,9 +61,7 @@ public sealed partial class SettingsWindow : Window
     internal event EventHandler? PreviewRequested;
     internal event EventHandler? PausePreviewRequested;
     internal event Action? PreviewDismissed;
-    internal event Action<double, double>? PreviewSizeRequested;
     private bool _previewVisible, _previewPaused;
-    private LiveTextPreviewFrame? _floatingFrame;
     private DisplayPage? _display;
 
     private readonly Dictionary<string, string> _values;
@@ -132,12 +130,6 @@ public sealed partial class SettingsWindow : Window
         _display?.ShowPreview(visible, paused);
     }
 
-    internal void SetFloatingPlacement(LiveTextPreviewFrame? frame)
-    {
-        _floatingFrame = frame;
-        _display?.ShowPlacement(frame);
-    }
-
     /// <summary>The page for the display while dictating, made the first time it is shown.</summary>
     private void ShowDisplayPage()
     {
@@ -146,13 +138,10 @@ public sealed partial class SettingsWindow : Window
             _display = new DisplayPage(Publish);
             _display.PreviewRequested += () => PreviewRequested?.Invoke(this, EventArgs.Empty);
             _display.PauseRequested += () => PausePreviewRequested?.Invoke(this, EventArgs.Empty);
-            _display.SizeRequested += (width, height) => PreviewSizeRequested?.Invoke(width, height);
             _display.Show(_preferences, _liveTranscriptionAvailable);
-            _display.ShowPlacement(_floatingFrame);
             _display.ShowPreview(_previewVisible, _previewPaused);
             DisplayScroll.Content = _display;
         }
-        _display.ReadWindowSize();
     }
 
     private void Publish(OverlayPreferences preferences)
@@ -359,7 +348,7 @@ public sealed partial class SettingsWindow : Window
 
     private void RetryRefreshAfterStartup()
     {
-        if (_startupRefreshPending) DispatcherQueue.TryEnqueue(TryRefreshAfterStartup);
+        if (_startupRefreshPending) DispatcherQueue.Enqueue(TryRefreshAfterStartup);
     }
 
     private void RetryRefreshAfterPopup(object? sender, object e)
@@ -533,7 +522,7 @@ public sealed partial class SettingsWindow : Window
     // the lookup is retried at idle priority for a few frames before it falls back to the start of the page.
     internal void RevealRow(string key, string category, int attempt = 0, bool deepLink = false)
     {
-        DispatcherQueue.TryEnqueue(attempt == 0 ? Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal : Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Enqueue(attempt == 0 ? Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal : Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             SettingsRoot.UpdateLayout();
             // Only the shown page counts; the other page hosts stay in the tree while collapsed.
@@ -576,7 +565,7 @@ public sealed partial class SettingsWindow : Window
     // that has just opened still grows. So the row goes to its place once more after each of the two.
     private void HoldRow(FrameworkElement row)
     {
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => BringRow(row));
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => BringRow(row));
         DependencyObject? ancestor = row;
         while (ancestor is not (null or ScrollViewer)) ancestor = VisualTreeHelper.GetParent(ancestor);
         if (ancestor is not ScrollViewer { Content: FrameworkElement page }) return;

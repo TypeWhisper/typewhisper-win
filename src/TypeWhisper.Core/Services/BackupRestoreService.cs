@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using TypeWhisper.Core.Interfaces;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Models.Backup;
+using TypeWhisper.Core.Services.Sync;
 
 namespace TypeWhisper.Core.Services;
 
@@ -655,6 +656,12 @@ public sealed class BackupRestoreService : IBackupRestoreService
     {
         var merged = current.ToList();
         var fingerprints = current.Select(HistoryFingerprint).ToHashSet(StringComparer.Ordinal);
+        // An entry that was edited here, or came here through sync, is still the one in the backup.
+        var ids = current.Select(HistoryFolderSync.SyncId).ToHashSet();
+        var recordings = current.ToLookup(record => (record.RawText, NormalizeUtc(record.Timestamp).Ticks / TimeSpan.TicksPerMillisecond));
+        bool IsRecorded(string rawText, DateTime timestamp) => Enumerable.Range(-1, 3).Any(offset =>
+            recordings[(rawText, timestamp.Ticks / TimeSpan.TicksPerMillisecond + offset)]
+                .Any(record => (NormalizeUtc(record.Timestamp) - timestamp).Duration() <= TimeSpan.FromMilliseconds(1)));
         var workflowIds = workflows
             .GroupBy(workflow => workflow.Name, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First().Id, StringComparer.OrdinalIgnoreCase);
@@ -664,6 +671,7 @@ public sealed class BackupRestoreService : IBackupRestoreService
         var imported = 0;
         var skipped = 0;
         var importedRecords = new List<TranscriptionRecord>();
+        var restoredAt = DateTime.UtcNow;
 
         foreach (var item in incoming)
         {
@@ -675,7 +683,8 @@ public sealed class BackupRestoreService : IBackupRestoreService
             }
 
             var fingerprint = HistoryFingerprint(item);
-            if (!fingerprints.Add(fingerprint))
+            var id = Guid.TryParse(item.Id, out var stated) && stated != Guid.Empty ? stated.ToString() : $"backup:{fingerprint}";
+            if (!fingerprints.Add(fingerprint) || IsRecorded(item.RawText, timestamp) || !ids.Add(HistoryFolderSync.SyncId(id)))
             {
                 skipped++;
                 continue;
@@ -683,7 +692,7 @@ public sealed class BackupRestoreService : IBackupRestoreService
 
             var importedRecord = new TranscriptionRecord
             {
-                Id = $"backup:{fingerprint}",
+                Id = id,
                 Timestamp = timestamp,
                 RawText = item.RawText,
                 FinalText = item.FinalText,
@@ -703,7 +712,8 @@ public sealed class BackupRestoreService : IBackupRestoreService
                 UsedTranscriptionFallback = item.UsedTranscriptionFallback,
                 AudioFileName = null,
                 RecoveryAudioFileName = null,
-                CreatedAt = timestamp
+                CreatedAt = timestamp,
+                RestoredAt = restoredAt
             };
             merged.Add(importedRecord);
             importedRecords.Add(importedRecord);

@@ -18,7 +18,10 @@ internal static class OverlayPreferencesStore
             {
                 Mode = preferences.Mode == OverlayMode.Minimal ? OverlayMode.Minimal : OverlayMode.Overlay,
                 Design = Enum.IsDefined(preferences.Design) ? preferences.Design : OverlayDesign.Classic,
-                Visibility = Enum.IsDefined(preferences.Visibility) ? preferences.Visibility : OverlayVisibility.DuringActivity
+                Visibility = Enum.IsDefined(preferences.Visibility) ? preferences.Visibility : OverlayVisibility.DuringActivity,
+                Place = preferences.Place?.IsValid == true ? preferences.Place : null,
+                TextWidth = double.IsFinite(preferences.TextWidth) ? Math.Clamp(preferences.TextWidth, OverlayPreferences.MinimumTextWidth, OverlayPreferences.MaximumTextWidth) : OverlayPreferences.Default.TextWidth,
+                Lines = Math.Clamp(preferences.Lines, OverlayPreferences.MinimumLines, OverlayPreferences.MaximumLines)
             };
         // The blue view, saved with this mark, showed no widgets, so nobody chose the sides that were the default then.
         if (preferences is { Left: OverlayWidget.Waveform, Right: OverlayWidget.Timer }

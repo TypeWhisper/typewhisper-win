@@ -84,8 +84,8 @@ Windows and the restart after an app update stay quiet. If the icon is hidden,
 start TypeWhisper again, use the **Recent transcriptions** shortcut, or press
 Win+B and Enter on the icon.
 
-**Large window** in the small window, or **Settings** in the menu of the tray
-icon, opens the window with everything. **Small** in its title bar leads back.
+**Open TypeWhisper** in the small window, or **Settings** in the menu of the tray
+icon, opens the start page of the large window. **Small** in its title bar leads back.
 The bar at the left leads to every page:
 
 - **History** shows everything you said. The blue area above it says whether you

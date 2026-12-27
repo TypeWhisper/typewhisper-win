@@ -183,8 +183,7 @@ public sealed class ChoicePicker : UserControl
         if (_footer is null) _fold.Child = _list;
         else if (_fold.Child is null) _fold.Child = new StackPanel { Children = { _list, _footer } };
         Unfold.Turn(_chevron, true);
-        Unfold.Run(_fold, open?._fold);
-        DispatcherQueue.TryEnqueue(() => { if (IsPopupOpen) _list.FocusFirst(_keyboard ? FocusState.Keyboard : FocusState.Programmatic); });
+        Unfold.Run(_fold, open?._fold, () => { if (IsPopupOpen) _list.FocusFirst(_keyboard ? FocusState.Keyboard : FocusState.Programmatic); });
     }
 
     private ChoiceList CreateList()

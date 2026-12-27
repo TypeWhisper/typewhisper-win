@@ -118,14 +118,14 @@ internal sealed class LiveLocalLlmModelSettings : UserControl
         }
     }
 
-    private void ModelStateChanged() => DispatcherQueue.TryEnqueue(async () =>
+    private void ModelStateChanged() => DispatcherQueue.Enqueue(async () =>
     {
         if (!IsLoaded) return;
         if (_busy) { _refreshPending = true; return; }
         await RefreshAsync();
     });
 
-    private void DownloadChanged() => DispatcherQueue.TryEnqueue(async () =>
+    private void DownloadChanged() => DispatcherQueue.Enqueue(async () =>
     {
         if (!IsLoaded) return;
         if (!ShowActiveDownload())
@@ -136,7 +136,7 @@ internal sealed class LiveLocalLlmModelSettings : UserControl
         }
     });
 
-    private void LoadChanged() => DispatcherQueue.TryEnqueue(() =>
+    private void LoadChanged() => DispatcherQueue.Enqueue(() =>
     {
         if (!IsLoaded) return;
         if (AutomaticLoadStatus() is { } status) _status.Text = status;

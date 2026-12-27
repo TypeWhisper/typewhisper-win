@@ -70,7 +70,7 @@ public sealed partial class FileTranscriptionView : UserControl
             // Background progress must not replace a transcript the user is selecting or reading.
             void UpdateQueue() { if (!_watchTab && _result is null) Render(); }
             if (DispatcherQueue.HasThreadAccess) UpdateQueue();
-            else DispatcherQueue.TryEnqueue(UpdateQueue);
+            else DispatcherQueue.Enqueue(UpdateQueue);
         };
         EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(_actions));
         InitializeWatcher();
@@ -80,7 +80,7 @@ public sealed partial class FileTranscriptionView : UserControl
     {
         _session = session;
         if (_watcher.Settings?.StartWithApp == true) _watcher.Start();
-        session.Changed += () => DispatcherQueue.TryEnqueue(() => { if (IsLoaded && !_watchTab && !_queue.Running && !_picking && _result is null) Render(); });
+        session.Changed += () => DispatcherQueue.Enqueue(() => { if (IsLoaded && !_watchTab && !_queue.Running && !_picking && _result is null) Render(); });
     }
     internal void Present() { _notice.Text = Loc.T("Uses the model selected under All models. Cloud providers receive the selected audio when you choose Start."); Render(); }
     internal void Stop() { _queue.Cancel(); _recoveryDialog?.Hide(); }
@@ -119,7 +119,7 @@ public sealed partial class FileTranscriptionView : UserControl
         if (primary is not null) { _actions.Children.Remove(primary); _primaryHost.Child = primary; }
         if (!_watchTab && (_queue.Running || _picking))
             foreach (var action in _actions.Children.OfType<Control>()) action.IsEnabled = false;
-        if (restoreFocus) DispatcherQueue.TryEnqueue(() =>
+        if (restoreFocus) DispatcherQueue.Enqueue(() =>
         {
             if (!IsLoaded || (_watchTab && _watchEditing)) return;
             UpdateLayout();
@@ -132,7 +132,7 @@ public sealed partial class FileTranscriptionView : UserControl
 
     private void FocusPrimaryAction()
     {
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             UpdateLayout();
             if (_primaryHost.Child is Control { IsEnabled: true } primary) primary.Focus(FocusState.Keyboard);
@@ -170,7 +170,7 @@ public sealed partial class FileTranscriptionView : UserControl
         recoveryRow.Children.Add(recovery);
         recoveryRow.Children.Add(SettingsHelp.Button(Loc.T("Queue recovery"), Loc.T("Recovery saves file paths and transcripts locally, including when History is off. Original media files are not copied. Turn recovery off to remove its saved data.")));
         recoveryContent.Children.Add(recoveryRow);
-        _body.Children.Add(new Expander { Header = _queue.RecoveryEnabled ? Loc.T("Queue recovery is on") : Loc.T("Queue recovery"), Content = recoveryContent, HorizontalAlignment = HorizontalAlignment.Stretch });
+        _body.Children.Add(new Expander { Style = Look.Style("FoldOutStyle"), Header = _queue.RecoveryEnabled ? Loc.T("Queue recovery is on") : Loc.T("Queue recovery"), Content = recoveryContent, HorizontalAlignment = HorizontalAlignment.Stretch });
         foreach (var option in ModuleOptions()) _body.Children.Add(option);
         if (_queue.RecoveryError is { } recoveryError) _body.Children.Add(Text(recoveryError, 12, true));
         if (_queue.RecoveryError is not null)
@@ -269,7 +269,7 @@ public sealed partial class FileTranscriptionView : UserControl
         if (hooks.Count > 0)
         {
             var transcription = ModuleFileTranscriptions.Map(result, job.Path, recordId);
-            DispatcherQueue.TryEnqueue(() => ModuleFileTranscriptions.Notify(hooks, transcription, AppDiagnostics.WriteFailure));
+            DispatcherQueue.Enqueue(() => ModuleFileTranscriptions.Notify(hooks, transcription, AppDiagnostics.WriteFailure));
         }
         return warning;
     }

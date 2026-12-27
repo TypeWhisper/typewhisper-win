@@ -31,8 +31,8 @@ internal sealed class FlyoutServices
     internal required Action<string> Failed { get; init; }
     /// <summary>The button on the blue stage: starts or stops a dictation, or takes the step that is missing.</summary>
     internal required Action<DictationReadiness> Stage { get; init; }
+    /// <summary>Opens the start page of the large window.</summary>
     internal required Action OpenWindow { get; init; }
-    internal required Action OpenSettings { get; init; }
     internal required Func<float> Level { get; init; }
     /// <summary>The user left the window with Esc, so the app in use before gets the focus back.</summary>
     internal required Action Returned { get; init; }
@@ -61,6 +61,7 @@ internal sealed partial class FlyoutWindow : Window
     // The room for the list. The list itself ends behind the last entry that fits as a whole.
     private readonly Grid _room = new();
     private double _rest;
+    private bool _settling;
     private IReadOnlyList<TranscriptionRecord> _records = [];
     private readonly List<FlyoutRow> _items = [];
     private int _selected = -1;
@@ -98,9 +99,9 @@ internal sealed partial class FlyoutWindow : Window
         body.Children.Add(_top); body.Children.Add(_rows);
         _scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, IsTabStop = false, VerticalAlignment = VerticalAlignment.Top };
         _room.Children.Add(_scroll);
-        _room.SizeChanged += (_, _) => Settle(_scroll.VerticalOffset, forward: false);
-        body.SizeChanged += (_, _) => Settle(_scroll.VerticalOffset, forward: false);
-        _scroll.ViewChanged += (_, args) => { if (!args.IsIntermediate) Settle(_scroll.VerticalOffset, _scroll.VerticalOffset > _rest); };
+        _room.SizeChanged += (_, _) => SettleSoon();
+        body.SizeChanged += (_, _) => SettleSoon();
+        _scroll.ViewChanged += (_, args) => { if (!args.IsIntermediate) SettleSoon(); };
         AutomationProperties.SetName(_rows, Loc.T("Recent dictations"));
 
         // The colors here are those of the contrast theme, so Windows need not put boxes behind the text.
@@ -126,7 +127,7 @@ internal sealed partial class FlyoutWindow : Window
         NativeWindowAppearance.MakeFloatingPanel(this);
         _latest = DispatcherQueue.CreateTimer();
         _latest.Interval = TimeSpan.FromMilliseconds(500); _latest.IsRepeating = false;
-        _latest.Tick += (_, _) => _reveal?.Invoke();
+        _latest.OnTick(() => _reveal?.Invoke());
     }
 
     private Border BuildSearch()
@@ -159,18 +160,13 @@ internal sealed partial class FlyoutWindow : Window
     {
         var words = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
         words.Children.Add(new TypeWhisperGlyph { Kind = "expand", Width = 15, Height = 15, Foreground = Look.Brush("TextBrush") });
-        words.Children.Add(Look.Text(Loc.T("Large window")));
+        words.Children.Add(Look.Text(Loc.T("Open TypeWhisper")));
         var large = Look.Button("", "MenuButtonStyle", _services.OpenWindow);
         large.Content = words;
-        AutomationProperties.SetName(large, Loc.T("Large window"));
-        var settings = Look.Button("", "IconButtonStyle", _services.OpenSettings);
-        settings.Content = new TypeWhisperGlyph { Kind = "settings", Width = 18, Height = 18, Foreground = Look.Brush("TextBrush") };
-        AutomationProperties.SetName(settings, Loc.T("Settings"));
-        ToolTipService.SetToolTip(settings, Loc.T("Settings"));
+        AutomationProperties.SetName(large, Loc.T("Open TypeWhisper"));
+        large.VerticalAlignment = VerticalAlignment.Center; large.HorizontalAlignment = HorizontalAlignment.Left;
         var line = new Grid { Padding = new Thickness(8, 0, 10, 0), Height = 51 };
-        line.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new()); line.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        large.VerticalAlignment = VerticalAlignment.Center;
-        line.Children.Add(large); Grid.SetColumn(settings, 2); line.Children.Add(settings);
+        line.Children.Add(large);
         return new Border { Child = line, Background = Look.Brush("SidebarBrush"), BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(0, 1, 0, 0), CornerRadius = new CornerRadius(0, 0, 7, 7) };
     }
 
@@ -255,7 +251,8 @@ internal sealed partial class FlyoutWindow : Window
         _records = _services.Records();
         // The list is drawn with them when the user comes back to it.
         if (_steps.Setting is not null) return;
-        Render();
+        // Nobody asked for the list again, so only what the user does is read out.
+        Render(announce: false);
         if (selected is not null && _items.FindIndex(item => item.Record?.Id == selected) is >= 0 and var index) Select(index, announce: false);
     }
 
@@ -281,7 +278,7 @@ internal sealed partial class FlyoutWindow : Window
         foreach (var part in _top.Children) if (part != _notice) part.Visibility = idle ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void Render()
+    private void Render(bool announce = true)
     {
         var query = _steps.Text.Trim();
         Clear(); ShowTop();
@@ -313,11 +310,11 @@ internal sealed partial class FlyoutWindow : Window
             empty.Margin = new Thickness(12, 14, 12, 0);
             AutomationProperties.SetLiveSetting(empty, AutomationLiveSetting.Polite);
             _rows.Children.Add(empty);
-            if (query.Length > 0) Look.Announce(empty);
+            if (announce && query.Length > 0) Look.Announce(empty);
             return;
         }
         Number();
-        Select(0, announce: query.Length > 0);
+        Select(0, announce: announce && query.Length > 0);
     }
 
     private void AddCommands(IReadOnlyList<FlyoutCommand> commands)
@@ -398,16 +395,30 @@ internal sealed partial class FlyoutWindow : Window
         return parts;
     }
 
+    // Windows reports sizes and scrolling during its layout. The list changing its own height and place in there could
+    // start the next round of the same layout without end, which ends the app. So it settles once after that.
+    private void SettleSoon()
+    {
+        if (_settling) return;
+        _settling = DispatcherQueue.Enqueue(() =>
+        {
+            _settling = false;
+            // Only the user scrolls past the place where the list rests.
+            if (IsOpen) Settle(_scroll.VerticalOffset, _scroll.VerticalOffset > _rest + 0.5);
+        });
+    }
+
     // Lets the list rest where no entry is cut off.
     private void Settle(double wanted, bool forward, bool animate = true)
     {
         if (_room.ActualHeight <= 0) return;
-        var (offset, height) = FlyoutRest.At(Parts(), ((FrameworkElement)_scroll.Content).ActualHeight, _room.ActualHeight, wanted, forward);
+        var (offset, height) = FlyoutRest.At(Parts(), ((FrameworkElement)_scroll.Content).ActualHeight, _room.ActualHeight, _rest, wanted, forward);
         _rest = offset;
         if (Math.Abs(_scroll.Height - height) > 0.5 || double.IsNaN(_scroll.Height))
         {
             _scroll.Height = height;
-            if (!animate) _scroll.UpdateLayout();
+            // How far the list can scroll depends on its height.
+            _scroll.UpdateLayout();
         }
         if (Math.Abs(_scroll.VerticalOffset - offset) > 0.5) _scroll.ChangeView(null, offset, null, !animate || !Look.Motion);
     }

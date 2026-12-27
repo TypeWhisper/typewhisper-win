@@ -4,29 +4,42 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Input;
 using global::Windows.System;
 
 namespace TypeWhisper.WinUI;
 
 /// <summary>
-/// The page with the models: a sentence that says which one hears the user and which one writes, and below it every
-/// model there is, with the one button that fits.
+/// The page with the models. Its two tabs, one for what hears the user and one for what writes, look the same: the model
+/// in use on top, and below it the others by the place where they work.
 /// </summary>
 internal sealed partial class ModelsView : UserControl
 {
     private readonly LocalDictationSession _session;
     private readonly StackPanel _page = new() { Margin = new Thickness(0, 0, 0, 28) };
-    private readonly TextBlock _speechSentence = SentenceBlock.Create(), _textSentence = SentenceBlock.Create();
+    private readonly InUseCard _inUse;
     private readonly TextBlock _locked = Look.Caption("");
-    // The answer to a click in the sentences that could not do anything, or whose choice failed.
+    // The answer to a click that could not do anything, or whose choice failed.
     private readonly TextBlock _answer = Look.Text("", 13);
     private readonly TextBlock _nothingFound = Look.Text("", "MutedBrush");
-    private readonly Section _speech, _text;
+    private readonly TextBlock _source = Look.Caption("");
+    private readonly Dictionary<ModelPlace, Section> _sections = [];
+    private readonly LinkRow _service, _more;
+    // Stands for the many files of the same model, until the user wants to see them.
+    private readonly LinkRow _files = new(Icon("more"), "") { Arrow = "chevron-down" };
+    private bool _unfolded;
+    private readonly SpokenLanguageEditor _language;
     private readonly ScrollViewer _scroll;
     private string _query = "";
     private int _queued;
+    // Whether the page shows what writes instead of what hears the user.
+    private bool _writes;
+    // The model on top, which stays there until another one has taken its place.
+    private string? _used;
+    // The recordings that the errors come from, or null for a language without any.
+    private string? _tested;
+    // Whether there is no room for columns.
+    private bool _narrow;
 
     /// <summary>Raised with the plugin whose settings the user wants to see.</summary>
     internal event Action<string>? PluginRequested;
@@ -38,34 +51,54 @@ internal sealed partial class ModelsView : UserControl
     internal ModelsView(LocalDictationSession session)
     {
         _session = session;
-        _speech = new Section(this, Loc.T("Speech recognition"), Loc.T("No speech recognition is installed yet.")) { Tag = "DictationModel" };
-        _text = new Section(this, Loc.T("Rewrite text"), Loc.T("No plugin that writes texts is installed yet.")) { Tag = "DefaultTextModel" };
-        var sentences = new StackPanel { Children = { _speechSentence, _textSentence, _locked, _answer } };
-        _locked.Margin = new Thickness(0, 6, 0, 0); _locked.Visibility = Visibility.Collapsed;
-        _answer.Margin = new Thickness(0, 6, 0, 0); _answer.Visibility = Visibility.Collapsed;
+        _language = new SpokenLanguageEditor(session, "globe", Loc.T("Dictation language"), () => true, error => { _told = error is null ? null : (error, false); Refresh(); });
+        _inUse = new InUseCard(this, _language.Picker);
+        foreach (var place in Enum.GetValues<ModelPlace>()) _sections.Add(place, new Section(this));
+        _service = Link("add", Loc.T("Add another service"));
+        _more = Link("plugin", Loc.T("Find more models"));
+        _more.State(Loc.T("Plugins bring services and models for this PC."));
+        _sections[ModelPlace.Cloud].Last = _service; _sections[ModelPlace.More].Last = _more; _sections[ModelPlace.More].Files = _files;
+        _files.Click += (_, _) => Unfold();
+        _locked.Margin = new Thickness(0, 10, 0, 0); _locked.Visibility = Visibility.Collapsed;
+        _answer.Margin = new Thickness(0, 10, 0, 0); _answer.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(_answer, AutomationLiveSetting.Polite);
         _nothingFound.Margin = new Thickness(0, 24, 0, 0); _nothingFound.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(_nothingFound, AutomationLiveSetting.Polite);
-        var more = new LinkRow(new IconTile("plugin", 24), Loc.T("Find more models"));
-        more.State(Loc.T("Plugins bring services and models for this PC."));
-        more.Click += (_, _) => PageRequested?.Invoke(SettingsWindow.DiscoverCategory);
-        var options = new LinkRow(new IconTile("sliders", 24), Loc.T("Text and pasting"));
-        options.State(Loc.T("How your words are written and where they go."));
-        options.Click += (_, _) => PageRequested?.Invoke("Dictation");
-        _page.Children.Add(sentences); _page.Children.Add(_speech); _page.Children.Add(_text); _page.Children.Add(_nothingFound);
-        _page.Children.Add(new StackPanel { Margin = new Thickness(0, 24, 0, 0), Children = { more, options } });
+        _source.Margin = new Thickness(0, 14, 0, 0);
+        _page.Children.Add(_inUse); _page.Children.Add(_locked); _page.Children.Add(_answer);
+        foreach (var section in _sections.Values) _page.Children.Add(section);
+        _page.Children.Add(_nothingFound); _page.Children.Add(_source);
         _scroll = new ScrollViewer { Content = _page, Padding = new Thickness(12, 8, 12, 0), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Content = _scroll;
         PreviewKeyDown += MoveFocus;
+        SizeChanged += (_, e) =>
+        {
+            var narrow = SettingsWindow.TextRoom(e.NewSize.Width) < 760;
+            if (narrow == _narrow) return;
+            _narrow = narrow;
+            if (IsLoaded) Refresh();
+        };
         ViewSubscriptions.Attach(this, Subscribe, Unsubscribe);
+
+        LinkRow Link(string icon, string title)
+        {
+            var row = new LinkRow(Icon(icon), title);
+            row.Click += (_, _) => PageRequested?.Invoke(SettingsWindow.DiscoverCategory);
+            return row;
+        }
     }
 
+    private static IconTile Icon(string icon) => new(new TypeWhisperGlyph { Kind = icon, Width = 16, Height = 16, Foreground = Look.Brush("TextBrush") }, IconSize) { Background = Look.Brush("InkBrush") };
+
     /// <summary>Starts at the top with all models. Called whenever the page is opened.</summary>
-    internal void Present()
+    /// <param name="writes">Whether to show the models that write for the workflows.</param>
+    internal void Present(bool writes)
     {
-        _query = "";
+        _query = ""; _unfolded = false;
         // What ended while nobody looked at the page is still news.
         if (_unseen) _unseen = false; else { _notes.Clear(); _told = null; }
+        if (_writes != writes) { _writes = writes; _used = null; }
+        Tag = writes ? "DefaultTextModel" : "DictationModel";
         _scroll.ChangeView(null, 0, null, true);
         Refresh();
     }
@@ -98,38 +131,77 @@ internal sealed partial class ModelsView : UserControl
     private void Changed()
     {
         if (Interlocked.Exchange(ref _queued, 1) == 1) return;
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { _queued = 0; if (IsLoaded) Refresh(); })) _queued = 0;
+        if (!DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { _queued = 0; if (IsLoaded) Refresh(); })) _queued = 0;
     }
 
     private void TextModelsChanged()
     {
         Changed();
-        if (!_session.LocalLlmDownload.State.IsBusy) DispatcherQueue.TryEnqueue(ReadTextModels);
+        if (!_session.LocalLlmDownload.State.IsBusy) DispatcherQueue.Enqueue(ReadTextModels);
     }
 
     private void Refresh()
     {
-        var speech = SpeechEntries();
-        var text = TextEntries();
-        _speech.Show([.. speech.Where(entry => entry.Matches(_query))], speech.Count == 0);
-        _text.Show([.. text.Where(entry => entry.Matches(_query))], text.Count == 0);
-        _speech.Visibility = _query.Length == 0 || _speech.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _text.Visibility = _query.Length == 0 || _text.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        var nothing = _query.Length > 0 && _speech.Count + _text.Count == 0;
+        var entries = _writes ? TextEntries() : SpeechEntries();
+        _tested = _writes ? null : ModelAccuracy.Tested(SpokenLanguages, Loc.Language);
+        var used = InUse(entries);
+        _used = used?.Key;
+        var focused = Focused();
+        // A search for the model in use finds it where it stands.
+        var usedFound = _query.Length == 0 || used?.Matches(_query) == true;
+        _inUse.Show(used, used is null ? Nobody(entries) : "", usedFound);
+        var found = entries.Where(entry => entry.Key != _used && entry.Matches(_query)).ToLookup(ModelTexts.PlaceOf);
+        foreach (var (place, section) in _sections)
+        {
+            section.Head(ModelTexts.Heading(place), ModelTexts.About(place, !_writes));
+            var folded = place == ModelPlace.More && !_unfolded && _query.Length == 0 ? ModelTexts.Folded(found[place]) : [];
+            section.Files?.Title = string.Join(", ", folded.Select(entry => entry.OneOf).Distinct());
+            section.Files?.State(Loc.T("{0} files of different sizes", folded.Count));
+            section.Files?.Visibility = folded.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            section.Show([.. ModelTexts.Ordered(found[place].Except(folded), ErrorsOf)]);
+            // Without anything in it, a place only says how to get something there.
+            section.Last?.Visibility = _query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            section.Visibility = section.Count > 0 || section.Last is not null && _query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        _service.State(_writes ? "" : ModelTexts.OtherServices(entries.Select(entry => entry.PluginId)));
+        Follow(focused);
+        var nothing = _query.Length > 0 && !usedFound && _sections.Values.All(section => section.Count == 0);
         _nothingFound.Text = nothing ? Loc.T("No model matches “{0}”.", _query.Trim()) : "";
         if (nothing && _nothingFound.Visibility == Visibility.Collapsed) { _nothingFound.Visibility = Visibility.Visible; Look.Announce(_nothingFound); }
         else if (!nothing) _nothingFound.Visibility = Visibility.Collapsed;
-        ShowSentences(text);
+        _source.Text = _tested is null ? "" : ModelAccuracy.Source(_tested);
+        _source.Visibility = _tested is null || nothing ? Visibility.Collapsed : Visibility.Visible;
+        ShowRemarks();
     }
 
-    // Sentences ------------------------------------------------------------------------------
-
-    private void ShowSentences(IReadOnlyList<ModelEntry> text)
+    private void Unfold()
     {
-        var (speech, reason) = SpeechSentence();
-        Say(_speechSentence, speech, LocalDictationSession.TranscriptionSelectionLocked);
-        Say(_textSentence, TextSentence(text), _session.WorkflowDefaults.Managed);
-        _locked.Text = string.Join("\n", new[] { reason, _session.WorkflowDefaults.Managed ? Loc.T("The text model is managed by your organization.") : null, TextIssue() }.OfType<string>());
+        var known = Rows.ToHashSet();
+        // A screen reader can press the row without the focus on it.
+        var state = _files.FocusState == FocusState.Unfocused ? FocusState.Programmatic : _files.FocusState;
+        _unfolded = true;
+        Refresh();
+        Rows.FirstOrDefault(row => !known.Contains(row))?.First.Focus(state);
+    }
+
+    // Another model needs a moment until it is ready. So long the one before stays on top instead of jumping into the list.
+    private ModelEntry? InUse(IReadOnlyList<ModelEntry> entries) => entries.FirstOrDefault(entry => entry.State == ModelState.InUse)
+        ?? (_working is not null || !_writes && LoadsModel ? entries.FirstOrDefault(entry => entry.Key == _used && entry.State != ModelState.Removing) : null)
+        ?? (_working is null ? entries.FirstOrDefault(entry => entry.State == ModelState.Loading) : null);
+
+    private string Nobody(IReadOnlyList<ModelEntry> entries) => _writes ? Loc.T("No model writes for your workflows yet.")
+        : LoadsModel || _working is { State: ModelState.Loading } && entries.All(entry => entry.State != ModelState.Downloading) ? Loc.T("Getting ready…") : Loc.T("TypeWhisper cannot understand you yet. Choose a model below.");
+
+    private ModelErrors? ErrorsOf(ModelEntry entry) => _tested is null ? null : ModelAccuracy.Of(entry.PluginId, entry.ModelId ?? entry.UsedModelId, _tested);
+
+    // Whether a large file is wrong as often as the small one of the same model.
+    private bool NoBetter(ModelEntry entry) => entry.SmallerModelId is { } smaller && _tested is not null
+        && ErrorsOf(entry) is { } large && ModelAccuracy.Of(entry.PluginId, smaller, _tested) is { } small && large.To >= small.To;
+
+    // What TypeWhisper has to say about the model in use, below it.
+    private void ShowRemarks()
+    {
+        _locked.Text = string.Join("\n", (_writes ? [_session.WorkflowDefaults.Managed ? Loc.T("The text model is managed by your organization.") : null, TextIssue()] : new[] { SpeechLock() }).OfType<string>());
         _locked.Visibility = _locked.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (_told is { Busy: true } && CanStart) _told = null;
         var answer = _told?.Text ?? "";
@@ -139,18 +211,17 @@ internal sealed partial class ModelsView : UserControl
         if (answer.Length > 0) Look.Announce(_answer);
     }
 
-    private void Say(TextBlock sentence, IReadOnlyList<SentenceWords> words, bool locked) =>
-        SentenceBlock.Show(sentence, words, part => !locked || part == SentencePart.Language, (link, part) => Change(sentence, link, part));
-
     // Keyboard -------------------------------------------------------------------------------
 
-    private IEnumerable<Control> Reachable() => _speech.Buttons.Concat(_text.Buttons);
+    private IEnumerable<Row> Rows => _sections.Values.SelectMany(section => section.Rows);
+
+    private IEnumerable<Control> Reachable() => Rows.Select(row => row.First);
 
     // The arrow keys go from row to row, Tab also reaches the menu of each row.
     private void MoveFocus(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key is not (VirtualKey.Down or VirtualKey.Up) || XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not Control focused) return;
-        var rows = _speech.Rows.Concat(_text.Rows).ToList();
+        var rows = Rows.ToList();
         var at = rows.FindIndex(row => row.Holds(focused));
         if (at < 0) return;
         e.Handled = true;
@@ -158,37 +229,179 @@ internal sealed partial class ModelsView : UserControl
         if (to >= 0 && to < rows.Count) rows[to].FocusButton(rows[at].IsMenu(focused));
     }
 
+    private (string Key, FocusState State)? Focused() => Rows.FirstOrDefault(row => Look.HasFocus(row)) is { } row ? (row.Entry.Key, row.Focused) : null;
+
+    // A model that is used or downloaded goes to another place on the page, and the focus goes with it.
+    private void Follow((string Key, FocusState State)? before)
+    {
+        if (before is not var (key, state)) return;
+        if (key == _used) _inUse.TakeFocus(state);
+        else if (Rows.FirstOrDefault(row => row.Entry.Key == key) is { } row && !Look.HasFocus(row)) row.First.Focus(state);
+    }
+
     // Rows -----------------------------------------------------------------------------------
 
-    /// <summary>A heading and the models below it, divided by lines.</summary>
+    private const double IconSize = 36;
+
+    private static Border Line() => new() { Height = 1, Background = Look.Brush("HairlineBrush"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(IconSize + 14, 0, 8, 0) };
+
+    /// <summary>The logo of a plugin, or the place where its model works if it has none.</summary>
+    private static Border Logo(string pluginId, double size) => new()
+    {
+        Width = size, Height = size, CornerRadius = Look.TileRadius, Background = Look.Brush("InkBrush"), VerticalAlignment = VerticalAlignment.Center,
+        BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0),
+        Child = new PluginBrandIcon(pluginId) { Width = Math.Round(size * 0.55), Height = Math.Round(size * 0.55) }
+    };
+
+    /// <summary>How often a model is wrong, in words and as a bar. A contrast theme has no second color for the bar.</summary>
+    private sealed partial class Errors : UserControl
+    {
+        private readonly TextBlock _text = Look.Text("", 13, "MutedBrush");
+        private readonly Border _fill = new() { Height = 4, CornerRadius = new CornerRadius(2), Background = Look.Brush("AccentBrush") };
+        private readonly Grid _bar = new() { Height = 4, ColumnDefinitions = { new(), new() } };
+
+        internal Errors()
+        {
+            IsTabStop = false; Width = 200;
+            HorizontalContentAlignment = HorizontalAlignment.Stretch; VerticalAlignment = VerticalAlignment.Center;
+            var track = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Look.Brush("HairlineBrush") };
+            Grid.SetColumnSpan(track, 2);
+            _bar.Children.Add(track); _bar.Children.Add(_fill);
+            Content = new StackPanel { Spacing = 5, Children = { _text, _bar } };
+        }
+
+        internal void Show(ModelErrors? errors)
+        {
+            _text.Text = ModelAccuracy.Text(errors);
+            _bar.Visibility = errors is null || Look.HighContrast ? Visibility.Collapsed : Visibility.Visible;
+            var part = ModelAccuracy.Part(errors);
+            _bar.ColumnDefinitions[0].Width = new GridLength(part, GridUnitType.Star); _bar.ColumnDefinitions[1].Width = new GridLength(1 - part, GridUnitType.Star);
+        }
+    }
+
+    /// <summary>The model in use, larger than the others, with the language it listens for.</summary>
+    private sealed partial class InUseCard : UserControl
+    {
+        private readonly ModelsView _view;
+        private readonly TextBlock _name = Look.Text("", 20), _detail = Look.Text("", 14, "MutedBrush"), _note = Look.Text("", 13), _state = Look.Text("", 14, "AccentBrush"), _nobody = Look.Text("", 16);
+        private readonly TypeWhisperGlyph _check = new() { Kind = "check", Width = 16, Height = 16, Foreground = Look.Brush("AccentBrush") };
+        private readonly Border _logo = new();
+        private readonly Errors _errors = new();
+        private readonly ChoicePicker _language;
+        private readonly HandCursorButton _menu;
+        private readonly StackPanel _right = new() { Orientation = Orientation.Horizontal, Spacing = 16, VerticalAlignment = VerticalAlignment.Center };
+        private readonly Grid _layout = new() { ColumnSpacing = 18 };
+        private readonly Border _card;
+        private string? _plugin;
+        private ModelEntry? _entry;
+
+        internal InUseCard(ModelsView view, ChoicePicker language)
+        {
+            _view = view; _language = language;
+            IsTabStop = false;
+            HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            _name.FontWeight = FontWeights.SemiBold; _state.FontWeight = FontWeights.SemiBold; _state.TextWrapping = TextWrapping.NoWrap;
+            AutomationProperties.SetLiveSetting(_state, AutomationLiveSetting.Polite); AutomationProperties.SetLiveSetting(_note, AutomationLiveSetting.Polite);
+            language.UseRowHeight(); language.MinWidth = 130; language.MaxWidth = 220; language.VerticalAlignment = VerticalAlignment.Center;
+            _menu = MenuButton(() => _entry is { } entry ? view.MenuOf(entry) : []);
+            _right.Children.Add(_errors); _right.Children.Add(language);
+            _right.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _check, _state } });
+            _right.Children.Add(_menu);
+            var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { _name, _detail, _note } };
+            foreach (var width in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) _layout.ColumnDefinitions.Add(new() { Width = width });
+            _layout.RowDefinitions.Add(new() { Height = GridLength.Auto }); _layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            Grid.SetColumn(words, 1);
+            _layout.Children.Add(_logo); _layout.Children.Add(words); _layout.Children.Add(_right);
+            Content = _card = new Border { CornerRadius = Look.CardRadius, Background = Look.Brush("SurfaceBrush"), Padding = new Thickness(20, 18, 14, 18), Child = new Grid { Children = { _layout, _nobody } } };
+        }
+
+        internal void TakeFocus(FocusState state) => _menu.Focus(state);
+
+        /// <param name="nobody">What to say without a model.</param>
+        internal void Show(ModelEntry? entry, string nobody, bool visible)
+        {
+            _entry = entry;
+            Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            _nobody.Text = nobody;
+            _nobody.Visibility = entry is null ? Visibility.Visible : Visibility.Collapsed;
+            _layout.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
+            _card.BorderBrush = Look.Brush(entry is null ? "HairlineBrush" : "AccentBrush"); _card.BorderThickness = new Thickness(entry is null ? 1 : 2);
+            if (entry is null) return;
+            if (_plugin != entry.PluginId) { _plugin = entry.PluginId; _logo.Child = Logo(entry.PluginId, 52); }
+            _name.Text = entry.Facts.Model ?? entry.Name;
+            _detail.Text = ModelTexts.InUse(entry);
+            _note.Text = entry.Note ?? "";
+            _note.Visibility = _note.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            var used = entry.State == ModelState.InUse;
+            // While another one gets ready, the one before says nothing.
+            var state = ModelTexts.State(entry.State) ?? "";
+            if (_state.Text != state) { _state.Text = state; if (state.Length > 0) Look.Announce(_state); }
+            _state.Foreground = Look.Brush(used ? "AccentBrush" : "MutedBrush");
+            _check.Visibility = used ? Visibility.Visible : Visibility.Collapsed;
+            _errors.Visibility = _view._tested is null ? Visibility.Collapsed : Visibility.Visible;
+            _errors.Show(_view.ErrorsOf(entry));
+            _language.Visibility = entry.Facts.Speech ? Visibility.Visible : Visibility.Collapsed;
+            if (entry.Facts.Speech) _view._language.Refresh();
+            Grid.SetRow(_right, _view._narrow ? 1 : 0); Grid.SetColumn(_right, _view._narrow ? 1 : 2);
+            _right.Margin = new Thickness(0, _view._narrow ? 12 : 0, 0, 0);
+            AutomationProperties.SetName(_menu, Loc.T("More for {0}", _name.Text));
+            AutomationProperties.SetName(this, string.Join(", ", new[] { _name.Text, state, _detail.Text, _view._tested is null ? "" : ModelAccuracy.Text(_view.ErrorsOf(entry)), _note.Text }.Where(text => text.Length > 0)));
+        }
+    }
+
+    private static HandCursorButton MenuButton(Func<IEnumerable<EntryActionMenu.Action>> actions)
+    {
+        var button = Look.Button("", "QuietButtonStyle");
+        button.Content = new TypeWhisperGlyph { Kind = "more", Width = 16, Height = 16, Foreground = Look.Brush("MutedBrush") };
+        button.Padding = new Thickness(8, 5, 8, 5); button.MinHeight = 36;
+        button.Click += (_, _) => EntryActionMenu.Create(actions()).ShowAt(button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
+        return button;
+    }
+
+    /// <summary>A place with its models on a card, divided by lines.</summary>
     private sealed partial class Section : StackPanel
     {
         private readonly ModelsView _view;
-        private readonly StackPanel _list = new();
-        private readonly TextBlock _empty;
+        private readonly StackPanel _list = new(), _card = new();
+        private readonly TextBlock _title = Look.Text("", 16), _about = Look.Text("", 13, "MutedBrush");
         private readonly List<Row> _rows = [];
+        private readonly Border _line = Line();
 
-        internal Section(ModelsView view, string heading, string empty)
+        internal Section(ModelsView view)
         {
             _view = view;
-            Margin = new Thickness(0, 28, 0, 0);
-            var title = Look.Text(heading, 17);
-            title.FontWeight = FontWeights.SemiBold; title.Margin = new Thickness(0, 0, 0, 4);
-            AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
-            _empty = Look.Text(empty, "MutedBrush"); _empty.Margin = new Thickness(0, 8, 0, 0);
-            Children.Add(title); Children.Add(_empty); Children.Add(_list);
+            Spacing = 8; Margin = new Thickness(0, 22, 0, 0);
+            _title.FontWeight = FontWeights.SemiBold;
+            _title.TextWrapping = TextWrapping.NoWrap; _about.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level2);
+            var head = new Grid { ColumnSpacing = 10, Margin = new Thickness(2, 0, 2, 0), ColumnDefinitions = { new() { Width = GridLength.Auto }, new() }, Children = { _title, _about } };
+            Grid.SetColumn(_about, 1);
+            _card.Children.Add(_list);
+            Children.Add(head);
+            Children.Add(new Border { Child = _card, CornerRadius = Look.CardRadius, Background = Look.Brush("SurfaceBrush"), Padding = new Thickness(18, 2, 10, 2), BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0) });
         }
 
         internal int Count => _rows.Count;
         internal IReadOnlyList<Row> Rows => _rows;
-        internal IEnumerable<Control> Buttons => _rows.Select(row => row.First);
 
-        internal void Show(IReadOnlyList<ModelEntry> entries, bool none)
+        /// <summary>A row under the models that leads to more of them.</summary>
+        internal LinkRow? Last { get; set { field = value; if (value is not null) _card.Children.Add(value); } }
+
+        /// <summary>A row that stands for models not shown.</summary>
+        internal LinkRow? Files { get; set { field = value; if (value is not null) { _card.Children.Insert(1, value); _card.Children.Insert(2, _line); } } }
+
+        internal void Head(string title, string about)
         {
-            _empty.Visibility = none ? Visibility.Visible : Visibility.Collapsed;
+            _title.Text = title; _about.Text = about;
+            _about.Visibility = about.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        internal void Show(IReadOnlyList<ModelEntry> entries)
+        {
             var keys = entries.Select(entry => entry.Key).ToArray();
             if (!_rows.Select(row => row.Entry.Key).SequenceEqual(keys)) Rearrange(entries, keys);
-            for (var index = 0; index < entries.Count; index++) _rows[index].Show(entries[index]);
+            for (var index = 0; index < entries.Count; index++) { _rows[index].Show(entries[index]); _rows[index].Divided = index + 1 < entries.Count || Last?.Visibility == Visibility.Visible || Files?.Visibility == Visibility.Visible; }
+            _line.Visibility = Files?.Visibility == Visibility.Visible && Last?.Visibility == Visibility.Visible ? Visibility.Visible : Visibility.Collapsed;
         }
 
         // The rows that stay are not taken out: Windows would move the focus to the next button behind them. The models
@@ -215,12 +428,16 @@ internal sealed partial class ModelsView : UserControl
     private sealed partial class Row : UserControl
     {
         private readonly ModelsView _view;
-        private readonly TextBlock _name = Look.Text("", 16), _detail = Look.Text("", 14, "MutedBrush"), _note = Look.Text("", 13), _state = Look.Text("", 14, "AccentBrush");
-        private readonly TypeWhisperGlyph _place = new() { Width = 20, Height = 20, Foreground = Look.Brush("MutedBrush") };
-        private readonly TypeWhisperGlyph _check = new() { Kind = "check", Width = 16, Height = 16 };
-        private readonly StackPanel _standing = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock _name = Look.Text("", 15), _detail = Look.Text("", 13, "MutedBrush"), _note = Look.Text("", 13), _state = Look.Text("", 14, "MutedBrush"), _size = Look.Text("", 13, "MutedBrush");
+        private readonly Border _recommended = new()
+        {
+            CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), Background = Look.Brush("SelectionSurfaceBrush"), VerticalAlignment = VerticalAlignment.Center,
+            BorderBrush = Look.Brush("AccentBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0)
+        };
+        private readonly Errors _errors = new();
         private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
         private readonly HandCursorButton _action, _menu;
+        private readonly Border _line = Line();
 
         internal ModelEntry Entry { get; private set; }
         internal Control First => _action.Visibility == Visibility.Visible && _action.IsEnabled ? _action : _menu;
@@ -234,43 +451,57 @@ internal sealed partial class ModelsView : UserControl
             _note.Margin = new Thickness(0, 4, 0, 0);
             AutomationProperties.SetLiveSetting(_note, AutomationLiveSetting.Polite);
             AutomationProperties.SetLiveSetting(_state, AutomationLiveSetting.Polite);
-            _check.Foreground = Look.Brush("AccentBrush");
-            _state.TextWrapping = TextWrapping.NoWrap;
-            _standing.Children.Add(_check); _standing.Children.Add(_state);
+            _state.TextWrapping = _size.TextWrapping = TextWrapping.NoWrap;
+            _state.VerticalAlignment = _size.VerticalAlignment = VerticalAlignment.Center;
+            var recommended = Look.Text(Loc.T("Recommended"), 12, "AccentBrush"); recommended.FontWeight = FontWeights.SemiBold; recommended.TextWrapping = TextWrapping.NoWrap;
+            _recommended.Child = recommended;
             _action = Look.Button("", "SecondaryButtonStyle", () => _view.Act(this));
-            _menu = Look.Button("", "QuietButtonStyle", ShowMenu);
-            _menu.Content = new TypeWhisperGlyph { Kind = "more", Width = 16, Height = 16, Foreground = Look.Brush("MutedBrush") };
-            _menu.Padding = new Thickness(8, 5, 8, 5); _menu.Margin = new Thickness(0, 0, -8, 0); _menu.MinHeight = 36;
+            _menu = MenuButton(() => _view.MenuOf(Entry));
+            // Beside the name, which wraps before the mark is cut off.
+            var title = new Grid { ColumnSpacing = 10, HorizontalAlignment = HorizontalAlignment.Left, ColumnDefinitions = { new(), new() { Width = GridLength.Auto } }, Children = { _name, _recommended } };
+            Grid.SetColumn(_recommended, 1);
             // As wide as the text, but not across a wide window.
             var bar = new Grid { ColumnDefinitions = { new() { MaxWidth = 420 } }, Children = { _progress } };
-            var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { _name, _detail, _note, bar } };
-            var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _standing, _action, _menu } };
-            var layout = new Grid { ColumnSpacing = 16, MinHeight = 68, Padding = new Thickness(0, 12, 0, 12) };
-            layout.ColumnDefinitions.Add(new() { Width = new GridLength(28) }); layout.ColumnDefinitions.Add(new()); layout.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            _place.HorizontalAlignment = HorizontalAlignment.Left;
-            Grid.SetColumn(words, 1); Grid.SetColumn(right, 2);
-            layout.Children.Add(_place); layout.Children.Add(words); layout.Children.Add(right);
-            Content = new Border { Child = layout, BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(0, 0, 0, 1) };
+            var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { title, _detail, _note, bar } };
+            var right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Children = { _state, _action } };
+            // The buttons end at the same line, whatever they say.
+            var buttons = new Grid { ColumnSpacing = 4, ColumnDefinitions = { new() { MinWidth = 150 }, new() { Width = GridLength.Auto } }, VerticalAlignment = VerticalAlignment.Center, Children = { right, _menu } };
+            Grid.SetColumn(_menu, 1);
+            _size.TextAlignment = TextAlignment.Right; _size.MinWidth = 70;
+            var layout = new Grid { ColumnSpacing = 14, MinHeight = 62, Padding = new Thickness(0, 10, 0, 10) };
+            foreach (var width in new[] { new GridLength(IconSize), new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto }) layout.ColumnDefinitions.Add(new() { Width = width });
+            FrameworkElement[] parts = [Logo(entry.PluginId, IconSize), words, _errors, _size, buttons];
+            for (var column = 0; column < parts.Length; column++) { Grid.SetColumn(parts[column], column); layout.Children.Add(parts[column]); }
+            Content = new Grid { Children = { layout, _line } };
             EntryActionMenu.Attach(this, () => _view.MenuOf(Entry));
         }
 
+        internal bool Divided { set => _line.Visibility = value ? Visibility.Visible : Visibility.Collapsed; }
         internal bool Holds(Control control) => ReferenceEquals(control, _action) || ReferenceEquals(control, _menu);
         internal bool IsMenu(Control control) => ReferenceEquals(control, _menu);
         internal void FocusButton(bool menu) => (menu ? _menu : First).Focus(FocusState.Keyboard);
-        // Takes the focus over the way the other row had it, so a click shows no focus frame here.
-        internal void TakeFocus(Row other) => First.Focus(other._action.FocusState != FocusState.Unfocused ? other._action.FocusState
-            : other._menu.FocusState != FocusState.Unfocused ? other._menu.FocusState : FocusState.Programmatic);
+        // How this row has the focus, so a click shows no focus frame where it goes.
+        internal FocusState Focused => _action.FocusState != FocusState.Unfocused ? _action.FocusState : _menu.FocusState != FocusState.Unfocused ? _menu.FocusState : FocusState.Programmatic;
+        internal void TakeFocus(Row other) => First.Focus(other.Focused);
         internal FrameworkElement ActionButton => _action;
         internal bool ByKeyboard => _action.FocusState == FocusState.Keyboard;
-
-        private void ShowMenu() => EntryActionMenu.Create(_view.MenuOf(Entry)).ShowAt(_menu, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
 
         internal void Show(ModelEntry entry)
         {
             Entry = entry;
+            var errors = _view.ErrorsOf(entry);
+            var size = ModelTexts.Size(entry.Facts.Size) ?? "";
+            var tested = _view._tested is not null;
             Set(_name, entry.Name);
-            Set(_detail, entry.Detail);
-            _place.Kind = entry.Facts.Locality switch { TypeWhisper.Core.Models.ContentLocality.Local => "drive", TypeWhisper.Core.Models.ContentLocality.Cloud => "cloud", _ => "globe" };
+            // Without room for columns the line under the name says the same.
+            var detail = ModelTexts.Line(entry, _view.NoBetter(entry));
+            Set(_detail, _view._narrow ? string.Join(", ", new[] { detail, size, errors is null ? "" : ModelAccuracy.Text(errors) }.Where(text => text.Length > 0)) : detail);
+            _detail.Visibility = _detail.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            Set(_size, size);
+            _size.Visibility = _view._narrow ? Visibility.Collapsed : Visibility.Visible;
+            _errors.Visibility = tested && !_view._narrow ? Visibility.Visible : Visibility.Collapsed;
+            _errors.Show(errors);
+            _recommended.Visibility = entry.Facts.Recommended ? Visibility.Visible : Visibility.Collapsed;
             var note = entry.Note ?? "";
             if (_note.Text != note)
             {
@@ -287,9 +518,7 @@ internal sealed partial class ModelsView : UserControl
 
             var state = ModelTexts.State(entry.State) ?? (entry.State == ModelState.Downloading && entry.Progress is { } part ? part.ToString("P0", System.Globalization.CultureInfo.CurrentCulture) : "");
             Set(_state, state);
-            _check.Visibility = entry.State == ModelState.InUse ? Visibility.Visible : Visibility.Collapsed;
-            _state.Foreground = Look.Brush(entry.State == ModelState.InUse ? "AccentBrush" : "MutedBrush");
-            _standing.Visibility = state.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            _state.Visibility = state.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
 
             var action = ModelTexts.Action(entry.State);
             // A button that goes away or can no longer be used leaves the focus in its row.
@@ -310,7 +539,7 @@ internal sealed partial class ModelsView : UserControl
             _action.IsEnabled = enabled;
             if (action is not null) Label(_action, action + ": " + entry.Name);
             Label(_menu, Loc.T("More for {0}", entry.Name));
-            Label(this, string.Join(", ", new[] { entry.Name, state, entry.Detail, note }.Where(text => text.Length > 0)));
+            Label(this, string.Join(", ", new[] { entry.Name, state, entry.Facts.Recommended ? Loc.T("recommended") : "", detail, size, tested ? ModelAccuracy.Text(errors) : "", note }.Where(text => text.Length > 0)));
         }
 
         private static void Set(TextBlock block, string text) { if (block.Text != text) block.Text = text; }

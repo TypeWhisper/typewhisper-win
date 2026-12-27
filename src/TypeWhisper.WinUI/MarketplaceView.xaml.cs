@@ -17,6 +17,9 @@ public sealed partial class MarketplaceView : UserControl
     private LocalDictationSession? _runtime;
     private IReadOnlyList<PortableCatalogEntry> _entries = [];
     private bool _fetching;
+    private bool _fetchFailed;
+    // The catalog of the shared update state this page has dealt with last, or null before the first one.
+    private IReadOnlyList<PortableCatalogEntry>? _seen;
     private bool _restarting;
     internal Func<Task<string?>>? RestartRequested { get; set; }
     private string? _error;
@@ -42,9 +45,6 @@ public sealed partial class MarketplaceView : UserControl
     {
         InitializeComponent();
         AutomationProperties.SetName(MarketList, Loc.T("Available plugins"));
-        EmptyTitle.Text = Loc.T("No matching plugins");
-        ResetFiltersButton.Content = Loc.T("Reset filters");
-        AutomationProperties.SetName(ResetFiltersButton, Loc.T("Reset marketplace filters"));
         AutomationProperties.SetName(InstallProgress, Loc.T("Plugin installation progress"));
         MarketAccessHeading.Text = Loc.T("Good to know");
         MarketUpdateAllButton.Content = Loc.T("Update all");
@@ -61,14 +61,13 @@ public sealed partial class MarketplaceView : UserControl
     internal void ConfigureRuntime(LocalDictationSession runtime)
     {
         _runtime = runtime;
-        runtime.Packages.Updates.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        runtime.Packages.Updates.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
         _isInstalled = runtime.Packages.Store.IsInstalled;
 
-        ResetFiltersButton.Content = Loc.T("Retry");
-        Loaded += async (_, _) => await RefreshCatalogAsync();
-        runtime.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        WinUIManagedPolicy.Changed += _ => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        PremiumView.Access.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        Loaded += async (_, _) => await RefreshCatalogAsync(automatic: true);
+        runtime.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        WinUIManagedPolicy.Changed += _ => DispatcherQueue.Enqueue(RefreshWhenShown);
+        PremiumView.Access.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
     }
 
     // Like the Premium page, Discover offers nothing that needs Premium while the organization provides the license or
@@ -110,7 +109,12 @@ public sealed partial class MarketplaceView : UserControl
     /// <summary>Shows the list for the search text, or brings an open detail page up to date after it was hidden.</summary>
     internal void Present(string query)
     {
-        if (!IsDetail) Filter(query);
+        if (!IsDetail)
+        {
+            Filter(query);
+            // The page was loaded while automatic checks were off, and they are on by now.
+            if (IsLoaded && _seen is null && !_fetchFailed) _ = RefreshCatalogAsync(automatic: true);
+        }
         else if (_pageRefresh.OnShown()) UpdateDetail();
     }
 
@@ -123,40 +127,82 @@ public sealed partial class MarketplaceView : UserControl
     private string? StorageError => _runtime is null || _runtime.Packages.Store.Initialized ? null
         : _runtime.Packages.Store.InitializationError ?? _runtime.LocalPluginError;
 
-    private async Task RefreshCatalogAsync()
+    private async Task RefreshCatalogAsync(bool automatic)
     {
         if (_runtime is null || _fetching || _installation is not null) return;
-        _fetching = true; _error = null;
-        EmptyTitle.Text = Loc.T("Loading plugins…");
-        EmptyDescription.Text = "";
-        ResetFiltersButton.Visibility = Visibility.Collapsed;
+        var updates = _runtime.Packages.Updates;
+        if (updates.Refusal is not null || automatic && updates.AutomaticChecksOff) { Filter(_query); return; }
+        _fetching = true; _fetchFailed = false; _error = null;
+        ShowEmptyState(0);
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            _entries = await _runtime.Packages.Catalog.FetchAsync(timeout.Token);
-            _runtime.Packages.Updates.AcceptCatalog(_entries);
-            _catalog = _entries.Select(entry => new MarketplaceItem(new(entry.Id, PluginTexts.Name(entry.Id, entry.Name), PluginTexts.Description(entry.Id, entry.Description),
-                "plugin", PluginTexts.Names(entry.Categories), Loc.T("Plugins run with your Windows user's permissions. Install only publishers you trust."),
-                entry.Version, entry.MinHostVersion) { OwnName = entry.Name }, entry.Author)
-                { CategoriesIds = entry.Categories, Locality = PluginLocalityMap.ToContentLocality(entry.ResolvedLocality), Supported = entry.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture),
-                  Premium = entry.RequiresPremium }).OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
-            EmptyTitle.Text = _catalog.Count == 0 ? Loc.T("No plugins published yet") : Loc.T("No matching plugins");
-            EmptyDescription.Text = _catalog.Count == 0 ? Loc.T("The catalog is ready. Plugins will appear here when they are published.") : Loc.T("Try another search.");
+            updates.AcceptCatalog(await _runtime.Packages.Catalog.FetchAsync(timeout.Token));
+            ShowCatalog(updates.Entries);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _catalog = []; _entries = [];
-            EmptyTitle.Text = Loc.T("Catalog unavailable");
-            EmptyDescription.Text = Loc.T("The plugin catalog could not be loaded. Your installed plugins remain available. Try again shortly.");
+            _fetchFailed = true;
+            _seen = updates.Entries;
             AppDiagnostics.Write("plugin.catalog.failed", ex);
         }
-        finally { UpdateCategories(); _fetching = false; ResetFiltersButton.Visibility = Visibility.Visible; Filter(_query); }
+        finally { _fetching = false; UpdateCategories(); Filter(_query); }
+    }
+
+    private void ShowCatalog(IReadOnlyList<PortableCatalogEntry> entries)
+    {
+        _entries = _seen = entries;
+        _fetchFailed = false;
+        _catalog = _entries.Select(entry => new MarketplaceItem(new(entry.Id, PluginTexts.Name(entry.Id, entry.Name), PluginTexts.Description(entry.Id, entry.Description),
+                "plugin", PluginTexts.Names(entry.Categories), Loc.T("Plugins run with your Windows user's permissions. Install only publishers you trust."),
+                entry.Version, entry.MinHostVersion) { OwnName = entry.Name }, entry.Author)
+                { CategoriesIds = entry.Categories, Locality = PluginLocalityMap.ToContentLocality(entry.ResolvedLocality), Supported = entry.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture),
+                  Premium = entry.RequiresPremium }).OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        UpdateCategories();
+    }
+
+    // Why the list shows no plugin, and the button that helps. Beside Premium offers, which need no catalog, the same is
+    // said above the list.
+    private void ShowEmptyState(int available)
+    {
+        var updates = _runtime?.Packages.Updates;
+        var refusal = updates?.Refusal;
+        var (title, description, button) =
+            _fetching ? (Loc.T("Loading plugins…"), "", null)
+            : _catalog.Count > 0 ? available == 0
+                ? (Loc.T("All available plugins are installed"), Loc.T("You find them under Installed. Check again later for new plugins."), refusal is null ? Loc.T("Refresh catalog") : null)
+                : (Loc.T("No matching plugins"), Loc.T("Try another search or category."), Loc.T("Reset filters"))
+            : refusal is not null ? (Loc.T("Catalog unavailable"), refusal, null)
+            : _fetchFailed ? (Loc.T("Catalog unavailable"), Loc.T("The plugin catalog could not be loaded. Your installed plugins remain available. Try again shortly."), Loc.T("Retry"))
+            : _seen is not null ? (Loc.T("No plugins published yet"), Loc.T("The catalog is ready. Plugins will appear here when they are published."), Loc.T("Retry"))
+            : updates is { AutomaticChecksOff: true } ? (Loc.T("Plugins not loaded yet"),
+                WinUIManagedPolicy.AutomaticOnlineChecksRefusal + " " + Loc.T("You can load the list of plugins yourself."), Loc.T("Load plugins"))
+            // The organization has just allowed online checks again. The list loads when the page is opened next.
+            : (Loc.T("Plugins not loaded yet"), "", (string?)Loc.T("Load plugins"));
+        EmptyTitle.Text = CatalogNoticeTitle.Text = title;
+        EmptyDescription.Text = CatalogNoticeDescription.Text = description;
+        CatalogNoticeDescription.Visibility = description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MarketEmptyState.Visibility = FilteredItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        // A first load that runs on its own is not announced: the notice would only move the offers for a moment.
+        if (_catalog.Count > 0 || FilteredItems.Count == 0) CatalogNotice.Visibility = Visibility.Collapsed;
+        else if (!_fetching) CatalogNotice.Visibility = Visibility.Visible;
+        foreach (var action in new[] { ResetFiltersButton, CatalogNoticeButton })
+        {
+            action.Visibility = button is null ? Visibility.Collapsed : Visibility.Visible;
+            if (button is null) continue;
+            action.Content = button;
+            AutomationProperties.SetName(action, button);
+        }
     }
 
     internal void Filter(string query)
     {
         if (IsDetail) return;
         _pageRefresh.OnRefreshed();
+        // Without automatic checks this page shows what a check under Account & about has loaded meanwhile.
+        if (!_fetching && _runtime?.Packages.Updates is { AutomaticChecksOff: true, Checked: true } updates && !ReferenceEquals(updates.Entries, _seen))
+            ShowCatalog(updates.Entries);
         UpdateAllAction();
         _query = query;
         // A plugin only Premium can download is offered to a PC that can download it, and otherwise where Discover may
@@ -177,15 +223,7 @@ public sealed partial class MarketplaceView : UserControl
             FilteredItems.Clear();
             foreach (var item in items) FilteredItems.Add(item);
         }
-        MarketEmptyState.Visibility = FilteredItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (_catalog.Count > 0)
-        {
-            ResetFiltersButton.Content = available.Length == 0 ? Loc.T("Refresh catalog") : Loc.T("Reset filters");
-            EmptyTitle.Text = available.Length == 0 ? Loc.T("All available plugins are installed") : Loc.T("No matching plugins");
-            EmptyDescription.Text = available.Length == 0
-                ? Loc.T("You find them under Installed. Check again later for new plugins.")
-                : Loc.T("Try another search or category.");
-        }
+        ShowEmptyState(available.Length);
     }
 
     /// <summary>Moves on from the search field: an arrow key into the list, Enter to the first plugin found.</summary>
@@ -442,7 +480,7 @@ public sealed partial class MarketplaceView : UserControl
             _categoriesFilter.Length == 0 ? "all" : _categoriesFilter);
     }
 
-    private async void Reset_Click(object sender, RoutedEventArgs e) { ShowList(true); await RefreshCatalogAsync(); }
+    private async void Reset_Click(object sender, RoutedEventArgs e) { ShowList(true); await RefreshCatalogAsync(automatic: false); }
     private void SetProgress(double? progress)
     {
         InstallProgress.IsIndeterminate = progress is null || !double.IsFinite(progress.Value);

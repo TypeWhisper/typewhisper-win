@@ -29,6 +29,7 @@ internal sealed class LogoBars : UserControl
     private double? _progress;
     private bool _working;
     private bool _listening;
+    private bool _followsMotion;
 
     internal LogoBars(double height, global::Windows.UI.Color color)
     {
@@ -42,10 +43,22 @@ internal sealed class LogoBars : UserControl
         // Content of its own keeps the element in the tree with this size; the bars hang on its visual.
         Content = new Grid();
         AutomationProperties.SetAccessibilityView(this, AccessibilityView.Raw);
-        Loaded += (_, _) => { Build(); Show(); };
+        Loaded += (_, _) =>
+        {
+            Build(); Show();
+            if (!_followsMotion) { _followsMotion = true; Look.MotionChanged += FollowMotion; }
+        };
         // A view that moves is loaded at the new place before it is unloaded at the old one.
-        Unloaded += (_, _) => { if (!IsLoaded) StopAll(); };
+        Unloaded += (_, _) =>
+        {
+            if (IsLoaded) return;
+            StopAll();
+            _followsMotion = false; Look.MotionChanged -= FollowMotion;
+        };
     }
+
+    // A wave or a breath that is under way ends as well when Windows is to show no animations.
+    private void FollowMotion() => DispatcherQueue.Enqueue(() => { if (IsLoaded) Show(); });
 
     /// <summary>How far a download is, or null when none runs. The bars fill from left to right.</summary>
     internal double? Progress

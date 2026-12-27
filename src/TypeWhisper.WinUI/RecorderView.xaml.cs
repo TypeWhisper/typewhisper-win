@@ -59,7 +59,7 @@ public sealed partial class RecorderView : UserControl
         RecorderTabs.SelectionChanged += id => ShowLibrary(id == "recordings");
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(200);
-        _timer.Tick += async (_, _) =>
+        _timer.OnTick(async () =>
         {
             Refresh();
             if (_recorder?.State == RecorderState.Recording && _presented) _wave.Add(Math.Min(1, _capture?.Level ?? 0));
@@ -71,7 +71,7 @@ public sealed partial class RecorderView : UserControl
                 ReportLimitReached();
                 Refresh();
             }
-        };
+        });
         _initialized = true;
         Refresh();
     }
@@ -248,7 +248,7 @@ public sealed partial class RecorderView : UserControl
     {
         if (_recorder is null) return;
         var button = _libraryOpen ? LibraryPrimaryButton : PrimaryButton;
-        var focus = button.FocusState;
+        using var focus = new FocusReturn(button);
         if (_libraryOpen && _recorder.State is not (RecorderState.Recording or RecorderState.Paused or RecorderState.SaveFailed)) return;
         try
         {
@@ -263,13 +263,8 @@ public sealed partial class RecorderView : UserControl
         finally
         {
             Refresh();
-            KeepFocus(button, focus);
+            focus.Return();
         }
-    }
-    // A button is off while the recorder works, and Windows then moves the focus elsewhere.
-    private void KeepFocus(Control button, FocusState focus)
-    {
-        if (focus != FocusState.Unfocused && button.IsEnabled && button.Visibility == Visibility.Visible && IsLoaded) button.Focus(focus);
     }
     private async Task StartRecordingAsync(RecorderPreferences preferences)
     {
@@ -320,13 +315,12 @@ public sealed partial class RecorderView : UserControl
     private void OnRecorderPreferencesChanged()
     {
         if (DispatcherQueue.HasThreadAccess) Refresh();
-        else DispatcherQueue.TryEnqueue(Refresh);
+        else DispatcherQueue.Enqueue(Refresh);
     }
     private async void Pause_Click(object sender, RoutedEventArgs e)
     {
         if (_recorder is null || _recorder.Busy) return;
-        var button = (Control)sender;
-        var focus = button.FocusState;
+        using var focus = new FocusReturn((Control)sender);
         try
         {
             if (_recorder.State == RecorderState.Recording) await _recorder.PauseAsync();
@@ -338,6 +332,6 @@ public sealed partial class RecorderView : UserControl
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { AppDiagnostics.WriteFailure("recorder.pause.failed", ex); }
-        finally { Refresh(); KeepFocus(button, focus); }
+        finally { Refresh(); focus.Return(); }
     }
 }
