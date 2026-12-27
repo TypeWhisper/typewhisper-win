@@ -12,7 +12,7 @@ internal static class UiQueue
 {
     private static readonly long RepeatInterval = Stopwatch.Frequency * 10;
     private static readonly Lock Gate = new();
-    private static (Type Type, int Code, string? Method) _last;
+    private static (Type Type, int Code, System.Reflection.MethodBase? Method) _last;
     private static long _lastAt;
 
     internal static bool Enqueue(this DispatcherQueue queue, Action action) => queue.TryEnqueue(() => Run(action));
@@ -31,7 +31,7 @@ internal static class UiQueue
     // A timer that fails would fill the log with the same line.
     private static void Report(Exception error)
     {
-        var failure = (error.GetType(), error.HResult, new StackTrace(error, false).GetFrame(0)?.GetMethod()?.Name);
+        var failure = (error.GetType(), error.HResult, new StackTrace(error, false).GetFrame(0)?.GetMethod());
         lock (Gate)
         {
             var now = Stopwatch.GetTimestamp();

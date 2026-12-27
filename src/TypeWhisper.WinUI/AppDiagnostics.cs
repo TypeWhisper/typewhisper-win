@@ -55,7 +55,7 @@ internal static class AppDiagnostics
         try
         {
             using var process = Process.GetCurrentProcess();
-            return FormattableString.Invariant($" processMs={Math.Max(0, (long)(DateTime.Now - process.StartTime).TotalMilliseconds)}");
+            return FormattableString.Invariant($" processMs={Math.Max(0, (long)(DateTime.UtcNow - process.StartTime.ToUniversalTime()).TotalMilliseconds)}");
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException) { return ""; }
     }
