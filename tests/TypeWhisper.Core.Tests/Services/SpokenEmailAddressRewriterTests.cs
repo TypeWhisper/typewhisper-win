@@ -197,6 +197,27 @@ public sealed class SpokenEmailAddressRewriterTests
     }
 
     [Fact]
+    public async Task RegionalSpellingLeavesAddressesAlone()
+    {
+        var american = await new PostProcessingPipeline().ProcessAsync("Send the colour chart to Anna at colour dot com", new PipelineOptions
+        {
+            EmailAddressRewriter = new SpokenEmailAddressRewriter(["anna@colour.com"]).Rewrite,
+            EnglishOutputVariant = EnglishOutputVariant.UnitedStates, ConfiguredLanguage = "en"
+        });
+        Assert.Equal("Send the color chart to anna@colour.com", american.Text);
+        var swiss = await new PostProcessingPipeline().ProcessAsync("Grüße an eva@straße.de", new PipelineOptions
+        {
+            GermanOutputVariant = GermanOutputVariant.Switzerland, ConfiguredLanguage = "de"
+        });
+        Assert.Equal("Grüsse an eva@straße.de", swiss.Text);
+    }
+
+    // A hyphen between spaces is a dash in the sentence, as in the Mac app.
+    [Fact]
+    public void ADashBeforeTheAddressDoesNotBelongToIt() =>
+        Assert.Equal("My address - anna@example.com", Rewrite("My address - Anna at example dot com", "anna@example.com"));
+
+    [Fact]
     public void ALongTranscriptWithManyAddressesIsSearchedQuickly()
     {
         var rewriter = new SpokenEmailAddressRewriter(Enumerable.Range(0, 200).Select(index => $"person{index}.example@company{index % 40}.com"));

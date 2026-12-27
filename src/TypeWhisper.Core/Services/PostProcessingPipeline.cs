@@ -77,6 +77,14 @@ public sealed class PostProcessingPipeline : IPostProcessingPipeline
             }
         }
 
+        // The spelling of a region is for words: anna@colour.com stays the address it is.
+        text = SpokenEmailAddressRewriter.PreservingWrittenAddresses(text, words => NormalizeRegion(words, options));
+
+        return new PostProcessingResult { Text = text };
+    }
+
+    private static string NormalizeRegion(string text, PipelineOptions options)
+    {
         text = EnglishOutputNormalizationService.NormalizeText(
             text,
             options.EnglishOutputVariant,
@@ -86,7 +94,7 @@ public sealed class PostProcessingPipeline : IPostProcessingPipeline
             options.ConfiguredLanguageCandidates,
             options.TranslationTarget);
 
-        text = GermanOutputNormalizationService.NormalizeText(
+        return GermanOutputNormalizationService.NormalizeText(
             text,
             options.GermanOutputVariant,
             options.TranscriptionTask,
@@ -94,8 +102,6 @@ public sealed class PostProcessingPipeline : IPostProcessingPipeline
             options.ConfiguredLanguage,
             options.ConfiguredLanguageCandidates,
             options.TranslationTarget);
-
-        return new PostProcessingResult { Text = text };
     }
 
     private static List<(int Priority, string Name, Func<string, CancellationToken, Task<string>> Execute)>
