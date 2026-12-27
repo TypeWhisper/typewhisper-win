@@ -52,6 +52,23 @@ public class HybridHotkeyStateTests
         Assert.Equal(own, TypeWhisper.WinUI.Platform.OwnKeyboardInput.Sent(flags, extra));
 
     [Fact]
+    public void ARegisteredShortcutIgnoresTheKeysWeSend()
+    {
+        // The times are far from those of the running system, so no other test can interfere.
+        const int playPause = 0xB3;
+        const long paused = -100_000, resumed = paused + 300;
+        TypeWhisper.WinUI.Platform.OwnKeyboardInput.Sending(playPause, paused);
+        TypeWhisper.WinUI.Platform.OwnKeyboardInput.Sending(playPause, resumed);
+        Assert.False(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(0xB2, paused));
+        Assert.False(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(playPause, paused - 1000));
+        // Both messages can be handled late, after both keys were sent. The event time can be one tick early.
+        Assert.True(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(playPause, paused - 16));
+        Assert.True(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(playPause, resumed + 5));
+        // The user's own press right afterwards counts.
+        Assert.False(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(playPause, resumed + 200));
+    }
+
+    [Fact]
     public void TypingWithAltGrDoesNotStartAModifierOnlyCtrlAltShortcut()
     {
         var state = new HybridHotkeyState();
