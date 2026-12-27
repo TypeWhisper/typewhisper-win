@@ -174,8 +174,10 @@ internal sealed class RecorderCaptureAdapter : IDisposable
             });
 
         if (_systemSource.Wanted && _system.IsInterrupted) Lost(_systemSource, "system");
-        if (_systemSource.RetryDue(_timeline.Elapsed) || _systemSource is { Wanted: true, Missing: false } && _system.DefaultDeviceMoved)
-            Retry(_systemSource, "system", () =>
+        var moved = _systemSource is { Wanted: true, Missing: false } && _system.DefaultDeviceMoved;
+        if (_systemSource.RetryDue(_timeline.Elapsed) || moved)
+        {
+            var reconnected = Retry(_systemSource, "system", () =>
             {
                 if (_system.HasCaptureResources) _system.Reconnect();
                 else
@@ -186,6 +188,9 @@ internal sealed class RecorderCaptureAdapter : IDisposable
                 }
                 return _system.DeviceName;
             });
+            // The old output is still captured, but what is playing now is not.
+            if (moved && !reconnected) Lost(_systemSource, "system");
+        }
         UpdateSourceNotices();
     }
     private void Lost(RecorderSourceMonitor source, string name)
@@ -194,18 +199,20 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         source.Lost(_timeline.Elapsed);
         AppDiagnostics.Write($"recorder.source.{name}.lost");
     }
-    private void Retry(RecorderSourceMonitor source, string name, Func<string?> start)
+    private bool Retry(RecorderSourceMonitor source, string name, Func<string?> start)
     {
         try
         {
             source.Resumed(start());
             AppDiagnostics.Write($"recorder.source.{name}.resumed");
+            return true;
         }
         // Missing devices fail in many ways; the recording goes on without this source and tries again.
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             if (source.FirstFailure) AppDiagnostics.WriteFailure($"recorder.source.{name}.unavailable", ex);
             source.RetryFailed(_timeline.Elapsed);
+            return false;
         }
     }
     private void UpdateSourceNotices()

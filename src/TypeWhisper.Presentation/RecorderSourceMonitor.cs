@@ -7,9 +7,10 @@ namespace TypeWhisper.Presentation;
 /// <remarks>Times are positions on the running segment's timeline.</remarks>
 public sealed class RecorderSourceMonitor
 {
-    // Quick at first, because unplugging headphones moves the sound to another device within a second or two.
-    private static readonly TimeSpan[] RetryDelays =
-        [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)];
+    // Every second that passes after the device is back is missing from the recording, so attempts stay close together.
+    private static readonly TimeSpan QuickRetry = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan SlowRetry = TimeSpan.FromSeconds(2);
+    private const int QuickRetries = 30;
     private TimeSpan _retryAt;
     private int _attempts;
 
@@ -30,7 +31,7 @@ public sealed class RecorderSourceMonitor
         Device = started ? device : null;
         MovedTo = null;
         _attempts = 0;
-        _retryAt = RetryDelays[0];
+        _retryAt = QuickRetry;
     }
 
     /// <summary>Ends the segment; nothing is missing while no source is meant to run.</summary>
@@ -51,10 +52,10 @@ public sealed class RecorderSourceMonitor
     /// <summary>Whether a missing source should be tried again now.</summary>
     public bool RetryDue(TimeSpan now) => Missing && now >= _retryAt;
 
-    /// <summary>An attempt failed; the next one follows after a growing delay.</summary>
+    /// <summary>An attempt failed; the next one follows shortly.</summary>
     public void RetryFailed(TimeSpan now)
     {
-        _retryAt = now + RetryDelays[Math.Min(_attempts, RetryDelays.Length - 1)];
+        _retryAt = now + (_attempts < QuickRetries ? QuickRetry : SlowRetry);
         _attempts++;
     }
 

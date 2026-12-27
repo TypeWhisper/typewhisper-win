@@ -13,15 +13,15 @@ public sealed class RecorderSourceMonitorTests
     }
 
     [Fact]
-    public void ALostSourceIsTriedAtOnceAndThenLessOften()
+    public void ALostSourceIsTriedAtOnceAndThenEverySecondAndLaterLessOften()
     {
         var source = Source(device: "Headphones");
         source.Lost(At(10));
         Assert.True(source.Missing);
         var tries = new List<double>();
-        for (var second = 10.0; second <= 30; second++)
+        for (var second = 10.0; second <= 46; second++)
             if (source.RetryDue(At(second))) { tries.Add(second); source.RetryFailed(At(second)); }
-        Assert.Equal([10, 11, 12, 13, 15, 20, 25, 30], tries);
+        Assert.Equal([.. Enumerable.Range(10, 31).Select(second => (double)second), 42, 44, 46], tries);
         source.Resumed("Headphones");
         Assert.False(source.Missing);
         Assert.False(source.RetryDue(At(60)));
