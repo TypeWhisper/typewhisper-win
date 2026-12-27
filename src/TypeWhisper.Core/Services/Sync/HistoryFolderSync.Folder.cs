@@ -51,6 +51,9 @@ public static partial class HistoryFolderSync
         /// <summary>Entries whose deletion is in the folder, but dated slightly ahead and not applied yet.</summary>
         public HashSet<Guid> HeldDeletions { get; } = [];
 
+        /// <summary>Whether a deletion of the entry is in the folder, applied here or not.</summary>
+        public bool HasDeletion(Guid id) => HeldDeletions.Contains(id) || _entries.TryGetValue(id, out var entry) && entry.Delete is not null;
+
         /// <summary>The changes that count now.</summary>
         public List<HistorySyncOperation> Operations { get; } = [];
         public IEnumerable<KeyValuePair<Guid, FolderEntry>> Entries => _entries;
@@ -119,7 +122,7 @@ public static partial class HistoryFolderSync
     /// Writes this PC's operation files. A pass can end before its progress is saved, so a change that is in the folder
     /// already is only remembered, not written a second time.
     /// </summary>
-    private sealed class Outbox(string directory, string deviceId, HistorySyncState state, FolderContents folder, DateTime now)
+    private sealed class Outbox(string directory, string deviceId, HistorySyncState state, FolderContents folder, DateTime now, CancellationToken cancellationToken)
     {
         private readonly string _prefix = new DateTimeOffset(now).ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
 
@@ -154,7 +157,7 @@ public static partial class HistoryFolderSync
             if (state.ExportedVersions.TryGetValue(key, out var exported) && exported == version) return;
             if (!folder.Holds(operation))
             {
-                WriteJson(operation, Path.Combine(directory, $"{_prefix}-{operation.OperationId}.json"));
+                WriteJson(operation, Path.Combine(directory, $"{_prefix}-{operation.OperationId}.json"), cancellationToken);
                 folder.Add(operation);
                 Written++;
             }

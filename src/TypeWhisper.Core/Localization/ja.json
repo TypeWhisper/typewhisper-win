@@ -3545,6 +3545,8 @@
   "{0} is used by another app.": "{0} は別のアプリが使用しています。",
   "Choose another": "別のものを選択",
   "Used by other apps: {0}.": "別のアプリが使用中: {0}。",
+  "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper は以前のフォルダとの同期を完了できませんでした。最新の変更がそのフォルダに反映されていない可能性があります。変更はこの PC に保存されています。",
+  "Sending your latest changes to the previous folder…": "最新の変更を以前のフォルダに送信しています…",
   "{0} errors in 100 words": "100語中{0}語の誤り",
   "{0} to {1} errors in 100 words": "100語中{0}～{1}語の誤り",
   "{0}, {1}, {2} and more": "{0}、{1}、{2} など",

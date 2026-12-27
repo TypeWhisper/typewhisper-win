@@ -21,10 +21,6 @@ public static class AtomicFileWriter
     public static void WriteAllText(string filePath, string contents) =>
         WriteAllBytes(filePath, Utf8WithoutBom.GetBytes(contents));
 
-    // Publish immutable shared metadata without replacing a file another writer just created.
-    internal static void CreateAllText(string filePath, string contents) =>
-        WriteAllBytes(filePath, Utf8WithoutBom.GetBytes(contents), overwrite: false);
-
     /// <summary>Replaces <paramref name="filePath"/> with <paramref name="contents"/>.</summary>
     /// <param name="filePath">The file to create or replace.</param>
     /// <param name="contents">The new bytes of the file.</param>
@@ -33,7 +29,8 @@ public static class AtomicFileWriter
     public static void WriteAllBytes(string filePath, byte[] contents) =>
         WriteAllBytes(filePath, contents, overwrite: true);
 
-    private static void WriteAllBytes(string filePath, byte[] contents, bool overwrite)
+    // Without overwrite, a file another writer just created stays. The callback can still stop the write by throwing.
+    internal static void WriteAllBytes(string filePath, byte[] contents, bool overwrite, Action? beforeReplace = null)
     {
         string? temporaryPath = null;
         try
@@ -58,6 +55,7 @@ public static class AtomicFileWriter
                 stream.Flush(flushToDisk: true);
             }
 
+            beforeReplace?.Invoke();
             File.Move(temporaryPath, filePath, overwrite);
             temporaryPath = null;
         }
