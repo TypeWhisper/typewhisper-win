@@ -212,6 +212,11 @@ public sealed class ShortcutProblemsTests : IDisposable
         shortcuts.Load("MOUSE4,F8,F9,F10");
         Assert.Equal(("F8,F10", "MOUSE4,F8,F9,F10"), (shortcuts.Registered, shortcuts.Value));
         Assert.Equal([("MOUSE4", false), ("F9", true)], shortcuts.Refused.Select(refused => (refused.Chord, refused.Taken)));
+        // Also when the only one that is left is refused.
+        shortcuts.Load("F9");
+        Assert.Equal(("", "F9"), (shortcuts.Registered, shortcuts.Value));
+        Assert.Equal(("F9", true), (Assert.Single(shortcuts.Refused).Chord, shortcuts.Refused[0].Taken));
+        shortcuts.Load("F8");
         shortcuts.Load("");
         Assert.Equal(("", ""), (shortcuts.Registered, shortcuts.Value));
         Assert.Empty(shortcuts.Refused);

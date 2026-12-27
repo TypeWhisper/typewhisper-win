@@ -102,6 +102,8 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
         // Windows keeps the options of an existing registration, so it is replaced.
         UnregisterHotKey(_hwnd, id);
         if (RegisterHotKey(_hwnd, id, Modifiers(parts) | (repeats ? 0 : ModNoRepeat), (uint)vk)) return true;
+        // Another app took it in between. Forgotten here, the next save asks Windows for it again instead of skipping it.
+        _bindings.Remove(chord);
         AppDiagnostics.Write("shortcut.repeat-registration.failed");
         return false;
     }
