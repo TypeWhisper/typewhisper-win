@@ -93,7 +93,7 @@ internal sealed partial class LocalDictationSession
     private Action<Exception?> Prepare(string pluginId, string modelId, string name, string? providerId, string? failure = null)
     {
         var work = Ongoing.Begin(new(OngoingWorkKind.Preparation, ModelKey(pluginId, modelId), Loc.T("Preparing {0}", name), ["Models", SettingsPlaces.PluginPage(pluginId), SettingsPlaces.Setup])
-        { Retry = providerId is null ? null : () => CanSelectModel && Began(SelectProviderModelAsync(providerId, modelId)) });
+        { Retry = providerId is null ? null : () => Began(SelectProviderModelAsync(providerId, modelId)) });
         return error => Prepared(work, name, error, failure);
     }
 
