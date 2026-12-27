@@ -276,7 +276,9 @@ public sealed class ModelTextsTests : IDisposable
         Assert.Equal("7 to 9 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.elevenlabs", "scribe_v3", "de")));
         Assert.Equal("11 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.sherpa-onnx", "parakeet-tdt-0.6b", "de")));
         // Only measured on another system so far.
-        Assert.Null(ModelAccuracy.Of("com.typewhisper.sherpa-onnx", "canary-180m-flash", "de"));
+        Assert.Equal("8 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.cohere-transcribe", "cohere-transcribe-2-nano-q8_0", "de")));
+        // This size was not measured, although others of the same model were.
+        Assert.Null(ModelAccuracy.Of("com.typewhisper.cohere-transcribe", "cohere-transcribe-03-2026-q4_k", "de"));
         Assert.Equal(0.75, ModelAccuracy.Part(new(15)));
         Assert.Equal(1, ModelAccuracy.Part(new(30)));
         Assert.Equal(0, ModelAccuracy.Part(null));

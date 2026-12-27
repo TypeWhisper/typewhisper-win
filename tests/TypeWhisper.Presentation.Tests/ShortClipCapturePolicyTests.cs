@@ -20,6 +20,40 @@ public sealed class ShortClipCapturePolicyTests
         Assert.Equal(expected, ShortClipCapturePolicy.Classify(duration, peak, confirmed, enabled));
 
     [Theory]
+    [InlineData(1.2, 0.2, false, false, SpeechVerdict.NoSpeech, ShortClipCaptureDecision.NoSpeech)]
+    [InlineData(0.7, 0.2, false, false, SpeechVerdict.NoSpeech, ShortClipCaptureDecision.NoSpeech)]
+    [InlineData(1.2, 0.0001, false, false, SpeechVerdict.Speech, ShortClipCaptureDecision.Transcribe)]
+    [InlineData(0.039, 0.2, false, false, SpeechVerdict.Speech, ShortClipCaptureDecision.TooShort)]
+    // Recognized text and the setting for uncertain recordings win over the check.
+    [InlineData(1.2, 0.2, true, false, SpeechVerdict.NoSpeech, ShortClipCaptureDecision.Transcribe)]
+    [InlineData(1.2, 0.2, false, true, SpeechVerdict.NoSpeech, ShortClipCaptureDecision.Transcribe)]
+    public void TheSpeechCheckDecidesBeforeTheLevel(double duration, float peak, bool confirmed, bool enabled, SpeechVerdict speech,
+        ShortClipCaptureDecision expected) =>
+        Assert.Equal(expected, ShortClipCapturePolicy.Classify(duration, peak, confirmed, enabled, speech));
+
+    [Theory]
+    [InlineData(1, false, false, true)]
+    [InlineData(0.04, false, false, true)]
+    [InlineData(0.039, false, false, false)]
+    [InlineData(1, true, false, false)]
+    [InlineData(1, false, true, false)]
+    public void TheCheckRunsOnlyWhereItCanDecide(double duration, bool confirmed, bool enabled, bool expected) =>
+        Assert.Equal(expected, ShortClipCapturePolicy.NeedsSpeechCheck(duration, confirmed, enabled));
+
+    [Fact]
+    public void TheLogLineHoldsTheNumbersInEveryCulture()
+    {
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+            Assert.Equal("decision=NoSpeech durationMs=1235 peakRms=0.0123 speech=NoSpeech",
+                ShortClipCapturePolicy.Describe(ShortClipCaptureDecision.NoSpeech, 1.2349, 0.01234f, SpeechVerdict.NoSpeech));
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = culture; }
+    }
+
+    [Theory]
     [InlineData(640, 12000)]
     [InlineData(1280, 12000)]
     [InlineData(11999, 12000)]

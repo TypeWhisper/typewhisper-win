@@ -261,6 +261,19 @@ public sealed class ModuleSpeechInputTests
         Assert.Equal(0, runtime.Transcriptions);
     }
 
+    [Fact]
+    public async Task ALoudNoiseWithoutSpeechIsNotTranscribed()
+    {
+        var runtime = new FakeRuntime { Peak = 0.2f, Speech = SpeechVerdict.NoSpeech };
+        var input = new ModuleSpeechInput(runtime, _ => { });
+        var listen = input.ListenAsync();
+        input.Stop();
+
+        var error = await Assert.ThrowsAsync<ModuleSpeechInputException>(() => listen);
+        Assert.Equal(ModuleSpeechInputErrorKind.NoSpeech, error.Kind);
+        Assert.Equal(0, runtime.Transcriptions);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
@@ -421,6 +434,7 @@ public sealed class ModuleSpeechInputTests
         public TaskCompletionSource? OpenGate { get; init; }
         public TimeSpan OpenDelay { get; init; }
         public float Peak { get; init; } = 0.1f;
+        public SpeechVerdict Speech { get; init; }
         public FakeCapture? Capture { get; private set; }
         public int Transcriptions;
         public Func<float[], CancellationToken, Task<SpeechInputTranscript>> Transcribe { get; set; } =
@@ -486,7 +500,7 @@ public sealed class ModuleSpeechInputTests
         {
             Stopped = true;
             Recording = false;
-            return Task.FromResult(new SpeechInputAudio(new float[ModuleSpeechInput.SampleRate], runtime.Peak));
+            return Task.FromResult(new SpeechInputAudio(new float[ModuleSpeechInput.SampleRate], runtime.Peak, runtime.Speech));
         }
 
         public Task<SpeechInputTranscript> TranscribeAsync(float[] samples, CancellationToken cancellationToken)

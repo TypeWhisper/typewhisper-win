@@ -28,6 +28,8 @@ public sealed class UsageStatisticsTests
         Assert.Equal(7, result.Words);
         Assert.Equal(3, result.Transcriptions);
         Assert.Equal(3, result.Minutes);
+        // "last" does not say how long it took, so it tells nothing about the speed.
+        Assert.Equal(6, result.TimedWords);
         Assert.Equal(1, result.ActiveDays);
         Assert.Equal(1, result.KnownApps);
         Assert.Equal(1, result.KnownModels);
@@ -41,11 +43,12 @@ public sealed class UsageStatisticsTests
     [InlineData(900, 5, "180", "15 min")]
     [InlineData(9000, 80, "112", "2 h 0 min")]
     [InlineData(45, 3, "15", "—")]
-    [InlineData(45, 0, "—", "1 min")]
+    [InlineData(45, 0, "—", "—")]
     [InlineData(0, 3, "—", "—")]
     public void SpeedAndSavedTimeCompareSpeakingWithTyping(int words, double minutes, string speed, string saved)
     {
-        var summary = new UsageSummary(words, minutes, 1, 1, 0, 0, [], [], [], new int[7, 24]);
+        // The words of entries without a duration say nothing about either.
+        var summary = new UsageSummary(words + 400, minutes > 0 ? words : 0, minutes, 1, 1, 0, 0, [], [], [], new int[7, 24]);
         Assert.Equal(speed, TypeWhisper.WinUI.UsageData.SpokenWordsPerMinute(summary));
         Assert.Equal(saved, TypeWhisper.WinUI.UsageData.TimeSaved(summary));
     }

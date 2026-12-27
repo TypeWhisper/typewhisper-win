@@ -15,7 +15,8 @@ public readonly record struct WindowBounds(int X, int Y, int Width, int Height);
 /// </summary>
 public sealed record WindowPlacement(int X, int Y, double Width, double Height, bool Maximized = false)
 {
-    private const double SmallestSize = 200, LargestSize = 20000;
+    // A small display that enlarges everything leaves little room for a window.
+    private const double SmallestSize = 50, LargestSize = 20000;
 
     /// <summary>The placement of a window that is at <paramref name="bounds"/> on a display with this scaling.</summary>
     public static WindowPlacement From(WindowBounds bounds, double scale, bool maximized) =>
@@ -78,9 +79,10 @@ public sealed record WindowPlacement(int X, int Y, double Width, double Height, 
     }
 
     /// <summary>Saves the placement. A window that opens in the middle again is no reason to bother the user.</summary>
-    public void Save(string path)
+    /// <returns>Whether it was saved.</returns>
+    public bool Save(string path)
     {
-        try { AtomicFileWriter.WriteAllText(path, JsonSerializer.Serialize(this)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try { AtomicFileWriter.WriteAllText(path, JsonSerializer.Serialize(this)); return true; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 }
