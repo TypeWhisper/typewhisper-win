@@ -118,6 +118,7 @@ public sealed class RecordingTextTests : IAsyncLifetime
         // Another program's own chunk, with an odd length and its filler.
         writer.Write("LIST"u8); writer.Write(3); writer.Write([1, 2, 3, 0]);
         if (recorded) { writer.Write(RecordingInfo.ChunkId); writer.Write(0); }
+        Directory.CreateDirectory(_directory);
         var path = Path.Combine(_directory, "stereo.wav");
         await File.WriteAllBytesAsync(path, file.ToArray());
         using var audio = RecordingAudio.TryOpen(path);
