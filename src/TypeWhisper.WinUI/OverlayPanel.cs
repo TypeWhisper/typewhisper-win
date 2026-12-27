@@ -75,7 +75,7 @@ internal sealed class OverlayPanel : UserControl
     private int _lines = 5, _side = 1;
     // How many lines there are, how many of them are above the pill at its end, and how many the user went back.
     private int _count, _above, _back;
-    private bool _hovered, _sizing, _fadeQueued;
+    private bool _hovered, _sizing, _fadeQueued, _cut;
     private long _stepped;
 
     internal OverlayPanel()
@@ -147,7 +147,7 @@ internal sealed class OverlayPanel : UserControl
             if (_hovered == value) return;
             _hovered = value;
             IsHitTestVisible = value;
-            if (value) { _gone = 0; _text.Text = _said; }
+            if (value && _gone > 0) { _gone = 0; _cut = true; _text.Text = _said; }
             // Without the pointer it follows the words again.
             else _back = 0;
             Arrange();
@@ -309,13 +309,13 @@ internal sealed class OverlayPanel : UserControl
     // Leaves out lines that went out at the top long ago. The cut is where a line starts, so the ones that show break as before.
     private void Say(string text)
     {
-        if (_gone > text.Length || !text.AsSpan(0, _gone).SequenceEqual(_said.AsSpan(0, _gone))) _gone = 0;
+        if (_gone > text.Length || !text.AsSpan(0, _gone).SequenceEqual(_said.AsSpan(0, _gone))) (_gone, _cut) = (0, true);
         var line = Line;
         if (!_hovered && _text.ActualHeight > KeptLines * line && _text.Text.AsSpan().IndexOfAny('\n', '\r') < 0)
         {
             var low = LineStart(_text.ActualHeight - (_lines + 2.5) * line);
             // Not what was corrected since.
-            if (_gone + low <= text.Length && text.AsSpan(0, _gone + low).SequenceEqual(_said.AsSpan(0, _gone + low))) _gone += low;
+            if (_gone + low <= text.Length && text.AsSpan(0, _gone + low).SequenceEqual(_said.AsSpan(0, _gone + low))) { _gone += low; _cut = true; }
         }
         _said = text;
         _text.Text = text[_gone..];
@@ -373,7 +373,7 @@ internal sealed class OverlayPanel : UserControl
             _text.Width = _wide - 2 * Inset;
             // Below the status line of a pill at the top the text needs its distance from the end instead.
             _text.Margin = _atTop ? new Thickness(Inset, 2, Inset, TextInset) : new Thickness(Inset, TextInset, Inset, 2);
-            _text.Measure(new(_text.Width, double.PositiveInfinity));
+            _text.Measure(new(_wide, double.PositiveInfinity));
             var line = Line;
             var words = _text.DesiredSize.Height - TextInset - 2;
             // Whole lines only: an older one leaves completely. Large text shows fewer of them.
@@ -383,6 +383,9 @@ internal sealed class OverlayPanel : UserControl
             var count = (int)Math.Round(words / line);
             // Who reads further up stays there while new lines come.
             if (_back > 0) _back += count - _count;
+            // The lines stay where they are and move up from there. Without its first lines the text only got shorter.
+            if (_cut) _cut = false;
+            else if (_shown.Transcript.Length > 0 && _count > 0) _scroll.Value += (_back > 0 ? count - _count : Math.Clamp(count - _count, -2, 2)) * line;
             _count = count;
             _above = text ? Math.Max(0, count - (int)Math.Round(room / line)) : 0;
             _back = Math.Clamp(_back, 0, _above);
@@ -394,7 +397,8 @@ internal sealed class OverlayPanel : UserControl
         (_side == 2 ? _rightGrip : _leftGrip).Visibility = Visibility.Collapsed;
         _thumb.Visibility = Seen(_hovered && _above > 0 && !_sizing);
         _width.Target = width; _height.Target = height;
-        if (!Look.Motion || !_open || Still || _sizing) { _width.Rest(); _height.Rest(); _scroll.Rest(); Resize(); }
+        if (!Look.Motion || !_open || Still || _sizing) { _width.Rest(); _height.Rest(); _scroll.Rest(); }
+        Resize();
     }
 
     private static double TextScale => new global::Windows.UI.ViewManagement.UISettings().TextScaleFactor;
@@ -407,7 +411,7 @@ internal sealed class OverlayPanel : UserControl
         {
             _open = value;
             _width.Rest(); _height.Rest(); _scroll.Rest(); Resize();
-            if (!value) { _shown = new(OverlayMark.None); _text.Text = _said = ""; _gone = _back = _above = _count = 0; _scroll = new(0); _fading.Ranges.Clear(); _busy.IsActive = false; Listening = false; return; }
+            if (!value) { _shown = new(OverlayMark.None); _text.Text = _said = ""; _gone = _back = _above = _count = 0; _cut = false; _scroll = new(0); _fading.Ranges.Clear(); _busy.IsActive = false; Listening = false; return; }
             Appear();
         }
     }
@@ -534,7 +538,7 @@ internal sealed class OverlayPanel : UserControl
     private struct Spring(double value)
     {
         private double _speed;
-        internal double Value { get; private set; } = value;
+        internal double Value { get; set; } = value;
         internal double Target { get; set; } = value;
 
         internal void Rest() => (Value, _speed) = (Target, 0);
