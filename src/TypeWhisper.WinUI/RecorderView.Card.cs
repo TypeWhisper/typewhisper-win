@@ -82,7 +82,7 @@ public sealed partial class RecorderView
         _time = Look.Text("0:00", 26); _time.TextWrapping = TextWrapping.NoWrap; _time.VerticalAlignment = VerticalAlignment.Center;
         // Digits of one width keep the wave beside them in its place.
         Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(_time, FontNumeralAlignment.Tabular);
-        _wave = new StageWave("AccentBrush") { VerticalAlignment = VerticalAlignment.Center };
+        _wave = new StageWave { VerticalAlignment = VerticalAlignment.Center };
         _sessionState = Look.Text("", 13, "MutedBrush"); _sessionState.TextWrapping = TextWrapping.NoWrap; _sessionState.VerticalAlignment = VerticalAlignment.Center;
         AutomationProperties.SetLiveSetting(_sessionState, AutomationLiveSetting.Polite);
         _sessionRow = new Grid { ColumnSpacing = 16, Padding = new Thickness(0, 14, 0, 14), Visibility = Visibility.Collapsed };
@@ -203,6 +203,7 @@ public sealed partial class RecorderView
         var moves = state == RecorderState.Recording && SettingsWindow.TextRoom(ActualWidth) >= 520;
         _wave.Visibility = moves ? Visibility.Visible : Visibility.Collapsed;
         _wave.Running = state is RecorderState.Recording or RecorderState.Paused;
+        _wave.Moving = moves && Seen;
     }
 
     private void RefreshCard()
@@ -279,14 +280,17 @@ public sealed partial class RecorderView
         });
     }
 
-    // The levels, the time and what moves with it.
+    // Whether the page is on the screen. Behind a minimized window nothing has to move.
+    private bool Seen => _built && _presented && XamlRoot?.IsHostVisible == true;
+
     private void ShowLevels()
     {
-        if (!_built || !_presented || XamlRoot?.IsHostVisible != true) return;
+        if (!Seen) return;
         if (_recorder?.State == RecorderState.Recording && _capture is { } capture)
         {
-            _computer.Level(capture.ComputerSound.Level); _microphone.Level(capture.Microphone.Level);
-            _wave.Add((float)LogoBars.Loudness(capture.Level));
+            var (microphone, computer) = capture.TakeLevels();
+            _computer.Level(computer); _microphone.Level(microphone);
+            _wave.Add((float)LogoBars.PeakLoudness(Math.Max(microphone, computer)));
             return;
         }
         _computer.Level(_running ? 0 : _meter.Level); _microphone.Level(0);
@@ -381,10 +385,13 @@ internal sealed partial class RecorderSourcePart : UserControl
 {
     private const int Bars = 10;
     private readonly TextBlock _device = Look.Caption("");
-    private readonly Microsoft.UI.Xaml.Shapes.Rectangle[] _bars = new Microsoft.UI.Xaml.Shapes.Rectangle[Bars];
-    private readonly StackPanel _level = new() { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+    private const double Wide = Bars * 3 + (Bars - 1) * 3;
+    // The lit bars lie on top of the others, and how far they are uncovered is how loud it is.
+    private readonly StackPanel _lit = Row("AccentBrush");
+    private readonly Grid _level = new() { Width = Wide, VerticalAlignment = VerticalAlignment.Center };
+    private Microsoft.UI.Composition.InsetClip? _cover;
     private readonly ToggleSwitch _switch = AppToggleSwitch.Create(false);
-    private int _lit;
+    private double _loudness;
 
     /// <summary>The user switched the source on or off.</summary>
     internal event Action<bool>? Switched;
@@ -400,8 +407,7 @@ internal sealed partial class RecorderSourcePart : UserControl
         var title = Look.Text(name); title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; title.TextWrapping = _device.TextWrapping = TextWrapping.NoWrap;
         title.TextTrimming = _device.TextTrimming = TextTrimming.CharacterEllipsis;
         var words = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { title, _device } };
-        for (var index = 0; index < Bars; index++)
-            _level.Children.Add(_bars[index] = new() { Width = 3, Height = 10, RadiusX = 1.5, RadiusY = 1.5, Fill = Look.Brush("ControlBorderBrush"), VerticalAlignment = VerticalAlignment.Center });
+        _level.Children.Add(Row("ControlBorderBrush")); _level.Children.Add(_lit);
         AutomationProperties.SetAccessibilityView(_level, AccessibilityView.Raw);
         AutomationProperties.SetName(_switch, name);
         AutomationProperties.SetAutomationId(_switch, icon == "microphone" ? "RecorderMicEnabled" : "RecorderSystemAudioEnabled");
@@ -428,11 +434,28 @@ internal sealed partial class RecorderSourcePart : UserControl
         AutomationProperties.SetHelpText(_switch, device);
     }
 
-    internal void Level(float level)
+    /// <summary>Shows the loudest sample of the last moment, from 0 to 1.</summary>
+    internal void Level(float peak)
     {
-        var lit = (int)Math.Round(LogoBars.Loudness(level) * Bars);
-        if (lit == _lit) return;
-        for (var index = Math.Min(lit, _lit); index < Math.Max(lit, _lit); index++) _bars[index].Fill = Look.Brush(index < lit ? "AccentBrush" : "ControlBorderBrush");
-        _lit = lit;
+        var loudness = LogoBars.PeakLoudness(peak);
+        if (_cover is not null && Math.Abs(loudness - _loudness) < 0.005) return;
+        _loudness = loudness;
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(_lit);
+        if (_cover is null) visual.Clip = _cover = visual.Compositor.CreateInsetClip(0, 0, (float)Wide, 0);
+        var covered = (float)(Wide * (1 - loudness));
+        if (!Look.Motion) { _cover.RightInset = covered; return; }
+        // Straight and longer than the time between two values, as in LogoBars.
+        var move = visual.Compositor.CreateScalarKeyFrameAnimation();
+        move.Duration = TimeSpan.FromMilliseconds(70);
+        move.InsertKeyFrame(1, covered, visual.Compositor.CreateLinearEasingFunction());
+        _cover.StartAnimation("RightInset", move);
+    }
+
+    private static StackPanel Row(string brush)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3 };
+        for (var index = 0; index < Bars; index++)
+            row.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { Width = 3, Height = 10, RadiusX = 1.5, RadiusY = 1.5, Fill = Look.Brush(brush) });
+        return row;
     }
 }

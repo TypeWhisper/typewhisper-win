@@ -9,7 +9,7 @@ internal sealed partial class LocalDictationSession
         return systemAudio.GetAvailableOutputDevices();
     }
     private bool _recorderReserved;
-    internal RecorderCaptureAdapter CreateRecorderCapture() => new(() => _microphones, _fileDispatcher);
+    internal RecorderCaptureAdapter CreateRecorderCapture() => new(() => _microphones);
     // For short recordings with the dictation's microphone and model: a word to train, or what a module asks for.
     internal IDisposable ReserveRecorder()
     {

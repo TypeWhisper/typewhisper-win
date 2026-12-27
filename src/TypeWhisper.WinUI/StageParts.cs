@@ -92,73 +92,136 @@ internal sealed class StageLevel
     }
 }
 
-/// <summary>The voice of the last seconds as bars that move to the left and fade there.</summary>
+/// <summary>
+/// The sound of the last seconds as bars that glide to the left and fade there. The compositor moves them, so they glide with
+/// every frame of the display and whatever the app is doing. The app itself only adds a bar ten times a second.
+/// </summary>
 internal sealed class StageWave : UserControl
 {
-    private const int Bars = 36;
-    private const float Thickness = 4, Step = 7, Tall = 44;
-    private readonly float[] _levels = new float[Bars];
-    private readonly CompositionRoundedRectangleGeometry[] _bars = new CompositionRoundedRectangleGeometry[Bars];
-    private readonly string _brush;
-    private ShapeVisual? _visual;
+    private const float Thickness = 4, Step = 7, Tall = 44, Wide = 249;
+    // As many as fit, and the ones that are just coming and going.
+    private const int Bars = 39;
+    private static readonly TimeSpan PerBar = TimeSpan.FromMilliseconds(100), Glide = TimeSpan.FromMinutes(10);
+    private readonly (ShapeVisual Place, CompositionRoundedRectangleGeometry Shape)[] _bars = new (ShapeVisual, CompositionRoundedRectangleGeometry)[Bars];
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+    private ContainerVisual? _strip;
+    private TimeSpan _glidesUntil;
+    // The bar whose sound is being heard, counted from the start of the recording, and how loud it has become.
+    private long _current;
+    private float _loudest;
+    private bool _followsMotion;
 
-    internal StageWave(string brush = "OnStageBrush")
+    internal StageWave()
     {
-        _brush = brush;
-        Width = Bars * Step - (Step - Thickness); Height = Tall; HorizontalAlignment = HorizontalAlignment.Left;
+        Width = Wide; Height = Tall; HorizontalAlignment = HorizontalAlignment.Left;
         IsHitTestVisible = false; IsTabStop = false;
         // Content of its own keeps the element in the tree with this size; the bars hang on its visual.
         Content = new Grid();
         AutomationProperties.SetAccessibilityView(this, AccessibilityView.Raw);
-        Loaded += (_, _) => Build();
+        Loaded += (_, _) =>
+        {
+            Build();
+            if (!_followsMotion) { _followsMotion = true; Look.MotionChanged += FollowMotion; }
+        };
+        Unloaded += (_, _) =>
+        {
+            if (IsLoaded) return;
+            _followsMotion = false; Look.MotionChanged -= FollowMotion;
+        };
     }
 
-    /// <summary>Starting over forgets the voice of the last dictation.</summary>
+    // The bars begin or stop gliding with the animations of Windows.
+    private void FollowMotion() => DispatcherQueue.Enqueue(() => { if (IsLoaded) Follow(); });
+
+    /// <summary>Whether a recording goes on, also a paused one. The next one starts with an empty wave.</summary>
     internal bool Running
     {
         set
         {
             if (field == value) return;
             field = value;
-            Array.Clear(_levels);
-            Draw();
+            _clock.Reset(); _current = 0; _loudest = 0;
+            foreach (var bar in _bars) bar.Place?.IsVisible = false;
+            Follow();
         }
     }
 
+    /// <summary>Whether the bars glide. They stand still during a pause and while nobody sees them.</summary>
+    internal bool Moving
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (value) _clock.Start(); else _clock.Stop();
+            Follow();
+        }
+    }
+
+    /// <summary>Takes how loud it is now, from 0 to 1. It may be called at any pace.</summary>
     internal void Add(float level)
     {
-        Array.Copy(_levels, 1, _levels, 0, Bars - 1);
-        _levels[^1] = Math.Clamp(level, 0, 1);
-        Draw();
+        if (!Moving || _strip is null) return;
+        _loudest = Math.Max(_loudest, Math.Clamp(level, 0, 1));
+        var now = _clock.Elapsed.Ticks / PerBar.Ticks;
+        if (now == _current) return;
+        // After a hold-up the bars that nobody could hear are as high as the last one.
+        for (var bar = Math.Max(_current, now - Bars); bar < now; bar++) Place(bar, _loudest);
+        _current = now; _loudest = 0;
+        if (!Look.Motion || _clock.Elapsed > _glidesUntil) Follow();
     }
 
     private void Build()
     {
-        if (_visual is not null) return;
+        if (_strip is not null) return;
         var compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
-        _visual = compositor.CreateShapeVisual();
-        _visual.Size = new Vector2((float)Width, Tall);
-        var color = Look.Color(_brush);
+        var root = compositor.CreateContainerVisual();
+        root.Size = new Vector2(Wide, Tall); root.Clip = compositor.CreateInsetClip();
+        _strip = compositor.CreateContainerVisual();
+        var fill = compositor.CreateColorBrush(Look.Color("AccentBrush"));
         for (var i = 0; i < Bars; i++)
         {
-            _bars[i] = compositor.CreateRoundedRectangleGeometry();
-            _bars[i].CornerRadius = new Vector2(Thickness / 2);
-            var shape = compositor.CreateSpriteShape(_bars[i]);
-            shape.FillBrush = compositor.CreateColorBrush(color with { A = (byte)(90 + 165 * i / (Bars - 1)) });
-            _visual.Shapes.Add(shape);
+            var geometry = compositor.CreateRoundedRectangleGeometry();
+            geometry.CornerRadius = new Vector2(Thickness / 2);
+            var shape = compositor.CreateSpriteShape(geometry); shape.FillBrush = fill;
+            var place = compositor.CreateShapeVisual(); place.Size = new Vector2(Thickness, Tall); place.IsVisible = false;
+            place.Shapes.Add(shape);
+            _strip.Children.InsertAtTop(place);
+            _bars[i] = (place, geometry);
         }
-        ElementCompositionPreview.SetElementChildVisual(this, _visual);
-        Draw();
+        // The card's own color over the older bars makes them fade without touching each of them.
+        var ground = Look.Color("SurfaceBrush");
+        var fade = compositor.CreateLinearGradientBrush();
+        fade.ColorStops.Add(compositor.CreateColorGradientStop(0, ground with { A = 165 })); fade.ColorStops.Add(compositor.CreateColorGradientStop(1, ground with { A = 0 }));
+        var veil = compositor.CreateSpriteVisual(); veil.Size = root.Size; veil.Brush = fade;
+        root.Children.InsertAtTop(_strip); root.Children.InsertAtTop(veil);
+        ElementCompositionPreview.SetElementChildVisual(this, root);
+        Follow();
     }
 
-    private void Draw()
+    // A bar is finished half a step before it comes into view.
+    private void Place(long bar, float level)
     {
-        if (_visual is null) return;
-        for (var i = 0; i < Bars; i++)
-        {
-            var height = Math.Max(Thickness, Tall * _levels[i]);
-            _bars[i].Size = new Vector2(Thickness, height);
-            _bars[i].Offset = new Vector2(i * Step, (Tall - height) / 2);
-        }
+        var (place, shape) = _bars[bar % Bars];
+        var height = Math.Max(Thickness, Tall * level);
+        shape.Size = new Vector2(Thickness, height); shape.Offset = new Vector2(0, (Tall - height) / 2);
+        place.Offset = new Vector3(Wide + (bar + 1.5f) * Step, 0, 0); place.IsVisible = true;
+    }
+
+    // Lets the strip glide from where it has to be now.
+    private void Follow()
+    {
+        if (_strip is null) return;
+        float At(TimeSpan time) => -(float)(time / PerBar * Step);
+        var now = _clock.Elapsed;
+        _strip.StopAnimation("Offset.X");
+        if (!Moving || !Look.Motion) { _strip.Offset = new Vector3(MathF.Round(At(now) / Step) * Step, 0, 0); return; }
+        var compositor = _strip.Compositor;
+        var glide = compositor.CreateScalarKeyFrameAnimation();
+        glide.Duration = Glide;
+        glide.InsertKeyFrame(0, At(now)); glide.InsertKeyFrame(1, At(now + Glide), compositor.CreateLinearEasingFunction());
+        _strip.StartAnimation("Offset.X", glide);
+        _glidesUntil = now + Glide - TimeSpan.FromSeconds(5);
     }
 }
