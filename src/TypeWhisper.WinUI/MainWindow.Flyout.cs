@@ -102,8 +102,7 @@ public sealed partial class MainWindow
             Setting = FlyoutSettingOf,
             Failed = error => { if (!_closing) ShowNotice(new AppNotice(error)); },
             Stage = PressFlyoutStage,
-            OpenWindow = () => { _flyout?.Hide(); OpenSettingsPage("Home"); },
-            OpenSettings = () => { _flyout?.Hide(); OpenSettingsPage(SettingsPlaces.Start); },
+            OpenWindow = () => { _flyout?.Hide(); OpenSettingsPage(SettingsPlaces.Start); },
             Level = () => _dictation.CurrentLevel,
             Returned = ReturnFocus,
             LostFocus = () => _flyoutToggle.LostFocus(Environment.TickCount64)
