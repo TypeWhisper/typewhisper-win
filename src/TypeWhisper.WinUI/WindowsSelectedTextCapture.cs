@@ -83,7 +83,7 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
         {
             if (!TargetStillCurrent) return 0;
             var keys = new SyntheticKeys(NativeMethods.GetWindowThreadProcessId(target, out _));
-            NativeMethods.Input[] inputs = [keys.Down(0x11), keys.Down(0x43), keys.Up(0x43), keys.Up(0x11)];
+            NativeMethods.Input[] inputs = keys.Press(0x11, 0x43);
             var sent = NativeMethods.SendInput(4, inputs, Marshal.SizeOf<NativeMethods.Input>());
             if (sent is > 0 and < 4)
             {

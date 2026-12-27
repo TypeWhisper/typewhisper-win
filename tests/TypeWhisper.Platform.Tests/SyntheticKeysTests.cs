@@ -39,4 +39,12 @@ public sealed class SyntheticKeysTests
         Assert.Equal(0x1D, rightCtrl.Scan);
         Assert.Equal(NativeMethods.KEYEVENTF_EXTENDEDKEY, rightCtrl.Flags);
     }
+
+    [Fact]
+    public void AChordIsReleasedInReverse()
+    {
+        var keys = Keys.Press(0x11, 0x56).Select(input => (input.Data.Keyboard.Key, input.Data.Keyboard.Flags));
+
+        Assert.Equal([(0x11, 0u), (0x56, 0u), (0x56, NativeMethods.KEYEVENTF_KEYUP), (0x11, NativeMethods.KEYEVENTF_KEYUP)], keys);
+    }
 }
