@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Numerics;
 using Microsoft.UI.Composition;
+using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -29,8 +30,8 @@ internal sealed record OverlayContent(OverlayMark Mark, OverlayWidget Left = Ove
 /// </summary>
 internal sealed class OverlayPanel : UserControl
 {
-    internal const double Edge = 20, MaxHeightInWindow = 260, Narrow = 280, Wide = 400, BarHeight = 48;
-    private const double Inset = 20, TextInset = 14, Radius = 24, IconSize = 18, Lines = 5;
+    internal const double Narrow = 280, BarHeight = 48;
+    private const double Wide = 400, MessageHeight = 240, Inset = 20, TextInset = 14, Radius = 24, IconSize = 18;
     // The spring of the macOS indicator: response 0.38 s, damping 0.78.
     private const double SpringPeriod = 0.38, SpringDamping = 0.78;
     // Lines that are laid out although only the last ones show. More would cost time with every new word.
@@ -43,8 +44,15 @@ internal sealed class OverlayPanel : UserControl
     private bool _glassIsLight, _glassIsSolid;
     private readonly SystemBackdropElement _glass = new() { CornerRadius = new CornerRadius(Radius), Visibility = Visibility.Collapsed };
     private readonly Grid _content = new();
-    private readonly Grid _textHost = new();
-    private readonly TextBlock _text = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Bottom, Opacity = 0.85 };
+    // A canvas, so the text can stand higher than the room it shows in.
+    private readonly Canvas _textHost = new();
+    private readonly TranslateTransform _shift = new();
+    private readonly TextBlock _text = new() { TextWrapping = TextWrapping.Wrap, Opacity = 0.85 };
+    // The highest line fades while there is more above it.
+    private readonly SolidColorBrush _faint = new();
+    private readonly TextHighlighter _fading = new();
+    private readonly Border _handle, _thumb, _corner = new() { Width = 12, Height = 12, Opacity = 0.55 };
+    private readonly ResizeHandleGrid _rightGrip = new(InputSystemCursorShape.SizeNortheastSouthwest), _leftGrip = new(InputSystemCursorShape.SizeNorthwestSoutheast);
     private readonly Grid _bar = new() { MinHeight = BarHeight, Padding = new Thickness(Inset, 0, Inset, 0), ColumnSpacing = 12 };
     private readonly Grid _mark = new() { MinHeight = IconSize, VerticalAlignment = VerticalAlignment.Center };
     private readonly Slot _left = new(HorizontalAlignment.Left), _right = new(HorizontalAlignment.Right);
@@ -62,13 +70,19 @@ internal sealed class OverlayPanel : UserControl
     private bool _atTop;
     private string _said = "";
     private int _gone;
-    private Spring _width = new(Narrow), _height = new(BarHeight);
+    private Spring _width = new(Narrow), _height = new(BarHeight), _scroll = new(0);
+    private double _wide = Wide;
+    private int _lines = 5, _side = 1;
+    // How many lines there are, how many of them are above the pill at its end, and how many the user went back.
+    private int _count, _above, _back;
+    private bool _hovered, _sizing, _fadeQueued;
     private long _stepped;
 
     internal OverlayPanel()
     {
         IsTabStop = false; IsHitTestVisible = false;
-        _message.TextWrapping = TextWrapping.Wrap; _message.TextTrimming = TextTrimming.CharacterEllipsis; _message.MaxLines = 8; _message.MaxHeight = MaxHeightInWindow - 20; _message.FontWeight = FontWeights.Medium;
+        ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeAll);
+        _message.TextWrapping = TextWrapping.Wrap; _message.TextTrimming = TextTrimming.CharacterEllipsis; _message.MaxLines = 8; _message.MaxHeight = MessageHeight; _message.FontWeight = FontWeights.Medium;
         AutomationProperties.SetLiveSetting(_message, AutomationLiveSetting.Assertive);
         AutomationProperties.SetName(_text, Loc.T("Live transcript text"));
         foreach (var text in new[] { _text, _details, _status, _message, _savedTitle, _savedText, _left.Text, _right.Text }) text.Foreground = _ink;
@@ -84,12 +98,20 @@ internal sealed class OverlayPanel : UserControl
         _savedText.TextTrimming = TextTrimming.CharacterEllipsis;
         AutomationProperties.SetLiveSetting(_saved, AutomationLiveSetting.Polite);
         _saved.Children.Add(_savedTitle); _saved.Children.Add(_savedText); _saved.Children.Add(_savedTime);
+        _text.RenderTransform = _shift;
+        _fading.Foreground = _faint; _fading.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        _text.TextHighlighters.Add(_fading);
         _textHost.Children.Add(_text);
+        _handle = new() { Width = 36, Height = 4, CornerRadius = new CornerRadius(2), Background = _ink, Opacity = 0.45, HorizontalAlignment = HorizontalAlignment.Center };
+        _thumb = new() { Width = 3, CornerRadius = new CornerRadius(1.5), Background = _ink, Opacity = 0.45, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+        _corner.BorderBrush = _ink;
+        foreach (var grip in new[] { _leftGrip, _rightGrip }) { grip.Width = grip.Height = 28; grip.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent); }
         _content.Clip = _contentClip; _textHost.Clip = _textClip;
         _content.RowDefinitions.Add(new()); _content.RowDefinitions.Add(new());
         _content.Children.Add(_textHost); _content.Children.Add(_bar); _content.Children.Add(_saved);
         Grid.SetRowSpan(_saved, 2);
-        foreach (var part in new UIElement[] { _shadow, _glass, _surface, _content }) _shell.Children.Add(part);
+        foreach (var part in new FrameworkElement[] { _handle, _thumb, _leftGrip, _rightGrip }) { part.Visibility = Visibility.Collapsed; AutomationProperties.SetAccessibilityView(part, AccessibilityView.Raw); }
+        foreach (var part in new UIElement[] { _shadow, _glass, _surface, _content, _handle, _thumb, _leftGrip, _rightGrip }) _shell.Children.Add(part);
         Content = new Grid { Children = { _shell } };
         ApplyDesign(OverlayDesign.Classic);
         Place(false, 1);
@@ -97,6 +119,55 @@ internal sealed class OverlayPanel : UserControl
 
     /// <summary>The height on the screen once it stopped growing, in device-independent pixels.</summary>
     internal double ShownHeight => _height.Target;
+
+    /// <summary>How wide and high the pill is right now, in device-independent pixels.</summary>
+    internal (double Width, double Height) ShownSize => (_width.Value, _height.Value);
+
+    /// <summary>How high it can get, which is as much as its window has room for.</summary>
+    internal double Tallest { private get; set { if (field == value) return; field = value; Arrange(); } } = 260;
+
+    /// <summary>What it needs for so many lines of live text.</summary>
+    internal double HeightFor(int lines) => Math.Max(MessageHeight + 20, Math.Ceiling(BarHeight + TextInset + 2 + lines * Line));
+
+    internal double Line => Math.Max(1, _text.LineHeight * TextScale);
+
+    /// <summary>The size of the live text.</summary>
+    internal void SetTextArea(double width, int lines)
+    {
+        if (_wide == width && _lines == lines) return;
+        (_wide, _lines) = (width, lines);
+        Arrange();
+    }
+
+    /// <summary>The pointer is over the pill: it shows where to drag it and keeps all words, so the user can read back.</summary>
+    internal bool Hovered
+    {
+        set
+        {
+            if (_hovered == value) return;
+            _hovered = value;
+            IsHitTestVisible = value;
+            if (value) { _gone = 0; _text.Text = _said; }
+            // Without the pointer it follows the words again.
+            else _back = 0;
+            Arrange();
+        }
+    }
+
+    /// <summary>While the user drags the corner, the pill shows how high it can get.</summary>
+    internal bool Sizing { set { _sizing = value; Arrange(); } }
+
+    /// <summary>What the user drags to change the size.</summary>
+    internal IReadOnlyList<UIElement> Grips => [_leftGrip, _rightGrip];
+
+    /// <summary>Goes back to earlier lines, or forward again.</summary>
+    internal void ScrollBack(int lines)
+    {
+        var back = Math.Clamp(_back + lines, 0, _above);
+        if (back == _back) return;
+        _back = back;
+        Arrange();
+    }
 
     /// <summary>The picture of the app the text goes to, or null when Windows has none.</summary>
     internal ImageSource? Icon { set { _icon = value; ShowMark(_shown.Mark); } }
@@ -121,13 +192,26 @@ internal sealed class OverlayPanel : UserControl
     /// <summary>Which side of the window the pill keeps to while it grows.</summary>
     internal void Place(bool atTop, int horizontal)
     {
-        _atTop = atTop;
+        _atTop = atTop; _side = horizontal;
         _shell.VerticalAlignment = atTop ? VerticalAlignment.Top : VerticalAlignment.Bottom;
         _shell.HorizontalAlignment = horizontal switch { 0 => HorizontalAlignment.Left, 2 => HorizontalAlignment.Right, _ => HorizontalAlignment.Center };
-        _shell.Margin = new Thickness(Edge);
+        _shell.Margin = new Thickness(OverlayPlacement.Edge);
         _content.RowDefinitions[atTop ? 0 : 1].Height = GridLength.Auto;
         _content.RowDefinitions[atTop ? 1 : 0].Height = new GridLength(1, GridUnitType.Star);
         Grid.SetRow(_bar, atTop ? 0 : 1); Grid.SetRow(_textHost, atTop ? 1 : 0);
+        // The handle and the corner are where the pill grows to.
+        var end = atTop ? VerticalAlignment.Bottom : VerticalAlignment.Top;
+        _handle.VerticalAlignment = _leftGrip.VerticalAlignment = _rightGrip.VerticalAlignment = end;
+        _handle.Margin = new Thickness(0, 6, 0, 6);
+        _leftGrip.HorizontalAlignment = HorizontalAlignment.Left; _rightGrip.HorizontalAlignment = HorizontalAlignment.Right;
+        // The corner at the top right leads up to the right, as the one at the bottom left does.
+        _leftGrip.Children.Clear(); _rightGrip.Children.Clear();
+        _corner.HorizontalAlignment = horizontal == 2 ? HorizontalAlignment.Left : HorizontalAlignment.Right; _corner.VerticalAlignment = end;
+        _corner.Margin = new Thickness(9);
+        _corner.BorderThickness = new Thickness(horizontal == 2 ? 2 : 0, atTop ? 0 : 2, horizontal == 2 ? 0 : 2, atTop ? 2 : 0);
+        _corner.CornerRadius = horizontal == 2 ? new CornerRadius(atTop ? 0 : 10, 0, 0, atTop ? 10 : 0) : new CornerRadius(0, atTop ? 0 : 10, atTop ? 10 : 0, 0);
+        Grip.Children.Add(_corner);
+        Arrange();
     }
 
     internal void ApplyDesign(OverlayDesign design)
@@ -156,6 +240,7 @@ internal sealed class OverlayPanel : UserControl
         // Glass shows what is behind it, and a shadow under it would show too. The plain colour Windows puts in its place
         // while it saves energy needs one, and the edge of the other designs, or it is lost on a page of the same colour.
         _shadow.Strength = contrast || glass && !_glassIsSolid ? 0 : light ? 0.15f : 0.3f;
+        _faint.Color = contrast ? _ink.Color : Color.FromArgb(110, _ink.Color.R, _ink.Color.G, _ink.Color.B);
         _left.Ink = _right.Ink = _ink.Color;
         ShowMark(_shown.Mark);
     }
@@ -225,24 +310,49 @@ internal sealed class OverlayPanel : UserControl
     private void Say(string text)
     {
         if (_gone > text.Length || !text.AsSpan(0, _gone).SequenceEqual(_said.AsSpan(0, _gone))) _gone = 0;
-        var line = _text.LineHeight * TextScale;
-        if (_text.ActualHeight > KeptLines * line && _text.Text.AsSpan().IndexOfAny('\n', '\r') < 0)
+        var line = Line;
+        if (!_hovered && _text.ActualHeight > KeptLines * line && _text.Text.AsSpan().IndexOfAny('\n', '\r') < 0)
         {
-            var above = _text.ActualHeight - (Lines + 2.5) * line;
-            var (low, high) = (0, _text.Text.Length);
-            while (low < high)
-            {
-                var middle = (low + high) / 2;
-                // The text starts one position after the start of the block.
-                if (_text.ContentStart.GetPositionAtOffset(middle + 1, LogicalDirection.Forward)?.GetCharacterRect(LogicalDirection.Forward).Top >= above) high = middle;
-                else low = middle + 1;
-            }
+            var low = LineStart(_text.ActualHeight - (_lines + 2.5) * line);
             // Not what was corrected since.
             if (_gone + low <= text.Length && text.AsSpan(0, _gone + low).SequenceEqual(_said.AsSpan(0, _gone + low))) _gone += low;
         }
         _said = text;
         _text.Text = text[_gone..];
     }
+
+    // The first character at or below a height in the text.
+    private int LineStart(double height)
+    {
+        var (low, high) = (0, _text.Text.Length);
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            // The text starts one position after the start of the block.
+            if (_text.ContentStart.GetPositionAtOffset(middle + 1, LogicalDirection.Forward)?.GetCharacterRect(LogicalDirection.Forward).Top >= height) high = middle;
+            else low = middle + 1;
+        }
+        return low;
+    }
+
+    // The highest line that shows is faint while others are above it. The places of the characters are known after the layout.
+    private void Fade()
+    {
+        if (_fadeQueued) return;
+        _fadeQueued = DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _fadeQueued = false;
+            var first = _above - _back;
+            if (!_open || first <= 0 || _shown.Transcript.Length == 0) { if (_fading.Ranges.Count > 0) _fading.Ranges.Clear(); return; }
+            var start = LineStart((first - 0.5) * Line);
+            var end = LineStart((first + 0.5) * Line);
+            if (_fading.Ranges is [var range] && range.StartIndex == start && range.Length == end - start) return;
+            _fading.Ranges.Clear();
+            _fading.Ranges.Add(new TextRange(start, end - start));
+        });
+    }
+
+    private ResizeHandleGrid Grip => _side == 2 ? _leftGrip : _rightGrip;
 
     // The size the content needs. The first words open the text; from then on it grows line by line.
     private void Arrange()
@@ -257,22 +367,34 @@ internal sealed class OverlayPanel : UserControl
         {
             var text = _shown.Transcript.Length > 0;
             _bar.Padding = new Thickness(Inset, _shown.Message.Length > 0 ? 10 : 0, Inset, _shown.Message.Length > 0 ? 10 : 0);
-            _bar.Measure(new(Wide, double.PositiveInfinity));
-            width = text ? Wide : Math.Clamp(Math.Ceiling(_bar.DesiredSize.Width), Narrow, Wide);
+            _bar.Measure(new(text ? _wide : Wide, double.PositiveInfinity));
+            width = text ? _wide : Math.Clamp(Math.Ceiling(_bar.DesiredSize.Width), Narrow, Wide);
             height = Math.Max(BarHeight, Math.Ceiling(_bar.DesiredSize.Height));
-            _text.Width = Wide - 2 * Inset;
+            _text.Width = _wide - 2 * Inset;
             // Below the status line of a pill at the top the text needs its distance from the end instead.
             _text.Margin = _atTop ? new Thickness(Inset, 2, Inset, TextInset) : new Thickness(Inset, TextInset, Inset, 2);
             _text.Measure(new(_text.Width, double.PositiveInfinity));
-            var line = _text.LineHeight * TextScale;
+            var line = Line;
+            var words = _text.DesiredSize.Height - TextInset - 2;
             // Whole lines only: an older one leaves completely. Large text shows fewer of them.
-            var full = Math.Clamp(Math.Floor((MaxHeightInWindow - height - TextInset - 2) / line), 1, Lines) * line;
-            var room = Math.Min(Math.Ceiling(_text.DesiredSize.Height - TextInset - 2), full);
+            var full = Math.Clamp(Math.Floor((Tallest - height - TextInset - 2) / line), 1, _lines) * line;
+            var room = _sizing ? full : Math.Min(Math.Ceiling(words), full);
             if (text) height += room + TextInset + 2;
-            _textHost.Padding = default;
+            var count = (int)Math.Round(words / line);
+            // Who reads further up stays there while new lines come.
+            if (_back > 0) _back += count - _count;
+            _count = count;
+            _above = text ? Math.Max(0, count - (int)Math.Round(room / line)) : 0;
+            _back = Math.Clamp(_back, 0, _above);
+            _scroll.Target = _back * line;
+            Fade();
         }
+        _handle.Visibility = Seen(_hovered);
+        Grip.Visibility = Seen(_hovered && _shown.Transcript.Length > 0);
+        (_side == 2 ? _rightGrip : _leftGrip).Visibility = Visibility.Collapsed;
+        _thumb.Visibility = Seen(_hovered && _above > 0 && !_sizing);
         _width.Target = width; _height.Target = height;
-        if (!Look.Motion || !_open || Still) { _width.Rest(); _height.Rest(); Resize(); }
+        if (!Look.Motion || !_open || Still || _sizing) { _width.Rest(); _height.Rest(); _scroll.Rest(); Resize(); }
     }
 
     private static double TextScale => new global::Windows.UI.ViewManagement.UISettings().TextScaleFactor;
@@ -284,8 +406,8 @@ internal sealed class OverlayPanel : UserControl
         set
         {
             _open = value;
-            _width.Rest(); _height.Rest(); Resize();
-            if (!value) { _shown = new(OverlayMark.None); _text.Text = _said = ""; _gone = 0; _busy.IsActive = false; Listening = false; return; }
+            _width.Rest(); _height.Rest(); _scroll.Rest(); Resize();
+            if (!value) { _shown = new(OverlayMark.None); _text.Text = _said = ""; _gone = _back = _above = _count = 0; _scroll = new(0); _fading.Ranges.Clear(); _busy.IsActive = false; Listening = false; return; }
             Appear();
         }
     }
@@ -296,7 +418,7 @@ internal sealed class OverlayPanel : UserControl
         var now = Stopwatch.GetTimestamp();
         var seconds = Math.Min((now - _stepped) / (double)Stopwatch.Frequency, 0.05);
         _stepped = now;
-        if (_width.Move(seconds) | _height.Move(seconds)) Resize();
+        if (_width.Move(seconds) | _height.Move(seconds) | _scroll.Move(seconds)) Resize();
     }
 
     private void Resize()
@@ -307,7 +429,14 @@ internal sealed class OverlayPanel : UserControl
         var room = Math.Max(0, _height.Value - _bar.DesiredSize.Height);
         _textHost.Opacity = Math.Clamp(room / 30, 0, 1);
         // Lines that no longer fit go out at the top.
-        _textClip.Rect = new(0, _atTop ? 0 : TextInset - 2, Wide, Math.Max(0, room - (_atTop ? 0 : TextInset - 2)));
+        _textClip.Rect = new(0, _atTop ? 0 : TextInset - 2, _wide, Math.Max(0, room - (_atTop ? 0 : TextInset - 2)));
+        // The end of the text stands at the end of its room, or as many lines lower as the user went back.
+        _shift.Y = room - _text.DesiredSize.Height + _scroll.Value;
+        if (_thumb.Visibility != Visibility.Visible) return;
+        // Beside the text, as long as the part of it that shows.
+        var (length, words) = (room - TextInset, Math.Max(1, _count * Line));
+        _thumb.Height = Math.Max(16, length * Math.Min(1, length / words));
+        _thumb.Margin = new Thickness(0, (_atTop ? _bar.DesiredSize.Height : TextInset) + (length - _thumb.Height) * Math.Clamp(1 - _scroll.Value / Math.Max(1, _above * Line), 0, 1), 7, 0);
     }
 
     private void Appear()

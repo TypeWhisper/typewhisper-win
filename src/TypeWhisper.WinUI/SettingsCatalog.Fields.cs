@@ -83,7 +83,6 @@ internal static partial class SettingsCatalog
         Text("Shortcuts", "WorkflowPaletteHotkeys", Loc.T("Workflow palette")),
         Text("Shortcuts", "RecorderToggleHotkeys", Loc.T("Recorder")),
 
-        Choice("Live text", "LiveTextPlacement", Loc.T("Live text in its own window"), "Off", ["Off", "On"]),
         Choice("Live text", "LiveTranscriptionFontSize", Loc.T("Text size"), "12", ["10", "11", "12", "13", "14", "15", "16", "17", "18"], ""),
         Choice("Live text", "PreviewBubbleAutoHideMilliseconds", Loc.T("Result preview duration"), "1.5 seconds", [Loc.Mark("Immediately"), Loc.Mark("0.5 seconds"), Loc.Mark("1 second"), Loc.Mark("1.5 seconds"), Loc.Mark("2 seconds"), Loc.Mark("3 seconds"), Loc.Mark("5 seconds")], Loc.T("After successful paste. Review windows stay open; errors remain visible for five seconds.")),
 
