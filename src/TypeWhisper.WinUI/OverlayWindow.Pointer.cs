@@ -16,6 +16,7 @@ public sealed partial class OverlayWindow
     private PointInt32 _pressedWindow;
     private (double Width, int Lines) _pressedArea;
     private bool _dragging, _sizing;
+    private int _button;
 
     /// <summary>The user moved the overlay or changed its size.</summary>
     internal event Action<Func<OverlayPreferences, OverlayPreferences>>? LayoutChosen;
@@ -26,7 +27,8 @@ public sealed partial class OverlayWindow
         foreach (var grip in _panel.Grips) grip.PointerPressed += (_, e) => Press(grip, e, true);
         _panel.PointerMoved += (_, e) => { if (_pressed is not null) { Drag(); e.Handled = true; } };
         _panel.PointerReleased += (_, e) => { Release(); _panel.ReleasePointerCaptures(); e.Handled = true; };
-        _panel.PointerCaptureLost += (_, _) => Release();
+        // Windows gives the pointer only to the window in front, and the overlay never is. So the button counts, not the capture.
+        _panel.PointerCaptureLost += (_, _) => { if (_button == 0) Release(); };
         _panel.PointerWheelChanged += (_, e) =>
         {
             var delta = e.GetCurrentPoint(_panel).Properties.MouseWheelDelta;
@@ -43,7 +45,12 @@ public sealed partial class OverlayWindow
     // Called with every frame, and a few times a second while the overlay waits.
     private void FollowPointer()
     {
-        if (_pressed is not null) return;
+        if (_pressed is not null)
+        {
+            if (_button != 0 && !Held(_button)) Release();
+            else Drag();
+            return;
+        }
         SetHovered(_previewVisible && _mode == OverlayMode.Overlay && !IsCorrectionFeedbackVisible
             && NativeMethods.GetCursorPos(out var point) && PillBounds().Contains(point.X, point.Y));
     }
@@ -60,7 +67,8 @@ public sealed partial class OverlayWindow
     }
 
     private bool ClicksPassThrough => _mode != OverlayMode.Minimal && !_hovered;
-    private TimeSpan RestInterval => TimeSpan.FromMilliseconds(_hovered ? 60 : 250);
+    private TimeSpan RestInterval => TimeSpan.FromMilliseconds(_pressed is not null ? 15 : _hovered ? 60 : 250);
+    private static bool Held(int button) => (NativeMethods.GetAsyncKeyState(button) & 0x8000) != 0;
 
     // Where the pill is on the desktop, without the room around it.
     private OverlayBounds PillBounds()
@@ -74,10 +82,14 @@ public sealed partial class OverlayWindow
 
     private void Press(UIElement on, PointerRoutedEventArgs e, bool sizing)
     {
-        if (e.Handled || _pressed is not null || !e.GetCurrentPoint(on).Properties.IsLeftButtonPressed || !NativeMethods.GetCursorPos(out var point) || !_panel.CapturePointer(e.Pointer)) return;
+        if (e.Handled || _pressed is not null || !e.GetCurrentPoint(on).Properties.IsLeftButtonPressed || !NativeMethods.GetCursorPos(out var point)) return;
         e.Handled = true;
+        _ = _panel.CapturePointer(e.Pointer);
+        // The left button, or the right one for who swapped them. Neither while the app in front runs as administrator.
+        _button = Held(1) ? 1 : Held(2) ? 2 : 0;
         _pressed = point; _pressedWindow = AppWindow.Position; _pressedArea = (_layout.TextWidth, _layout.Lines);
         _sizing = sizing;
+        if (_restTimer is not null) _restTimer.Interval = RestInterval;
         if (!sizing) return;
         _panel.Sizing = true;
         // One large window for all sizes: moving its edges with every step would let the pill tremble.
@@ -131,6 +143,7 @@ public sealed partial class OverlayWindow
     {
         _pressed = null;
         _dragging = false;
+        if (_restTimer is not null) _restTimer.Interval = RestInterval;
         if (!_sizing) return;
         _sizing = false;
         _panel.Sizing = false;
