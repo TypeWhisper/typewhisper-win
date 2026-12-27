@@ -170,7 +170,7 @@ public sealed partial class FileTranscriptionView : UserControl
         recoveryRow.Children.Add(recovery);
         recoveryRow.Children.Add(SettingsHelp.Button(Loc.T("Queue recovery"), Loc.T("Recovery saves file paths and transcripts locally, including when History is off. Original media files are not copied. Turn recovery off to remove its saved data.")));
         recoveryContent.Children.Add(recoveryRow);
-        _body.Children.Add(new FoldOut { Header = _queue.RecoveryEnabled ? Loc.T("Queue recovery is on") : Loc.T("Queue recovery"), Content = recoveryContent, HorizontalAlignment = HorizontalAlignment.Stretch });
+        _body.Children.Add(new Expander { Style = Look.Style("FoldOutStyle"), Header = _queue.RecoveryEnabled ? Loc.T("Queue recovery is on") : Loc.T("Queue recovery"), Content = recoveryContent, HorizontalAlignment = HorizontalAlignment.Stretch });
         foreach (var option in ModuleOptions()) _body.Children.Add(option);
         if (_queue.RecoveryError is { } recoveryError) _body.Children.Add(Text(recoveryError, 12, true));
         if (_queue.RecoveryError is not null)

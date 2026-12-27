@@ -103,7 +103,7 @@ internal sealed class DictationReviewWindow : Window
         var pluginButtons = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Left };
         pluginButtons.Children.Add(_actionPicker); pluginButtons.Children.Add(_runAction);
         pluginActions.Children.Add(pluginButtons);
-        var moreActions = new FoldOut { Header = Loc.T("More actions"), HorizontalAlignment = HorizontalAlignment.Stretch,
+        var moreActions = new Expander { Style = Look.Style("FoldOutStyle"), Header = Loc.T("More actions"), HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Visibility = available.Length == 0 ? Visibility.Collapsed : Visibility.Visible,
             Content = new ScrollViewer { Content = pluginActions, MaxHeight = 150,

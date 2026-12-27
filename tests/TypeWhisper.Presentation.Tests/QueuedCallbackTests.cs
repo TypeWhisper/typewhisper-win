@@ -22,7 +22,7 @@ public sealed class QueuedCallbackTests
             if (Regex.IsMatch(text, @"\bTryEnqueue\s*\(")) failures.Add(name + ": use DispatcherQueue.Enqueue");
             if (text.Contains("DispatcherQueueSynchronizationContext", StringComparison.Ordinal)) failures.Add(name + ": use UiQueue.Context");
             // WinUI's own expander can end the app while the keyboard focus is on its header.
-            if (name != "FoldOut.cs" && Regex.IsMatch(text, @"\bnew Expander\b")) failures.Add(name + ": use FoldOut");
+            if (Regex.IsMatch(text, @"\bnew Expander\b(?! \{ Style = Look\.Style\(""FoldOutStyle""\))")) failures.Add(name + ": use FoldOutStyle");
             // A DispatcherTimer belongs to XAML, which reports its exceptions to the app.
             if (Regex.IsMatch(text, @"\.Tick\s*\+=") && !Regex.IsMatch(text, @"\bDispatcherTimer\b")) failures.Add(name + ": use OnTick");
         }
