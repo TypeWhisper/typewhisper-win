@@ -104,7 +104,13 @@ public sealed partial class RecorderView
         RefreshList();
     }
 
-    private RecordingItem ItemOf(RecorderLibraryEntry entry) => RecordingList.Of(entry, _texts?.Of(entry.FilePath), CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture);
+    private RecordingItem ItemOf(RecorderLibraryEntry entry)
+    {
+        var item = RecordingList.Of(entry, _texts?.Of(entry.FilePath), CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture);
+        // A file has the model until it is finished, and a recording that has not begun waits for it.
+        return item.State == RecordingState.Transcribing && _texts is { Progress: not > 0 } && _queue.Jobs.Any(job => job.Status == FileTranscriptionStatus.Processing)
+            ? item with { State = RecordingState.Waiting } : item;
+    }
     private RecordingItem? Find(string path) => _items.FirstOrDefault(item => Same(item.Path, path));
     private static bool Same(string? one, string? other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
