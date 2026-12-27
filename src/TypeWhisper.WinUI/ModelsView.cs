@@ -253,30 +253,21 @@ internal sealed partial class ModelsView : UserControl
         Child = new PluginBrandIcon(pluginId) { Width = Math.Round(size * 0.55), Height = Math.Round(size * 0.55) }
     };
 
-    /// <summary>How often a model is wrong, in words and as a bar. A contrast theme has no second color for the bar.</summary>
-    private sealed partial class Errors : UserControl
+    /// <summary>How often a model is wrong, as quiet as the size beside it. The tooltip says what the number means.</summary>
+    private static TextBlock ErrorsText()
     {
-        private readonly TextBlock _text = Look.Text("", 13, "MutedBrush");
-        private readonly Border _fill = new() { Height = 4, CornerRadius = new CornerRadius(2), Background = Look.Brush("AccentBrush") };
-        private readonly Grid _bar = new() { Height = 4, ColumnDefinitions = { new(), new() } };
+        var text = Look.Text("", 13, "MutedBrush");
+        text.TextWrapping = TextWrapping.NoWrap; text.TextAlignment = TextAlignment.Right; text.VerticalAlignment = VerticalAlignment.Center;
+        return text;
+    }
 
-        internal Errors()
-        {
-            IsTabStop = false; Width = 200;
-            HorizontalContentAlignment = HorizontalAlignment.Stretch; VerticalAlignment = VerticalAlignment.Center;
-            var track = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Look.Brush("HairlineBrush") };
-            Grid.SetColumnSpan(track, 2);
-            _bar.Children.Add(track); _bar.Children.Add(_fill);
-            Content = new StackPanel { Spacing = 5, Children = { _text, _bar } };
-        }
-
-        internal void Show(ModelErrors? errors)
-        {
-            _text.Text = ModelAccuracy.Text(errors);
-            _bar.Visibility = errors is null || Look.HighContrast ? Visibility.Collapsed : Visibility.Visible;
-            var part = ModelAccuracy.Part(errors);
-            _bar.ColumnDefinitions[0].Width = new GridLength(part, GridUnitType.Star); _bar.ColumnDefinitions[1].Width = new GridLength(1 - part, GridUnitType.Star);
-        }
+    private void ShowErrors(TextBlock block, ModelErrors? errors)
+    {
+        var text = ModelAccuracy.Short(errors);
+        if (block.Text != text) block.Text = text;
+        // The same number can come from the recordings of another language.
+        var about = _tested is null || errors is null ? null : ModelAccuracy.Text(errors) + "\n" + ModelAccuracy.Source(_tested);
+        if (ToolTipService.GetToolTip(block) as string != about) ToolTipService.SetToolTip(block, about);
     }
 
     /// <summary>The model in use, larger than the others, with the language it listens for.</summary>
@@ -286,7 +277,7 @@ internal sealed partial class ModelsView : UserControl
         private readonly TextBlock _name = Look.Text("", 20), _detail = Look.Text("", 14, "MutedBrush"), _note = Look.Text("", 13), _state = Look.Text("", 14, "AccentBrush"), _nobody = Look.Text("", 16);
         private readonly TypeWhisperGlyph _check = new() { Kind = "check", Width = 16, Height = 16, Foreground = Look.Brush("AccentBrush") };
         private readonly Border _logo = new();
-        private readonly Errors _errors = new();
+        private readonly TextBlock _errors = ErrorsText();
         private readonly ChoicePicker _language;
         private readonly HandCursorButton _menu;
         private readonly StackPanel _right = new() { Orientation = Orientation.Horizontal, Spacing = 16, VerticalAlignment = VerticalAlignment.Center };
@@ -338,14 +329,14 @@ internal sealed partial class ModelsView : UserControl
             if (_state.Text != state) { _state.Text = state; if (state.Length > 0) Look.Announce(_state); }
             _state.Foreground = Look.Brush(used ? "AccentBrush" : "MutedBrush");
             _check.Visibility = used ? Visibility.Visible : Visibility.Collapsed;
-            _errors.Visibility = _view._tested is null ? Visibility.Collapsed : Visibility.Visible;
-            _errors.Show(_view.ErrorsOf(entry));
+            _view.ShowErrors(_errors, _view.ErrorsOf(entry));
+            _errors.Visibility = _errors.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             _language.Visibility = entry.Facts.Speech ? Visibility.Visible : Visibility.Collapsed;
             if (entry.Facts.Speech) _view._language.Refresh();
             Grid.SetRow(_right, _view._narrow ? 1 : 0); Grid.SetColumn(_right, _view._narrow ? 1 : 2);
             _right.Margin = new Thickness(0, _view._narrow ? 12 : 0, 0, 0);
             AutomationProperties.SetName(_menu, Loc.T("More for {0}", _name.Text));
-            AutomationProperties.SetName(this, string.Join(", ", new[] { _name.Text, state, _detail.Text, _view._tested is null ? "" : ModelAccuracy.Text(_view.ErrorsOf(entry)), _note.Text }.Where(text => text.Length > 0)));
+            AutomationProperties.SetName(this, string.Join(", ", new[] { _name.Text, state, _detail.Text, ModelAccuracy.Text(_view.ErrorsOf(entry)), _note.Text }.Where(text => text.Length > 0)));
         }
     }
 
@@ -434,7 +425,7 @@ internal sealed partial class ModelsView : UserControl
             CornerRadius = new CornerRadius(9), Padding = new Thickness(8, 1, 8, 2), Background = Look.Brush("SelectionSurfaceBrush"), VerticalAlignment = VerticalAlignment.Center,
             BorderBrush = Look.Brush("AccentBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0)
         };
-        private readonly Errors _errors = new();
+        private readonly TextBlock _errors = ErrorsText();
         private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
         private readonly HandCursorButton _action, _menu;
         private readonly Border _line = Line();
@@ -467,7 +458,7 @@ internal sealed partial class ModelsView : UserControl
             // The buttons end at the same line, whatever they say.
             var buttons = new Grid { ColumnSpacing = 4, ColumnDefinitions = { new() { MinWidth = 150 }, new() { Width = GridLength.Auto } }, VerticalAlignment = VerticalAlignment.Center, Children = { right, _menu } };
             Grid.SetColumn(_menu, 1);
-            _size.TextAlignment = TextAlignment.Right; _size.MinWidth = 70;
+            _size.TextAlignment = TextAlignment.Right; _size.MinWidth = 70; _errors.MinWidth = 90;
             var layout = new Grid { ColumnSpacing = 14, MinHeight = 62, Padding = new Thickness(0, 10, 0, 10) };
             foreach (var width in new[] { new GridLength(IconSize), new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto }) layout.ColumnDefinitions.Add(new() { Width = width });
             FrameworkElement[] parts = [Logo(entry.PluginId, IconSize), words, _errors, _size, buttons];
@@ -491,16 +482,16 @@ internal sealed partial class ModelsView : UserControl
             Entry = entry;
             var errors = _view.ErrorsOf(entry);
             var size = ModelTexts.Size(entry.Facts.Size) ?? "";
-            var tested = _view._tested is not null;
             Set(_name, entry.Name);
             // Without room for columns the line under the name says the same.
             var detail = ModelTexts.Line(entry, _view.NoBetter(entry));
-            Set(_detail, _view._narrow ? string.Join(", ", new[] { detail, size, errors is null ? "" : ModelAccuracy.Text(errors) }.Where(text => text.Length > 0)) : detail);
+            Set(_detail, _view._narrow ? string.Join(", ", new[] { detail, size, ModelAccuracy.Short(errors) }.Where(text => text.Length > 0)) : detail);
             _detail.Visibility = _detail.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             Set(_size, size);
             _size.Visibility = _view._narrow ? Visibility.Collapsed : Visibility.Visible;
-            _errors.Visibility = tested && !_view._narrow ? Visibility.Visible : Visibility.Collapsed;
-            _errors.Show(errors);
+            // The column stays without a number, so the sizes of all rows stand below each other.
+            _errors.Visibility = _view._tested is not null && !_view._narrow ? Visibility.Visible : Visibility.Collapsed;
+            _view.ShowErrors(_errors, errors);
             _recommended.Visibility = entry.Facts.Recommended ? Visibility.Visible : Visibility.Collapsed;
             var note = entry.Note ?? "";
             if (_note.Text != note)
@@ -539,7 +530,7 @@ internal sealed partial class ModelsView : UserControl
             _action.IsEnabled = enabled;
             if (action is not null) Label(_action, action + ": " + entry.Name);
             Label(_menu, Loc.T("More for {0}", entry.Name));
-            Label(this, string.Join(", ", new[] { entry.Name, state, entry.Facts.Recommended ? Loc.T("recommended") : "", detail, size, tested ? ModelAccuracy.Text(errors) : "", note }.Where(text => text.Length > 0)));
+            Label(this, string.Join(", ", new[] { entry.Name, state, entry.Facts.Recommended ? Loc.T("recommended") : "", detail, size, ModelAccuracy.Text(errors), note }.Where(text => text.Length > 0)));
         }
 
         private static void Set(TextBlock block, string text) { if (block.Text != text) block.Text = text; }
