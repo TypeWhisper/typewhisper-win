@@ -54,6 +54,12 @@ public sealed class FileTranscriptionJob(string path, Guid? id = null)
     public bool Requested { get; internal set; }
     /// <summary>Accepted result, available only after success.</summary>
     public FileTranscriptionOutput? Result { get; internal set; }
+    /// <summary>The result from before while the file is transcribed again.</summary>
+    internal FileTranscriptionOutput? Earlier { get; set; }
+    /// <summary>Why the last attempt gave no new text although <see cref="Result"/> still has the one from before.</summary>
+    public string? RepeatError { get; internal set; }
+    /// <summary>Whether the last attempt gave no new text, although there is one from before.</summary>
+    public bool RepeatStopped { get; internal set; }
     internal FileTranscriptionSourceFingerprint? SourceFingerprint { get; set; }
     internal FileTranscriptionAcceptanceReceipt Receipt { get; set; }
 }
@@ -223,7 +229,7 @@ public sealed class FileTranscriptionQueue
                 { job.Status = FileTranscriptionStatus.Canceled; job.Stage = Loc.T("Canceled"); }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 { job.Status = cancellation.IsCancellationRequested ? FileTranscriptionStatus.Canceled : FileTranscriptionStatus.Failed; job.Stage = cancellation.IsCancellationRequested ? Loc.T("Canceled") : ex.Message; }
-                finally { _current = null; job.Progress = null; }
+                finally { _current = null; job.Progress = null; Restore(job); }
                 Checkpoint(); Changed?.Invoke();
             }
         }
@@ -234,7 +240,7 @@ public sealed class FileTranscriptionQueue
             {
                 if (run.IsCancellationRequested)
                     foreach (var job in _jobs.Where(j => j.Status == FileTranscriptionStatus.Processing || j.Status == FileTranscriptionStatus.Queued && j.Requested))
-                    { job.Status = FileTranscriptionStatus.Canceled; job.Stage = Loc.T("Canceled"); job.Requested = false; }
+                    { job.Status = FileTranscriptionStatus.Canceled; job.Stage = Loc.T("Canceled"); job.Requested = false; Restore(job); }
                 _run = null; Checkpoint(); Changed?.Invoke();
             }
             catch (Exception ex) { failure ??= ex; }
@@ -256,6 +262,7 @@ public sealed class FileTranscriptionQueue
         else if (_jobs.Contains(job) && job.Status == FileTranscriptionStatus.Queued)
         {
             job.Status = FileTranscriptionStatus.Canceled; job.Stage = Loc.T("Canceled"); job.Requested = false;
+            Restore(job);
             Checkpoint(); Changed?.Invoke();
         }
     }
@@ -287,11 +294,24 @@ public sealed class FileTranscriptionQueue
     private bool Requeue(FileTranscriptionJob job)
     {
         if (_shutdown || !_jobs.Contains(job)) return false;
-        job.Status = FileTranscriptionStatus.Queued; job.Stage = Loc.T("Queued"); job.Result = null;
+        (job.Earlier, job.Result, job.RepeatError, job.RepeatStopped) = (job.Result, null, null, false);
+        job.Status = FileTranscriptionStatus.Queued; job.Stage = Loc.T("Queued");
         job.Receipt = FileTranscriptionAcceptanceReceipt.None;
         if (RecoveryEnabled) TryCaptureFingerprint(job);
         Checkpoint(); Changed?.Invoke(); return true;
     }
+    // The new text did not come. The one from before is still right, and the reason is kept beside it.
+    private static void Restore(FileTranscriptionJob job)
+    {
+        if (job.Earlier is { } earlier && job.Status is FileTranscriptionStatus.Failed or FileTranscriptionStatus.Canceled)
+        {
+            (job.Result, job.RepeatStopped) = (earlier, true);
+            job.RepeatError = job.Status == FileTranscriptionStatus.Failed ? job.Stage : null;
+            job.Status = FileTranscriptionStatus.Ready; job.Stage = Loc.T("Ready"); job.Receipt = FileTranscriptionAcceptanceReceipt.Completed;
+        }
+        job.Earlier = null;
+    }
+
     /// <summary>Removes a queue entry that is not being transcribed, without modifying source media.</summary>
     public bool Remove(FileTranscriptionJob job)
     {

@@ -244,7 +244,9 @@ public sealed class RecorderControllerTests
             Assert.Equal(1, BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(22)));
             Assert.Equal(16000, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(24)));
             Assert.Equal(6400, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(40)));
-            Assert.Equal(6444, bytes.Length);
+            // What was recorded stands behind the sound.
+            Assert.Equal("twrc"u8.ToArray(), bytes[6444..6448]);
+            Assert.Equal(bytes.Length - 8, BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4)));
             Assert.Single(Directory.GetFiles(directory));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }

@@ -11,6 +11,7 @@ public sealed partial class RecorderView
     private RecordingTexts? _texts;
     private OngoingWork.Operation? _textWork;
     private string? _textWorkOf;
+    private string? _textWorkEarlier;
     private string _textWorkName = "";
     private bool _asking;
     /// <summary>Raised when the user wants to choose another model.</summary>
@@ -47,9 +48,11 @@ public sealed partial class RecorderView
     private async Task TranscribeAsync(string path)
     {
         if (_texts is null || _session is null || _recorderPreferences is not { } preferences) return;
-        if (_session.TranscriptionService is { } service && !(preferences.Current.AskedService == service.Id && preferences.Current.ServiceAllowed)
-            && await AskAsync(service) != true) return;
-        if (!_libraryClosing) _texts.Add(path, _session.TranscriptionService?.Id);
+        // The answer is for this service only. When another one is selected meanwhile, it is asked about before it gets anything.
+        var service = _session.TranscriptionService;
+        if (service is { } asked && !(preferences.Current.AskedService == asked.Id && preferences.Current.ServiceAllowed)
+            && await AskAsync(asked) != true) return;
+        if (!_libraryClosing) _texts.Add(path, service?.Id);
     }
 
     // Asks once per service. Without an answer the recordings keep waiting for one.
@@ -122,17 +125,19 @@ public sealed partial class RecorderView
                 var name = _textWorkName = NameOf(path);
                 _textWork = _session.Ongoing.Begin(new(OngoingWorkKind.Files, "recording-text:" + path, Loc.T("Transcribing {0}", name), ["Recorder"])
                 {
-                    Stop = () => _ = texts.ForgetAsync(path), Open = () => Reveal(path),
+                    Stop = () => _ = texts.StopAsync(path), Open = () => Reveal(path),
                     Retry = () => { if (!System.IO.File.Exists(path)) return false; _ = TranscribeAsync(path); return true; }
                 });
-                _textWorkOf = path;
+                (_textWorkOf, _textWorkEarlier) = (path, texts.Of(path)?.Earlier?.Text);
             }
             _textWork?.Report(texts.Progress, Loc.T("Transcribing {0}", _textWorkName));
         }
         else if (_textWorkOf == path && _textWork is { } work)
         {
             (_textWork, _textWorkOf) = (null, null);
-            if (texts.Of(path) is { Status: RecordingTextStatus.Ready }) work.Succeed(Loc.T("{0} is ready", _textWorkName));
+            if (texts.Of(path) is { RepeatError: { } reason }) work.Fail(Loc.T("Transcription failed"), reason);
+            // A stopped attempt leaves the text from before, which is no news.
+            else if (texts.Of(path) is { Status: RecordingTextStatus.Ready } ready && !ReferenceEquals(ready.Text, _textWorkEarlier)) work.Succeed(Loc.T("{0} is ready", _textWorkName));
             else if (texts.Of(path) is { Status: RecordingTextStatus.Failed } failed) work.Fail(Loc.T("Transcription failed"), failed.Error);
             else work.End();
         }

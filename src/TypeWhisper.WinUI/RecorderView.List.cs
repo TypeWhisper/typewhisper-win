@@ -344,7 +344,7 @@ public sealed partial class RecorderView
     private void Cancel(RecordingItem item)
     {
         if (item.File is { } job) _queue.Cancel(job);
-        else if (_texts is { } texts) _ = texts.ForgetAsync(item.Path);
+        else if (_texts is { } texts) _ = texts.StopAsync(item.Path);
     }
 
     private void ShowInFolder(string path)
@@ -378,9 +378,10 @@ public sealed partial class RecorderView
                 Loc.T("Permanently delete {0}? This cannot be undone.", item.Title), Loc.T("Delete"), destructive: true);
             if (await Dialogs.ShowAsync(this, confirmation) != ContentDialogResult.Primary || _libraryClosing) return;
             if (Same(_playingPath, item.Path)) StopAudioPlayback();
-            // Nothing may read the file any more, and its text goes with it.
-            if (_texts is not null) await _texts.ForgetAsync(item.Path);
+            // Nothing may read the file any more. Its text goes with it, but only once the file is gone.
+            if (_texts is not null) await _texts.StopAsync(item.Path);
             _library.Delete(item.Path);
+            if (_texts is not null) await _texts.ForgetAsync(item.Path);
             _recorder?.ForgetDeletedFile(item.Path);
             Notify(Loc.T("Recording deleted"));
             BeginLibraryRefresh();

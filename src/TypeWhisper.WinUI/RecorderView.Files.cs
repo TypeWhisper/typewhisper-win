@@ -188,7 +188,7 @@ public sealed partial class RecorderView
     // Says whether the files that failed are transcribed again.
     private bool RetryFiles()
     {
-        var again = _fileRunShown.Where(job => job.Status == FileTranscriptionStatus.Failed && _queue.Jobs.Contains(job)).ToArray();
+        var again = _fileRunShown.Where(job => (job.Status == FileTranscriptionStatus.Failed || job.RepeatError is not null) && _queue.Jobs.Contains(job)).ToArray();
         if (again.Length == 0 || _libraryClosing) return false;
         _ = TranscribeFilesAsync(again);
         return true;

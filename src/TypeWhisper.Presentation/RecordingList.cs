@@ -105,7 +105,7 @@ public static partial class RecordingList
         {
             Both = entry.Info is { ComputerSound: true, Microphone: true }, Length = entry.Duration, Text = state == RecordingState.Ready ? text!.Text : "",
             Segments = text?.Segments ?? [], Model = text?.DisplayName,
-            Problem = entry.Error is not null ? Loc.T("Could not read recording: {0}", entry.Error) : state == RecordingState.Ready ? text!.Warning : text?.Error
+            Problem = entry.Error is not null ? Loc.T("Could not read recording: {0}", entry.Error) : state == RecordingState.Ready ? Remark(text!.RepeatError, text.Warning) : text?.Error
         };
     }
 
@@ -125,9 +125,12 @@ public static partial class RecordingList
         return new(job.Path, job.Name, job.AddedAt, kind, state)
         {
             File = job, Length = job.Result is { Duration: > 0 } known && double.IsFinite(known.Duration) ? TimeSpan.FromSeconds(known.Duration) : null, Text = job.Result?.Text ?? "",
-            Segments = job.Result?.Segments ?? [], Model = job.Result?.DisplayName, Problem = state == RecordingState.Failed ? job.Stage : job.Result?.Warning
+            Segments = job.Result?.Segments ?? [], Model = job.Result?.DisplayName, Problem = state == RecordingState.Failed ? job.Stage : Remark(job.RepeatError, job.Result?.Warning)
         };
     }
+
+    private static string? Remark(string? repeatError, string? warning) => repeatError is null ? warning
+        : Loc.T("Not transcribed again: {0}", repeatError) + (warning is null ? "" : "\n" + warning);
 
     /// <summary>The entries that match the search, by the day the user knows them from.</summary>
     /// <param name="items">Recordings and files in any order.</param>

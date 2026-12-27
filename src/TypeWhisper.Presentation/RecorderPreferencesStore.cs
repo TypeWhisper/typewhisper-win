@@ -51,7 +51,7 @@ public sealed class RecorderPreferencesStore
     /// <summary>Raised on the owner thread after a save attempt.</summary>
     public event Action? Changed;
 
-    /// <summary>Loads existing preferences; absent settings use microphone on, system audio off and the default output.</summary>
+    /// <summary>Loads existing preferences; absent settings record the computer sound of the default output, without the microphone.</summary>
     public RecorderPreferencesStore(string path)
     {
         _path = Path.GetFullPath(path);

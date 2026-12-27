@@ -46,7 +46,7 @@ public sealed class RecordingTexts(RecordingTextStore store,
                 && !IsQueued(recording))
             {
                 if (text.Attempts >= MaximumAttempts)
-                    Save(recording, text with { Status = RecordingTextStatus.Failed, Attempts = 0, Error = Loc.T("The app ended twice while transcribing. The recording is saved.") });
+                    Fail(recording, text with { Attempts = 0 }, Loc.T("The app ended twice while transcribing. The recording is saved."));
                 else Queue(recording, text with { Status = RecordingTextStatus.Waiting });
             }
     }
@@ -57,13 +57,13 @@ public sealed class RecordingTexts(RecordingTextStore store,
     public void Add(string recording, string? allowedService)
     {
         if (_closing || IsQueued(recording)) return;
-        Queue(recording, new() { Status = RecordingTextStatus.Waiting, AllowedService = allowedService });
+        Queue(recording, new() { Status = RecordingTextStatus.Waiting, AllowedService = allowedService, Earlier = Finished(recording) });
     }
 
     /// <summary>Remembers that the user has to say whether the recording may be sent.</summary>
     public void Ask(string recording)
     {
-        if (!_closing && !IsQueued(recording)) Save(recording, new() { Status = RecordingTextStatus.Asking });
+        if (!_closing && !IsQueued(recording)) Save(recording, new() { Status = RecordingTextStatus.Asking, Earlier = Finished(recording) });
     }
 
     /// <summary>Answers all open questions: the recordings are transcribed, or stay without a text.</summary>
@@ -71,21 +71,28 @@ public sealed class RecordingTexts(RecordingTextStore store,
     {
         ArgumentNullException.ThrowIfNull(recordings);
         foreach (var recording in recordings.Where(recording => Of(recording)?.Status == RecordingTextStatus.Asking).ToArray())
-            if (transcribe) Add(recording, allowedService); else Remove(recording);
+            if (transcribe) Add(recording, allowedService); else Restore(recording);
     }
 
     /// <summary>Stops the transcription of a recording and forgets its text. The recording stays.</summary>
     /// <returns>Completes when nothing reads the recording any more.</returns>
     public async Task ForgetAsync(string recording)
     {
-        _waiting.RemoveAll(waiting => Same(waiting, recording));
+        await StopAsync(recording);
+        Remove(recording);
+    }
+
+    /// <summary>Stops the transcription of a recording. A finished text stays, also one from before.</summary>
+    /// <returns>Completes when nothing reads the recording any more.</returns>
+    public async Task StopAsync(string recording)
+    {
+        if (_waiting.RemoveAll(waiting => Same(waiting, recording)) > 0) Restore(recording);
         if (Current is { } current && Same(current, recording))
         {
             var run = _run;
             run?.Cancel();
             while (ReferenceEquals(_run, run) && Current is { } still && Same(still, recording)) await Task.Delay(20);
         }
-        Remove(recording);
     }
 
     /// <summary>Stops. A recording that was being transcribed goes on with the next start.</summary>
@@ -115,7 +122,8 @@ public sealed class RecordingTexts(RecordingTextStore store,
             using var run = _run = new CancellationTokenSource();
             (Current, Progress) = (recording, 0);
             Save(recording, text with { Status = RecordingTextStatus.Transcribing, Attempts = text.Attempts + 1 });
-            RecordingText? after;
+            RecordingText? after = null;
+            string? error = null;
             try
             {
                 var result = await transcribe(recording, text.AllowedService, new Report(share =>
@@ -135,13 +143,27 @@ public sealed class RecordingTexts(RecordingTextStore store,
                 };
             }
             catch (Exception) when (run.IsCancellationRequested) { after = _closing ? text with { Status = RecordingTextStatus.Waiting } : null; }
-            catch (RecordingServiceNotAllowedException) { after = new() { Status = RecordingTextStatus.Asking }; }
+            catch (RecordingServiceNotAllowedException) { after = new() { Status = RecordingTextStatus.Asking, Earlier = text.Earlier }; }
             catch (Exception ex) when (ex is not OutOfMemoryException)
-            { after = new() { Status = RecordingTextStatus.Failed, Error = ex.Message, AllowedService = text.AllowedService }; }
+            { error = ex.Message; }
             (Current, Progress) = (null, 0);
             _run = null;
-            if (after is null) Remove(recording); else Save(recording, after);
+            if (error is not null) Fail(recording, text, error);
+            else if (after is null) Restore(recording);
+            else Save(recording, after);
         }
+    }
+
+    private RecordingText? Finished(string recording) => Of(recording) is { } text ? text.Status == RecordingTextStatus.Ready ? text with { RepeatError = null } : text.Earlier : null;
+
+    // There is no new text. The one from before is still right, and the reason is kept beside it.
+    private void Fail(string recording, RecordingText text, string error) => Save(recording, text.Earlier is { } earlier
+        ? earlier with { RepeatError = error }
+        : new() { Status = RecordingTextStatus.Failed, Error = error, AllowedService = text.AllowedService });
+
+    private void Restore(string recording)
+    {
+        if (Of(recording)?.Earlier is { } earlier) Save(recording, earlier); else Remove(recording);
     }
 
     private void Save(string recording, RecordingText text)

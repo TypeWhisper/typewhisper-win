@@ -8,11 +8,11 @@ public sealed class RecorderPreferencesStoreTests : IDisposable
     private string SettingsPath => Path.Combine(_directory, "recorder.json");
 
     [Fact]
-    public void MissingFileUsesOriginalDefaultsWithoutWriting()
+    public void MissingFileRecordsTheComputerWithoutWriting()
     {
         var store = new RecorderPreferencesStore(SettingsPath);
-        Assert.True(store.Current.MicrophoneEnabled);
-        Assert.False(store.Current.SystemAudioEnabled);
+        Assert.False(store.Current.MicrophoneEnabled);
+        Assert.True(store.Current.SystemAudioEnabled);
         Assert.Null(store.Current.OutputDeviceId);
         Assert.Null(store.Error);
         Assert.False(Directory.Exists(_directory));

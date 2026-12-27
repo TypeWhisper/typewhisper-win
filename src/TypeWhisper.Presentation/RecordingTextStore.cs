@@ -47,6 +47,10 @@ public sealed record RecordingText
     public double Duration { get; init; }
     /// <summary>What did not work although there is a text.</summary>
     public string? Warning { get; init; }
+    /// <summary>Why the last attempt gave no new text, although this one is still there.</summary>
+    public string? RepeatError { get; init; }
+    /// <summary>The finished text while the recording is transcribed again. It stays when that is stopped or fails.</summary>
+    public RecordingText? Earlier { get; init; }
 }
 
 /// <summary>Keeps the text of each recording in a file named after it, away from the recordings themselves.</summary>
