@@ -328,8 +328,8 @@ internal sealed class OverlayPanel : UserControl
         while (low < high)
         {
             var middle = (low + high) / 2;
-            // The text starts one position after the start of the block.
-            if (_text.ContentStart.GetPositionAtOffset(middle + 1, LogicalDirection.Forward)?.GetCharacterRect(LogicalDirection.Forward).Top >= height) high = middle;
+            // The block and the run in it start with a position of their own.
+            if (_text.ContentStart.GetPositionAtOffset(middle + 2, LogicalDirection.Forward)?.GetCharacterRect(LogicalDirection.Forward).Top >= height) high = middle;
             else low = middle + 1;
         }
         return low;
