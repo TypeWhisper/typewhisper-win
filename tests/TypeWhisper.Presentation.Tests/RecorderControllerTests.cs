@@ -12,17 +12,37 @@ public sealed class RecorderControllerTests
     }
 
     [Fact]
-    public async Task FailedSecondSourceRollsBackBothAttemptedSources()
+    public async Task ASourceThatCannotStartLeavesTheOtherOneRecording()
     {
         var stopped = new List<string>();
-        var sources = new RecorderSourceCoordinator(() => Task.CompletedTask,
-            () => throw new IOException("system start failed"),
+        var sources = new RecorderSourceCoordinator(() => throw new IOException("no microphone"), () => Task.CompletedTask,
             () => { stopped.Add("mic"); return Task.FromResult(new[] { 0.1f }); },
-            () => { stopped.Add("system"); return Task.FromResult(Array.Empty<float>()); });
-        await Assert.ThrowsAsync<IOException>(() => sources.StartAsync(true, true));
+            () => { stopped.Add("system"); return Task.FromResult(new[] { 0.2f }); });
+        await sources.StartAsync(true, true);
+        Assert.True(sources.MicrophoneFailed);
+        Assert.False(sources.SystemFailed);
+        Assert.Empty(stopped);
+        // The microphone may have joined since, so the stop covers it too.
+        var audio = await sources.StopAsync();
         Assert.Equal(new[] { "mic", "system" }, stopped);
+        Assert.Equal(new[] { 0.1f }, audio.Microphone);
+        Assert.Equal(new[] { 0.2f }, audio.System);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WithoutAnySourceTheStartFailsAndEveryAttemptedSourceIsReleased(bool system)
+    {
+        var stopped = new List<string>();
+        var sources = new RecorderSourceCoordinator(() => throw new IOException("no microphone"),
+            () => throw new InvalidOperationException("no output"),
+            () => { stopped.Add("mic"); return Task.FromResult(Array.Empty<float>()); },
+            () => { stopped.Add("system"); return Task.FromResult(Array.Empty<float>()); });
+        await Assert.ThrowsAsync<IOException>(() => sources.StartAsync(true, system));
+        Assert.Equal(system ? ["mic", "system"] : ["mic"], stopped);
         await sources.StopAsync();
-        Assert.Equal(2, stopped.Count);
+        Assert.Equal(system ? 2 : 1, stopped.Count);
     }
 
     [Fact]

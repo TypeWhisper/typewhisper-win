@@ -264,6 +264,8 @@ public partial class App : Application
             RecorderIndicator.ApiStartedMessage(microphone, systemAudio), () => _window.DispatcherQueue.Enqueue(_window.ShowRecorderFromTray));
         _window.RecorderLimitReached += message => _tray?.ShowNotification(RecorderIndicator.LimitReachedTitle, message,
             () => _window.DispatcherQueue.Enqueue(_window.ShowRecorderFromTray));
+        _window.RecorderSourceMissing += message => _tray?.ShowNotification(RecorderIndicator.SourceMissingTitle, message,
+            () => _window.DispatcherQueue.Enqueue(_window.ShowRecorderFromTray));
         UpdateTrayRecorder();
         UpdateTrayActions();
         _window.DictationChanged += (status, recording) =>

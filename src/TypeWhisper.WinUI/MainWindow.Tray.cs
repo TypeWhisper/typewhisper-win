@@ -39,6 +39,11 @@ public sealed partial class MainWindow
         add => RecorderView.RecordingLimitReached += value;
         remove => RecorderView.RecordingLimitReached -= value;
     }
+    internal event Action<string>? RecorderSourceMissing
+    {
+        add => RecorderView.RecordingSourceMissing += value;
+        remove => RecorderView.RecordingSourceMissing -= value;
+    }
 
     // Clicking the notice about a recording another app started shows the Recorder, where it can be stopped.
     internal void ShowRecorderFromTray()

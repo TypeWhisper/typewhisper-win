@@ -3595,5 +3595,13 @@
   "{0} operations": "{0} 件の処理",
   "Preparing {0}": "{0} を準備中",
   "The processing device was not changed": "処理デバイスは変更されませんでした",
-  "{0} could not be loaded": "{0} を読み込めませんでした"
+  "{0} could not be loaded": "{0} を読み込めませんでした",
+  "The microphone and the sound output are not available. The recording goes on and uses them again as soon as they are back.": "マイクと音声出力を使用できません。録音は続いており、使用できるようになりしだい再び取り込みます。",
+  "The microphone is not available. Computer sound is still recorded.": "マイクを使用できません。コンピューターの音声は引き続き録音されています。",
+  "The microphone is not available. The recording goes on and uses it again as soon as it is back.": "マイクを使用できません。録音は続いており、使用できるようになりしだい再び取り込みます。",
+  "The sound output is not available. The microphone is still recorded.": "音声出力を使用できません。マイクは引き続き録音されています。",
+  "The sound output is not available. The recording goes on and uses it again as soon as it is back.": "音声出力を使用できません。録音は続いており、使用できるようになりしだい再び取り込みます。",
+  "Computer sound now comes from {0}.": "コンピューターの音声は現在{0}から取り込んでいます。",
+  "The microphone is now {0}.": "マイクは現在{0}です。",
+  "Part of the recording is missing": "録音の一部が欠けています"
 }

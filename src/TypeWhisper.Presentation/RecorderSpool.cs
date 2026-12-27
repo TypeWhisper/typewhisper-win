@@ -77,15 +77,35 @@ public sealed class RecorderSpool : IDisposable
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            ref var target = ref _tracks[(int)track];
-            if (target is null)
-            {
-                target = new Track(Path.Combine(_directory, $"{_id}-{TrackName(track)}{TrackExtension}"));
-                // A source that joins in a later segment starts on the shared timeline.
-                target.Fit(SampleCount);
-            }
-            target.Append(samples);
+            GetOrCreate(track).Append(samples);
         }
+    }
+
+    /// <summary>
+    /// Fills a track with silence up to <paramref name="elapsed"/> of the running segment before a source that was missing
+    /// delivers again, so its audio keeps its place beside the other source. A track that is already longer stays as it is.
+    /// </summary>
+    public void AlignTrack(RecorderTrack track, TimeSpan elapsed)
+    {
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var target = GetOrCreate(track);
+            var position = (long)Math.Clamp(SampleCount + Math.Round(elapsed.TotalSeconds * SampleRate), 0, MaximumSamples);
+            if (position > target.Length) target.Fit(position);
+        }
+    }
+
+    private Track GetOrCreate(RecorderTrack track)
+    {
+        ref var target = ref _tracks[(int)track];
+        if (target is null)
+        {
+            target = new Track(Path.Combine(_directory, $"{_id}-{TrackName(track)}{TrackExtension}"));
+            // A source that joins in a later segment starts on the shared timeline.
+            target.Fit(SampleCount);
+        }
+        return target;
     }
 
     /// <summary>

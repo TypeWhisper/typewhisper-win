@@ -18,9 +18,14 @@ public sealed class SystemAudioCaptureService : IDisposable
 
     private readonly ISystemAudioLoopbackCaptureFactory _captureFactory;
     private ISystemAudioLoopbackCapture? _capture;
+    // Replaced captures whose release failed; every later reconnect, stop and dispose tries again.
+    private readonly List<ISystemAudioLoopbackCapture> _unreleased = [];
     private readonly List<float> _samples = [];
     private readonly object _lock = new();
-    private bool _isRecording;
+    private volatile bool _isRecording;
+    // The device ended the capture; the timeline goes on with silence until Reconnect or StopCapture.
+    private volatile bool _interrupted;
+    private string? _deviceId;
     private float _peakRmsLevel;
     private readonly Func<TimeSpan> _clock;
     private TimeSpan _startedAt;
@@ -60,6 +65,13 @@ public sealed class SystemAudioCaptureService : IDisposable
     public bool IsRecording => _isRecording;
     /// <summary>Whether native capture resources remain owned, including after a failed release.</summary>
     public bool HasCaptureResources => _capture is not null;
+    /// <summary>Whether the device ended a running capture, for example because it was unplugged.</summary>
+    public bool IsInterrupted => _interrupted;
+    /// <summary>The name of the captured device, when known.</summary>
+    public string? DeviceName => _capture?.DeviceName;
+    /// <summary>Whether a capture of the default output still listens to a device that is no longer the default.</summary>
+    public bool DefaultDeviceMoved => _isRecording && string.IsNullOrWhiteSpace(_deviceId) && _capture?.DeviceId is { } active
+        && _captureFactory.GetDefaultDeviceId() is { } current && !string.Equals(active, current, StringComparison.OrdinalIgnoreCase);
     /// <summary>
     /// Gets the peak rms level.
     /// </summary>
@@ -79,31 +91,80 @@ public sealed class SystemAudioCaptureService : IDisposable
     /// </summary>
     /// <param name="deviceId">The output device, or the default output when omitted.</param>
     /// <param name="timelineOffset">Elapsed time on a shared recording timeline before this source starts.</param>
-    public void StartCapture(string? deviceId = null, TimeSpan timelineOffset = default)
+    /// <param name="offsetIsTaken">Whether the caller already accounts for the time before <paramref name="timelineOffset"/>,
+    /// so the samples start there instead of with silence for that time.</param>
+    public void StartCapture(string? deviceId = null, TimeSpan timelineOffset = default, bool offsetIsTaken = false)
     {
         if (_isRecording) return;
 
         var startedAt = _clock();
-        _capture = _captureFactory.Create(deviceId);
         lock (_lock)
         {
+            // Before the device is opened: a device that cannot be opened must not leave an earlier capture's samples behind.
             _samples.Clear();
-            _taken = 0;
+            _taken = offsetIsTaken ? ToSample(timelineOffset) : 0;
             _timelineOffset = timelineOffset;
             _startedAt = startedAt;
             _stopSample = null;
             _lastPacketAt = null;
-            _burstBase = _burstStart = _burstEnd = _published = 0;
+            _burstBase = _burstStart = _burstEnd = _published = _taken;
         }
         _peakRmsLevel = 0;
+        _interrupted = false;
+        _deviceId = deviceId;
+        _capture = _captureFactory.Create(deviceId);
 
         _capture.DataAvailable += OnDataAvailable;
         _capture.RecordingStopped += OnRecordingStopped;
 
         _isRecording = true;
         try { _capture.StartRecording(); }
-        catch { _isRecording = false; throw; }
+        // A caller that goes on without this source can still reconnect it; one that gives up calls StopCapture.
+        catch { (_isRecording, _interrupted) = (false, true); throw; }
     }
+
+    /// <summary>
+    /// Opens the device again, or the current default output, and goes on with the same capture: the time without a device
+    /// stays silent and everything captured so far is kept. When it cannot be opened, the capture stays as it was.
+    /// </summary>
+    public void Reconnect()
+    {
+        if (_capture is not { } previous) throw new InvalidOperationException("There is no capture to reconnect.");
+        ReleaseReplaced();
+        var (wasRecording, wasInterrupted) = (_isRecording, _interrupted);
+        var replacement = _captureFactory.Create(_deviceId);
+        replacement.DataAvailable += OnDataAvailable;
+        replacement.RecordingStopped += OnRecordingStopped;
+        _capture = replacement;
+        _isRecording = true;
+        _interrupted = false;
+        try { replacement.StartRecording(); }
+        catch
+        {
+            _capture = previous;
+            (_isRecording, _interrupted) = (wasRecording, wasInterrupted);
+            Release(replacement);
+            throw;
+        }
+        Release(previous);
+    }
+
+    private void Release(ISystemAudioLoopbackCapture capture)
+    {
+        capture.DataAvailable -= OnDataAvailable;
+        capture.RecordingStopped -= OnRecordingStopped;
+        try { capture.StopRecording(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Debug.WriteLine($"Stopping a replaced system audio capture failed: {ex.Message}"); }
+        _unreleased.Add(capture);
+        ReleaseReplaced();
+    }
+
+    private void ReleaseReplaced() => _unreleased.RemoveAll(capture =>
+    {
+        try { capture.Dispose(); return true; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        { Debug.WriteLine($"Releasing a replaced system audio capture failed: {ex.Message}"); return false; }
+    });
 
     /// <summary>
     /// Returns active output devices that can be used for loopback capture.
@@ -118,6 +179,7 @@ public sealed class SystemAudioCaptureService : IDisposable
     /// <param name="timelineEnd">An optional shared stop time, excluding time spent draining other sources.</param>
     public float[] StopCapture(TimeSpan? timelineEnd = null)
     {
+        ReleaseReplaced();
         if (_capture is null) return [];
 
         var capture = _capture;
@@ -132,7 +194,7 @@ public sealed class SystemAudioCaptureService : IDisposable
             // A failed release retains the reference and active state so the owner can retry it.
             capture.Dispose();
             _capture = null;
-            _isRecording = false;
+            _isRecording = _interrupted = false;
         }
 
         float[] result;
@@ -162,7 +224,7 @@ public sealed class SystemAudioCaptureService : IDisposable
         lock (_lock)
         {
             var now = _clock();
-            if (_isRecording && _stopSample is null && now - (_lastPacketAt ?? _startedAt) > IdleWindow)
+            if ((_isRecording || _interrupted) && _stopSample is null && now - (_lastPacketAt ?? _startedAt) > IdleWindow)
             {
                 var idleEnd = TimelineSample(now - IdleWindow);
                 if (idleEnd > Length)
@@ -203,7 +265,8 @@ public sealed class SystemAudioCaptureService : IDisposable
     {
         var receivedAt = _clock();
         var capture = _capture;
-        if (!_isRecording || capture is null)
+        // A replaced capture may still deliver a last packet while it is being released.
+        if (!_isRecording || capture is null || !ReferenceEquals(sender, capture))
             return;
 
         var samples = ConvertToTranscriptionSamples(e.Buffer, e.BytesRecorded, capture.WaveFormat);
@@ -283,7 +346,10 @@ public sealed class SystemAudioCaptureService : IDisposable
 
     private void OnRecordingStopped(object? sender, AudioInputRecordingStoppedEventArgs e)
     {
+        // Only the device ends a capture that is still subscribed; StopCapture and Reconnect unsubscribe first.
+        if (!ReferenceEquals(sender, _capture)) return;
         _isRecording = false;
+        _interrupted = true;
     }
 
     /// <summary>
@@ -401,6 +467,7 @@ public sealed class SystemAudioCaptureService : IDisposable
     /// </summary>
     public void Dispose()
     {
+        ReleaseReplaced();
         if (_capture is not null)
         {
             try
@@ -416,7 +483,7 @@ public sealed class SystemAudioCaptureService : IDisposable
             _capture.Dispose();
             _capture = null;
         }
-        _isRecording = false;
+        _isRecording = _interrupted = false;
     }
 }
 
@@ -424,6 +491,7 @@ internal interface ISystemAudioLoopbackCaptureFactory
 {
     IReadOnlyList<SystemAudioOutputDevice> GetAvailableDevices();
     ISystemAudioLoopbackCapture Create(string? deviceId);
+    string? GetDefaultDeviceId() => null;
 }
 
 internal interface ISystemAudioLoopbackCapture : IDisposable
@@ -431,6 +499,8 @@ internal interface ISystemAudioLoopbackCapture : IDisposable
     event EventHandler<AudioInputDataAvailableEventArgs>? DataAvailable;
     event EventHandler<AudioInputRecordingStoppedEventArgs>? RecordingStopped;
     WaveFormat WaveFormat { get; }
+    string? DeviceId => null;
+    string? DeviceName => null;
     void StartRecording();
     void StopRecording();
 }
@@ -451,6 +521,18 @@ internal sealed class WasapiLoopbackCaptureFactory : ISystemAudioLoopbackCapture
             using (device)
                 if (IsSystemAudioCaptureMix(device)) devices.Add(new(CaptureDevicePrefix + device.ID, device.FriendlyName));
         return devices;
+    }
+
+    public string? GetDefaultDeviceId()
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            return device.ID;
+        }
+        // No output device is connected right now.
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
     }
 
     public ISystemAudioLoopbackCapture Create(string? deviceId)
@@ -493,8 +575,13 @@ internal sealed class WasapiCaptureAdapter : ISystemAudioLoopbackCapture
     private IDisposable? _ownedDevice;
     private bool _captureDisposed;
 
-    public WasapiCaptureAdapter(IWaveIn capture, IDisposable? ownedDevice = null)
+    public string? DeviceId { get; }
+    public string? DeviceName { get; }
+
+    public WasapiCaptureAdapter(IWaveIn capture, MMDevice? ownedDevice = null)
     {
+        DeviceId = ownedDevice?.ID;
+        DeviceName = ownedDevice?.FriendlyName;
         _capture = capture;
         _ownedDevice = ownedDevice;
         _capture.DataAvailable += OnDataAvailable;

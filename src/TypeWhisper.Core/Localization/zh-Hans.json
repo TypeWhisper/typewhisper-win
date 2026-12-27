@@ -3595,5 +3595,13 @@
   "{0} operations": "{0} 个操作",
   "Preparing {0}": "正在准备 {0}",
   "The processing device was not changed": "处理设备未更改",
-  "{0} could not be loaded": "无法加载 {0}"
+  "{0} could not be loaded": "无法加载 {0}",
+  "The microphone and the sound output are not available. The recording goes on and uses them again as soon as they are back.": "麦克风和声音输出设备不可用。录音仍在继续，设备恢复后会自动重新使用。",
+  "The microphone is not available. Computer sound is still recorded.": "麦克风不可用。电脑声音仍在录制。",
+  "The microphone is not available. The recording goes on and uses it again as soon as it is back.": "麦克风不可用。录音仍在继续，麦克风恢复后会自动重新使用。",
+  "The sound output is not available. The microphone is still recorded.": "声音输出设备不可用。麦克风仍在录制。",
+  "The sound output is not available. The recording goes on and uses it again as soon as it is back.": "声音输出设备不可用。录音仍在继续，设备恢复后会自动重新使用。",
+  "Computer sound now comes from {0}.": "电脑声音现在来自 {0}。",
+  "The microphone is now {0}.": "当前麦克风为 {0}。",
+  "Part of the recording is missing": "部分声音未被录制"
 }
