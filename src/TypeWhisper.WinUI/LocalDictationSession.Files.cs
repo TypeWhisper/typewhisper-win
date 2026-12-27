@@ -10,8 +10,8 @@ internal sealed partial class LocalDictationSession
     private bool _fileBusy;
     internal string? FileProcessingStatus { get; private set; }
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _fileDispatcher;
-    internal bool CanTranscribeFile => CanChangeProvider && IsReady && !Models.Busy;
-    internal bool CanStartApiFile => CanChangeProvider && !Models.Busy;
+    internal bool CanTranscribeFile => CanStartApiFile && IsReady;
+    internal bool CanStartApiFile => (CanChangeProvider || CanStartBesideRecordingText) && !Models.Busy;
 
     internal Task<FileTranscriptionOutput> TranscribeFileAsync(string path, Action<string> stage, CancellationToken ct) =>
         TranscribeFileAsync(path, stage, ct, null);
@@ -19,7 +19,7 @@ internal sealed partial class LocalDictationSession
     internal async Task<FileTranscriptionOutput> TranscribeFileAsync(string path, Action<string> stage, CancellationToken ct, ParsedApiTranscription? apiRequest)
     {
         ct.ThrowIfCancellationRequested();
-        if (!(apiRequest is null ? CanTranscribeFile : CanStartApiFile) || !await _gate.WaitAsync(0, ct))
+        if (!(apiRequest is null ? CanTranscribeFile : CanStartApiFile) || !await EnterBesideRecordingTextAsync(ct))
             throw new InvalidOperationException(Loc.T("Finish the current recording or model operation before transcribing a file."));
         IAsyncDisposable? modelOverride = null;
         _fileBusy = true;
@@ -129,31 +129,13 @@ internal sealed partial class LocalDictationSession
                 throw new InvalidOperationException(Loc.T("Text processing produced an empty transcript."));
             warnings.AddRange(ctcWarnings);
             var duration = samples.Length / 16000.0;
-            TranscriptionRecord? pendingHistory = null;
-            if (apiRequest is null && outputPreferences.RestrictedBy(OutputPreferences.Current).SaveToHistory)
+            Report(Loc.T("Preparing History…"));
+            var pendingHistory = apiRequest is not null ? null : await PrepareFileHistoryAsync("file", outputPreferences, new()
             {
-                Report(Loc.T("Preparing History…"));
-                try
-                {
-                    await _history.EnsureLoadedAsync();
-                    ct.ThrowIfCancellationRequested();
-                    ObjectDisposedException.ThrowIf(_disposed, this);
-                    if (apiRequest is null && outputPreferences.RestrictedBy(OutputPreferences.Current).SaveToHistory) pendingHistory = new()
-                    {
-                        Id = Guid.NewGuid().ToString(), Timestamp = DateTime.UtcNow, CreatedAt = DateTime.UtcNow,
-                        TextProcessors = processed.TextProcessors?.ToArray(),
-                        Status = processed.TextProcessors?.Any(item => item.Status == "failed") == true ? TranscriptionRecordStatus.TextProcessorFailed : TranscriptionRecordStatus.Succeeded,
-                        SourceKind = "file", RawText = decoded.Text, FinalText = processed.Text, DurationSeconds = duration,
-                        EngineUsed = engineId, ModelUsed = modelId,
-                        TranscriptionTaskUsed = translate ? "translate" : "transcribe", TranscriptionSeconds = transcriptionSeconds,
-                        Language = DictationProvenance.ResolveLanguage(decoded.DetectedLanguage, language)
-                    };
-                }
-                catch (OperationCanceledException) { throw; }
-                catch (ObjectDisposedException) when (_disposed) { throw; }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                { warnings.Add(Loc.T("History could not be saved. Your transcript remains available here for export.")); }
-            }
+                Id = "", Timestamp = default, RawText = decoded.Text, FinalText = processed.Text, TextProcessors = processed.TextProcessors?.ToArray(), DurationSeconds = duration,
+                EngineUsed = engineId, ModelUsed = modelId, TranscriptionTaskUsed = translate ? "translate" : "transcribe", TranscriptionSeconds = transcriptionSeconds,
+                Language = DictationProvenance.ResolveLanguage(decoded.DetectedLanguage, language)
+            }, warnings, ct);
             return new(processed.Text, engineId, modelId ?? modelName, duration,
                 segments,
                 warnings.Count == 0 ? null : string.Join(" · ", warnings))
@@ -175,6 +157,28 @@ internal sealed partial class LocalDictationSession
                 Changed?.Invoke();
             }
         }
+    }
+
+    // The History record of a file or recording, or null when History does not save it. A failure adds a warning.
+    private async Task<TranscriptionRecord?> PrepareFileHistoryAsync(string source, DictationOutputPreferences atStart, TranscriptionRecord record,
+        List<string> warnings, CancellationToken ct)
+    {
+        if (!atStart.RestrictedBy(OutputPreferences.Current).SaveToHistory) return null;
+        try
+        {
+            await _history.EnsureLoadedAsync();
+            ct.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return !atStart.RestrictedBy(OutputPreferences.Current).SaveToHistory ? null : record with
+            {
+                Id = Guid.NewGuid().ToString(), Timestamp = DateTime.UtcNow, CreatedAt = DateTime.UtcNow, SourceKind = source,
+                Status = record.TextProcessors?.Any(item => item.Status == "failed") == true ? TranscriptionRecordStatus.TextProcessorFailed : TranscriptionRecordStatus.Succeeded
+            };
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (ObjectDisposedException) when (_disposed) { throw; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        { warnings.Add(Loc.T("History could not be saved. Your transcript remains available here for export.")); return null; }
     }
 
     // The transcript of 16 kHz audio from the engine chosen at the start of an operation. The registry judges its

@@ -14,12 +14,13 @@ public sealed partial class RecorderView
     {
         var selected = SelectedRecording;
         var visible = _libraryOpen && selected is not null ? Visibility.Visible : Visibility.Collapsed;
-        LibraryPlayButton.Visibility = LibraryQueueButton.Visibility = LibraryFolderButton.Visibility = LibraryDeleteButton.Visibility = visible;
+        LibraryPlayButton.Visibility = LibraryQueueButton.Visibility = LibraryCopyButton.Visibility = LibraryFolderButton.Visibility = LibraryDeleteButton.Visibility = visible;
         var busy = _recorder?.Busy == true || !_libraryMutation.IsCompleted || _libraryConfirmation is not null;
         var active = _recorder?.State is RecorderState.Recording or RecorderState.Paused or RecorderState.SaveFailed;
         ContextActionsFooter.Visibility = _libraryOpen && (selected is not null || busy || active) ? Visibility.Visible : Visibility.Collapsed;
         LibraryPlayButton.IsEnabled = selected is { Error: null } && !busy && !active;
-        LibraryQueueButton.IsEnabled = selected is { Error: null } && !busy && !active;
+        LibraryQueueButton.IsEnabled = selected is { Error: null } && !busy && _texts?.Of(selected.FilePath)?.Status is not (RecordingTextStatus.Waiting or RecordingTextStatus.Transcribing);
+        LibraryCopyButton.IsEnabled = selected is not null && _texts?.Of(selected.FilePath)?.Status == RecordingTextStatus.Ready;
         LibraryFolderButton.IsEnabled = selected is not null && !busy;
         LibraryDeleteButton.IsEnabled = selected is not null && !busy;
         LibraryPlayButton.Content = _libraryPlayer?.PlaybackSession.PlaybackState == MediaPlaybackState.Playing ? Loc.T("Pause · Enter") : Loc.T("Play audio · Enter");
@@ -36,6 +37,8 @@ public sealed partial class RecorderView
     }
     private void LibraryQueue_Click(object sender, RoutedEventArgs e)
     { if (LibraryQueueButton.IsEnabled && SelectedRecording is { } entry) RequestTranscribe(entry.FilePath); }
+    private void LibraryCopy_Click(object sender, RoutedEventArgs e)
+    { if (LibraryCopyButton.IsEnabled && SelectedRecording is { } entry) CopyRecordingText(entry.FilePath); }
     private void LibraryFolder_Click(object sender, RoutedEventArgs e)
     { if (LibraryFolderButton.IsEnabled && SelectedRecording is { } entry) OpenLibraryFile(entry.FilePath); }
     private async void LibraryDelete_Click(object sender, RoutedEventArgs e)
@@ -61,6 +64,7 @@ public sealed partial class RecorderView
         }
         else if (_libraryOpen && e.Key == VirtualKey.Delete) { LibraryDelete_Click(this, new RoutedEventArgs()); e.Handled = true; }
         else if (_libraryOpen && e.Key == VirtualKey.F) { LibraryFolder_Click(this, new RoutedEventArgs()); e.Handled = true; }
+        else if (_libraryOpen && e.Key == VirtualKey.C) { LibraryCopy_Click(this, new RoutedEventArgs()); e.Handled = true; }
         else if (_libraryOpen && e.Key == VirtualKey.T) { LibraryQueue_Click(this, new RoutedEventArgs()); e.Handled = true; }
     }
 }

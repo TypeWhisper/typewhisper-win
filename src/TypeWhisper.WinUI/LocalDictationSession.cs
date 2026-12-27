@@ -208,14 +208,14 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private bool CanStartSessionOperation => SessionOperationRefusal() is null;
     internal bool CanChangeProvider => CanStartSessionOperation && !PluginRuntime.IsBusy;
     internal bool CanStartPluginSettingsAction => CanChangeProvider && _gate.CurrentCount > 0;
-    internal bool HasActiveUserWork => _fileBusy || _recorderReserved || _workflowReserved || IsRecording || _phase == DictationPhase.Processing;
+    internal bool HasActiveUserWork => _fileBusy || _transcribingRecording || _recorderReserved || _workflowReserved || IsRecording || _phase == DictationPhase.Processing;
     internal event Action? DictationRequested;
     internal event Action? RecordingStarting;
     /// <summary>Raised with what to do when the user asks for a dictation and no other app is in front to get the text.</summary>
     internal event Action<string>? TargetMissing;
     /// <summary>Raised when the model download policy turned downloads off; running downloads stop.</summary>
     internal event Action? ModelDownloadsRefused;
-    internal bool CanSelectModel => !_disposed && !_fileBusy && !_recorderReserved && !_workflowReserved && !IsRecording && _phase is not (DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel) && !Models.Busy && Models.Enabled && !PluginRuntime.IsBusy;
+    internal bool CanSelectModel => !_disposed && !_fileBusy && !_transcribingRecording && !_recorderReserved && !_workflowReserved && !IsRecording && _phase is not (DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel) && !Models.Busy && Models.Enabled && !PluginRuntime.IsBusy;
     private IntPtr _target;
     private OriginalDictationField? _originalField;
     // Setup alone can accept dictation inside this process, while its test field has focus.
@@ -739,7 +739,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private string? ShortcutRefusal(bool ready)
     {
         if (CanCaptureWhileModelLoads) return null;
-        if (SessionOperationRefusal() is { } busy) return busy;
+        if (SessionOperationRefusal(besideRecordingText: true) is { } busy) return busy;
         // Interactive settings actions and spoken feedback are cancellable at recording startup. Admit the hotkey while
         // one is active so it can reach that cancellation before using a provider. An LLM request, such as a module's
         // answer, ends on its own, so a dictation that needs a plugin only waits for it. A streaming provider is the
@@ -755,13 +755,15 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         return ready ? null : "not-ready";
     }
     // Why no recording, transcription or model operation can start now, or null.
-    private string? SessionOperationRefusal() =>
+    // A dictation and a recording can start beside a recording that is being transcribed, between two of its parts.
+    private string? SessionOperationRefusal(bool besideRecordingText = false) =>
         _disposed ? "closing"
         : _fileBusy ? "file-transcription"
         : _recorderReserved ? "recorder"
         : _workflowReserved ? "workflow"
         : IsRecording ? "recording"
         : _phase is DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel ? "phase-" + _phase.ToString().ToLowerInvariant()
+        : _transcribingRecording && !besideRecordingText ? "recording-text"
         : null;
 #if DEBUG
     internal static bool CorrectionProbeEnabled => WinUIProfile.IsTestProfile && Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_CORRECTION_PROBE") == "1";
@@ -849,6 +851,12 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         {
             await _gate.WaitAsync();
             if (_disposed) { _gate.Release(); return; }
+        }
+        // An API start reports to its caller, so it waits for the part of a recording that is being transcribed.
+        else if (_recordingPart && captureStarted is not null)
+        {
+            // A recording can have been started meanwhile. It keeps the microphone.
+            if (!await EnterBesideRecordingTextAsync(CancellationToken.None)) return;
         }
         else if (!await _gate.WaitAsync(0))
         {

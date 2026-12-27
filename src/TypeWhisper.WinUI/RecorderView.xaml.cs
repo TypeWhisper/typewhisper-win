@@ -8,7 +8,7 @@ namespace TypeWhisper.WinUI;
 public sealed partial class RecorderView : UserControl
 {
     private RecorderController? _recorder;
-    private readonly HandCursorButton _audioSourceHelp = SettingsHelp.Button(Loc.T("Audio source"), Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 5 hours per recording."));
+    private readonly HandCursorButton _audioSourceHelp = SettingsHelp.Button(Loc.T("Audio source"), Loc.T("Choose a source, then start your session. Up to 5 hours per recording."));
     private string? _audioSourceHelpText;
     private RecorderCaptureAdapter? _capture;
     private TimeSpan ActiveDuration => (_recorder?.Duration ?? TimeSpan.Zero)
@@ -31,7 +31,6 @@ public sealed partial class RecorderView : UserControl
     private readonly Border _mark = new() { Width = 14, Height = 14, Background = Look.Brush("RecordBrush"), VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _action = new() { Foreground = Look.Brush("OnStageButtonBrush"), VerticalAlignment = VerticalAlignment.Center };
     internal string SessionTitle { get; set; } = "";
-    internal event Action<string>? TranscribeRequested;
     internal bool NeedsSaveRetry => _recorder?.State == RecorderState.SaveFailed || _recorder?.State is (RecorderState.Recording or RecorderState.Paused) && _recorder.Error is not null;
 
     public RecorderView()
@@ -45,6 +44,7 @@ public sealed partial class RecorderView : UserControl
         LibraryRefreshButton.Content = Loc.T("Refresh");
         LibraryStopPlaybackButton.Content = Loc.T("Stop playback");
         LibraryQueueButton.Content = Loc.T("Transcribe · T");
+        LibraryCopyButton.Content = Loc.T("Copy text · C");
         LibraryFolderButton.Content = Loc.T("Folder · F");
         LibraryDeleteButton.Content = Loc.T("Delete · Del");
         AutomationProperties.SetName(PauseButton, Loc.T("Pause or resume this recording"));
@@ -87,10 +87,11 @@ public sealed partial class RecorderView : UserControl
         _recorderPreferences.Changed += OnRecorderPreferencesChanged;
         _capture = session.CreateRecorderCapture();
         var unpublished = FindUnpublishedRecordings();
-        _recorder = new(session.ReserveRecorder, () => new RecorderSpool(SpoolDirectory),
+        _recorder = new(session.ReserveRecording, () => new RecorderSpool(SpoolDirectory),
             (spool, microphone, system) => _capture.StartAsync(spool, microphone, system, _preferencesAtStart.OutputDeviceId), _capture.StopAsync,
             spool => RecorderWavStore.SaveAsync(WinUIProfile.DataPath("recordings"), spool, _recordingTitle));
         _recorder.Changed += Refresh;
+        ConnectTexts(session);
         Refresh();
         if (unpublished.Count > 0) _ = PublishUnpublishedRecordingsAsync(unpublished);
     }
@@ -166,7 +167,7 @@ public sealed partial class RecorderView : UserControl
     }
     // Settings render the saved recorder defaults below the session controls, as on macOS.
     internal StackPanel DefaultsPanel => RecorderDefaults;
-    internal void SetPresented(bool presented) { _presented = presented; if (!presented) StopAudioPlayback(); Refresh(); if (presented) { if (_libraryOpen) BeginLibraryRefresh(); } }
+    internal void SetPresented(bool presented) { _presented = presented; if (!presented) StopAudioPlayback(); Refresh(); if (presented) { if (_libraryOpen) BeginLibraryRefresh(); _ = AskAboutServiceAsync(); } }
     internal void FocusEntry() { if (_libraryOpen) LibraryEntries.Focus(FocusState.Programmatic); else PrimaryButton.Focus(FocusState.Programmatic); }
     internal bool IsRecording { get; private set; }
     internal bool CanToggleRecording { get; private set; }
@@ -198,6 +199,7 @@ public sealed partial class RecorderView : UserControl
         if (_recorder is null) return;
         await _recorder.ShutdownAsync();
         await ShutdownLibraryAsync();
+        if (_texts is not null) await _texts.ShutdownAsync();
         if (_recorderPreferences is not null) _recorderPreferences.Changed -= OnRecorderPreferencesChanged;
         _timer.Stop(); _capture?.Dispose();
     }
@@ -214,6 +216,7 @@ public sealed partial class RecorderView : UserControl
             _librarySavedPath = _recorder?.FilePath;
             _selectRecordingPath = _librarySavedPath;
             ShowLibrary(true);
+            if (_librarySavedPath is { } stopped) TranscribeStopped(stopped);
         }
         RecorderStatus.Text = _recorder?.Error ?? (state == RecorderState.Ready && _recordingDeleted ? Loc.T("Recording deleted") : state switch
         {
@@ -226,8 +229,8 @@ public sealed partial class RecorderView : UserControl
         var (microphone, system) = (selectedPreferences?.MicrophoneEnabled ?? true, selectedPreferences?.SystemAudioEnabled ?? false);
         SentenceBlock.Show(_sentence, PageSentences.Recording(microphone, system), _ => idle, (link, _) => ChooseSources(link), "OnStageBrush");
         var sourceHelp = selectedPreferences?.OutputDeviceId is null
-            ? Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 5 hours per recording · default system output.")
-            : Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 5 hours per recording · selected system output (Recorder settings).");
+            ? Loc.T("Choose a source, then start your session. Up to 5 hours per recording · default system output.")
+            : Loc.T("Choose a source, then start your session. Up to 5 hours per recording · selected system output (Recorder settings).");
         if (_audioSourceHelpText != sourceHelp)
         {
             _audioSourceHelpText = sourceHelp;
@@ -301,6 +304,8 @@ public sealed partial class RecorderView : UserControl
         _capture?.BeginSession();
         await _recorder.StartAsync(preferences.MicrophoneEnabled, preferences.SystemAudioEnabled);
         _automaticStop = false; _timer.Start();
+        // The recording already runs; the answer only decides about its text.
+        _ = AskAboutServiceAsync(starting: true);
     }
     private async Task StopAsync()
     {

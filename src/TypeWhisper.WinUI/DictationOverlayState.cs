@@ -40,7 +40,9 @@ internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Dura
     // then as loading until the model can transcribe it.
     internal static DictationPhase VisiblePhase(DictationPhase phase, bool dictationAttempted, bool earlyCapture = false, bool earlyStop = false) =>
         earlyCapture && phase is DictationPhase.LoadingModel or DictationPhase.Idle or DictationPhase.Recording
-            ? earlyStop ? DictationPhase.LoadingModel : DictationPhase.Recording
+            ? !earlyStop ? DictationPhase.Recording
+                // Idle means that no model loads: the dictation waits for a recording that is being transcribed.
+                : phase == DictationPhase.Idle ? DictationPhase.Processing : DictationPhase.LoadingModel
             : phase == DictationPhase.LoadingModel && !dictationAttempted ? DictationPhase.Configuring : phase;
 
     /// <summary>Whether the words show. They go when the recording ends.</summary>

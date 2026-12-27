@@ -32,6 +32,7 @@ internal sealed partial class LocalDictationSession
         Models.CancelStartLoad();
         try { _operationCancellation.Close(); }
         catch (AggregateException ex) { AppDiagnostics.WriteFailure("dictation.shutdown.cancel-failed", ex); }
+        _recordingCancellation?.Cancel();
         _livePreview.Cancel();
         _cloudStream?.Cancel();
         _retentionTimer.Stop();

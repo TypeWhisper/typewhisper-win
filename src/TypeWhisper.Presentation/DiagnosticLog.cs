@@ -95,7 +95,7 @@ public sealed partial class DiagnosticLogFile
     private static readonly FrozenSet<string> Reasons = new[]
     {
         // A dictation shortcut that starts nothing, and a start the input queue discards.
-        "shortcuts-paused", "closing", "file-transcription", "recorder", "workflow", "recording", "plugins-busy", "not-ready",
+        "shortcuts-paused", "closing", "file-transcription", "recorder", "workflow", "recording", "plugins-busy", "not-ready", "recording-text",
         "phase-processing", "phase-configuring", "phase-loadingmodel", "busy", "canceled", "expired",
         // A module's contribution or policy key that is left out.
         "missing", "invalid-id", "incomplete", "limit", "duplicate", "reserved", "failed", "unknown-hotkey-action",
