@@ -207,9 +207,9 @@ internal sealed class OverlayPanel : UserControl
         // The corner at the top right leads up to the right, as the one at the bottom left does.
         _leftGrip.Children.Clear(); _rightGrip.Children.Clear();
         _corner.HorizontalAlignment = horizontal == 2 ? HorizontalAlignment.Left : HorizontalAlignment.Right; _corner.VerticalAlignment = end;
-        _corner.Margin = new Thickness(9);
+        _corner.Margin = new Thickness(11);
         _corner.BorderThickness = new Thickness(horizontal == 2 ? 2 : 0, atTop ? 0 : 2, horizontal == 2 ? 0 : 2, atTop ? 2 : 0);
-        _corner.CornerRadius = horizontal == 2 ? new CornerRadius(atTop ? 0 : 10, 0, 0, atTop ? 10 : 0) : new CornerRadius(0, atTop ? 0 : 10, atTop ? 10 : 0, 0);
+        _corner.CornerRadius = horizontal == 2 ? new CornerRadius(atTop ? 0 : 6, 0, 0, atTop ? 6 : 0) : new CornerRadius(0, atTop ? 0 : 6, atTop ? 6 : 0, 0);
         Grip.Children.Add(_corner);
         Arrange();
     }
@@ -433,14 +433,16 @@ internal sealed class OverlayPanel : UserControl
         var room = Math.Max(0, _height.Value - _bar.DesiredSize.Height);
         _textHost.Opacity = Math.Clamp(room / 30, 0, 1);
         // Lines that no longer fit go out at the top.
-        _textClip.Rect = new(0, _atTop ? 0 : TextInset - 2, _wide, Math.Max(0, room - (_atTop ? 0 : TextInset - 2)));
+        var top = _atTop ? 2 : TextInset;
+        _textClip.Rect = new(0, top, _wide, Math.Max(0, room - top));
         // The end of the text stands at the end of its room, or as many lines lower as the user went back.
         _shift.Y = room - _text.DesiredSize.Height + _scroll.Value;
         if (_thumb.Visibility != Visibility.Visible) return;
-        // Beside the text, as long as the part of it that shows.
-        var (length, words) = (room - TextInset, Math.Max(1, _count * Line));
+        // Beside the text, as long as the part of it that shows. The corner to drag keeps its room.
+        var corner = _side == 2 ? 0 : 14;
+        var (length, words) = (room - TextInset - corner, Math.Max(1, _count * Line));
         _thumb.Height = Math.Max(16, length * Math.Min(1, length / words));
-        _thumb.Margin = new Thickness(0, (_atTop ? _bar.DesiredSize.Height : TextInset) + (length - _thumb.Height) * Math.Clamp(1 - _scroll.Value / Math.Max(1, _above * Line), 0, 1), 7, 0);
+        _thumb.Margin = new Thickness(0, (_atTop ? _bar.DesiredSize.Height : TextInset + corner) + (length - _thumb.Height) * Math.Clamp(1 - _scroll.Value / Math.Max(1, _above * Line), 0, 1), 7, 0);
     }
 
     private void Appear()
