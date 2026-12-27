@@ -1603,6 +1603,31 @@ public sealed class CloudFolderSyncTests : IDisposable
     private static CloudFolderSyncOperation Upsert(UserDataSyncDictionaryEntry entry, string device = "peer") =>
         CloudFolderSyncOperation.UpsertDictionary(entry, UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex), device);
 
+    [Fact]
+    public async Task EditWithoutAModeStillReachesTheRegexAfterOldOperationsAreCleanedUp()
+    {
+        var regex = DictionaryEntry(@"\d", Date(10), UserDataSyncDictionaryEntryType.Correction, "regex")
+            with { IsRegex = true, CreatedAt = Date(5) };
+        var versionOne = VersionOneRegex(regex) with { DeviceId = "windows" };
+        WritePeerOperation(versionOne, device: "windows");
+        // The first pass writes a version-2 file, which replaces the version-1 file.
+        var store = new InMemoryUserDataSyncStore(dictionaryEntries: [regex with { Replacement = "newer", UpdatedAt = Date(20) }]);
+        var state = new CloudFolderSyncState { DeviceId = "windows" };
+        var entitlement = new PaidEntitlements(true);
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, Date(30));
+        Assert.Equal(2, OperationFiles("windows").Count);
+
+        var later = Date(30) + CloudFolderSyncEngine.OperationRetention + TimeSpan.FromDays(1);
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, later);
+        Assert.Contains(OperationFiles("windows"), path => Path.GetFileNameWithoutExtension(path) == versionOne.OperationId);
+
+        WritePeerOperation(WithoutMode(regex with { Replacement = "edited", UpdatedAt = later.AddMinutes(1) }));
+        await CloudFolderSyncEngine.SyncAsync(_tempDir, store, state, entitlement, later.AddMinutes(2));
+
+        var edited = Assert.Single(store.DictionaryEntries);
+        Assert.Equal((true, "edited"), (edited.IsRegex, edited.Replacement));
+    }
+
     // As Windows before 1.2.0 sent a regex, under the ID of a literal with the same text.
     private static CloudFolderSyncOperation VersionOneRegex(UserDataSyncDictionaryEntry regex) =>
         CloudFolderSyncOperation.UpsertDictionary(regex, UserDataSyncIdentity.DictionaryItemId(regex.EntryType, regex.Original), "peer")
