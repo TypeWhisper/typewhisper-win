@@ -65,7 +65,7 @@ internal static class LiveApplicationUpdateSettings
             row.Description = controller.Status;
             var count = plugins.Available.Count;
             pluginRow.Description = restartError ?? (plugins.Checking && !plugins.Busy ? Loc.T("Checking for updates…")
-                : !plugins.Busy && plugins.Failed.Count == 0 && count > 0 ? Loc.T("Updates available: {0}", string.Join(", ", plugins.Available.Select(entry => entry.Name + " " + entry.Version)))
+                : !plugins.Busy && plugins.Failed.Count == 0 && count > 0 ? Loc.T("Updates available: {0}", string.Join(", ", plugins.Available.Select(entry => PluginTexts.Name(entry.Id, entry.Name) + " " + entry.Version)))
                 : PluginUpdateStatus.Text(plugins) ?? (plugins.Checked ? Loc.T("All plugins are up to date.") : ""));
             automatic.IsOn = automaticPreference.Enabled;
             updatePlugins.Visibility = count > 0 || plugins.RestartRequired || plugins.Busy || restarting ? Visibility.Visible : Visibility.Collapsed;
@@ -73,7 +73,7 @@ internal static class LiveApplicationUpdateSettings
                 : count > 0 ? Loc.T("Update all plugins ({0})", count) : Loc.T("Restart now");
             updatePlugins.IsEnabled = !plugins.Busy && !restarting && !controller.Busy && canUpdatePlugins();
         }
-        void RefreshOnUiThread() => row.DispatcherQueue.TryEnqueue(Refresh);
+        void RefreshOnUiThread() => row.DispatcherQueue.Enqueue(Refresh);
         picker.SelectionChanged += id => { if (Enum.TryParse<AppUpdateChannel>(id, out var channel)) controller.Select(channel); };
         check.Click += async (_, _) => await Task.WhenAll(controller.CheckAsync(), plugins.RefreshAsync());
         install.Click += async (_, _) => await controller.InstallAsync();

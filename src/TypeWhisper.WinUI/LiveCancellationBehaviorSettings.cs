@@ -8,9 +8,9 @@ internal static class LiveCancellationBehaviorSettings
 {
     private static readonly string Hint = Loc.T("Double: press Esc twice to cancel. Single: press Esc once. Both show a cancellation banner for 1.5 seconds. Instant: press Esc once without a banner. Disabled: Esc never cancels and passes through to the app. Applies to recording and processing.");
 
-    // Fills the Advanced page's Recording row.
-    internal static void Configure(StackPanel content, List<ChoicePicker> pickers, LocalDictationSession session)
+    internal static void Configure(string category, StackPanel content, List<ChoicePicker> pickers, LocalDictationSession session)
     {
+        if (category != "Shortcuts") return;
         var row = SettingsRow.Require(content, "CancellationBehavior").Reset(pickers);
         var picker = new ChoicePicker();
         picker.Configure(Loc.T("Cancellation behavior"), "microphone", Loc.T("Cancellation behavior"));

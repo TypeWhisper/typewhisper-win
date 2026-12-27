@@ -11,7 +11,7 @@ internal static class LiveLanguageSettings
     {
         if (category != "General") return;
         var row = SettingsRow.Require(content, "UiLanguage").Reset(pickers);
-        var picker = new ChoicePicker(); picker.Configure(Loc.T("App Language"), "dictionary", "App language");
+        var picker = new ChoicePicker(); picker.Configure(Loc.T("App Language"), "dictionary", Loc.T("App Language"));
         row.Set(Loc.T("App Language"), control: picker);
         var restartNow = new HandCursorButton { HorizontalAlignment = HorizontalAlignment.Left,
             Visibility = Visibility.Collapsed, Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };

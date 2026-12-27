@@ -9,7 +9,7 @@ internal static class LiveRecordingModeSettings
     internal static void Configure(string category, StackPanel content, List<ChoicePicker> pickers,
         LocalDictationSession session)
     {
-        if (category != "Dictation") return;
+        if (category != "Shortcuts") return;
         var row = SettingsRow.Require(content, "Mode").Reset(pickers);
         var picker = new ChoicePicker();
         picker.Configure(Loc.T("Recording mode"), "microphone", Loc.T("Recording mode"));
@@ -27,7 +27,7 @@ internal static class LiveRecordingModeSettings
             row.Status = selectionError ?? session.RecordingModePreferences.Error ??
                 (session.CanChangeProvider ? "" : Loc.T("Finish or cancel the current dictation before changing recording mode."));
         }
-        void OnChanged() => row.DispatcherQueue.TryEnqueue(() => { if (row.IsLoaded) Refresh(); });
+        void OnChanged() => row.DispatcherQueue.Enqueue(() => { if (row.IsLoaded) Refresh(); });
         picker.SelectionChanged += id =>
         {
             if (Enum.TryParse<RecordingMode>(id, out var mode)) selectionError = session.SelectRecordingMode(mode);

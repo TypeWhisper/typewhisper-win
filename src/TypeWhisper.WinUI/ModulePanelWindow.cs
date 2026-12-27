@@ -37,6 +37,7 @@ internal sealed class ModulePanelWindow : Window, IModulePanelSurface
 
     private ModulePanelWindow(string title, UIElement content, Action hiddenByUser)
     {
+        this.Track();
         _hiddenByUser = hiddenByUser;
         Title = title;
         NativeWindowAppearance.ApplyAppTitleBar(this);
@@ -81,7 +82,7 @@ internal sealed class ModulePanelWindow : Window, IModulePanelSurface
             args.Cancel = true;
             HideByUser();
         };
-        Closed += (_, _) => _allowClose = true;
+        this.WhenClosed(() => _allowClose = true);
     }
 
     public bool IsVisible => !_allowClose && _showRequested && AppWindow.IsVisible;

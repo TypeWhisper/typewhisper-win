@@ -1,4 +1,3 @@
-using Microsoft.Graphics.Canvas.UI.Xaml;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -24,7 +23,10 @@ public sealed partial class RecorderView : UserControl
     private bool _recordingDeleted;
     private RecorderPreferencesStore? _recorderPreferences;
     private RecorderPreferences _preferencesAtStart = new();
-    private bool _updatingRecorderPreferences;
+    private readonly TextBlock _sentence = SentenceBlock.Create("OnStageBrush");
+    private readonly StageWave _wave = new();
+    private readonly Border _mark = new() { Width = 14, Height = 14, Background = Look.Brush("RecordBrush"), VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _action = new() { Foreground = Look.Brush("OnStageButtonBrush"), VerticalAlignment = VerticalAlignment.Center };
     internal string SessionTitle { get; set; } = "";
     internal event Action<string>? TranscribeRequested;
     internal bool NeedsSaveRetry => _recorder?.State == RecorderState.SaveFailed || _recorder?.State is (RecorderState.Recording or RecorderState.Paused) && _recorder.Error is not null;
@@ -32,14 +34,9 @@ public sealed partial class RecorderView : UserControl
     public RecorderView()
     {
         InitializeComponent();
-        RecorderTitle.Text = Loc.T("Recorder");
         RecordingName.Header = Loc.T("Recording name (optional)");
         RecordingName.PlaceholderText = Loc.T("Untitled recording");
         AutomationProperties.SetName(RecordingName, Loc.T("Recording name"));
-        AutomationProperties.SetName(MicrophoneSource, Loc.T("Recorder source microphone"));
-        MicrophoneLabel.Text = Loc.T("Microphone");
-        AutomationProperties.SetName(SystemSource, Loc.T("Recorder source system audio"));
-        SystemLabel.Text = Loc.T("System audio");
         LibraryStatus.Text = Loc.T("Saved recordings");
         LibraryRefreshButton.Content = Loc.T("Refresh");
         LibraryStopPlaybackButton.Content = Loc.T("Stop playback");
@@ -47,20 +44,25 @@ public sealed partial class RecorderView : UserControl
         LibraryFolderButton.Content = Loc.T("Folder · F");
         LibraryDeleteButton.Content = Loc.T("Delete · Del");
         AutomationProperties.SetName(PauseButton, Loc.T("Pause or resume this recording"));
-        AutomationProperties.SetName(PrimaryButton, Loc.T("Recorder primary action"));
-        EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(ContextActionsFooter));
-        var sourceLabel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        sourceLabel.Children.Add(new TextBlock { Text = Loc.T("Audio source"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
-        sourceLabel.Children.Add(_audioSourceHelp);
-        AudioSourceHelp.Child = sourceLabel;
+        AutomationProperties.SetName(LibraryPauseButton, Loc.T("Pause or resume this recording"));
+        EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(_libraryOpen ? ContextActionsFooter : SessionActions));
+        ((TypeWhisperGlyph)_audioSourceHelp.Content).Foreground = Look.Brush("OnStageBrush");
+        AudioSourceHelp.Child = _audioSourceHelp;
+        SentenceHost.Child = _sentence; SentenceHost.Tag = SettingsPlaces.RecorderSources;
+        // The search can lead to a setting while the list of recordings is open.
+        RecordingContent.Tag = (Action)(() => { if (_libraryOpen) ShowLibrary(false); });
+        WaveHost.Child = _wave;
+        Stage.BorderThickness = new Thickness(Look.HighContrast ? 1 : 0);
+        PrimaryButton.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { _mark, _action } };
+        ToolTipService.SetToolTip(PrimaryButton, Loc.T("Enter"));
         RecorderTabs.SetItems([new("record", Loc.T("Record")), new("recordings", Loc.T("Recordings"))], "record");
         RecorderTabs.SelectionChanged += id => ShowLibrary(id == "recordings");
-        MicrophoneSource.IsChecked = true;
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(200);
-        _timer.Tick += async (_, _) =>
+        _timer.OnTick(async () =>
         {
             Refresh();
+            if (_recorder?.State == RecorderState.Recording && _presented) _wave.Add(Math.Min(1, _capture?.Level ?? 0));
             if (_recorder?.State == RecorderState.Recording && !_recorder.Busy && ActiveDuration >= RecorderController.MaximumDuration && !_automaticStop)
             {
                 _automaticStop = true; _timer.Stop();
@@ -69,7 +71,7 @@ public sealed partial class RecorderView : UserControl
                 ReportLimitReached();
                 Refresh();
             }
-        };
+        });
         _initialized = true;
         Refresh();
     }
@@ -183,13 +185,6 @@ public sealed partial class RecorderView : UserControl
         var state = _recorder?.State ?? RecorderState.Ready;
         var busy = _recorder?.Busy == true;
         var active = state is RecorderState.Recording or RecorderState.Paused;
-        if (!busy && !active && state != RecorderState.SaveFailed && _recorderPreferences is not null)
-        {
-            _updatingRecorderPreferences = true;
-            MicrophoneSource.IsChecked = _recorderPreferences.Current.MicrophoneEnabled;
-            SystemSource.IsChecked = _recorderPreferences.Current.SystemAudioEnabled;
-            _updatingRecorderPreferences = false;
-        }
         var saved = state == RecorderState.Saved && _recorder?.Error is null;
         if (saved && _librarySavedPath != _recorder?.FilePath)
         {
@@ -203,7 +198,10 @@ public sealed partial class RecorderView : UserControl
             RecorderState.SaveFailed => Loc.T("Could not save. Audio is retained for retry."), RecorderState.Saved => Loc.T("Recording saved"), _ => Loc.T("Ready to record")
         });
         RecorderDuration.Text = (active ? ActiveDuration : _recorder?.Duration ?? TimeSpan.Zero).ToString(@"hh\:mm\:ss");
-        var selectedPreferences = active || busy || state == RecorderState.SaveFailed ? _preferencesAtStart : _recorderPreferences?.Current;
+        var idle = !busy && !active && state != RecorderState.SaveFailed;
+        var selectedPreferences = idle ? _recorderPreferences?.Current : _preferencesAtStart;
+        var (microphone, system) = (selectedPreferences?.MicrophoneEnabled ?? true, selectedPreferences?.SystemAudioEnabled ?? false);
+        SentenceBlock.Show(_sentence, PageSentences.Recording(microphone, system), _ => idle, (link, _) => ChooseSources(link), "OnStageBrush");
         var sourceHelp = selectedPreferences?.OutputDeviceId is null
             ? Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 5 hours per recording · default system output.")
             : Loc.T("Choose a source, then start your session. Audio stays on this device. Up to 5 hours per recording · selected system output (Recorder settings).");
@@ -221,24 +219,25 @@ public sealed partial class RecorderView : UserControl
             .Where(message => !string.IsNullOrWhiteSpace(message)));
         SessionHint.Text = sessionHint;
         SessionHint.Visibility = string.IsNullOrEmpty(SessionHint.Text) ? Visibility.Collapsed : Visibility.Visible;
-        RecordingName.IsEnabled = !busy && !active && state != RecorderState.SaveFailed;
-        MicrophoneSource.IsEnabled = SystemSource.IsEnabled = !busy && !active && state != RecorderState.SaveFailed;
-        MicrophoneState.Text = MicrophoneSource.IsChecked == true ? Loc.T("On") : Loc.T("Off");
-        SystemState.Text = SystemSource.IsChecked == true ? Loc.T("On") : Loc.T("Off");
-        PrimaryButton.Content = active ? Loc.T("Stop and save · Enter") : state == RecorderState.SaveFailed ? Loc.T("Retry save · Enter") : Loc.T("Start recording · Enter");
-        PrimaryButton.IsEnabled = _recorder is not null && !busy && (active || state == RecorderState.SaveFailed || MicrophoneSource.IsChecked == true || SystemSource.IsChecked == true);
-        PrimaryButton.Visibility = !_libraryOpen || active || state == RecorderState.SaveFailed ? Visibility.Visible : Visibility.Collapsed;
+        RecordingName.IsEnabled = idle;
+        _action.Text = active ? Loc.T("Stop and save") : state == RecorderState.SaveFailed ? Loc.T("Retry save") : Loc.T("Start recording");
+        AutomationProperties.SetName(PrimaryButton, _action.Text);
+        // A dot to record, a square to stop.
+        _mark.CornerRadius = new CornerRadius(active ? 2 : 7);
+        _mark.Visibility = state == RecorderState.SaveFailed ? Visibility.Collapsed : Visibility.Visible;
+        PrimaryButton.IsEnabled = LibraryPrimaryButton.IsEnabled = _recorder is not null && !busy && (active || state == RecorderState.SaveFailed || microphone || system);
+        LibraryPrimaryButton.Content = state == RecorderState.SaveFailed ? Loc.T("Retry save · Enter") : Loc.T("Stop and save · Enter");
+        LibraryPrimaryButton.Visibility = active || state == RecorderState.SaveFailed ? Visibility.Visible : Visibility.Collapsed;
+        _wave.Running = active;
         LibraryRecordingStatus.Visibility = _libraryOpen && (active || busy || state == RecorderState.SaveFailed) ? Visibility.Visible : Visibility.Collapsed;
         LibraryRecordingStatus.Text = $"{RecorderStatus.Text} · {RecorderDuration.Text}";
-        PauseButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
-        PauseButton.Content = state == RecorderState.Paused ? Loc.T("Resume") : Loc.T("Pause");
-        PauseButton.IsEnabled = active && !busy && !_automaticStop;
-        SessionPanel.Visibility = Visibility.Visible;
+        PauseButton.Visibility = LibraryPauseButton.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        PauseButton.Content = LibraryPauseButton.Content = state == RecorderState.Paused ? Loc.T("Resume") : Loc.T("Pause");
+        PauseButton.IsEnabled = LibraryPauseButton.IsEnabled = active && !busy && !_automaticStop;
         if (saved) { RecorderStatus.Text = Loc.T("Ready for a new recording"); RecorderDuration.Text = "00:00:00"; }
         RefreshLibraryActions();
-        if (_presented) SignalCanvas.Invalidate();
         var toggle = (active, _recorder is not null && !busy && (active || state != RecorderState.SaveFailed
-            && (MicrophoneSource.IsChecked == true || SystemSource.IsChecked == true)));
+            && (microphone || system)));
         if (toggle != (IsRecording, CanToggleRecording))
         {
             (IsRecording, CanToggleRecording) = toggle;
@@ -248,6 +247,8 @@ public sealed partial class RecorderView : UserControl
     private async void Primary_Click(object sender, RoutedEventArgs e)
     {
         if (_recorder is null) return;
+        var button = _libraryOpen ? LibraryPrimaryButton : PrimaryButton;
+        var focus = button.FocusState;
         if (_libraryOpen && _recorder.State is not (RecorderState.Recording or RecorderState.Paused or RecorderState.SaveFailed)) return;
         try
         {
@@ -259,7 +260,16 @@ public sealed partial class RecorderView : UserControl
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.action.failed", ex); }
-        Refresh();
+        finally
+        {
+            Refresh();
+            KeepFocus(button, focus);
+        }
+    }
+    // A button is off while the recorder works, and Windows then moves the focus elsewhere.
+    private void KeepFocus(Control button, FocusState focus)
+    {
+        if (focus != FocusState.Unfocused && button.IsEnabled && button.Visibility == Visibility.Visible && IsLoaded) button.Focus(focus);
     }
     private async Task StartRecordingAsync(RecorderPreferences preferences)
     {
@@ -272,10 +282,6 @@ public sealed partial class RecorderView : UserControl
         _preferencesAtStart = preferences;
         _capture?.BeginSession();
         await _recorder.StartAsync(preferences.MicrophoneEnabled, preferences.SystemAudioEnabled);
-        _updatingRecorderPreferences = true;
-        MicrophoneSource.IsChecked = preferences.MicrophoneEnabled;
-        SystemSource.IsChecked = preferences.SystemAudioEnabled;
-        _updatingRecorderPreferences = false;
         _automaticStop = false; _timer.Start();
     }
     private async Task StopAsync()
@@ -293,22 +299,34 @@ public sealed partial class RecorderView : UserControl
         ApiRecordingStarted?.Invoke(microphone, systemAudio);
     }
     private void RecordingName_Changed(object sender, TextChangedEventArgs e) => SessionTitle = RecordingName.Text;
-    private void Source_Changed(object sender, RoutedEventArgs e)
+    // The choice is kept for the next recordings.
+    private void ChooseSources(Microsoft.UI.Xaml.Documents.Hyperlink link)
     {
-        if (_updatingRecorderPreferences) return;
-        if (_initialized && _recorderPreferences is not null && _recorder?.Busy != true && _recorder?.State is not (RecorderState.Recording or RecorderState.Paused or RecorderState.SaveFailed))
-            _recorderPreferences.Save(_recorderPreferences.Current with
-            { MicrophoneEnabled = MicrophoneSource.IsChecked == true, SystemAudioEnabled = SystemSource.IsChecked == true });
-        Refresh();
+        if (_recorderPreferences is not { } preferences) return;
+        var picker = new ChoicePicker();
+        picker.Configure(Loc.T("Audio source"), "microphone", Loc.T("Audio source"));
+        picker.SetOptions([
+            new("microphone", Loc.T("Microphone"), Loc.T("Only what you say")),
+            new("system", Loc.T("System audio"), Loc.T("What you hear, for example a video")),
+            new("both", Loc.T("Both"), Loc.T("For example an online meeting"))
+        ], (preferences.Current.MicrophoneEnabled, preferences.Current.SystemAudioEnabled) switch { (true, true) => "both", (true, false) => "microphone", (false, true) => "system", _ => "" });
+        picker.SelectionChanged += id =>
+        {
+            preferences.Save(preferences.Current with { MicrophoneEnabled = id != "system", SystemAudioEnabled = id != "microphone" });
+            Refresh();
+        };
+        picker.OpenAt(_sentence, SentenceBlock.Below(link), link.FocusState == FocusState.Keyboard);
     }
     private void OnRecorderPreferencesChanged()
     {
         if (DispatcherQueue.HasThreadAccess) Refresh();
-        else DispatcherQueue.TryEnqueue(Refresh);
+        else DispatcherQueue.Enqueue(Refresh);
     }
     private async void Pause_Click(object sender, RoutedEventArgs e)
     {
         if (_recorder is null || _recorder.Busy) return;
+        var button = (Control)sender;
+        var focus = button.FocusState;
         try
         {
             if (_recorder.State == RecorderState.Recording) await _recorder.PauseAsync();
@@ -320,12 +338,6 @@ public sealed partial class RecorderView : UserControl
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { AppDiagnostics.WriteFailure("recorder.pause.failed", ex); }
-        finally { Refresh(); }
-    }
-    private void SignalCanvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
-    {
-        var level = _recorder?.State == RecorderState.Recording ? _capture?.Level ?? 0 : 0;
-        args.DrawingSession.FillRoundedRectangle(0, 20, Math.Max(0, (float)sender.ActualWidth) * level, 10, 3, 3,
-            global::Windows.UI.Color.FromArgb(255, 10, 132, 255));
+        finally { Refresh(); KeepFocus(button, focus); }
     }
 }

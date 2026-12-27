@@ -31,7 +31,7 @@ public sealed partial class MainWindow
         if (_closing || _profileRestoreClosing) return;
         WinUILicensing.ApplyPolicyChange();
         _applicationUpdates?.PolicyChanged();
-        _ = ApplyStartupPolicyAsync();
+        _ = ReadFlyoutStartupAsync();
         _ = ApplyDictationPolicyAsync();
     }
 

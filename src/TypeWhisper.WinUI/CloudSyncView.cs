@@ -35,7 +35,7 @@ internal sealed class CloudSyncView : UserControl
         body.Children.Add(_historyRow);
         _history.Toggled += (_, _) => { if (!_refreshing) WinUICloudSync.SetHistoryEnabled(_history.IsOn); Refresh(); };
         AppToggleSwitch.Configure(_audio); AutomationProperties.SetName(_audio, Loc.T("Sync audio for new entries"));
-        _audioRow.Set(Loc.T("Sync Audio for New Entries"), "", Loc.T("Copies the audio of entries created from now on, so you can listen to them on your other devices. Existing audio stays on the device that recorded it. Keep dictation audio must be on in History & Sync for this PC to save audio."), _audio);
+        _audioRow.Set(Loc.T("Sync Audio for New Entries"), "", Loc.T("Copies the audio of entries created from now on, so you can listen to them on your other devices. Existing audio stays on the device that recorded it. Keep dictation audio must be on in History for this PC to save audio."), _audio);
         body.Children.Add(_audioRow);
         _audio.Toggled += (_, _) => { if (!_refreshing) WinUICloudSync.SetHistoryAudioEnabled(_audio.IsOn); Refresh(); };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
