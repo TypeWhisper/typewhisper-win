@@ -17,7 +17,7 @@ internal sealed class OngoingWorkBar : UserControl
     private const double CardWidth = 372, CardHeight = 52, Gap = 8, Peek = 8, Fade = 96, Edge = 16;
     private const int MostCards = 4;
 
-    // What pages have at their bottom, such as a row of buttons. All of them live on the window's thread.
+    // What pages have at their bottom, such as a row of buttons. Each page is made once and kept, on the window's thread.
     private static readonly List<FrameworkElement> Rows = [];
 
     private readonly LocalDictationSession _session;
@@ -37,10 +37,7 @@ internal sealed class OngoingWorkBar : UserControl
     private double _lift;
 
     /// <summary>Lets the bar float above something at the bottom of a page, such as its buttons, while that is shown.</summary>
-    internal static void KeepClear(params FrameworkElement[] rows)
-    {
-        foreach (var row in rows) ViewSubscriptions.Attach(row, () => Rows.Add(row), () => Rows.Remove(row));
-    }
+    internal static void KeepClear(params FrameworkElement[] rows) => Rows.AddRange(rows);
 
     /// <summary>Raised with the operation whose page the user wants to see.</summary>
     internal event Action<OngoingWorkItem>? OpenRequested;
@@ -150,7 +147,7 @@ internal sealed class OngoingWorkBar : UserControl
         var lift = 0d;
         foreach (var row in Rows)
         {
-            if (row.ActualHeight <= 0 || row is TextBlock { Text.Length: 0 } || row.XamlRoot != XamlRoot || !ViewSubscriptions.IsShown(row)) continue;
+            if (row.ActualHeight <= 0 || row is TextBlock { Text.Length: 0 } || !IsInWindow(row)) continue;
             lift = Math.Max(lift, _root.ActualHeight - row.TransformToVisual(_root).TransformPoint(default).Y);
         }
         lift = Math.Round(Math.Clamp(lift, 0, _root.ActualHeight / 2));
@@ -158,6 +155,20 @@ internal sealed class OngoingWorkBar : UserControl
         _lift = lift;
         _place.Margin = new Thickness(0, 0, 0, lift);
         Fit();
+    }
+
+    // A page that was just put in counts as loaded only after the layout that shows it, so this goes by the tree.
+    private bool IsInWindow(UIElement row) => Top(row, shown: true) is { } top && ReferenceEquals(top, Top(this, shown: false));
+
+    private static DependencyObject? Top(UIElement from, bool shown)
+    {
+        DependencyObject top = from;
+        for (DependencyObject? element = from; element is not null; element = VisualTreeHelper.GetParent(element))
+        {
+            if (shown && element is UIElement { Visibility: Visibility.Collapsed }) return null;
+            top = element;
+        }
+        return top;
     }
 
     private void Fit()
