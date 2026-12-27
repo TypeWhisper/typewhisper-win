@@ -26,6 +26,8 @@ internal static class SmallWindowButton
     internal static global::Windows.Graphics.RectInt32 Region(FrameworkElement element, double scale)
     {
         var bounds = element.TransformToVisual(null).TransformBounds(new global::Windows.Foundation.Rect(0, 0, element.ActualWidth, element.ActualHeight));
-        return new((int)Math.Floor(bounds.X * scale), (int)Math.Floor(bounds.Y * scale), (int)Math.Ceiling(bounds.Width * scale), (int)Math.Ceiling(bounds.Height * scale));
+        // From the pixel in which it starts to the pixel in which it ends.
+        var (left, top) = ((int)Math.Floor(bounds.Left * scale), (int)Math.Floor(bounds.Top * scale));
+        return new(left, top, (int)Math.Ceiling(bounds.Right * scale) - left, (int)Math.Ceiling(bounds.Bottom * scale) - top);
     }
 }

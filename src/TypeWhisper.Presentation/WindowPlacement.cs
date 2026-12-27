@@ -15,7 +15,8 @@ public readonly record struct WindowBounds(int X, int Y, int Width, int Height);
 /// </summary>
 public sealed record WindowPlacement(int X, int Y, double Width, double Height, bool Maximized = false)
 {
-    private const double SmallestSize = 200, LargestSize = 20000;
+    // A small display that enlarges everything leaves little room for a window.
+    private const double SmallestSize = 50, LargestSize = 20000;
 
     /// <summary>The placement of a window that is at <paramref name="bounds"/> on a display with this scaling.</summary>
     public static WindowPlacement From(WindowBounds bounds, double scale, bool maximized) =>

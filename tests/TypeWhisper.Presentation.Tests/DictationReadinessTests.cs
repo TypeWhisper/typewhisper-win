@@ -65,6 +65,16 @@ public sealed class DictationReadinessTests
         Assert.Equal(DictationReadiness.Starting, new DictationFacts { Busy = true }.Readiness);
 
     [Fact]
+    public void AModelChangeKeepsAWorkingModelFromStarting()
+    {
+        var changing = Working with { Busy = true, Changing = true };
+        Assert.Equal(DictationReadiness.Starting, changing.Readiness);
+        Assert.Equal(DictationReadiness.Starting, (changing with { Installing = true }).Readiness);
+        Assert.Equal(DictationReadiness.Installing, (changing with { Installing = true, ModelReady = false }).Readiness);
+        Assert.Equal(DictationReadiness.Ready, (changing with { Changing = false }).Readiness);
+    }
+
+    [Fact]
     public void ADownloadBesideAWorkingModelChangesNothing() =>
         Assert.Equal(DictationReadiness.Ready, (Working with { Installing = true, Busy = true }).Readiness);
 }

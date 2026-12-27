@@ -62,6 +62,15 @@ public sealed class WindowPlacementTests : IDisposable
         Assert.Equal(placement, WindowPlacement.Read(File));
     }
 
+    [Fact]
+    public void AWindowOnASmallAndStronglyEnlargedDisplayComesBack()
+    {
+        var bounds = WindowPlacement.Center(new(0, 0, 1024, 600, 3), 1120, 800);
+        var placement = WindowPlacement.From(bounds, 3, maximized: true);
+        Assert.True(placement.Save(File));
+        Assert.Equal(placement, WindowPlacement.Read(File));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("null")]

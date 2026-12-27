@@ -3570,5 +3570,7 @@
   "Thanks for the quick reply. I went through the schedule and it works for us. I would like to start the workshop on March 12 one hour later, at ten instead of nine, because two people arrive by train. Could you check whether the room is free until five? If not, we can move the last part to the next morning and finish before lunch. I will send you the list of names on Friday.": "谢谢你这么快回复。我看过日程了，我们这边没有问题。3月12日的研讨会我想晚一个小时开始，从九点改到十点，因为有两个人坐火车过来。你能看一下会议室到五点是否空着吗？如果不行，我们可以把最后一部分挪到第二天上午，午饭前结束。名单我星期五发给你。",
   "Position, size, screen and both sides": "位置、大小、屏幕和两侧",
   "Where you put it": "你放置的位置",
-  "You can also drag the overlay with the mouse. Its corner changes the size of the live text.": "你也可以用鼠标拖动悬浮窗。拖动它的角可以改变实时文本的大小。"
+  "You can also drag the overlay with the mouse. Its corner changes the size of the live text.": "你也可以用鼠标拖动悬浮窗。拖动它的角可以改变实时文本的大小。",
+  "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "未开始听写，因为无法将你之前使用的应用切换到前台。请点击要输入文本的位置，然后重新开始。",
+  "The workflow of this dictation could not be changed.": "无法更改本次听写的工作流。"
 }
