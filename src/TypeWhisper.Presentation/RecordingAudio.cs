@@ -45,7 +45,12 @@ public sealed class RecordingAudio : IDisposable
                 var size = BinaryPrimitives.ReadUInt32LittleEndian(chunk[4..]);
                 var next = file.Position + size + (size & 1);
                 if (chunk[..4].SequenceEqual("data"u8))
-                    return channels > 0 ? new(file, file.Position, Math.Min(size, file.Length - file.Position) / 2 / channels, channels) : Close();
+                {
+                    var start = file.Position;
+                    // Only the recorder puts one source on each side. In any other stereo file both sides are the same sound.
+                    if (channels == 0 || channels == 2 && !IsRecording(next)) return Close();
+                    return new(file, start, Math.Min(size, file.Length - start) / 2 / channels, channels);
+                }
                 if (chunk[..4].SequenceEqual("fmt "u8))
                 {
                     if (size < 16 || file.ReadAtLeast(format, 16, false) < 16) return Close();
@@ -60,6 +65,20 @@ public sealed class RecordingAudio : IDisposable
         catch { file.Dispose(); throw; }
 
         RecordingAudio? Close() { file.Dispose(); return null; }
+
+        bool IsRecording(long position)
+        {
+            Span<byte> chunk = stackalloc byte[8];
+            while (position + 8 <= file.Length)
+            {
+                file.Position = position;
+                if (file.ReadAtLeast(chunk, 8, false) < 8) return false;
+                if (chunk[..4].SequenceEqual(RecordingInfo.ChunkId)) return true;
+                var size = BinaryPrimitives.ReadUInt32LittleEndian(chunk[4..]);
+                position += 8L + size + (size & 1);
+            }
+            return false;
+        }
     }
 
     /// <summary>Reads samples from a position, fewer at the end.</summary>

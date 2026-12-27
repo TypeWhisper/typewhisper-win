@@ -95,8 +95,11 @@ public sealed partial class RecorderView
             ShowLibrary(library);
             if (library.Rest is null) return;
             // A folder that is slow to answer, for example on a drive in the network, adds its recordings later.
-            library = await library.Rest;
-            if (!_libraryClosing && generation == _libraryGeneration) ShowLibrary(library);
+            library = await library.Rest.WaitAsync(cancellationToken);
+            if (_libraryClosing || generation != _libraryGeneration) return;
+            ShowLibrary(library);
+            // A recording in such a folder can still wait for the answer about its service.
+            _ = AskAboutServiceAsync();
             return;
         }
         catch (OperationCanceledException) { return; }

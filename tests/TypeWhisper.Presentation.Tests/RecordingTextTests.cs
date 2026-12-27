@@ -103,6 +103,28 @@ public sealed class RecordingTextTests : IAsyncLifetime
         Assert.Null(RecordingAudio.TryOpen(path + ".wav"));
     }
 
+    // Both sides of a song or a call are nearly the same sound. Added up like the sources of a recording they would clip.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyAStereoFileOfTheRecorderKeepsItsSourcesApart(bool recorded)
+    {
+        using var file = new MemoryStream();
+        using var writer = new BinaryWriter(file);
+        writer.Write("RIFF"u8); writer.Write(44); writer.Write("WAVEfmt "u8); writer.Write(16);
+        writer.Write((short)1); writer.Write((short)2); writer.Write(Rate); writer.Write(Rate * 4); writer.Write((short)4); writer.Write((short)16);
+        writer.Write("data"u8); writer.Write(8);
+        foreach (var sample in new short[] { 20000, 20000, -20000, -20000 }) writer.Write(sample);
+        // Another program's own chunk, with an odd length and its filler.
+        writer.Write("LIST"u8); writer.Write(3); writer.Write([1, 2, 3, 0]);
+        if (recorded) { writer.Write(RecordingInfo.ChunkId); writer.Write(0); }
+        var path = Path.Combine(_directory, "stereo.wav");
+        await File.WriteAllBytesAsync(path, file.ToArray());
+        using var audio = RecordingAudio.TryOpen(path);
+        Assert.Equal(recorded, audio is not null);
+        if (recorded) Assert.Equal(2, audio!.Length);
+    }
+
     [Theory]
     [InlineData(null, RecordingTextPlan.Transcribe)]
     [InlineData("cloud", RecordingTextPlan.Ask)]
