@@ -97,6 +97,29 @@ public partial class SpeechifyTests
         await using var dictation = await SpeechifyDictation.OpenAsync(ct => server.ConnectAsync("key", "formal", ct), _ => Task.FromResult<string?>(null));
         var failure = await Assert.ThrowsAsync<PluginRequestException>(() => dictation.FinishAsync(Wait, default));
         Assert.Contains("shutdown", failure.Message);
+        // Whatever is sent afterwards names the same reason.
+        failure = await Assert.ThrowsAsync<PluginRequestException>(() => dictation.SendAudioAsync(new byte[2], 2, default));
+        Assert.Contains("shutdown", failure.Message);
+    }
+
+    [Fact]
+    public async Task ADictationThatEndsWhileTheCloseWaitsToBeSentNamesItsReason()
+    {
+        var server = new FakeSpeechifyServer();
+        await using var dictation = await SpeechifyDictation.OpenAsync(ct => server.ConnectAsync("key", "formal", ct), _ => Task.FromResult<string?>(null));
+        server.Sockets.TryPeek(out var socket);
+        // The close waits behind the last audio while Speechify ends the dictation and closes the socket.
+        socket!.HoldsAudio = true;
+        using var audio = new CancellationTokenSource();
+        var sending = dictation.SendAudioAsync(new byte[2], 2, audio.Token);
+        var finishing = dictation.FinishAsync(Wait, default);
+        dictation.Handle(FakeSpeechifyServer.Done("partial", "partial", "idle"));
+        socket.Abort();
+        audio.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => sending);
+        var failure = await Assert.ThrowsAsync<PluginRequestException>(() => finishing);
+        Assert.Contains("idle", failure.Message);
+        Assert.Equal(PluginRequestFailureKind.OutputIncomplete, failure.FailureKind);
     }
 
     [Theory]

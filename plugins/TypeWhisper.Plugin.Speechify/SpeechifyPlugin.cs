@@ -48,7 +48,7 @@ public sealed partial class SpeechifyPlugin : ITranscriptionEnginePlugin, IApiKe
     /// <inheritdoc />
     public string PluginName => "Speechify";
     /// <inheritdoc />
-    public string PluginVersion => "1.0.0";
+    public string PluginVersion => "1.0.1";
     /// <inheritdoc />
     public string ProviderId => "speechify";
     /// <inheritdoc />

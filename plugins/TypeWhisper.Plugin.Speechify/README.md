@@ -1,6 +1,6 @@
 # Speechify for the portable host
 
-Portable .NET 11 implementation of `com.typewhisper.speechify`, version `1.0.0`, requiring host `1.3.1` or later. It follows the macOS plugin of the same version. Users sign in with an API key from [platform.speechify.ai](https://platform.speechify.ai) with the `audio:dictation` or `audio:all` scope; Speechify bills each second of audio it receives.
+Portable .NET 11 implementation of `com.typewhisper.speechify`, version `1.0.1`, requiring host `1.3.1` or later. It follows version `1.0.0` of the macOS plugin. Users sign in with an API key from [platform.speechify.ai](https://platform.speechify.ai) with the `audio:dictation` or `audio:all` scope; Speechify bills each second of audio it receives.
 
 ## Features
 
