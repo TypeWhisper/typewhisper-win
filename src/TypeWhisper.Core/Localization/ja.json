@@ -3578,5 +3578,19 @@
   "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper は以前のフォルダとの同期を完了できませんでした。最新の変更がそのフォルダに反映されていない可能性があります。変更はこの PC に保存されています。",
   "Sending your latest changes to the previous folder…": "最新の変更を以前のフォルダに送信しています…",
   "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "直前に使っていたアプリを前面に表示できなかったため、音声入力を開始しませんでした。テキストを入力する場所をクリックして、もう一度開始してください。",
-  "The workflow of this dictation could not be changed.": "この音声入力のワークフローを変更できませんでした。"
+  "The workflow of this dictation could not be changed.": "この音声入力のワークフローを変更できませんでした。",
+  "Downloading {0}": "{0} をダウンロード中",
+  "Transcribing {0} of {1}": "{1} 件中 {0} 件目を文字起こし中",
+  "Recognizing speakers": "話者を識別中",
+  "{0} is ready": "{0} の準備ができました",
+  "{0} files are ready": "{0} 件のファイルが完了しました",
+  "The speakers are ready": "話者の識別が完了しました",
+  "Download failed": "ダウンロードに失敗しました",
+  "Transcription failed": "文字起こしに失敗しました",
+  "{0} of {1} files failed": "{1} 件中 {0} 件のファイルが失敗しました",
+  "The speakers were not recognized": "話者を識別できませんでした",
+  "The speaker recognition was stopped. The text is unchanged.": "話者の識別を停止しました。テキストは変更されていません。",
+  "Show less": "表示を減らす",
+  "Open": "開く",
+  "{0} operations": "{0} 件の処理"
 }

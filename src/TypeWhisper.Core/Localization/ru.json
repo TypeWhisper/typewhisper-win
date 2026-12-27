@@ -3578,5 +3578,19 @@
   "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper не смог завершить синхронизацию с прежней папкой. Там может не быть ваших последних изменений. На этом ПК они сохранены.",
   "Sending your latest changes to the previous folder…": "Последние изменения отправляются в прежнюю папку…",
   "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "Диктовка не началась, потому что не удалось вывести на передний план приложение, которым вы пользовались до этого. Щёлкните там, где должен появиться текст, и начните снова.",
-  "The workflow of this dictation could not be changed.": "Не удалось изменить рабочий процесс этой диктовки."
+  "The workflow of this dictation could not be changed.": "Не удалось изменить рабочий процесс этой диктовки.",
+  "Downloading {0}": "Загрузка {0}",
+  "Transcribing {0} of {1}": "Расшифровка: {0} из {1}",
+  "Recognizing speakers": "Распознавание говорящих",
+  "{0} is ready": "{0}: готово",
+  "{0} files are ready": "Готово файлов: {0}",
+  "The speakers are ready": "Говорящие распознаны",
+  "Download failed": "Не удалось загрузить",
+  "Transcription failed": "Не удалось расшифровать",
+  "{0} of {1} files failed": "Не удалось файлов: {0} из {1}",
+  "The speakers were not recognized": "Говорящие не распознаны",
+  "The speaker recognition was stopped. The text is unchanged.": "Распознавание говорящих остановлено. Текст не изменён.",
+  "Show less": "Показать меньше",
+  "Open": "Открыть",
+  "{0} operations": "Операций: {0}"
 }

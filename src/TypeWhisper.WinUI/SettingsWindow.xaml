@@ -61,6 +61,8 @@
                 <TextBlock x:Name="SessionHint" Text="" FontSize="11" Foreground="{ThemeResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </Grid>
         </Border>
+        <!-- Floats over the page and lets clicks through where nothing is drawn. -->
+        <Grid x:Name="OngoingWorkHost" Grid.Row="1" />
         <Border x:Name="SetupHost" Grid.RowSpan="3" Visibility="Collapsed" />
     </Grid>
 </Window>

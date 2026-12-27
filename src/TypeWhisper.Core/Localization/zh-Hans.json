@@ -3578,5 +3578,19 @@
   "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper 未能完成与之前文件夹的同步。那里可能缺少你最近的更改。这些更改仍保存在这台电脑上。",
   "Sending your latest changes to the previous folder…": "正在将你最近的更改发送到之前的文件夹…",
   "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "未开始听写，因为无法将你之前使用的应用切换到前台。请点击要输入文本的位置，然后重新开始。",
-  "The workflow of this dictation could not be changed.": "无法更改本次听写的工作流。"
+  "The workflow of this dictation could not be changed.": "无法更改本次听写的工作流。",
+  "Downloading {0}": "正在下载 {0}",
+  "Transcribing {0} of {1}": "正在转写第 {0} 个，共 {1} 个",
+  "Recognizing speakers": "正在识别说话人",
+  "{0} is ready": "{0} 已就绪",
+  "{0} files are ready": "{0} 个文件已完成",
+  "The speakers are ready": "说话人识别已完成",
+  "Download failed": "下载失败",
+  "Transcription failed": "转写失败",
+  "{0} of {1} files failed": "{1} 个文件中有 {0} 个失败",
+  "The speakers were not recognized": "未能识别说话人",
+  "The speaker recognition was stopped. The text is unchanged.": "说话人识别已停止。文本未更改。",
+  "Show less": "收起",
+  "Open": "打开",
+  "{0} operations": "{0} 个操作"
 }

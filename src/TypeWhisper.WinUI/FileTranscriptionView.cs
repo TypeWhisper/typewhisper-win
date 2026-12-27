@@ -249,12 +249,39 @@ public sealed partial class FileTranscriptionView : UserControl
     {
         if (_session is null || !_session.CanTranscribeFile || _queue.Running) return;
         _notice.Text = Loc.T("Transcribing with the model selected under All models…");
+        var jobs = onlyJob is null ? _queue.Jobs.Where(job => job.Status == FileTranscriptionStatus.Queued).ToArray() : [onlyJob];
+        if (jobs.Length == 0) return;
+        // Files that were started together are one operation for the bar.
+        var work = _session.Ongoing.Begin(new(OngoingWorkKind.Files, "files", OngoingFiles.Running(jobs), ["File transcription"])
+            { Stop = Stop, Retry = () => RunAgain(jobs), Open = () => ShowResult(jobs) });
+        void Report() => work.Report(null, OngoingFiles.Running(jobs));
+        _queue.Changed += Report;
         try { await _queue.RunAsync(_session.TranscribeFileAsync, AcceptResult, onlyJob); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { _notice.Text = Loc.T("File processing failed: {0}", ex.Message); return; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { _notice.Text = Loc.T("File processing failed: {0}", ex.Message); work.Fail(Loc.T("Transcription failed"), ex.Message); return; }
+        finally { _queue.Changed -= Report; }
+        OngoingFiles.Finish(work, jobs);
         _notice.Text = Loc.T("{0} completed · {1} failed · {2} canceled", _queue.Jobs.Count(j => j.Status == FileTranscriptionStatus.Ready), _queue.Jobs.Count(j => j.Status == FileTranscriptionStatus.Failed), _queue.Jobs.Count(j => j.Status == FileTranscriptionStatus.Canceled));
         if (onlyJob?.Status == FileTranscriptionStatus.Ready) { _selectedJob = onlyJob; _result = onlyJob; }
         if (!_watchTab && (_result is null || onlyJob?.Status == FileTranscriptionStatus.Ready)) Render();
         if (onlyJob?.Status == FileTranscriptionStatus.Ready && !_watchTab) FocusPrimaryAction();
+    }
+    // Says whether the files that failed are transcribed again.
+    private bool RunAgain(IReadOnlyList<FileTranscriptionJob> jobs)
+    {
+        if (_session?.CanTranscribeFile != true || _queue.Running || _picking) return false;
+        var again = jobs.Where(_queue.Retry).ToArray();
+        if (again.Length == 0) return false;
+        _ = RunQueue(jobs.Count == 1 ? again[0] : null);
+        return true;
+    }
+    // One file leads to its text, several to the list.
+    private void ShowResult(IReadOnlyList<FileTranscriptionJob> jobs)
+    {
+        // The page can still show the watched folder or the text of another file.
+        _watchTab = false; _tabs.SetSelected("queue"); _result = null;
+        _selectedJob = jobs.FirstOrDefault(job => job.Status == FileTranscriptionStatus.Failed) ?? jobs[0];
+        if (jobs is [{ Status: FileTranscriptionStatus.Ready } job] && _queue.Jobs.Contains(job)) OpenSelectedResult();
+        else Render();
     }
     // Commits the result like before, then tells module hooks about it once the queue has finished its bookkeeping.
     private string? AcceptResult(FileTranscriptionOutput result)

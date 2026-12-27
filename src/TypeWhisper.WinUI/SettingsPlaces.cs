@@ -21,6 +21,11 @@ internal static class SettingsPlaces
     /// <summary>The page with the models that write, a tab beside the ones that hear the user.</summary>
     internal const string TextModels = "Text models";
     private const string PluginPrefix = "plugin:";
+    /// <summary>Setup, which covers the pages while it is open.</summary>
+    internal const string Setup = "Setup";
+
+    /// <summary>The page with the settings of a plugin.</summary>
+    internal static string PluginPage(string pluginId) => PluginPrefix + pluginId;
 
     internal static IReadOnlyList<SettingsPlace> Tiles { get; } =
     [

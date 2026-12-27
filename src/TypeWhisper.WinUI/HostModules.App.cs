@@ -65,7 +65,7 @@ internal sealed class WinUIModuleHost : IModuleHost
             () => plugins.DiarizationProviders.Select(ToModuleProvider).ToArray(),
             listener => plugins.Changed += listener, listener => plugins.Changed -= listener,
             (id, progress, ct) => plugins.PrepareDiarizationModelsAsync(id, progress, ct),
-            (id, request, progress, ct) => plugins.DiarizeAsync(id, request, progress, ct),
+            dictation.DiarizeAsync,
             MediaFoundationFileDecoder.LoadAsync), Post, AppDiagnostics.WriteFailure);
         HistorySearching = new ModuleHistorySearching(searchIndexer, searchIndex, history);
         LanguageModelAnswering = new ModuleLanguageModelAnswering(new(
