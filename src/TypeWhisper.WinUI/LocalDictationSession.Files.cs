@@ -10,8 +10,8 @@ internal sealed partial class LocalDictationSession
     private bool _fileBusy;
     internal string? FileProcessingStatus { get; private set; }
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _fileDispatcher;
-    internal bool CanTranscribeFile => CanChangeProvider && IsReady && !Models.Busy;
-    internal bool CanStartApiFile => CanChangeProvider && !Models.Busy;
+    internal bool CanTranscribeFile => CanStartApiFile && IsReady;
+    internal bool CanStartApiFile => (CanChangeProvider || CanStartBesideRecordingText) && !Models.Busy;
 
     internal Task<FileTranscriptionOutput> TranscribeFileAsync(string path, Action<string> stage, CancellationToken ct) =>
         TranscribeFileAsync(path, stage, ct, null);
@@ -19,7 +19,7 @@ internal sealed partial class LocalDictationSession
     internal async Task<FileTranscriptionOutput> TranscribeFileAsync(string path, Action<string> stage, CancellationToken ct, ParsedApiTranscription? apiRequest)
     {
         ct.ThrowIfCancellationRequested();
-        if (!(apiRequest is null ? CanTranscribeFile : CanStartApiFile) || !await _gate.WaitAsync(0, ct))
+        if (!(apiRequest is null ? CanTranscribeFile : CanStartApiFile) || !await EnterBesideRecordingTextAsync(ct))
             throw new InvalidOperationException(Loc.T("Finish the current recording or model operation before transcribing a file."));
         IAsyncDisposable? modelOverride = null;
         _fileBusy = true;

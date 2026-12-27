@@ -130,8 +130,20 @@ internal sealed partial class LocalDictationSession
         }
     }
 
-    /// <summary>Whether a dictation can start although a recording is being transcribed.</summary>
-    internal bool CanDictateBesideRecordingText => _transcribingRecording && IsReady && !Models.Busy && SessionOperationRefusal(besideRecordingText: true) is null;
+    // A long recording keeps nobody waiting: a dictation, a file or a rescued dictation goes in between two of its parts.
+    // The part itself can keep the plugin runtime busy.
+    private bool CanStartBesideRecordingText => _transcribingRecording && (_recordingPart || !PluginRuntime.IsBusy)
+        && SessionOperationRefusal(besideRecordingText: true) is null;
+
+    // Takes the session gate, after the part of a recording that is being transcribed. Anything else refuses at once.
+    private async Task<bool> EnterBesideRecordingTextAsync(CancellationToken ct)
+    {
+        if (!_recordingPart) return await _gate.WaitAsync(0, ct);
+        await _gate.WaitAsync(ct);
+        if (SessionOperationRefusal(besideRecordingText: true) is null) return true;
+        _gate.Release();
+        return false;
+    }
 
     // Whoever talks or records goes first, and so does everything the user waits for.
     private bool RecordingPartMayRun => !_fileBusy && !_recorderReserved && !_workflowReserved && !_earlyCapture && !_audio.IsRecording
