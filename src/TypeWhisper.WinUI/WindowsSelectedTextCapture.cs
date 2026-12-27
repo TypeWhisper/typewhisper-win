@@ -13,13 +13,18 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
     /// <summary>Whether the app marked its last copied selection as private.</summary>
     internal bool SelectionIsPrivate { get; private set; }
 
-    internal async Task<string> CaptureAsync(IntPtr originalWindow, uint originalProcessId, CancellationToken ct = default)
+    /// <summary>How long the workflow palette waits for the clipboard, once for its turn and once for the text.</summary>
+    internal static readonly TimeSpan ClipboardTimeout = TimeSpan.FromSeconds(3);
+
+    /// <param name="turn">How long to wait for the clipboard while a paste or another read uses it, or null for as long as it takes.</param>
+    /// <exception cref="TimeoutException">The clipboard was still in use.</exception>
+    internal async Task<string> CaptureAsync(IntPtr originalWindow, uint originalProcessId, CancellationToken ct = default, TimeSpan? turn = null)
     {
         if (Environment.CurrentManagedThreadId != _ownerThread)
             throw new InvalidOperationException("Selected-text capture must run on the owning UI thread.");
         if (originalWindow == IntPtr.Zero || originalProcessId == 0 || originalProcessId == (uint)Environment.ProcessId)
             throw new InvalidOperationException(Loc.T("Select text in another application before running this workflow."));
-        await ClipboardTextInserter.TransactionGate.WaitAsync(ct);
+        await WaitForTurnAsync(turn ?? Timeout.InfiniteTimeSpan, ct);
         try
         {
             using var clipboard = new WindowsClipboardTransaction(ownerHandle);
@@ -28,14 +33,18 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
         finally { ClipboardTextInserter.TransactionGate.Release(); }
     }
 
-    private static readonly TimeSpan ClipboardTimeout = TimeSpan.FromSeconds(3);
+    // A read whose app hangs keeps its turn, so the next one must not wait for it without end.
+    private static async Task WaitForTurnAsync(TimeSpan timeout, CancellationToken ct)
+    {
+        if (!await ClipboardTextInserter.TransactionGate.WaitAsync(timeout, ct)) throw new TimeoutException("The clipboard is still in use.");
+    }
 
     /// <summary>Reads the text that is already in the clipboard, without copying anything. The app that copied it can hang,
     /// so the caller waits only for a while. The clipboard stays reserved until the read has ended.</summary>
-    /// <exception cref="TimeoutException">The app did not hand over its text in time.</exception>
+    /// <exception cref="TimeoutException">The clipboard was still in use, or the app did not hand over its text in time.</exception>
     internal static async Task<ClipboardTextState> ReadClipboardAsync(CancellationToken ct = default)
     {
-        await ClipboardTextInserter.TransactionGate.WaitAsync(ct);
+        await WaitForTurnAsync(ClipboardTimeout, ct);
         return await ReadAsync().WaitAsync(ClipboardTimeout, ct);
 
         static async Task<ClipboardTextState> ReadAsync()
