@@ -57,7 +57,7 @@ public sealed partial class MainWindow
     {
         if (_whatsNewWindow is null) return;
         if (DispatcherQueue.HasThreadAccess && !deferDismiss) DismissWhatsNew();
-        else DispatcherQueue.TryEnqueue(DismissWhatsNew);
+        else DispatcherQueue.Enqueue(DismissWhatsNew);
     }
 
     private void DismissWhatsNew()
@@ -76,7 +76,7 @@ public sealed partial class MainWindow
         if (_dictation.HasActiveUserWork) SuppressStartupWhatsNew();
     }
 
-    internal void QueueStartupWhatsNew() => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+    internal void QueueStartupWhatsNew() => DispatcherQueue.Enqueue(DispatcherQueuePriority.Low, () =>
     {
         try
         {

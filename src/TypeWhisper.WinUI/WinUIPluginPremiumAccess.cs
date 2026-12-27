@@ -27,7 +27,7 @@ internal sealed class WinUIPluginPremiumAccess : IPluginPremiumAccess
     // Plugins may ask from any thread; the page opens on the UI thread.
     public void ShowPremiumAccess()
     {
-        if (_dispatcher is not { } dispatcher || !dispatcher.TryEnqueue(() => ShowPremium?.Invoke()))
+        if (_dispatcher is not { } dispatcher || !dispatcher.Enqueue(() => ShowPremium?.Invoke()))
             AppDiagnostics.Write("plugins.premium.show-unavailable");
     }
 
@@ -57,7 +57,7 @@ internal sealed class WinUIPluginPremiumAccess : IPluginPremiumAccess
         if (_dispatcher is not { } dispatcher) return;
         if (!dispatcher.HasThreadAccess)
         {
-            dispatcher.TryEnqueue(() => ScheduleExpiry(endsAt));
+            dispatcher.Enqueue(() => ScheduleExpiry(endsAt));
             return;
         }
         _expiry?.Stop();
@@ -70,7 +70,7 @@ internal sealed class WinUIPluginPremiumAccess : IPluginPremiumAccess
         {
             _expiry = dispatcher.CreateTimer();
             _expiry.IsRepeating = false;
-            _expiry.Tick += (_, _) => Refresh();
+            _expiry.OnTick(() => Refresh());
         }
         _expiry.Interval = wait;
         _expiry.Start();

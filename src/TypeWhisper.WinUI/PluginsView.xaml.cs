@@ -27,16 +27,16 @@ public sealed partial class PluginsView : UserControl
     internal void ConfigureRuntime(LocalDictationSession runtime)
     {
         _runtime = runtime;
-        runtime.Packages.Updates.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        runtime.Packages.Updates.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
         Loaded += async (_, _) => await runtime.Packages.Updates.RefreshAsync();
         var root = runtime.Packages.Store.InventoryRoot;
         _management = new(root, runtime.GetPluginBinding,
             () => !runtime.IsRecording && runtime.OverlayState.Phase is not (DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel),
             () => Task.Run(runtime.PluginInventory));
-        runtime.CtcVocabulary.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        runtime.Models.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        runtime.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        runtime.ModuleEnginesChanged += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        runtime.CtcVocabulary.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        runtime.Models.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        runtime.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        runtime.ModuleEnginesChanged += () => DispatcherQueue.Enqueue(RefreshWhenShown);
         Loaded += (_, _) => RefreshWhenShown();
         _ = RefreshRuntimeAsync();
     }
@@ -131,7 +131,7 @@ public sealed partial class PluginsView : UserControl
     {
         InitializeComponent();
         // A policy change re-judges every package without waiting for a runtime event.
-        WinUIManagedPolicy.Changed += _ => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        WinUIManagedPolicy.Changed += _ => DispatcherQueue.Enqueue(RefreshWhenShown);
         PluginPageTitle.Text = Loc.T("Plugins");
         PluginSummary.Text = Loc.T("Loading installed plugins…");
         InstalledUpdateButton.Content = Loc.T("Update all");

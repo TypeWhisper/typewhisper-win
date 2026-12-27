@@ -51,7 +51,7 @@ internal sealed class WinUIModuleHost : IModuleHost
         var plugins = dictation.PluginRuntime;
         void Post(Action action)
         {
-            if (!dispatcher.TryEnqueue(() => action())) AppDiagnostics.Write("modules.dispatch-unavailable");
+            if (!dispatcher.Enqueue(() => action())) AppDiagnostics.Write("modules.dispatch-unavailable");
         }
         _post = Post;
         HistoryReading = new ModuleHistoryReading(history, history.ResolveAudioPath, (id, atSeconds) => ShowHistoryRecord?.Invoke(id, atSeconds), Post,

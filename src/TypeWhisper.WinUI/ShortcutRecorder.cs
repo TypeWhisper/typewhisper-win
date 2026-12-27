@@ -38,7 +38,7 @@ public sealed class ShortcutRecorder : UserControl
         // Read now: a short press can be over before the queue runs.
         var modifiers = HeldModifiers();
         if (!ShortcutKeys.RecordsFromHook(key, modifiers.Length > 0)) return;
-        recorder.DispatcherQueue.TryEnqueue(() => { if (recorder.IsCapturing && recorder.IsLoaded) recorder.MainKey(modifiers, key); });
+        recorder.DispatcherQueue.Enqueue(() => { if (recorder.IsCapturing && recorder.IsLoaded) recorder.MainKey(modifiers, key); });
     }
     // Keys typed into another app while the editor is open are not meant for it.
     private bool InFront => IsLoaded && XamlRoot?.ContentIslandEnvironment is { } island
@@ -180,7 +180,7 @@ public sealed class ShortcutRecorder : UserControl
         // Buttons mark pointer presses handled, so listen to handled ones as well.
         AddHandler(PointerPressedEvent, new PointerEventHandler(CapturePointer), true);
         Unloaded += (_, _) => Cancel(false);
-        LostFocus += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        LostFocus += (_, _) => DispatcherQueue.Enqueue(() =>
         {
             if (!IsEditing || _startingCapture || XamlRoot is null) return;
             for (var focused = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject; focused is not null; focused = VisualTreeHelper.GetParent(focused))
@@ -282,7 +282,7 @@ public sealed class ShortcutRecorder : UserControl
         Hint(Loc.T("Press keys or click here with the middle or a side mouse button, then choose Use shortcut. Esc cancels; Tab moves to the buttons."));
         _apply.IsEnabled = false;
         _normalActions.Visibility = Visibility.Collapsed; _editActions.Visibility = Visibility.Visible;
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             if (IsEditing)
             {
@@ -313,7 +313,7 @@ public sealed class ShortcutRecorder : UserControl
         if (commitError is null) _values[_key] = value;
         _commitRefreshQueued = true;
         _apply.IsEnabled = false;
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             _commitRefreshQueued = false;
             if (!IsLoaded) return;

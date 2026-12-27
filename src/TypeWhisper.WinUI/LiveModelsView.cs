@@ -71,7 +71,7 @@ internal sealed class LiveModelsView : UserControl
         Update();
     }
 
-    private void Refresh() => DispatcherQueue.TryEnqueue(() => { if (IsLoaded) Update(); });
+    private void Refresh() => DispatcherQueue.Enqueue(() => { if (IsLoaded) Update(); });
     private void Update()
     {
         var models = _session.Models;

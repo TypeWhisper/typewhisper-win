@@ -104,7 +104,7 @@ internal sealed class TrayMenuWindow : Window
         {
             _presenter.XamlRoot.Changed -= OnXamlRootChanged;
             _presenter.XamlRoot.Changed += OnXamlRootChanged;
-            if (_opening) DispatcherQueue.TryEnqueue(LayoutAndShow);
+            if (_opening) DispatcherQueue.Enqueue(LayoutAndShow);
         };
         this.WhenClosed(() => { _closed = true; _opening = false; });
         _presenter.KeyDown += (_, args) =>
@@ -162,7 +162,7 @@ internal sealed class TrayMenuWindow : Window
     private void QueueLayout()
     {
         if (_closed || _opening || !AppWindow.IsVisible || _layoutQueued) return;
-        _layoutQueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        _layoutQueued = DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             _layoutQueued = false;
             // A status update must not reopen a dismissed menu or move it to the current pointer.

@@ -86,7 +86,7 @@ internal sealed class StageLevel
         {
             _timer = _owner.DispatcherQueue.CreateTimer();
             _timer.Interval = TimeSpan.FromMilliseconds(30);
-            _timer.Tick += (_, _) => { if (_owner.XamlRoot?.IsHostVisible == true) _bars.Level(LogoBars.Loudness(_level())); };
+            _timer.OnTick(() => { if (_owner.XamlRoot?.IsHostVisible == true) _bars.Level(LogoBars.Loudness(_level())); });
         }
         _timer.Start();
     }

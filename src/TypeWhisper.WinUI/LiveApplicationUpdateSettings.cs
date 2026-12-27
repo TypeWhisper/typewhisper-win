@@ -73,7 +73,7 @@ internal static class LiveApplicationUpdateSettings
                 : count > 0 ? Loc.T("Update all plugins ({0})", count) : Loc.T("Restart now");
             updatePlugins.IsEnabled = !plugins.Busy && !restarting && !controller.Busy && canUpdatePlugins();
         }
-        void RefreshOnUiThread() => row.DispatcherQueue.TryEnqueue(Refresh);
+        void RefreshOnUiThread() => row.DispatcherQueue.Enqueue(Refresh);
         picker.SelectionChanged += id => { if (Enum.TryParse<AppUpdateChannel>(id, out var channel)) controller.Select(channel); };
         check.Click += async (_, _) => await Task.WhenAll(controller.CheckAsync(), plugins.RefreshAsync());
         install.Click += async (_, _) => await controller.InstallAsync();

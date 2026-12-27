@@ -59,7 +59,7 @@ public sealed partial class RecorderView : UserControl
         RecorderTabs.SelectionChanged += id => ShowLibrary(id == "recordings");
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(200);
-        _timer.Tick += async (_, _) =>
+        _timer.OnTick(async () =>
         {
             Refresh();
             if (_recorder?.State == RecorderState.Recording && _presented) _wave.Add(Math.Min(1, _capture?.Level ?? 0));
@@ -71,7 +71,7 @@ public sealed partial class RecorderView : UserControl
                 ReportLimitReached();
                 Refresh();
             }
-        };
+        });
         _initialized = true;
         Refresh();
     }
@@ -320,7 +320,7 @@ public sealed partial class RecorderView : UserControl
     private void OnRecorderPreferencesChanged()
     {
         if (DispatcherQueue.HasThreadAccess) Refresh();
-        else DispatcherQueue.TryEnqueue(Refresh);
+        else DispatcherQueue.Enqueue(Refresh);
     }
     private async void Pause_Click(object sender, RoutedEventArgs e)
     {

@@ -97,7 +97,7 @@ public partial class App : Application
                 Interlocked.Exchange(ref _redirectedActivationReceived, 1);
                 _window?.SuppressStartupWhatsNew();
                 var operation = new WindowsSharedFileOperation(shared.ShareOperation);
-                if (!dispatcher.TryEnqueue(async () =>
+                if (!dispatcher.Enqueue(async () =>
                 {
                     await TypeWhisper.Presentation.SharedFileActivation.ReceiveAsync(operation, _activations, CanReceiveSharedActivation, _shareStartupReady.Task);
                     DrainActivations();
@@ -120,7 +120,7 @@ public partial class App : Application
             }
             if (!incoming.ShowWindow) return;
             _activations.Add(incoming);
-            dispatcher.TryEnqueue(DrainActivations);
+            dispatcher.Enqueue(DrainActivations);
         };
         // Report reception promptly, but do not retrieve or acknowledge files until the
         // profile and host have initialized. Redirected shares use the same readiness task.
@@ -181,7 +181,7 @@ public partial class App : Application
             else await TypeWhisper.Core.Services.LegacyDailyProfileMigration.ImportAsync(legacy, WinUIProfile.Root,
                 prepareProfile: (source, stage, ct) => Task.Run(() => LegacyWindowsProfileMigration.PrepareAsync(
                     source, stage, LocalCtcVocabulary.HostVersion,
-                    update => dispatcher.TryEnqueue(() => _profileOperation?.SetMessage(update, true)), ct,
+                    update => dispatcher.Enqueue(() => _profileOperation?.SetMessage(update, true)), ct,
                     policy: () => TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current))));
             return true;
         }
@@ -231,7 +231,7 @@ public partial class App : Application
         _window.RestoreProfile = (store, preview) => RestoreProfileAsync(store, preview);
         _window.RestoreApiProfile = (store, preview) => RestoreProfileAsync(store, preview, true);
         _window.DeleteAllData = DeleteAllDataAsync;
-        Action OnWindow(Action run) => () => _window.DispatcherQueue.TryEnqueue(() => run());
+        Action OnWindow(Action run) => () => _window.DispatcherQueue.Enqueue(() => run());
         _tray = new TrayIconService(new()
         {
             Open = OnWindow(_window.ToggleFlyoutFromTray),
@@ -260,9 +260,9 @@ public partial class App : Application
             _window.RecorderSources.Microphone, _window.RecorderSources.SystemAudio);
         _window.RecorderChanged += UpdateTrayRecorder;
         _window.ApiRecorderStarted += (microphone, systemAudio) => _tray?.ShowNotification(RecorderIndicator.ApiStartedTitle,
-            RecorderIndicator.ApiStartedMessage(microphone, systemAudio), () => _window.DispatcherQueue.TryEnqueue(_window.ShowRecorderFromTray));
+            RecorderIndicator.ApiStartedMessage(microphone, systemAudio), () => _window.DispatcherQueue.Enqueue(_window.ShowRecorderFromTray));
         _window.RecorderLimitReached += message => _tray?.ShowNotification(RecorderIndicator.LimitReachedTitle, message,
-            () => _window.DispatcherQueue.TryEnqueue(_window.ShowRecorderFromTray));
+            () => _window.DispatcherQueue.Enqueue(_window.ShowRecorderFromTray));
         UpdateTrayRecorder();
         UpdateTrayActions();
         _window.DictationChanged += (status, recording) =>
@@ -302,12 +302,12 @@ public partial class App : Application
         _window.ShowMigrationNotice();
 #if DEBUG
         if (Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_UPDATE_NOTICE_FIXTURE") == "1")
-            _window.DispatcherQueue.TryEnqueue(_window.ShowApplicationUpdateFixture);
+            _window.DispatcherQueue.Enqueue(_window.ShowApplicationUpdateFixture);
         if (Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_HISTORY_FIXTURE") == "1")
-            _window.DispatcherQueue.TryEnqueue(_window.ShowHistoryFromTray);
+            _window.DispatcherQueue.Enqueue(_window.ShowHistoryFromTray);
         // Opt-in visual fixture: no capture, provider request, clipboard write or history entry.
         if (WinUIProfile.IsTestProfile && Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_REVIEW_FIXTURE") == "1")
-            _window.DispatcherQueue.TryEnqueue(() => _window.ShowOutputReview(new(
+            _window.DispatcherQueue.Enqueue(() => _window.ShowOutputReview(new(
                 new TypeWhisper.Core.Models.TranscriptionRecord
                 {
                     Id = "review-fixture", Timestamp = DateTime.UtcNow,
