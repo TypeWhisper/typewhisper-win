@@ -30,14 +30,18 @@ public sealed partial class RecorderView
         if (_texts is null) return;
         try
         {
-            await _texts.ResumeAsync(async () =>
-            {
-                var library = await _folders!.ReadAsync();
-                if (library.Rest is not null) library = await library.Rest;
-                return library.Entries.OrderBy(entry => entry.CreatedAt).Select(entry => entry.FilePath).ToArray();
-            });
+            await _texts.ResumeAsync(FindAsync());
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recording-text.resume-failed", ex); }
+
+        // What this PC has goes on at once. A folder that is slow to answer adds its recordings when it does.
+        async IAsyncEnumerable<IReadOnlyList<string>> FindAsync()
+        {
+            var library = await _folders!.ReadAsync();
+            yield return Paths(library);
+            if (library.Rest is not null) yield return Paths(await library.Rest);
+        }
+        static string[] Paths(RecorderLibrary library) => library.Entries.OrderBy(entry => entry.CreatedAt).Select(entry => entry.FilePath).ToArray();
     }
 
     // A recording was just stopped and saved.

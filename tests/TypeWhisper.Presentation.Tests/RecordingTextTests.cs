@@ -157,7 +157,7 @@ public sealed class RecordingTextTests : IAsyncLifetime
         Assert.Equal("two.wav cloud", texts.Of("two.wav")!.Text);
 
         var next = Texts((_, _, _, _) => throw new InvalidOperationException("must not run again"));
-        await next.ResumeAsync(() => Task.FromResult<IReadOnlyList<string>>(["one.wav", "two.wav"]));
+        await next.ResumeAsync(Found("one.wav", "two.wav"));
         Assert.Equal("one.wav ", next.Of("one.wav")!.Text);
         Assert.Equal(new TranscriptionSegment("a", 0, 1), Assert.Single(next.Of("one.wav")!.Segments));
     }
@@ -202,10 +202,37 @@ public sealed class RecordingTextTests : IAsyncLifetime
         // The app ended while it transcribed this one, twice.
         new RecordingTextStore(_directory).Write("one.wav", new() { Status = RecordingTextStatus.Transcribing, Attempts = 2 });
         var next = Texts((path, _, _, _) => Task.FromResult(Output(path)));
-        await next.ResumeAsync(() => Task.FromResult<IReadOnlyList<string>>(["one.wav", "two.wav", "never-asked.wav"]));
+        await next.ResumeAsync(Found("one.wav", "two.wav", "never-asked.wav"));
         await Until(() => next.Of("two.wav")?.Status == RecordingTextStatus.Ready);
         Assert.Equal(RecordingTextStatus.Failed, next.Of("one.wav")!.Status);
         Assert.Null(next.Of("never-asked.wav"));
+    }
+
+    [Fact]
+    public async Task AFolderThatIsSlowToAnswerHoldsNobodyUp()
+    {
+        var store = new RecordingTextStore(_directory);
+        foreach (var path in new[] { "here.wav", "far.wav" }) store.Write(path, new() { Status = RecordingTextStatus.Waiting });
+        var answer = new TaskCompletionSource();
+        var texts = Texts((path, _, _, _) => Task.FromResult(Output(path)));
+        async IAsyncEnumerable<IReadOnlyList<string>> Slow()
+        {
+            yield return ["here.wav"];
+            await answer.Task;
+            yield return ["here.wav", "far.wav"];
+        }
+        var resumed = texts.ResumeAsync(Slow());
+        await Until(() => texts.Of("here.wav")?.Status == RecordingTextStatus.Ready);
+        Assert.Equal(RecordingTextStatus.Waiting, texts.Of("far.wav")!.Status);
+        answer.SetResult();
+        await resumed;
+        await Until(() => texts.Of("far.wav")?.Status == RecordingTextStatus.Ready);
+    }
+
+    private static async IAsyncEnumerable<IReadOnlyList<string>> Found(params string[] recordings)
+    {
+        await Task.Yield();
+        yield return recordings;
     }
 
     [Fact]
