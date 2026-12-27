@@ -38,11 +38,13 @@ public sealed class SavedShortcuts(IShortcutRegistrationBackend backend)
         _before = _state;
         var requested = Split(value).Distinct().ToArray();
         if (backend.TryChange(Join(requested)) is not { } error) { _state = (requested, []); return; }
-        if (requested.Length == 1) { _state = (requested, [new(requested[0], error, backend.Taken is not null)]); return; }
+        var taken = backend.Taken is not null;
         // What works already goes on working, and what is no longer wanted ends.
-        var working = Split(backend.Value).Intersect(requested).ToHashSet();
-        backend.TryChange(Join(requested.Where(working.Contains)));
-        _state = (requested, AddEach(requested, [.. requested.Except(working)]));
+        var before = Split(backend.Value);
+        var working = before.Intersect(requested).ToHashSet();
+        if (working.Count < before.Length) backend.TryChange(Join(requested.Where(working.Contains)));
+        // A single shortcut was just refused for itself, so it is not tried again.
+        _state = (requested, requested.Length == 1 ? [new(requested[0], error, taken)] : AddEach(requested, [.. requested.Except(working)]));
     }
 
     /// <summary>Changes all shortcuts, or none. What did not work before and is still wanted is tried once more.</summary>
