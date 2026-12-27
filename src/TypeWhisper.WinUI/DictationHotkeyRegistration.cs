@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using TypeWhisper.Presentation;
 using TypeWhisper.WinUI.Platform;
@@ -19,23 +20,10 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
     private readonly MouseShortcutPresses _mousePresses = new();
     private readonly Func<bool>? _paused;
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _queue;
-    // Windows calls every low-level keyboard hook once per key event on the UI thread, and every key of every app waits
-    // for it. A shortcut with an ordinary key starts through WM_HOTKEY, so the hook is installed only
-    // - while a dictation runs, to see the release of the shortcut and keys that do not belong to it,
-    // - while a shortcut is assigned that RegisterHotKey cannot report (_alwaysHooked), or
-    // - while a shortcut is recorded in the editor (main dictation only): the hook keeps AltGrControlDown current and
-    //   passes on the keys that no window receives.
-    private bool _alwaysHooked;
-    private bool _dictationRunning;
-    private readonly bool _servesEditor;
-    private readonly Func<bool> _isRecording;
-    private readonly Func<RecordingMode> _mode;
-    private readonly Action<HybridHotkeyAction?> _dispatch;
-    private readonly Action<string>? _reportError;
-    // A shortcut held while an app with higher rights is in front, see RepeatedShortcut.
-    private RepeatedShortcut? _repeated;
-    // Runs while a shortcut that started with WM_HOTKEY is held, in case the hook misses the release.
-    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _releaseTimer;
+    // Windows calls every low-level keyboard hook once per key event on the UI thread. A registration without a binding
+    // has nothing to detect, so it is hooked only while it has one, unless it must always be (the main dictation shortcut
+    // also keeps AltGrControlDown current for the shortcut recorder and passes it the keys pressed there).
+    private readonly bool _hookWithoutBinding;
     // Owned clicks in input order. Windows passes input to the hooks one event at a time, so every click queued here
     // happened before the keyboard event the UI thread is about to handle. The keyboard hook handles them first,
     // and the gesture always sees the order Windows saw.
@@ -49,18 +37,14 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
     // Lets the shortcut recorder tell AltGr from a real Ctrl, which XAML key events cannot.
     internal static bool AltGrControlDown { get; private set; }
     internal DictationHotkeyRegistration(Microsoft.UI.Xaml.Window window, Action<HybridHotkeyAction> invoke, Func<bool> isRecording,
-        Func<RecordingMode>? recordingMode = null, Func<bool>? paused = null, int idBase = 0x6500, bool servesEditor = true, Action<string>? reportError = null)
+        Func<RecordingMode>? recordingMode = null, Func<bool>? paused = null, int idBase = 0x6500, bool hookWithoutBinding = true)
     {
         recordingMode ??= () => RecordingMode.Hybrid;
-        _isRecording = isRecording; _mode = recordingMode;
         _paused = paused;
-        _servesEditor = servesEditor;
-        _reportError = reportError;
+        _hookWithoutBinding = hookWithoutBinding;
         _queue = window.DispatcherQueue;
-        _releaseTimer = _queue.CreateTimer();
-        _releaseTimer.Interval = TimeSpan.FromMilliseconds(50);
-        _releaseTimer.OnTick(() => ObserveRelease());
-        _regular = new(window, Registered, idBase);
+        // Reserve ordinary chords, but use the hook for both press and release.
+        _regular = new(window, () => { }, idBase);
         void Dispatch(HybridHotkeyAction? action)
         {
             // The hook runs on the installing UI thread. The receiver only captures
@@ -68,7 +52,8 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
             // This preserves event-time readiness before a long UI queue can drain.
             if (action is not null && !_disposed && !ShortcutRecorder.AnyEditing) invoke(action.Value);
         }
-        _dispatch = Dispatch;
+        bool Held(int held) => ShortcutKeys.IsMouseButton(held) ? _mouseDown.Contains(held)
+            : (NativeMethods.GetAsyncKeyState(held == HybridHotkeyState.AltGrControl ? 0xA2 : held) & 0x8000) != 0;
         void Feed(int key, bool down, uint time)
         {
             var mode = recordingMode();
@@ -121,143 +106,21 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
                     if (ShortcutRecorder.AnyEditing)
                     {
                         _state = new();
-                        if (down && _servesEditor) ShortcutRecorder.CaptureHookKey((int)key.Key);
+                        if (down && _hookWithoutBinding) ShortcutRecorder.CaptureHookKey((int)key.Key);
                     }
                     else if (down || up) Feed(altGr ? HybridHotkeyState.AltGrControl : (int)key.Key, down, key.Time);
                 }
             }
             return NativeMethods.CallNextHookEx(IntPtr.Zero, code, message, data);
         };
-        if (servesEditor) ShortcutRecorder.EditingChanged += ObserveEditing;
+        if (!hookWithoutBinding) return;
+        _hook = NativeMethods.SetWindowsHookEx(NativeMethods.WH_KEYBOARD_LL, _callback, NativeMethods.GetModuleHandle(null), 0);
+        if (_hook == IntPtr.Zero) { _regular.Dispose(); throw new Win32Exception(Marshal.GetLastWin32Error()); }
     }
 
-    private bool Held(int key) => ShortcutKeys.IsMouseButton(key) ? _mouseDown.Contains(key)
-        : (NativeMethods.GetAsyncKeyState(key == HybridHotkeyState.AltGrControl ? 0xA2 : key) & 0x8000) != 0;
-
-    // Counts installed shortcut hooks, so the Esc/Enter hook knows when one was installed in front of it (UI thread).
-    internal static int HookInstallations { get; private set; }
-    private bool NeedsHook => _alwaysHooked || _dictationRunning || _servesEditor && ShortcutRecorder.AnyEditing;
-
-    /// <summary>Installs the hook for the dictation that starts, or removes it once nothing needs it anymore.</summary>
-    /// <returns>Null, or why the hook could not be installed.</returns>
-    internal string? ObserveDictation(bool running)
-    {
-        if (_disposed) return null;
-        // Without a shortcut there is no press to follow.
-        _dictationRunning = running && _bindings.Count > 0;
-        return UpdateHook();
-    }
-
-    private void ObserveEditing()
-    {
-        // The editor also works without the hook; it then misses only keys that no window receives.
-        if (!_disposed && UpdateHook() is not null) AppDiagnostics.Write("shortcut.editor-hook.failed");
-    }
-
-    private string? UpdateHook()
-    {
-        if (NeedsHook) return StartKeyboard();
-        StopKeyboard();
-        return null;
-    }
-
-    // A press of a shortcut with an ordinary key. Windows posts it after the keyboard hooks have seen the key.
-    private void Registered(string chord, bool stale)
-    {
-        if (_disposed || _interrupted || ShortcutRecorder.AnyEditing) return;
-        var now = InputEventTiming.Now;
-        var pressedAt = now - InputEventTiming.Age(unchecked((uint)NativeMethods.GetMessageTime()), now);
-        // Like in the hook: pausing the media must not stop the dictation, and resuming it must not start another one.
-        if (ShortcutKeys.TryParse(chord.Split('+')[^1], out var main) && OwnKeyboardInput.Triggered(main, pressedAt)) return;
-        if (_repeated is { } repeated && repeated.Chord == chord)
-        {
-            if (repeated.Repeats) { repeated.Repeat(pressedAt); return; }
-            StopFollowing();
-        }
-        var recording = _isRecording();
-        var paused = _paused?.Invoke() == true;
-        if (!recording && (stale || paused)) return;
-        // The hook comes first and the key state second: a release in between is then seen by one of them. Without the
-        // hook a held shortcut could not end its recording, so none is started.
-        if (StartKeyboard() is { } error && !recording)
-        {
-            AppDiagnostics.Write("shortcut.hook.failed");
-            _reportError?.Invoke(error);
-            return;
-        }
-        var (keys, held) = Read(chord);
-        var mode = _mode();
-        var actions = _state.Registered(chord, held, keys, pressedAt, recording, mode, paused, stale);
-        if (keys == RegisteredKeys.Unreadable && !recording && actions.Count > 0 && mode != RecordingMode.Toggle) FollowRepeats(chord, pressedAt);
-        else if (_state.AwaitsRelease) _releaseTimer.Start();
-        foreach (var action in actions) _dispatch(action);
-        // The owner has decided by now whether a dictation runs. A refused start needs no hook.
-        if (!_isRecording()) UpdateHook();
-    }
-
-    // The keys of a registered shortcut that are down right now. While an app with higher rights is in front, Windows
-    // answers "access denied" instead of the state, which must not look like a release.
-    private static (RegisteredKeys Keys, IReadOnlyList<int> Held) Read(string chord)
-    {
-        if (KeysUnreadable()) return (RegisteredKeys.Unreadable, []);
-        var held = new List<int>();
-        var missing = false;
-        foreach (var part in chord.Split('+'))
-        {
-            int[] keys = part switch
-            {
-                "CTRL" => [0xA2, 0xA3], "ALT" => [0xA4, 0xA5], "SHIFT" => [0xA0, 0xA1], "WIN" => [0x5B, 0x5C],
-                _ => ShortcutKeys.TryParse(part, out var key) ? [key] : []
-            };
-            var before = held.Count;
-            held.AddRange(keys.Where(key => (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0));
-            missing |= held.Count == before;
-        }
-        return (missing ? RegisteredKeys.Released : RegisteredKeys.Held, held);
-    }
-    private const int AccessDenied = 5;
-
-    private void FollowRepeats(string chord, long pressedAt)
-    {
-        var gap = KeyboardRepeatTiming.LongestGapMilliseconds;
-        if (gap != long.MaxValue && !_regular.ReportRepeats(chord, true)) gap = long.MaxValue;
-        _repeated = new(chord, pressedAt, gap);
-        _releaseTimer.Start();
-    }
-
-    private void ObserveRelease()
-    {
-        var now = InputEventTiming.Now;
-        HybridHotkeyAction? action;
-        if (_repeated is { } repeated)
-        {
-            if (!repeated.Released(Read(repeated.Chord).Keys, now)) return;
-            StopFollowing();
-            action = _isRecording() ? repeated.Release(_mode()) : null;
-        }
-        else
-        {
-            // An app with higher rights that came to the front hides the keys; they are not released by that.
-            if (KeysUnreadable()) return;
-            action = _state.Observe(Held, now);
-            if (!_state.AwaitsRelease) _releaseTimer.Stop();
-        }
-        _dispatch(action);
-    }
-
-    private static bool KeysUnreadable()
-    {
-        Marshal.SetLastPInvokeError(0);
-        return NativeMethods.GetAsyncKeyStateOrError(0x11) == 0 && Marshal.GetLastPInvokeError() == AccessDenied;
-    }
-
-    private void StopFollowing()
-    {
-        _releaseTimer.Stop();
-        if (_repeated is not { } repeated) return;
-        _repeated = null;
-        if (repeated.Repeats) _regular.ReportRepeats(repeated.Chord, false);
-    }
+    // Whether the last TryChange installed the keyboard hook, so the owner can restore the hook order.
+    internal bool HookInstalledByLastChange { get; private set; }
+    private bool NeedsHook(int bindings) => _hookWithoutBinding || bindings > 0;
     private static readonly Func<long> LostReleaseFromRepeatTiming = () => HybridHotkeyState.LostReleaseAfter(KeyboardRepeatTiming.LongestGapMilliseconds);
     // Every shortcut hook sees the same event, so each lost key-up is logged once per event and key.
     // All hooks run on the UI thread.
@@ -283,7 +146,7 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
         if (owned)
         {
             _mouseEvents.Enqueue((key, down, time, chord, editing));
-            _queue.Enqueue(() => _drainMouse());
+            _queue.TryEnqueue(() => _drainMouse());
         }
         return owned;
     }
@@ -300,7 +163,6 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
     internal void Interrupt()
     {
         _interrupted = true;
-        StopFollowing();
         AltGrControlDown = false;
         _state.ResetAfterInterruption([]);
         _mouseDown.Clear(); _mouseEvents.Clear(); ((IMouseShortcutHandler)this).Reset();
@@ -309,61 +171,58 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
     internal string? Recover()
     {
         if (_disposed) return null;
-        // Without a hook there is nothing to restore: the RegisterHotKey reservations survive sleep and a locked session.
-        if (NeedsHook)
+        if (NeedsHook(_bindings.Count))
         {
             var replacement = NativeMethods.SetWindowsHookEx(NativeMethods.WH_KEYBOARD_LL, _callback, NativeMethods.GetModuleHandle(null), 0);
             if (replacement == IntPtr.Zero)
                 return Loc.T("Could not restore dictation keyboard hook (Windows error {0}). Retry after unlocking, or restart TypeWhisper.", Marshal.GetLastWin32Error());
             var previous = _hook;
-            _hook = replacement; HookInstallations++;
+            _hook = replacement;
             if (previous != IntPtr.Zero) NativeMethods.UnhookWindowsHookEx(previous);
         }
-        else StopKeyboard();
-        _state.ResetAfterInterruption(HeldKeys());
+        // Generic modifier VKs alias the physical left/right keys. Seeding both
+        // would leave a phantom generic key down after the physical key-up.
+        _state.ResetAfterInterruption(Enumerable.Range(8, 247)
+            .Where(key => key is not (0x10 or 0x11 or 0x12) && (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0));
         _mouseDown.Clear(); _mouseEvents.Clear(); ((IMouseShortcutHandler)this).Reset();
         _interrupted = false;
         return null;
     }
 
-    // Generic modifier VKs alias the physical left/right keys. Seeding both
-    // would leave a phantom generic key down after the physical key-up.
-    private static IEnumerable<int> HeldKeys() => Enumerable.Range(8, 247)
-        .Where(key => key is not (0x10 or 0x11 or 0x12) && (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0);
-
-    /// <summary>The shortcut another app has, when that made the last change fail.</summary>
-    public string? Taken { get; private set; }
-
     public string? TryChange(string value)
     {
-        Taken = null;
         var chords = ShortcutRules.Split(value).Select(ShortcutRules.Normalize).Distinct().ToArray();
         foreach (var chord in chords)
             if (ShortcutRules.Validate(chord, true) is string error) return error;
+        static bool ModifierOnly(string chord) => chord.Split('+').All(p => p is "CTRL" or "ALT" or "SHIFT" or "WIN");
         var mouseButtons = chords.Where(ShortcutKeys.IsMouseChord)
             .Select(chord => ShortcutKeys.TryParse(chord.Split('+')[^1], out var button) ? button : 0).ToHashSet();
+        HookInstalledByLastChange = false;
         // Install the keyboard and mouse hooks first, so a failure leaves the previous shortcuts untouched.
-        var alwaysHooked = chords.Any(ShortcutRules.NeedsKeyboardHook);
-        if (alwaysHooked && StartKeyboard() is { } keyboardError) return keyboardError;
+        var keyboardHookAdded = false;
+        if (NeedsHook(chords.Length) && _hook == IntPtr.Zero)
+        {
+            _hook = NativeMethods.SetWindowsHookEx(NativeMethods.WH_KEYBOARD_LL, _callback, NativeMethods.GetModuleHandle(null), 0);
+            if (_hook == IntPtr.Zero)
+                return Loc.T("Could not install the keyboard hook for this shortcut (Windows error {0}). Restart TypeWhisper and try again.", Marshal.GetLastWin32Error());
+            keyboardHookAdded = true;
+        }
         var hookAdded = false;
         if (mouseButtons.Count > 0 && !_mouseHooked)
         {
-            if (MouseShortcutHook.Add(this) is { } hookError) { UpdateHook(); return hookError; }
+            if (MouseShortcutHook.Add(this) is { } hookError) { if (keyboardHookAdded) StopKeyboard(); return hookError; }
             _mouseHooked = hookAdded = true;
         }
-        var registrationError = _regular.TryChange(string.Join(",", chords.Where(c => !ShortcutRules.NeedsKeyboardHook(c))));
+        var registrationError = _regular.TryChange(string.Join(",", chords.Where(c => !ModifierOnly(c) && !ShortcutKeys.IsMouseChord(c))));
         if (registrationError is not null)
         {
-            Taken = _regular.Taken;
             if (hookAdded) StopMouse();
-            UpdateHook();
+            if (keyboardHookAdded) StopKeyboard();
             return registrationError;
         }
         if (mouseButtons.Count == 0) StopMouse();
-        StopFollowing();
-        _alwaysHooked = alwaysHooked;
-        _dictationRunning &= chords.Length > 0;
-        UpdateHook();
+        if (!NeedsHook(chords.Length)) StopKeyboard();
+        HookInstalledByLastChange = keyboardHookAdded;
         _bindings = chords.ToHashSet();
         _mouseButtons = mouseButtons;
         _state = new();
@@ -377,31 +236,16 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
         MouseShortcutHook.Remove(this);
         _mouseHooked = false;
     }
-    private string? StartKeyboard()
-    {
-        if (_hook != IntPtr.Zero) return null;
-        _hook = NativeMethods.SetWindowsHookEx(NativeMethods.WH_KEYBOARD_LL, _callback, NativeMethods.GetModuleHandle(null), 0);
-        if (_hook == IntPtr.Zero)
-            return Loc.T("Could not install the keyboard hook for this shortcut (Windows error {0}). Restart TypeWhisper and try again.", Marshal.GetLastWin32Error());
-        HookInstallations++;
-        // Keys pressed before the hook existed must be released before they can start a gesture, like after an interruption.
-        _state.ResetAfterInterruption(HeldKeys());
-        return null;
-    }
     private void StopKeyboard()
     {
         if (_hook == IntPtr.Zero) return;
         NativeMethods.UnhookWindowsHookEx(_hook);
         _hook = IntPtr.Zero;
-        if (_servesEditor) AltGrControlDown = false;
-        _state.ResetAfterInterruption([]);
     }
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        if (_servesEditor) ShortcutRecorder.EditingChanged -= ObserveEditing;
-        StopFollowing();
         StopKeyboard();
         StopMouse();
         _regular.Dispose();
