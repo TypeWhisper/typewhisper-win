@@ -111,6 +111,12 @@ public sealed partial class RecorderView
         return item.State == RecordingState.Transcribing && _texts is { Progress: not > 0 } && _queue.Jobs.Any(job => job.Status == FileTranscriptionStatus.Processing)
             ? item with { State = RecordingState.Waiting } : item;
     }
+    private RecordingItem FileOf(FileTranscriptionJob job)
+    {
+        var item = RecordingList.Of(job);
+        return _entries.FirstOrDefault(entry => Same(entry.FilePath, job.Path)) is not { } entry ? item
+            : item with { Title = RecordingList.Of(entry, null, CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture).Title };
+    }
     private RecordingItem? Find(string path) => _items.FirstOrDefault(item => Same(item.Path, path));
     private static bool Same(string? one, string? other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
@@ -126,8 +132,9 @@ public sealed partial class RecorderView
     {
         if (!_built || _libraryClosing || !_entriesRead) return;
         var searchable = Search is not null;
-        // A recording of the app that was added as a file by an earlier version is one entry.
-        _items = [.. _entries.Select(ItemOf), .. _queue.Jobs.Where(job => !_entries.Any(entry => Same(entry.FilePath, job.Path))).Select(RecordingList.Of)];
+        // A recording that was added as a file by an earlier version is one entry. It shows the text of that file until it has its own.
+        var files = _queue.Jobs.Where(job => _texts?.Of(job.Path) is null || !_entries.Any(entry => Same(entry.FilePath, job.Path))).Select(FileOf).ToList();
+        _items = [.. _entries.Where(entry => !files.Any(file => Same(file.Path, entry.FilePath))).Select(ItemOf), .. files];
         if (_showPath is { } show && Find(show) is not null) { (_openedPath, _showPath, _wholeText) = (show, null, false); _query = ""; }
         else show = null;
         if (_openedPath is not null && Find(_openedPath) is null) { StopAudioPlayback(); _openedPath = null; }
