@@ -236,7 +236,6 @@ public sealed partial class SettingsWindow
     internal void ShowStatus(NavigationStatus status)
     {
         _status = status;
-        _dictate.Show(status.Readiness);
         _level.Show(status.Readiness);
         if (_currentCategory == SettingsPlaces.Start) _start?.Show(status);
         else if (_currentCategory == SettingsPlaces.More) _more?.Show(status);
