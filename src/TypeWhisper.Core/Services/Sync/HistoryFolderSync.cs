@@ -35,6 +35,11 @@ public sealed record HistorySyncState
     public bool AudioEnabled { get; set; }
     /// <summary>When audio sync was turned on; only entries created afterwards exchange audio, as on macOS.</summary>
     public DateTime? AudioSince { get; set; }
+    /// <summary>
+    /// Entries, by History UUID, whose audio was in an earlier folder. A new folder gets it too, even if audio sync was
+    /// turned off and on again in between.
+    /// </summary>
+    public HashSet<string> SharedAudio { get; set; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>Access to local History audio for one sync pass.</summary>
@@ -183,7 +188,8 @@ public static partial class HistoryFolderSync
     {
         if (audio is null) return;
         // Received audio is known to its folder already, so this sends it to a new folder only.
-        foreach (var record in records.Where(record => record.AudioFileName is not null && !AwaitsText(record) && Utc(record.Timestamp) >= Utc(audio.Since)))
+        foreach (var record in records.Where(record => record.AudioFileName is not null && !AwaitsText(record)
+            && (Utc(record.Timestamp) >= Utc(audio.Since) || state.SharedAudio.Contains(SyncId(record).ToString()))))
         {
             var id = SyncId(record);
             if (state.ExportedVersions.ContainsKey(ItemId(id) + "#audio") || !includes(id)) continue;
