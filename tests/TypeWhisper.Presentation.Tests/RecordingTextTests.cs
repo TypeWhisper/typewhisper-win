@@ -125,6 +125,7 @@ public sealed class RecordingTextTests : IAsyncLifetime
     [InlineData(" Good| mor|ning|,| Anna", "Good|morning,|Anna")]
     [InlineData("Good|morning,|Anna", "Good|morning,|Anna")]
     [InlineData("Go|od| |\u2581Anna", "Good|Anna")]
+    [InlineData("\u2581hel|lo", "hello")]
     [InlineData("", "")]
     public void PiecesOfWordsArePutTogether(string pieces, string words)
     {

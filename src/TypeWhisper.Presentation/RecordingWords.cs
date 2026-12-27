@@ -11,7 +11,7 @@ public static class RecordingWords
     public static IReadOnlyList<TranscriptionSegment> Of(IReadOnlyList<TranscriptionSegment> pieces)
     {
         ArgumentNullException.ThrowIfNull(pieces);
-        var split = pieces.Skip(1).Any(piece => Begins(piece.Text));
+        var split = pieces.Any(piece => Begins(piece.Text));
         var words = new List<TranscriptionSegment>();
         foreach (var piece in pieces)
         {

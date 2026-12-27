@@ -49,7 +49,12 @@ public sealed partial class RecorderView
             QueueList();
             return;
         }
-        if (recordId != OpenedRecord) return;
+        if (recordId != OpenedRecord)
+        {
+            // It is read again when somebody opens it.
+            if (_spoken?.RecordId == recordId) { _speakerReading++; _spoken = null; }
+            return;
+        }
         // Progress comes often and only moves the bar.
         if (SpeakersOf(recordId) is { IsRunning: true } state && _speakerBar is { IsLoaded: true }) { ShowSpeakerProgress(state); return; }
         _ = ReadSpeakersAsync(recordId);
@@ -171,6 +176,10 @@ public sealed partial class RecorderView
         foreach (var part in text.Parts)
         {
             if (!_wholeText && shown > LongText) { cut = true; break; }
+            // One person can speak for an hour.
+            var room = LongText + 2_000 - shown;
+            cut = !_wholeText && part.Text.Length > room;
+            var said = !cut ? part.Text : part.Text[..(part.Text.LastIndexOf(' ', room) is > 0 and var end ? end : room)] + " …";
             shown += part.Text.Length;
             var row = grid.RowDefinitions.Count;
             grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -180,9 +189,10 @@ public sealed partial class RecorderView
                 Grid.SetRow(who, row);
                 grid.Children.Add(who);
             }
-            var words = Look.Text(part.Text, 15); words.IsTextSelectionEnabled = true; words.LineHeight = 24; words.ContextFlyout = null;
+            var words = Look.Text(said, 15); words.IsTextSelectionEnabled = true; words.LineHeight = 24; words.ContextFlyout = null;
             Grid.SetRow(words, row); Grid.SetColumn(words, 1);
             grid.Children.Add(words);
+            if (cut) break;
         }
         return grid;
     }
@@ -256,9 +266,11 @@ public sealed partial class RecorderView
                 title, sample, field, Look.Caption(Loc.T("Only for this recording.")), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, cancel } }
             }
         };
-        play.Click += (_, _) => { if (_sampleMoved is not null && Same(_playingPath, item.Path)) StopAudioPlayback(); else _ = PlayAsync(item.Path, start, start + length, Moved); };
+        var asked = false;
+        play.Click += (_, _) => { asked = true; if (_sampleMoved is not null && Same(_playingPath, item.Path)) StopAudioPlayback(); else _ = PlayAsync(item.Path, start, start + length, Moved); };
         flyout.Opened += (_, _) => { name.Focus(FocusState.Programmatic); name.SelectAll(); _ = DrawAsync(); };
-        flyout.Closed += (_, _) => { if (_sampleMoved is not null) StopAudioPlayback(); };
+        // Also a voice that is only about to play.
+        flyout.Closed += (_, _) => { if (asked) StopAudioPlayback(); };
         flyout.ShowAt(at);
 
         void Moved(double share, bool playing) { wave.Move(share, length); ShowPlay(playing); }
