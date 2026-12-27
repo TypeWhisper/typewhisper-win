@@ -224,7 +224,7 @@ internal sealed class OngoingWorkBar : UserControl
         {
             _bar = bar;
             IsTabStop = false;
-            _text.TextWrapping = TextWrapping.NoWrap; _text.TextTrimming = TextTrimming.CharacterEllipsis; _text.FontWeight = Microsoft.UI.Text.FontWeights.Medium;
+            _text.TextTrimming = TextTrimming.CharacterEllipsis; _text.FontWeight = Microsoft.UI.Text.FontWeights.Medium;
             AutomationProperties.SetLiveSetting(_text, AutomationLiveSetting.Polite);
             _percent.Margin = new Thickness(10, 0, 0, 0); _ring.Margin = new Thickness(10, 0, 0, 0);
             _track = new Border { Height = 4, CornerRadius = new CornerRadius(2), Background = Look.Brush("ControlBorderBrush"), Child = _fill, Margin = new Thickness(0, 6, 0, 0) };
@@ -259,6 +259,9 @@ internal sealed class OngoingWorkBar : UserControl
             _icon.Kind = item.State switch { OngoingWorkState.Ready => "complete", OngoingWorkState.Failed => "warning", _ => item.Kind switch { OngoingWorkKind.Download => "download", OngoingWorkKind.Preparation => "packs", OngoingWorkKind.Speakers => "people", _ => "text-file" } };
             _icon.Foreground = Look.Brush(item.State switch { OngoingWorkState.Ready => "SuccessBrush", OngoingWorkState.Failed => "DangerBrush", _ => "AccentBrush" });
             _text.Text = item.Text;
+            // Why something failed is read in full, even with a long name and next to two buttons.
+            var failed = item.State == OngoingWorkState.Failed;
+            _text.TextWrapping = failed ? TextWrapping.Wrap : TextWrapping.NoWrap; _text.MaxLines = failed ? 2 : 1;
             _percent.Text = item.Progress is { } progress ? progress.ToString("P0", System.Globalization.CultureInfo.CurrentCulture) : "";
             _percent.Visibility = _track.Visibility = item.Progress is null ? Visibility.Collapsed : Visibility.Visible;
             _ring.IsActive = running && item.Progress is null;
