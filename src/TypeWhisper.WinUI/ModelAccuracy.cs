@@ -19,7 +19,7 @@ internal static class ModelAccuracy
     // code-switching and with LibriSpeech and Common Voice. The value is the mean word error rate after normalization.
     private static readonly Dictionary<string, int> Recordings = new() { ["de"] = 265, ["en"] = 340 };
 
-    private const string Parakeet = "com.typewhisper.sherpa-onnx", CohereLocal = "com.typewhisper.cohere-transcribe", Cohere = "com.typewhisper.cohere", ElevenLabs = "com.typewhisper.elevenlabs";
+    private const string Parakeet = "com.typewhisper.sherpa-onnx", Cohere = "com.typewhisper.cohere", ElevenLabs = "com.typewhisper.elevenlabs";
 
     private static readonly Dictionary<(string PluginId, string ModelId), (ModelErrors? German, ModelErrors? English)> Measured = new()
     {
@@ -27,13 +27,6 @@ internal static class ModelAccuracy
         [(Parakeet, "parakeet-ultra-0.6b")] = (new(9), new(6)),
         [(Parakeet, "fluid-speech-pro")] = (new(8), new(6)),
         [(Parakeet, "parakeet-tdt-0.6b")] = (new(11), new(8)),
-        [(Parakeet, "canary-180m-flash")] = (new(15), new(10)),
-        // The same files in the same engine.
-        [(CohereLocal, "cohere-transcribe-2-q5_k")] = (new(7), new(4)),
-        [(CohereLocal, "cohere-transcribe-2-q8_0")] = (new(7), new(4)),
-        [(CohereLocal, "cohere-transcribe-2-nano-q8_0")] = (new(8), new(5)),
-        [(CohereLocal, "cohere-transcribe-03-2026-q5_0")] = (new(8), new(6)),
-        [(CohereLocal, "cohere-transcribe-03-2026-q8_0")] = (new(8), new(6)),
         // Services, the same on every computer. ElevenLabs hears a dictation live, and as a whole recording when the dictionary has words.
         [(ElevenLabs, "scribe_v3")] = (new(7, 9), new(5)),
         [(ElevenLabs, "scribe_v2")] = (new(7, 9), new(5, 7)),

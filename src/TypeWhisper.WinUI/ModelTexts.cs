@@ -235,7 +235,7 @@ internal static partial class ModelTexts
         string?[] parts =
         [
             facts.Model, Languages(facts), entry.State == ModelState.NeedsKey ? Loc.T("needs your API key") : null,
-            !entry.Downloaded && facts.Size?.Contains(" + ", StringComparison.Ordinal) == true ? Loc.T("its program is downloaded as well") : null, noBetter ? Loc.T("no more accurate") : null
+            noBetter ? Loc.T("same accuracy") : null, !entry.Downloaded && facts.Size?.Contains(" + ", StringComparison.Ordinal) == true ? Loc.T("also downloads its program") : null
         ];
         return WorkflowSentence.Capitalized(string.Join(", ", parts.Where(part => !string.IsNullOrWhiteSpace(part))));
     }

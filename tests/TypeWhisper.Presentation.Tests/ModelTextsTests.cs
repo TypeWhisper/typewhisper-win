@@ -232,7 +232,7 @@ public sealed class ModelTextsTests : IDisposable
     {
         var entry = Entry("Cohere", ContentLocality.Local);
         Assert.Equal("25 languages", ModelTexts.Line(entry, false));
-        Assert.Equal("25 languages, its program is downloaded as well, no more accurate", ModelTexts.Line(entry with { Downloaded = false }, true));
+        Assert.Equal("25 languages, same accuracy, also downloads its program", ModelTexts.Line(entry with { Downloaded = false }, true));
         Assert.Equal("Needs your API key", ModelTexts.Line(new("g", "groq", "groq", null, "Groq", "Groq", new(true, ContentLocality.Cloud), ModelState.NeedsKey), false));
         Assert.Equal("1.5 GB", ModelTexts.Size("~1.5 GB + local runtime"));
         Assert.Equal("1,5 GB", ModelTexts.Size("~1.5 GB", "de"));
@@ -274,7 +274,9 @@ public sealed class ModelTextsTests : IDisposable
         Assert.Null(ModelAccuracy.Of("com.typewhisper.elevenlabs", null, "de"));
         // ElevenLabs hears a dictation live or as a whole.
         Assert.Equal("7 to 9 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.elevenlabs", "scribe_v3", "de")));
-        Assert.Equal("15 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.sherpa-onnx", "canary-180m-flash", "de")));
+        Assert.Equal("11 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.sherpa-onnx", "parakeet-tdt-0.6b", "de")));
+        // Only measured on another system so far.
+        Assert.Null(ModelAccuracy.Of("com.typewhisper.sherpa-onnx", "canary-180m-flash", "de"));
         Assert.Equal(0.75, ModelAccuracy.Part(new(15)));
         Assert.Equal(1, ModelAccuracy.Part(new(30)));
         Assert.Equal(0, ModelAccuracy.Part(null));
