@@ -129,7 +129,10 @@ public sealed partial class RecorderView
         _rescue = Strip("restore", _rescueText, problem: false, Look.Button(Loc.T("Rescue"), "SecondaryButtonStyle", () => PageRequested?.Invoke("Files & recovery")));
         _rescue.Visibility = Visibility.Collapsed;
         if (_session is { } session) session.Recovery.Changed += () => DispatcherQueue.Enqueue(() => { if (_presented) ShowRescue(); });
-        return new StackPanel { Spacing = 10, Tag = SettingsPlaces.RecorderSources, Children = { _card, _rescue } };
+        _folderText = Look.Text("", 13); _folderText.VerticalAlignment = VerticalAlignment.Center;
+        _folderStrip = Strip("info", _folderText, problem: true, Look.Button(Loc.T("Change…"), "SecondaryButtonStyle", ChooseFolder));
+        _folderStrip.Visibility = Visibility.Collapsed;
+        return new StackPanel { Spacing = 10, Tag = SettingsPlaces.RecorderSources, Children = { _card, _folderStrip, _rescue } };
     }
 
     private static Border Line() => new() { Height = 1, Background = Look.Brush("HairlineBrush") };

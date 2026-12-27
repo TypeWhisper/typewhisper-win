@@ -41,11 +41,23 @@ public sealed partial class RecorderView
         // The device of a running recording stays the one it began with.
         output.IsEnabled = !_running;
         menu.Children.Add(output);
-        menu.Children.Add(Entry("folder", Loc.T("Open the recordings folder"), Loc.T("WAV, 16 kHz, mono"), OpenFolder));
+        menu.Children.Add(Entry("drive", Loc.T("Save recordings in"), _folders?.Chosen ?? Loc.T("The folder of TypeWhisper"), ChooseFolder, leads: true));
+        var separate = _recorderPreferences?.Current.SeparateTracks == true;
+        menu.Children.Add(Entry("folder", Loc.T("Open the recordings folder"), separate ? Loc.T("WAV, 16 kHz, stereo") : Loc.T("WAV, 16 kHz, mono"), OpenFolder));
+        menu.Children.Add(Switch("headphones", Loc.T("Keep both sources apart"), Loc.T("Microphone left, computer sound right"), separate, true, on =>
+        {
+            if (_recorderPreferences is { } preferences && preferences.Save(preferences.Current with { SeparateTracks = on }) is { } error) Notify(error);
+            return _recorderPreferences?.Current.SeparateTracks == true;
+        }));
         menu.Children.Add(Break());
         menu.Children.Add(Entry("sync", Loc.T("Watch a folder…"), Loc.T("New files there are transcribed by themselves"), () => PageRequested?.Invoke(SettingsPlaces.WatchedFolder)));
         menu.Children.Add(Entry("export", Loc.T("Export all texts…"), Loc.T("Text, SRT or WebVTT"), ChooseExport));
-        menu.Children.Add(KeepFiles());
+        // The list is saved between two files, never in the middle of one.
+        menu.Children.Add(Switch("history", Loc.T("Keep the file list after a restart"), Loc.T("Saves the paths and texts of added files on this PC"), _queue.RecoveryEnabled, !_queue.Running && !_libraryClosing, on =>
+        {
+            if (!_queue.SetRecoveryEnabled(on)) Notify(_queue.RecoveryError ?? Loc.T("The setting could not be changed."));
+            return _queue.RecoveryEnabled;
+        }));
         if (_queue.RecoveryError is { } error)
         {
             var problem = Look.Caption(error, "DangerBrush"); problem.Margin = new Thickness(28, 0, 0, 4);
@@ -69,24 +81,24 @@ public sealed partial class RecorderView
         static Border Break() => new() { Height = 1, Margin = new Thickness(0, 4, 0, 4), Background = Look.Brush("HairlineBrush") };
     }
 
-    private Grid KeepFiles()
+    // A row of the menu with a switch. What is asked for is tried, and the switch shows what became of it.
+    private static Grid Switch(string icon, string title, string about, bool on, bool enabled, Func<bool, bool> change)
     {
         var row = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 5, -6, 5) };
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { Look.Text(Loc.T("Keep the file list after a restart")), Look.Caption(Loc.T("Saves the paths and texts of added files on this PC")) } };
-        var keep = AppToggleSwitch.Create(_queue.RecoveryEnabled);
-        // The list is saved between two files, never in the middle of one.
-        keep.IsEnabled = !_queue.Running && !_libraryClosing;
-        AutomationProperties.SetName(keep, Loc.T("Keep the file list after a restart"));
-        keep.Toggled += (_, _) =>
+        var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { Look.Text(title), Look.Caption(about) } };
+        var toggle = AppToggleSwitch.Create(on);
+        toggle.IsEnabled = enabled;
+        AutomationProperties.SetName(toggle, title);
+        toggle.Toggled += (_, _) =>
         {
-            if (keep.IsOn == _queue.RecoveryEnabled) return;
-            if (!_queue.SetRecoveryEnabled(keep.IsOn)) Notify(_queue.RecoveryError ?? Loc.T("The setting could not be changed."));
-            keep.IsOn = _queue.RecoveryEnabled;
+            if (toggle.IsOn == on) return;
+            on = change(toggle.IsOn);
+            toggle.IsOn = on;
         };
-        Grid.SetColumn(words, 1); Grid.SetColumn(keep, 2);
-        row.Children.Add(new TypeWhisperGlyph { Kind = "history", Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush("AccentBrush") });
-        row.Children.Add(words); row.Children.Add(keep);
+        Grid.SetColumn(words, 1); Grid.SetColumn(toggle, 2);
+        row.Children.Add(new TypeWhisperGlyph { Kind = icon, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush("AccentBrush") });
+        row.Children.Add(words); row.Children.Add(toggle);
         return row;
     }
 
@@ -108,8 +120,9 @@ public sealed partial class RecorderView
     {
         try
         {
-            var folder = WinUIProfile.DataPath("recordings");
-            System.IO.Directory.CreateDirectory(folder);
+            // The folder of the app is made when it is missing, one of the user is not.
+            var folder = _folderAway is null ? _folders!.Current : _folders!.Default;
+            if (folder == _folders.Default) System.IO.Directory.CreateDirectory(folder);
             _ = global::Windows.System.Launcher.LaunchFolderPathAsync(folder);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Notify(Loc.T("The folder could not be opened.")); }

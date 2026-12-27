@@ -163,6 +163,14 @@ internal sealed partial class WatchedFolderView : UserControl
     private void StartOrPause()
     {
         if (_watcher.Watching) { _watcher.Stop(); return; }
+        // New recordings would be transcribed here a second time.
+        if (_session?.RecorderPreferences.Current.Folder is { } recordings && System.IO.Path.IsPathFullyQualified(_input.Text.Trim()) && RecorderFolders.Same(_input.Text.Trim(), recordings))
+        {
+            _state.Text = Loc.T("New recordings are saved in this folder. Choose another one to watch.");
+            _state.Foreground = Look.Brush("DangerBrush");
+            Look.Announce(_state);
+            return;
+        }
         if (_watcher.Configure(new(_input.Text.Trim(), _output.Text.Trim(), _format.SelectedId, _withApp.IsOn))) _watcher.Start();
         Show();
         // The buttons that were pressed are still there, only the fields are locked.

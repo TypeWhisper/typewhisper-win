@@ -55,11 +55,11 @@ public sealed partial class RecorderView : UserControl
         if (_recorder is not null) return;
         _recorderPreferences = session.RecorderPreferences;
         _recorderPreferences.Changed += OnRecorderPreferencesChanged;
+        _folders = new(WinUIProfile.DataPath("recordings"), _recorderPreferences);
         _capture = session.CreateRecorderCapture();
         var unpublished = FindUnpublishedRecordings();
         _recorder = new(session.ReserveRecording, () => new RecorderSpool(SpoolDirectory),
-            (spool, microphone, system) => _capture.StartAsync(spool, microphone, system, _preferencesAtStart.OutputDeviceId), _capture.StopAsync,
-            spool => RecorderWavStore.SaveAsync(WinUIProfile.DataPath("recordings"), spool, _recordingTitle));
+            (spool, microphone, system) => _capture.StartAsync(spool, microphone, system, _preferencesAtStart.OutputDeviceId), _capture.StopAsync, SaveRecordingAsync);
         _recorder.Changed += Refresh;
         ConnectTexts(session);
         ConnectFiles();
@@ -85,9 +85,8 @@ public sealed partial class RecorderView : UserControl
             try
             {
                 // The app may have ended after publishing but before removing the track files; then only they go.
-                var library = WinUIProfile.DataPath("recordings");
-                if (recording.SampleCount > 0 && !RecorderWavStore.IsPublished(library, recording))
-                    await RecorderWavStore.SaveAsync(library, recording, "recovered");
+                if (recording.SampleCount > 0 && !await _folders!.IsPublishedAsync(recording))
+                    await RecorderWavStore.SaveAsync(_folders.Default, recording, "recovered", _recorderPreferences?.Current.SeparateTracks == true);
                 recording.Delete();
                 AppDiagnostics.Write("recorder.unsaved.recovered");
             }

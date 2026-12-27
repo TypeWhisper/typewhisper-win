@@ -54,6 +54,13 @@ public sealed class WatchedFolderProcessor
         { _loadFailed = true; Error = Loc.T("Saved folder processing data could not be read. Existing data was preserved."); }
     }
 
+    /// <summary>The watched folder of a saved configuration, or null.</summary>
+    public static string? ReadInput(string statePath)
+    {
+        try { return File.Exists(statePath) ? JsonSerializer.Deserialize<State>(File.ReadAllText(statePath), Json)?.Settings?.Input : null; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
+    }
+
     /// <summary>The explicitly saved folder configuration.</summary>
     public WatchedFolderSettings? Settings { get; private set; }
     /// <summary>Durable source revisions and export results.</summary>
