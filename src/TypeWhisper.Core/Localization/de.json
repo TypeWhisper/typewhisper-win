@@ -3629,5 +3629,6 @@
   "Transcribing, {0}%": "Wird transkribiert, {0} %",
   "Not transcribed: {0}": "Nicht transkribiert: {0}",
   "Clipboard is unavailable. Try again.": "Die Zwischenablage ist nicht verfügbar. Versuche es noch einmal.",
-  "Recordings stay without text": "Aufnahmen bleiben ohne Text"
+  "Recordings stay without text": "Aufnahmen bleiben ohne Text",
+  "Recording {0}, {1}": "Aufnahme {0}, {1}"
 }

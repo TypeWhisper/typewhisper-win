@@ -45,6 +45,9 @@ internal sealed partial class LinkRow : Button
     /// <summary>Points down on a row that unfolds more rows.</summary>
     internal string Arrow { set => _arrow.Kind = value; }
 
+    /// <summary>Whether the row leads to more. A row of a menu that does something at once has no arrow.</summary>
+    internal bool Leads { set => _arrow.Visibility = value ? Visibility.Visible : Visibility.Collapsed; }
+
     /// <summary>How many lines a long title may take.</summary>
     internal int TitleLines { set => _title.MaxLines = value; }
 

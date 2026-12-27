@@ -40,6 +40,8 @@ public sealed class FileTranscriptionJob(string path, Guid? id = null)
     public Guid Id { get; } = id ?? Guid.NewGuid();
     /// <summary>Original absolute media path.</summary>
     public string Path { get; } = path;
+    /// <summary>When the user added it.</summary>
+    public DateTimeOffset AddedAt { get; init; } = DateTimeOffset.Now;
     /// <summary>Display filename.</summary>
     public string Name => System.IO.Path.GetFileName(Path);
     /// <summary>Current operation phase.</summary>
@@ -80,7 +82,7 @@ public sealed class FileTranscriptionQueue
                 result = result with { Warning = JoinWarning(result.Warning, warning) };
             _jobs.Add(new(entry.SourcePath, entry.Id)
             {
-                Status = state, Stage = entry.RecoveryNotice ?? entry.Stage ?? (state switch { FileTranscriptionStatus.Ready => Loc.T("Ready · recovered"), FileTranscriptionStatus.Queued => Loc.T("Queued"), FileTranscriptionStatus.Failed => Loc.T("Failed"), _ => Loc.T("Canceled") }),
+                AddedAt = entry.AddedAt ?? entry.Source?.LastWriteTimeUtc ?? DateTimeOffset.Now, Status = state, Stage = entry.RecoveryNotice ?? entry.Stage ?? (state switch { FileTranscriptionStatus.Ready => Loc.T("Ready · recovered"), FileTranscriptionStatus.Queued => Loc.T("Queued"), FileTranscriptionStatus.Failed => Loc.T("Failed"), _ => Loc.T("Canceled") }),
                 Result = result, SourceFingerprint = entry.Source, Receipt = entry.Receipt
             });
         }
@@ -278,9 +280,13 @@ public sealed class FileTranscriptionQueue
         return CancelAndDrainAsync();
     }
     /// <summary>Requeues a failed or canceled request.</summary>
-    public bool Retry(FileTranscriptionJob job)
+    public bool Retry(FileTranscriptionJob job) => job.Status is FileTranscriptionStatus.Failed or FileTranscriptionStatus.Canceled && Requeue(job);
+    /// <summary>Requeues a transcribed file for a new text, for example with another model.</summary>
+    public bool Repeat(FileTranscriptionJob job) => job.Status == FileTranscriptionStatus.Ready && Requeue(job);
+
+    private bool Requeue(FileTranscriptionJob job)
     {
-        if (_shutdown || !_jobs.Contains(job) || job.Status is not (FileTranscriptionStatus.Failed or FileTranscriptionStatus.Canceled)) return false;
+        if (_shutdown || !_jobs.Contains(job)) return false;
         job.Status = FileTranscriptionStatus.Queued; job.Stage = Loc.T("Queued"); job.Result = null;
         job.Receipt = FileTranscriptionAcceptanceReceipt.None;
         if (RecoveryEnabled) TryCaptureFingerprint(job);
@@ -316,17 +322,13 @@ public sealed class FileTranscriptionQueue
                 FileTranscriptionStatus.Ready => FileTranscriptionRecoveryStatus.Ready,
                 FileTranscriptionStatus.Canceled => FileTranscriptionRecoveryStatus.Canceled,
                 _ => FileTranscriptionRecoveryStatus.Failed
-            }, job.Result is null ? null : FileTranscriptionRecoveryResult.FromOutput(job.Result), job.Receipt, job.Stage)).ToArray();
+            }, job.Result is null ? null : FileTranscriptionRecoveryResult.FromOutput(job.Result), job.Receipt, job.Stage, job.AddedAt)).ToArray();
     /// <summary>Checks whether actual provider segments have usable finite timing.</summary>
-    public static bool HasSubtitles(FileTranscriptionOutput result) => double.IsFinite(result.Duration) && result.Duration > 0 && result.Segments.Count > 0
-        && result.Segments.Zip(result.Segments.Skip(1), (a, b) => b.Start >= a.Start).All(ordered => ordered) && result.Segments.All(s =>
-        !string.IsNullOrWhiteSpace(s.Text) && double.IsFinite(s.Start) && double.IsFinite(s.End) && s.Start >= 0 && s.End > s.Start && s.End <= result.Duration + 1);
+    public static bool HasSubtitles(FileTranscriptionOutput result) => TranscriptFileExport.HasSubtitles(result.Segments, result.Duration);
     /// <summary>Exports accepted text or actual provider subtitle segments.</summary>
     public static string Export(FileTranscriptionJob job, string format)
     {
         if (job.Status != FileTranscriptionStatus.Ready || job.Result is not { } result) throw new InvalidOperationException(Loc.T("The result is not ready."));
-        if (format == "txt") return result.Text;
-        if (!HasSubtitles(result)) throw new InvalidOperationException(Loc.T("This provider did not return usable subtitle timing."));
-        return format switch { "srt" => SubtitleExporter.ToSrt(result.Segments), "vtt" => SubtitleExporter.ToWebVtt(result.Segments), _ => throw new ArgumentException("Unsupported format.", nameof(format)) };
+        return TranscriptFileExport.Content(result.Text, result.Segments, result.Duration, format);
     }
 }

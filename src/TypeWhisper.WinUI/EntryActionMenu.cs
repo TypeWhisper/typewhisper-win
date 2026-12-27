@@ -103,6 +103,9 @@ internal static class EntryActionMenu
         return menu;
     }
 
+    /// <summary>Gives a menu that is about to open the actions of this moment.</summary>
+    internal static void Refill(MenuFlyout menu, IEnumerable<Action> actions) { menu.Items.Clear(); Fill(menu, actions); }
+
     private static void Fill(MenuFlyout menu, IEnumerable<Action> actions)
     {
         foreach (var action in actions)
@@ -122,6 +125,9 @@ internal static class EntryActionMenu
                 var text when text.StartsWith("Delete", StringComparison.Ordinal) || text.StartsWith("Remove", StringComparison.Ordinal) => "\uE74D",
                 var text when text.StartsWith("Export", StringComparison.Ordinal) => "\uE74E",
                 var text when text.StartsWith("Run", StringComparison.Ordinal) || text.StartsWith("Play", StringComparison.Ordinal) => "\uE768",
+                "Cancel" => "\uE711",
+                "Show in folder" => "\uE8B7",
+                var text when text.StartsWith("Transcribe", StringComparison.Ordinal) => "\uE8E4",
                 _ => "\uE8A7"
             };
             var item = new MenuFlyoutItem

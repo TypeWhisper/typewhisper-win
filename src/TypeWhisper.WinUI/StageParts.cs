@@ -99,10 +99,12 @@ internal sealed class StageWave : UserControl
     private const float Thickness = 4, Step = 7, Tall = 44;
     private readonly float[] _levels = new float[Bars];
     private readonly CompositionRoundedRectangleGeometry[] _bars = new CompositionRoundedRectangleGeometry[Bars];
+    private readonly string _brush;
     private ShapeVisual? _visual;
 
-    internal StageWave()
+    internal StageWave(string brush = "OnStageBrush")
     {
+        _brush = brush;
         Width = Bars * Step - (Step - Thickness); Height = Tall; HorizontalAlignment = HorizontalAlignment.Left;
         IsHitTestVisible = false; IsTabStop = false;
         // Content of its own keeps the element in the tree with this size; the bars hang on its visual.
@@ -136,7 +138,7 @@ internal sealed class StageWave : UserControl
         var compositor = ElementCompositionPreview.GetElementVisual(this).Compositor;
         _visual = compositor.CreateShapeVisual();
         _visual.Size = new Vector2((float)Width, Tall);
-        var color = Look.Color("OnStageBrush");
+        var color = Look.Color(_brush);
         for (var i = 0; i < Bars; i++)
         {
             _bars[i] = compositor.CreateRoundedRectangleGeometry();

@@ -21,10 +21,9 @@ public sealed partial class SettingsWindow : Window
     internal Action<string, StackPanel, List<ChoicePicker>>? ConfigureLiveSettings { get; set; }
     // Pages that host an app view instead of catalog settings. The same view instance
     // moves into whichever settings window is open.
-    internal static readonly string[] WorkspaceCategories = ["Home", "File transcription", "Recorder", "Statistics", "Dictionary", "Snippets", "Workflows", "Models", SettingsPlaces.TextModels, "Sync & backup"];
+    internal static readonly string[] WorkspaceCategories = ["Home", "Recorder", SettingsPlaces.WatchedFolder, "Statistics", "Dictionary", "Snippets", "Workflows", "Models", SettingsPlaces.TextModels, "Sync & backup"];
     internal Func<string, FrameworkElement?>? WorkspacePage { get; set; }
     internal Func<string, bool>? WorkspaceBack { get; set; }
-    internal Action<string, KeyRoutedEventArgs>? WorkspaceKey { get; set; }
     // The workspace category now shown, or null when none is.
     internal event Action<string?>? WorkspaceChanged;
     internal static string DisplayName(string category) => SettingsPlaces.Name(category);
@@ -218,8 +217,6 @@ public sealed partial class SettingsWindow : Window
         }
         if (WorkspaceHost.Visibility == Visibility.Visible)
         {
-            WorkspaceKey?.Invoke(_currentCategory, e);
-            if (e.Handled) return;
             if (e.Key == global::Windows.System.VirtualKey.Escape && WorkspaceBack?.Invoke(_currentCategory) == true)
             {
                 e.Handled = true;
@@ -299,7 +296,6 @@ public sealed partial class SettingsWindow : Window
         ShowPlace();
         ShowSearch();
         _ongoing?.PageChanged();
-        if (WorkspaceHost.Child is RecorderView recorder) RenderRecorderDefaults(recorder.DefaultsPanel);
         var catalog = category is not ("Appearance" or SettingsPlaces.Start or SettingsPlaces.More) && !integration && !workspace;
         CatalogScroll.Visibility = catalog ? Visibility.Visible : Visibility.Collapsed;
         if (integration) IntegrationRequested?.Invoke(category);
@@ -327,19 +323,11 @@ public sealed partial class SettingsWindow : Window
     private void UpdateFooter() => SettingsFooter.Visibility =
         SetupHost.Child is null && SessionHint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    private void RenderRecorderDefaults(StackPanel panel)
-    {
-        _catalogPickers.Clear();
-        SettingsCatalog.Render("Recorder", panel, _values, _catalogPickers, () => ShowCategory("Recorder"));
-        ConfigureLiveSettings?.Invoke("Recorder", panel, _catalogPickers);
-        panel.Children.Insert(0, SettingsHelp.Label(Loc.T("Defaults"), Loc.T("Source choices are saved for your next recording. Changes never switch sources during an active recording."), 16));
-    }
-
     internal void ShowRecoveryFromTray(bool allowNavigation)
     {
         if (_currentCategory == "Files & recovery") return;
         if (allowNavigation) ShowCategory("Files & recovery");
-        else SessionHint.Text = Loc.T("Your saved audio is under Recordings, Recovery. This page stays open so that nothing you changed is lost.");
+        else SessionHint.Text = Loc.T("Your saved sound is under Recordings, “…”, Rescue interrupted dictations. This page stays open so that nothing you changed is lost.");
     }
     internal void ShowAccount() => ShowCategory("Account & about");
     // The setup wizard covers the settings; it stays in front until the user finishes or leaves it.

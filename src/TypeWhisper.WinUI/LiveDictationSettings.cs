@@ -7,7 +7,6 @@ internal sealed class LiveDictationSettings(LocalDictationSession session, WinUI
 {
     internal void Configure(string category, StackPanel content, List<ChoicePicker> pickers)
     {
-        LiveRecorderSettings.Configure(category, content, pickers, session.RecorderPreferences, session.GetRecorderOutputDevices, session);
         LiveOutputSettings.Configure(category, content, pickers, session);
         LiveHistoryRetentionSettings.Configure(category, content, pickers, session.HistoryRetention);
         LiveRecordingModeSettings.Configure(category, content, pickers, session);

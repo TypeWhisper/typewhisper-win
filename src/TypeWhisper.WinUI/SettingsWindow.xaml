@@ -31,7 +31,7 @@
         <!-- What page this is, and the search. It stays while the page below it scrolls. -->
         <!-- The rows below the first have their own distance: a grid keeps its row spacing for empty rows, too. -->
         <Grid x:Name="PageHead" Grid.Row="1" TabIndex="0" Margin="32,10,32,12" ColumnSpacing="16">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <TextBlock x:Name="PageTitle" Grid.ColumnSpan="2" FontFamily="{StaticResource DisplayFont}" FontSize="{StaticResource TitleSize}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" AutomationProperties.LiveSetting="Polite" />
             <!-- First in the tab order: Windows moves a lost focus here, and not to a button, which Enter would press. -->
@@ -44,7 +44,8 @@
                     <local:HandCursorButton x:Name="ClearSettingsSearch" Grid.Column="2" Content="×" Visibility="Collapsed" Padding="6,0" MinWidth="26" Click="ClearSearch_Click" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="Clear search" />
                 </Grid>
             </Border>
-            <local:TabBar x:Name="GroupTabs" Segmented="True" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0" Visibility="Collapsed" />
+            <Border x:Name="HeadActions" Grid.Column="3" TabIndex="1" VerticalAlignment="Center" Visibility="Collapsed" />
+            <local:TabBar x:Name="GroupTabs" Segmented="True" Grid.Row="2" Grid.ColumnSpan="4" Margin="0,12,0,0" Visibility="Collapsed" />
         </Grid>
         <ScrollViewer x:Name="StartScroll" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />
         <ScrollViewer x:Name="MoreScroll" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" />

@@ -11,7 +11,7 @@ public sealed partial class MainWindow
     // The last dictation spoken on the page. It belongs to the app, so it is there when the page comes back.
     private readonly DictationPageOutput _pageDictation = new();
 
-    private bool CanPlayHistoryAudio() => !_closing && !_profileRestoreClosing && _dictation.CanChangeProvider && !_dictation.Models.Busy
+    private bool CanPlayHistoryAudio() => !_closing && !_profileRestoreClosing && _dictation.CanStartApiFile
         && _dictationInput?.IsRecordingOrStarting != true && _workflowTask is not { IsCompleted: false };
 
     internal void ShowHistoryFromTray() => OpenHistory();

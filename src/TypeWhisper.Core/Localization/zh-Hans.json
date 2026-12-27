@@ -3629,5 +3629,6 @@
   "Transcribing, {0}%": "正在转写，{0}%",
   "Not transcribed: {0}": "未转写：{0}",
   "Clipboard is unavailable. Try again.": "剪贴板不可用。请重试。",
-  "Recordings stay without text": "录音不会生成文字"
+  "Recordings stay without text": "录音不会生成文字",
+  "Recording {0}, {1}": "录音 {0} {1}"
 }

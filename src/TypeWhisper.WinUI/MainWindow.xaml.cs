@@ -119,7 +119,7 @@ public sealed partial class MainWindow : Window
             await YieldToQueuedWorkAsync();
             if (!_closing) await _httpApi.InitializeAsync();
             await YieldToQueuedWorkAsync();
-            EnsureFileTranscription();
+            EnsureWatchedFolder();
             InitializeWorkflowShortcuts();
             InitializeRecentTranscriptionsShortcut();
             InitializeCopyLastShortcut();
@@ -238,7 +238,7 @@ public sealed partial class MainWindow : Window
         var api = _httpApi.ShutdownAsync();
         var setup = SetupInstallation.ShutdownAsync();
         var session = _dictation.ShutdownAsync();
-        var files = _fileTranscription?.ShutdownAsync() ?? Task.CompletedTask;
+        var files = _watchedFolder?.ShutdownAsync() ?? Task.CompletedTask;
         _history?.StopAudioPlayback();
         _services.ModuleHost.ClosePanels();
         var workflows = WorkflowsView.ShutdownAsync();
@@ -402,7 +402,7 @@ public sealed partial class MainWindow : Window
     private bool _technicalDetailsEnabled;
     private bool _transcriptPreviewEnabled = true;
     private OverlayMode _overlayMode = OverlayPreferences.Default.Mode;
-    private FileTranscriptionView? _fileTranscription;
+    private WatchedFolderView? _watchedFolder;
     private LexiconView? _lexicon;
 
     internal void ShowOutputReview(TypeWhisper.Presentation.DictationOutputResult result)
@@ -488,8 +488,9 @@ public sealed partial class MainWindow : Window
         RecorderView.Connect(_dictation);
         _httpApi.RecorderRequest = RecorderView.HandleApiAsync;
         _httpApi.ImportSettings = (store, preview) => RestoreApiProfile?.Invoke(store, preview) ?? Task.CompletedTask;
-        RecorderView.IsQueuedSource = path => _fileTranscription?.ContainsSource(path) == true;
         RecorderView.ModelsRequested += () => OpenSettingsPage("Models");
+        RecorderView.PageRequested += page => OpenSettingsPage(page);
+        RecorderView.SearchChanged += () => _settingsWindow?.RefreshSearch();
         MarketplaceView.ConfigureRuntime(_dictation);
         MarketplaceView.ManageRequested += id => OpenProviderSettings(id);
         MarketplaceView.PremiumRequested += () => OpenSettingsPage("Premium");
@@ -653,6 +654,7 @@ public sealed partial class MainWindow : Window
             _settingsWindow.NavigateIntegrationBack = NavigateIntegrationSettingsBack;
             _settingsWindow.CanLeaveIntegrationAsync = async () => await PluginsView.CanLeaveSettingsAsync() && (_history is null || await _history.CanLeaveAsync());
             _settingsWindow.SearchOf = SearchOf;
+            _settingsWindow.HeadActionsOf = category => category == "Recorder" ? RecorderView.HeadActions : null;
             _settingsWindow.IntegrationRequested += ShowIntegrationPage;
             _settingsWindow.IntegrationDismissed += () => { _pluginQuery = ""; PluginsView.CloseSettingsPage(); };
             // Microphone access can change in the settings of Windows, which tell nobody.
@@ -692,7 +694,6 @@ public sealed partial class MainWindow : Window
             };
             _settingsWindow.WorkspaceChanged += SettingsPageChanged;
             _settingsWindow.WorkspaceBack = SettingsPageBack;
-            _settingsWindow.WorkspaceKey = SettingsPageKey;
             _settingsWindow.WorkspacePage = SettingsPage;
             _settingsWindow.WhenClosed(() =>
             {

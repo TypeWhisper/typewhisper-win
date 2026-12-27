@@ -11,6 +11,7 @@ public sealed partial class RecorderView
     private RecordingTexts? _texts;
     private OngoingWork.Operation? _textWork;
     private string? _textWorkOf;
+    private string _textWorkName = "";
     private bool _asking;
     /// <summary>Raised when the user wants to choose another model.</summary>
     internal event Action? ModelsRequested;
@@ -18,7 +19,7 @@ public sealed partial class RecorderView
     private void ConnectTexts(LocalDictationSession session)
     {
         _session = session;
-        _texts = new(new RecordingTextStore(System.IO.Path.Combine(WinUIProfile.DataPath("recordings"), "texts")), (path, service, progress, ct) => session.TranscribeRecordingAsync(path, service, progress, ct), AcceptText);
+        _texts = new(new RecordingTextStore(System.IO.Path.Combine(WinUIProfile.DataPath("recordings"), "texts")), (path, service, progress, ct) => session.TranscribeRecordingAsync(path, service, progress, ct), Accept);
         _texts.Changed += TextChanged;
     }
 
@@ -62,6 +63,7 @@ public sealed partial class RecorderView
             if (await AskAsync(service) is { } allowed) _texts.Answer(LibraryPaths(), service.Id, allowed);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recording-text.question-failed", ex); }
+        finally { if (_presented) ShowTexts(); }
     }
 
     private IEnumerable<string> LibraryPaths()
@@ -97,72 +99,42 @@ public sealed partial class RecorderView
         finally { _asking = false; }
     }
 
-    private string? AcceptText(string path, FileTranscriptionOutput result)
-    {
-        var warning = _session!.AcceptFileResult(result, out var recordId);
-        var hooks = HostModules.ActiveCatalog.FileTranscriptionHooks;
-        if (hooks.Count > 0)
-        {
-            var transcription = ModuleFileTranscriptions.Map(result, path, recordId);
-            DispatcherQueue.Enqueue(() => ModuleFileTranscriptions.Notify(hooks, transcription, AppDiagnostics.WriteFailure));
-        }
-        return warning;
-    }
-
     private void TextChanged(string path)
     {
         if (_libraryClosing || _texts is null) return;
-        if (path.Length == 0) { foreach (var (recording, line) in _textLines) ShowText(recording, line); }
-        else if (_textLines.TryGetValue(path, out var line)) ShowText(path, line);
-        RefreshLibraryActions();
+        // Progress comes many times a second and only moves the bar of its row.
+        if (path.Length > 0 && _texts.Of(path)?.Status == RecordingTextStatus.Transcribing && _texts.Progress > 0) ShowProgress(path);
+        else QueueList();
         ReportText(path);
     }
 
-    private void ShowText(string path, TextBlock line)
-    {
-        var text = _texts?.Of(path);
-        line.Text = text?.Status switch
-        {
-            RecordingTextStatus.Waiting => Loc.T("Waiting to be transcribed"),
-            RecordingTextStatus.Asking => Loc.T("Not transcribed yet · your answer is missing"),
-            RecordingTextStatus.Transcribing => Loc.T("Transcribing, {0}%", (int)(_texts!.Progress * 100)),
-            RecordingTextStatus.Ready => text.Text.Length > 400 ? text.Text[..400] : text.Text,
-            RecordingTextStatus.Failed => Loc.T("Not transcribed: {0}", text.Error ?? ""),
-            _ => ""
-        };
-        line.Visibility = line.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-    }
+    // A recording that was just saved is not in the list yet, so its name comes from the file.
+    private string NameOf(string path) => ItemOf(_entries.FirstOrDefault(entry => Same(entry.FilePath, path)) ?? _library.Read(path)).Title;
 
     // The floating bar, for whoever is on another page.
     private void ReportText(string path)
     {
         if (_texts is not { } texts || _session is null) return;
-        var name = PageSentences.RecordingTitle(System.IO.Path.GetFileNameWithoutExtension(path));
         if (texts.Current is { } current && current == path)
         {
             if (_textWorkOf != path)
             {
+                var name = _textWorkName = NameOf(path);
                 _textWork = _session.Ongoing.Begin(new(OngoingWorkKind.Files, "recording-text:" + path, Loc.T("Transcribing {0}", name), ["Recorder"])
                 {
-                    Stop = () => _ = texts.ForgetAsync(path), Open = () => { _selectRecordingPath = path; ShowLibrary(true); },
+                    Stop = () => _ = texts.ForgetAsync(path), Open = () => Reveal(path),
                     Retry = () => { if (!System.IO.File.Exists(path)) return false; _ = TranscribeAsync(path); return true; }
                 });
                 _textWorkOf = path;
             }
-            _textWork?.Report(texts.Progress, Loc.T("Transcribing {0}", name));
+            _textWork?.Report(texts.Progress, Loc.T("Transcribing {0}", _textWorkName));
         }
         else if (_textWorkOf == path && _textWork is { } work)
         {
             (_textWork, _textWorkOf) = (null, null);
-            if (texts.Of(path) is { Status: RecordingTextStatus.Ready }) work.Succeed(Loc.T("{0} is ready", name));
+            if (texts.Of(path) is { Status: RecordingTextStatus.Ready }) work.Succeed(Loc.T("{0} is ready", _textWorkName));
             else if (texts.Of(path) is { Status: RecordingTextStatus.Failed } failed) work.Fail(Loc.T("Transcription failed"), failed.Error);
             else work.End();
         }
-    }
-
-    private void CopyRecordingText(string path)
-    {
-        if (_texts?.Of(path) is not { Status: RecordingTextStatus.Ready } text) return;
-        LibraryStatus.Text = ClipboardText.TrySet(text.Text) ? Loc.T("Transcript copied.") : Loc.T("Clipboard is unavailable. Try again.");
     }
 }

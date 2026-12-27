@@ -30,6 +30,13 @@ internal sealed partial class LocalDictationSession
         finally { _recordingTurn.Release(); }
     }
 
+    /// <summary>Transcribes a file of the user with the selected model, for the list of recordings and the watched folder.</summary>
+    internal Task<FileTranscriptionOutput> TranscribeMediaFileAsync(string path, Action<string> stage, IProgress<double>? progress, CancellationToken ct)
+    {
+        stage(Loc.T("Transcribing with {0}…", ActiveModelName));
+        return TranscribeRecordingAsync(path, TranscriptionService?.Id, progress, ct, file: true);
+    }
+
     private async Task<FileTranscriptionOutput> TranscribeInPartsAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, bool file)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

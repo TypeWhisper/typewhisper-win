@@ -3629,5 +3629,6 @@
   "Transcribing, {0}%": "文字起こし中、{0}%",
   "Not transcribed: {0}": "文字起こしできませんでした: {0}",
   "Clipboard is unavailable. Try again.": "クリップボードを使用できません。もう一度お試しください。",
-  "Recordings stay without text": "録音はテキストなしのままです"
+  "Recordings stay without text": "録音はテキストなしのままです",
+  "Recording {0}, {1}": "録音 {0} {1}"
 }
