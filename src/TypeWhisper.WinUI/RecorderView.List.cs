@@ -114,6 +114,8 @@ public sealed partial class RecorderView
     private RecordingItem FileOf(FileTranscriptionJob job)
     {
         var item = RecordingList.Of(job);
+        // The other way round, a file waits while a recording is being transcribed.
+        if (item.State == RecordingState.Transcribing && job.Progress is not > 0 && _texts is { Current: not null, Progress: > 0 }) item = item with { State = RecordingState.Waiting };
         return _entries.FirstOrDefault(entry => Same(entry.FilePath, job.Path)) is not { } entry ? item
             : item with { Title = RecordingList.Of(entry, null, CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture).Title };
     }
@@ -131,7 +133,7 @@ public sealed partial class RecorderView
     private void RefreshList()
     {
         if (!_built || _libraryClosing || !_entriesRead) return;
-        var searchable = Search is not null;
+        var (searchable, opened) = (Search is not null, ShowsText);
         // A recording that was added as a file by an earlier version is one entry. It shows the text of that file until it has its own.
         var files = _queue.Jobs.Where(job => _texts?.Of(job.Path) is null || !_entries.Any(entry => Same(entry.FilePath, job.Path))).Select(FileOf).ToList();
         _items = [.. _entries.Where(entry => !files.Any(file => Same(file.Path, entry.FilePath))).Select(ItemOf), .. files];
@@ -162,7 +164,8 @@ public sealed partial class RecorderView
         }
         if (!_list.Show(rows)) _listScroll.ChangeView(null, 0, null, true);
         ShowEmpty(days.Count == 0);
-        if (searchable != Search is not null) SearchChanged?.Invoke();
+        // The head shows the search and where a step back leads, and an entry can open or vanish without a click on it.
+        if (searchable != Search is not null || opened != ShowsText) SearchChanged?.Invoke();
         if (show is not null) BringIntoView(show, focus: _presented);
         // The row the user was on was drawn again or is gone. The next one takes its place.
         else if (at >= 0) DispatcherQueue.Enqueue(() =>

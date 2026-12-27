@@ -42,7 +42,7 @@ public sealed partial class RecorderView
         {
             if (_libraryClosing) return;
             _fileWork?.Report(_fileRun.Count == 1 ? running?.Progress : null, OngoingFiles.Running(_fileRun));
-            if (moved) ShowProgress(running!.Path); else QueueList();
+            if (moved && Find(running!.Path) is { State: RecordingState.Transcribing }) ShowProgress(running.Path); else QueueList();
         }
     };
 

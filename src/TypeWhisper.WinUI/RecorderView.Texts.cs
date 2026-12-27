@@ -113,7 +113,7 @@ public sealed partial class RecorderView
     {
         if (_libraryClosing || _texts is null) return;
         // Progress comes many times a second and only moves the bar of its row.
-        if (path.Length > 0 && _texts.Of(path)?.Status == RecordingTextStatus.Transcribing && _texts.Progress > 0) ShowProgress(path);
+        if (path.Length > 0 && _texts.Of(path)?.Status == RecordingTextStatus.Transcribing && _texts.Progress > 0 && Find(path) is { State: RecordingState.Transcribing }) ShowProgress(path);
         else QueueList();
         ReportText(path);
     }
