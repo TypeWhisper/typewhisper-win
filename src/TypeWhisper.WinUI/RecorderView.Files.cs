@@ -25,20 +25,24 @@ public sealed partial class RecorderView
     private Grid _drop = null!;
     private TextBlock _dropText = null!;
     private FileTranscriptionJob? _reported;
+    private int _reportedFiles;
 
     private void ConnectFiles() => _queue.Changed += () =>
     {
         // Progress comes many times a second and only moves the bar of its row.
         var running = _queue.Jobs.FirstOrDefault(job => job.Status == FileTranscriptionStatus.Processing);
-        var moved = running is not null && ReferenceEquals(running, _reported) && running.Progress is not null;
-        _reported = running;
+        var files = new HashCode();
+        foreach (var job in _queue.Jobs) { files.Add(job.Id); files.Add(job.Status); files.Add(job.Requested); }
+        var known = files.ToHashCode();
+        var moved = running is not null && ReferenceEquals(running, _reported) && running.Progress is not null && known == _reportedFiles;
+        (_reported, _reportedFiles) = (running, known);
         if (DispatcherQueue.HasThreadAccess) Update(); else DispatcherQueue.Enqueue(Update);
 
         void Update()
         {
             if (_libraryClosing) return;
             _fileWork?.Report(_fileRun.Count == 1 ? running?.Progress : null, OngoingFiles.Running(_fileRun));
-            if (moved) ShowProgress(running!.Path); else QueueList();
+            if (moved && Find(running!.Path) is { State: RecordingState.Transcribing }) ShowProgress(running.Path); else QueueList();
         }
     };
 
@@ -126,14 +130,22 @@ public sealed partial class RecorderView
         if (_libraryClosing) return;
         var added = new List<FileTranscriptionJob>();
         var errors = new List<string>();
+        RecordingItem? recording = null;
         foreach (var path in paths)
         {
+            // A recording is in the list already and has its own text.
+            if (_entries.FirstOrDefault(entry => Same(entry.FilePath, path)) is { } own && !_queue.Jobs.Any(job => Same(job.Path, path)))
+            {
+                recording = ItemOf(own);
+                if (recording.State is RecordingState.NoText or RecordingState.Failed) Transcribe(recording);
+                continue;
+            }
             if (_queue.Add(path) is { } error) { errors.Add(error); continue; }
             added.Add(_queue.Jobs[^1]);
         }
         if (also is not null) errors.Add(also);
         if (errors.Count > 0) Notify(string.Join(" ", errors.Distinct()));
-        if (added.Count == 0) return;
+        if (added.Count == 0) { if (recording is not null) Reveal(recording.Path); return; }
         _query = ""; SearchChanged?.Invoke();
         QueueList();
         _ = TranscribeFilesAsync(added);

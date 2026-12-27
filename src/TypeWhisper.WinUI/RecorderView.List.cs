@@ -29,7 +29,7 @@ public sealed partial class RecorderView
     private string? _openedPath, _showPath;
     private bool _wholeText;
     private bool _listQueued;
-    private LongList _list = null!;
+    private RowList _list = null!;
     private ScrollViewer _listScroll = null!;
     private StackPanel _empty = null!;
     private TextBlock _emptyTitle = null!, _emptyText = null!, _notice = null!;
@@ -46,12 +46,12 @@ public sealed partial class RecorderView
 
     private void BuildList(Grid page)
     {
-        _list = new LongList(card: false);
         _listScroll = new ScrollViewer
         {
-            Content = _list, Margin = new Thickness(0, 6, -20, 0), Padding = (Thickness)Application.Current.Resources["VerticalScrollGutter"], IsTabStop = false,
+            Margin = new Thickness(0, 6, -20, 0), Padding = (Thickness)Application.Current.Resources["VerticalScrollGutter"], IsTabStop = false,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
+        _listScroll.Content = _list = new RowList(_listScroll);
         _emptyTitle = Look.Text("", 16); _emptyTitle.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; _emptyTitle.TextAlignment = TextAlignment.Center;
         _emptyText = Look.Text("", 13, "MutedBrush"); _emptyText.TextAlignment = TextAlignment.Center;
         _empty = new StackPanel { Spacing = 8, MaxWidth = 420, Margin = new Thickness(0, 56, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed, Children = { _emptyTitle, _emptyText } };
@@ -123,6 +123,14 @@ public sealed partial class RecorderView
         return item.State == RecordingState.Transcribing && _texts is { Progress: not > 0 } && _queue.Jobs.Any(job => job.Status == FileTranscriptionStatus.Processing)
             ? item with { State = RecordingState.Waiting } : item;
     }
+    private RecordingItem FileOf(FileTranscriptionJob job)
+    {
+        var item = RecordingList.Of(job);
+        // The other way round, a file waits while a recording is being transcribed.
+        if (item.State == RecordingState.Transcribing && job.Progress is not > 0 && _texts is { Current: not null, Progress: > 0 }) item = item with { State = RecordingState.Waiting };
+        return _entries.FirstOrDefault(entry => Same(entry.FilePath, job.Path)) is not { } entry ? item
+            : item with { Title = RecordingList.Of(entry, null, CultureInfo.CurrentUICulture, CultureInfo.CurrentCulture).Title };
+    }
     private RecordingItem? Find(string path) => _items.FirstOrDefault(item => Same(item.Path, path));
     private static bool Same(string? one, string? other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
@@ -137,9 +145,10 @@ public sealed partial class RecorderView
     private void RefreshList()
     {
         if (!_built || _libraryClosing || !_entriesRead) return;
-        var searchable = Search is not null;
-        // A recording of the app that was added as a file by an earlier version is one entry.
-        _items = [.. _entries.Select(ItemOf), .. _queue.Jobs.Where(job => !_entries.Any(entry => Same(entry.FilePath, job.Path))).Select(RecordingList.Of)];
+        var (searchable, opened) = (Search is not null, ShowsText);
+        // A recording that was added as a file by an earlier version is one entry. It shows the text of that file until it has its own.
+        var files = _queue.Jobs.Where(job => _texts?.Of(job.Path) is null || !_entries.Any(entry => Same(entry.FilePath, job.Path))).Select(FileOf).ToList();
+        _items = [.. _entries.Where(entry => !files.Any(file => Same(file.Path, entry.FilePath))).Select(ItemOf), .. files];
         if (_showPath is { } show && Find(show) is not null) { (_openedPath, _showPath, _wholeText) = (show, null, false); _query = ""; }
         else show = null;
         if (_openedPath is not null && Find(_openedPath) is null) { StopAudioPlayback(); _openedPath = null; }
@@ -153,7 +162,7 @@ public sealed partial class RecorderView
         {
             var name = day.Day == DateOnly.FromDateTime(DateTimeOffset.MinValue.LocalDateTime) ? Loc.T("Date unavailable") : HistoryTexts.DayName(day.Day, today, CultureInfo.CurrentUICulture);
             var top = rows.Count > 0;
-            rows.Add(new([name, top], (_, _) => DayHeading(name, top)));
+            rows.Add(new([name, top], (_, _) => DayHeading(name, top)) { Height = top ? 48 : 40 });
             for (var index = 0; index < day.Items.Count; index++)
             {
                 var item = day.Items[index];
@@ -167,7 +176,8 @@ public sealed partial class RecorderView
         }
         if (!_list.Show(rows)) _listScroll.ChangeView(null, 0, null, true);
         ShowEmpty(days.Count == 0);
-        if (searchable != Search is not null) SearchChanged?.Invoke();
+        // The head shows the search and where a step back leads, and an entry can open or vanish without a click on it.
+        if (searchable != Search is not null || opened != ShowsText) SearchChanged?.Invoke();
         if (show is not null) BringIntoView(show, focus: _presented);
         // The row the user was on was drawn again or is gone. The next one takes its place.
         else if (at >= 0) DispatcherQueue.Enqueue(() =>

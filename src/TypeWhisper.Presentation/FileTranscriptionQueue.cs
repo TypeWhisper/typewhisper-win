@@ -334,8 +334,11 @@ public sealed class FileTranscriptionQueue
         return _store!.TrySave(CaptureCheckpoint());
     }
 
-    private FileTranscriptionRecoveryEntry[] CaptureCheckpoint() => _jobs.TakeLast(MaximumJobs).Select(job => new FileTranscriptionRecoveryEntry(job.Id, job.Path, job.SourceFingerprint,
-            job.Status switch
+    // Until a new text is there, a file that is transcribed again is saved with the one it has.
+    private FileTranscriptionRecoveryEntry[] CaptureCheckpoint() => _jobs.TakeLast(MaximumJobs).Select(job => job is { Earlier: { } earlier, Result: null }
+        ? new FileTranscriptionRecoveryEntry(job.Id, job.Path, job.SourceFingerprint, FileTranscriptionRecoveryStatus.Ready, FileTranscriptionRecoveryResult.FromOutput(earlier),
+            FileTranscriptionAcceptanceReceipt.Completed, Loc.T("Ready"), job.AddedAt)
+        : new FileTranscriptionRecoveryEntry(job.Id, job.Path, job.SourceFingerprint, job.Status switch
             {
                 FileTranscriptionStatus.Queued => FileTranscriptionRecoveryStatus.Queued,
                 FileTranscriptionStatus.Processing => FileTranscriptionRecoveryStatus.Processing,

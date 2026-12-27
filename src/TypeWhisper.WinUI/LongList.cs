@@ -8,7 +8,11 @@ namespace TypeWhisper.WinUI;
 /// A row of a <see cref="LongList"/>: what it shows, to tell whether it changed, and how to build it as the first or
 /// the last row.
 /// </summary>
-internal sealed record LongListRow(object[] Shows, Func<bool, bool, UIElement> Create);
+internal sealed record LongListRow(object[] Shows, Func<bool, bool, UIElement> Create)
+{
+    /// <summary>About how tall it is, for the time before it is built. Only a <see cref="RowList"/> needs it.</summary>
+    public double Height { get; init; } = 69;
+}
 
 /// <summary>
 /// Rows for lists with thousands of entries. A row is only built when it comes near the visible part.
