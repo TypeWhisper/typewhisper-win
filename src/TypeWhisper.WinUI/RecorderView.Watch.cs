@@ -62,10 +62,10 @@ public sealed partial class RecorderView
         var service = session.TranscriptionService;
         // Whoever had it watched before this question was told where the files go, and that goes on.
         if (settings is { Service: null, StartWithApp: true } && session.CanTranscribeFile) watcher.Configure(settings with { Service = service?.Id ?? "" });
-        if (!MaySend(service)) { ShowWatch(); return; }
         try
         {
-            await watcher.PollAsync(session.CanTranscribeFile, async (path, stage, ct) =>
+            // A text that is already there is saved in the folder without asking anybody.
+            await watcher.PollAsync(session.CanTranscribeFile && MaySend(service), async (path, stage, ct) =>
             {
                 var now = session.TranscriptionService;
                 if (!MaySend(now)) throw NotAllowed(now!.Value.Name);

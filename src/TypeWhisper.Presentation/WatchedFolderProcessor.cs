@@ -114,10 +114,12 @@ public sealed class WatchedFolderProcessor
         {
             var input = Path.TrimEndingDirectorySeparator(Path.GetFullPath(settings.Input));
             var output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(string.IsNullOrWhiteSpace(settings.Output) ? Path.Combine(input, "Transcripts") : settings.Output));
-            if (!Directory.Exists(input)) throw new IOException(Loc.T("Choose an existing watch folder."));
+            // The folder in use may be away for a moment, for example on a network drive. It is watched when it is back.
+            var away = !Directory.Exists(input);
+            if (away && !string.Equals(input, Settings?.Input, StringComparison.OrdinalIgnoreCase)) throw new IOException(Loc.T("Choose an existing watch folder."));
             if (string.Equals(input, output, StringComparison.OrdinalIgnoreCase)) throw new IOException(Loc.T("Choose a separate output folder."));
             if (settings.Format is not ("txt" or "srt" or "vtt")) throw new IOException(Loc.T("Choose TXT, SRT or VTT."));
-            Directory.CreateDirectory(output);
+            if (!away || !string.Equals(output, Settings?.Output, StringComparison.OrdinalIgnoreCase)) Directory.CreateDirectory(output);
             var previous = Settings;
             Settings = settings with { Input = input, Output = output };
             var previousFiles = _files;
@@ -133,13 +135,13 @@ public sealed class WatchedFolderProcessor
         { Status = ex.Message; Changed?.Invoke(); return false; }
     }
 
-    /// <summary>Retries a failed progress write without replacing an unreadable checkpoint.</summary>
+    /// <summary>Retries a failed progress write without replacing an unreadable checkpoint. A folder that is switched on is watched again.</summary>
     public bool RetrySavingProgress()
     {
         if (_loadFailed || Busy || _shutdown || Error is null) return false;
         Error = null;
         var saved = Save();
-        Changed?.Invoke();
+        if (saved && Settings?.StartWithApp == true) Start(); else Changed?.Invoke();
         return saved;
     }
 
@@ -181,7 +183,7 @@ public sealed class WatchedFolderProcessor
     public bool Retry(WatchedFile file)
     {
         ArgumentNullException.ThrowIfNull(file);
-        if (_shutdown || Error is not null || _files.FirstOrDefault(f => f.Id == file.Id) is not { Status: "Failed" } failed) return false;
+        if (_shutdown || Error is not null || _files.FirstOrDefault(f => f.Id == file.Id) is not { } failed || failed.Status is not ("Failed" or "Queued" or "Export pending") || Awaits(failed)) return false;
         Put(failed with { Status = failed.Result is null ? Loc.Mark("Queued") : Loc.Mark("Export pending"), Message = null });
         if (!Save()) { Changed?.Invoke(); return false; }
         _asked.Add(file.Id);
@@ -202,16 +204,17 @@ public sealed class WatchedFolderProcessor
         Changed?.Invoke();
     }
 
-    /// <summary>Takes a file off the list. It is not transcribed again, and neither it nor its saved text is touched.</summary>
+    /// <summary>Takes a file off the list, also as it was before it was changed. It is not transcribed again, and neither it nor its saved text is touched.</summary>
     public bool Remove(WatchedFile file)
     {
         ArgumentNullException.ThrowIfNull(file);
-        if (_shutdown || Error is not null || _files.FirstOrDefault(f => f.Id == file.Id) is not { } current
-            || current.Status == "Processing" || Busy && current.Status == "Export pending") return false;
+        if (_shutdown || Error is not null || _files.FirstOrDefault(f => f.Id == file.Id) is not { } current) return false;
+        var all = _files.Where(f => string.Equals(f.Path, current.Path, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (all.Any(f => f.Status == "Processing" || Busy && f.Status == "Export pending")) return false;
         var before = _files;
-        _files = [.. _files.Where(f => f.Id != file.Id)];
-        if (!Skip([new(current.Path, current.Length, current.ModifiedTicks)])) { _files = before; Changed?.Invoke(); return false; }
-        _asked.Remove(file.Id);
+        _files = [.. _files.Except(all)];
+        if (!Skip(all.Select(f => new WatchedRevision(f.Path, f.Length, f.ModifiedTicks)))) { _files = before; Changed?.Invoke(); return false; }
+        _asked.ExceptWith(all.Select(f => f.Id));
         Changed?.Invoke();
         return true;
     }
@@ -222,6 +225,13 @@ public sealed class WatchedFolderProcessor
         if (!Busy) return;
         Progress = share;
         Changed?.Invoke();
+    }
+
+    /// <summary>Whether the turn of a file still comes. One that waited when the app was closed waits for nobody while the folder is not watched.</summary>
+    public bool Awaits(WatchedFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return file.Status is "Queued" or "Export pending" && (Watching || _asked.Contains(file.Id));
     }
 
     /// <summary>Whether there is something to look for: the folder is watched, or the user asked for one of its files.</summary>

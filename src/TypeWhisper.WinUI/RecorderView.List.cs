@@ -152,7 +152,7 @@ public sealed partial class RecorderView
         // A recording that was added as a file by an earlier version is one entry. It shows the text of that file until it has its own.
         var files = _queue.Jobs.Where(job => _texts?.Of(job.Path) is null || !_entries.Any(entry => Same(entry.FilePath, job.Path))).Select(FileOf).ToList();
         // A file the user added is there with that text. Of a file that was changed only the last text counts.
-        var watched = _watcher?.Files.GroupBy(file => file.Path, StringComparer.OrdinalIgnoreCase).Where(file => !files.Any(added => Same(added.Path, file.Key))).Select(file => RecordingList.Of(file.Last(), _watcher.Wanted)) ?? [];
+        var watched = _watcher?.Files.GroupBy(file => file.Path, StringComparer.OrdinalIgnoreCase).Where(file => !files.Any(added => Same(added.Path, file.Key))).Select(file => RecordingList.Of(file.Last(), _watcher.Awaits(file.Last()))) ?? [];
         var recordings = _entries.Where(entry => !files.Any(file => Same(file.Path, entry.FilePath))).Select(ItemOf);
         _onlyWatched &= Watch is not null;
         _items = _onlyWatched ? [.. watched] : [.. recordings, .. files, .. watched.ToArray()];
@@ -366,7 +366,7 @@ public sealed partial class RecorderView
         }
         if (item.State is RecordingState.Waiting or RecordingState.Transcribing) yield return new(Loc.T("Cancel"), () => Cancel(item));
         // A text that only has to be saved in its folder is not written a second time.
-        else if (ready && item.Watched is { } saved) { if (saved.Status == "Failed") yield return new(Loc.T("Save in the folder again"), () => Transcribe(item)); }
+        else if (ready && item.Watched is { } saved) { if (saved.Status != "Completed" && _watcher?.Awaits(saved) == false) yield return new(Loc.T("Save in the folder again"), () => Transcribe(item)); }
         else if (item.State != RecordingState.Damaged) yield return new(ready ? Loc.T("Transcribe again · T") : Loc.T("Transcribe · T"), () => Transcribe(item));
         yield return new(Loc.T("Show in folder · F"), () => ShowInFolder(path));
         yield return item.IsRecording ? new(Loc.T("Delete… · Del"), () => Remove(path)) : new(Loc.T("Remove from the list · Del"), () => Remove(path), item.State != RecordingState.Transcribing);

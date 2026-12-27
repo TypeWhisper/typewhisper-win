@@ -326,5 +326,88 @@ public sealed class WatchedFolderProcessorTests : IDisposable
         Assert.False(watcher.Unavailable);
     }
 
+    [Fact]
+    public async Task ASwitchedOnFolderGoesOnWhenItsProgressCanBeSavedAgain()
+    {
+        Source(); var watcher = Create();
+        Assert.True(watcher.Switch(true));
+        await watcher.PollAsync(true, Decode);
+        File.Move(State, State + ".backup"); Directory.CreateDirectory(State);
+        await watcher.PollAsync(true, Decode);
+        Assert.False(watcher.Watching);
+        Directory.Delete(State); File.Move(State + ".backup", State);
+        Assert.True(watcher.RetrySavingProgress());
+        Assert.True(watcher.Watching);
+    }
+
+    [Fact]
+    public async Task AChangedFileLeavesTheListWithAllItsTexts()
+    {
+        var source = Source(); var watcher = Create();
+        for (var poll = 0; poll < 2; poll++) await watcher.PollAsync(true, Decode);
+        File.WriteAllBytes(source, [1, 2, 3, 4]);
+        for (var poll = 0; poll < 2; poll++) await watcher.PollAsync(true, Decode);
+        Assert.Equal(2, watcher.Files.Count);
+        var texts = watcher.Files.Select(file => file.ExportPath!).ToArray();
+        Assert.True(watcher.Remove(watcher.Files[1]));
+        Assert.Empty(watcher.Files);
+        Assert.All(texts, text => Assert.True(File.Exists(text)));
+        for (var poll = 0; poll < 3; poll++) await watcher.PollAsync(true, Decode);
+        Assert.Empty(watcher.Files);
+    }
+
+    [Fact]
+    public async Task AFolderThatIsAwayCanBeSwitchedOn()
+    {
+        Source(); var watcher = new WatchedFolderProcessor(State);
+        Assert.True(watcher.Configure(new(Input, "")));
+        Directory.Move(Input, Input + "2");
+        Assert.True(watcher.Configure(watcher.Settings! with { Service = "" }));
+        Assert.False(Directory.Exists(Input));
+        Assert.False(watcher.Configure(watcher.Settings! with { Input = Input + "3" }));
+        Assert.True(watcher.Switch(true));
+        await watcher.PollAsync(true, Decode);
+        Assert.True(watcher.Unavailable);
+        Directory.Move(Input + "2", Input);
+        for (var poll = 0; poll < 2; poll++) await watcher.PollAsync(true, Decode);
+        Assert.Equal("Completed", Assert.Single(watcher.Files).Status);
+    }
+
+    [Fact]
+    public async Task AFileThatWaitedWhenTheAppClosedCanBeAskedForAgain()
+    {
+        Source(); var watcher = Create();
+        await watcher.PollAsync(true, Decode);
+        await watcher.PollAsync(true, (_, _, _) => throw new InvalidOperationException("No."));
+        watcher.Switch(false);
+        Assert.True(watcher.Retry(watcher.Files[0]));
+        Assert.True(watcher.Awaits(watcher.Files[0]));
+        Assert.False(watcher.Retry(watcher.Files[0]));
+
+        var restored = new WatchedFolderProcessor(State);
+        var waited = Assert.Single(restored.Files);
+        Assert.False(restored.Awaits(waited));
+        Assert.Equal(RecordingState.NoText, RecordingList.Of(waited, restored.Awaits(waited)).State);
+        Assert.True(restored.Retry(waited));
+        for (var poll = 0; poll < 2; poll++) await restored.PollAsync(true, Decode);
+        Assert.Equal("Completed", Assert.Single(restored.Files).Status);
+        Assert.False(restored.Retry(restored.Files[0]));
+    }
+
+    // Saving a text asks no service, so it needs none.
+    [Fact]
+    public async Task ATextThatIsThereIsSavedWithoutAService()
+    {
+        Source(); var watcher = Create();
+        await watcher.PollAsync(true, Decode);
+        Directory.Delete(Output);
+        await watcher.PollAsync(true, Decode);
+        Assert.Equal("Failed", watcher.Files[0].Status);
+        Directory.CreateDirectory(Output);
+        Assert.True(watcher.Retry(watcher.Files[0]));
+        await watcher.PollAsync(false, (_, _, _) => throw new InvalidOperationException("Not asked."));
+        Assert.Equal("Completed", Assert.Single(watcher.Files).Status);
+    }
+
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
 }
