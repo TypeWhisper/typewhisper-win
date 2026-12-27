@@ -29,7 +29,7 @@ public sealed partial class RecorderView
     private string? _openedPath, _showPath;
     private bool _wholeText;
     private bool _listQueued;
-    private LongList _list = null!;
+    private RowList _list = null!;
     private ScrollViewer _listScroll = null!;
     private StackPanel _empty = null!;
     private TextBlock _emptyTitle = null!, _emptyText = null!, _notice = null!;
@@ -46,12 +46,12 @@ public sealed partial class RecorderView
 
     private void BuildList(Grid page)
     {
-        _list = new LongList(card: false);
         _listScroll = new ScrollViewer
         {
-            Content = _list, Margin = new Thickness(0, 6, -20, 0), Padding = (Thickness)Application.Current.Resources["VerticalScrollGutter"], IsTabStop = false,
+            Margin = new Thickness(0, 6, -20, 0), Padding = (Thickness)Application.Current.Resources["VerticalScrollGutter"], IsTabStop = false,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
+        _listScroll.Content = _list = new RowList(_listScroll);
         _emptyTitle = Look.Text("", 16); _emptyTitle.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; _emptyTitle.TextAlignment = TextAlignment.Center;
         _emptyText = Look.Text("", 13, "MutedBrush"); _emptyText.TextAlignment = TextAlignment.Center;
         _empty = new StackPanel { Spacing = 8, MaxWidth = 420, Margin = new Thickness(0, 56, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed, Children = { _emptyTitle, _emptyText } };
@@ -148,7 +148,7 @@ public sealed partial class RecorderView
         {
             var name = day.Day == DateOnly.FromDateTime(DateTimeOffset.MinValue.LocalDateTime) ? Loc.T("Date unavailable") : HistoryTexts.DayName(day.Day, today, CultureInfo.CurrentUICulture);
             var top = rows.Count > 0;
-            rows.Add(new([name, top], (_, _) => DayHeading(name, top)));
+            rows.Add(new([name, top], (_, _) => DayHeading(name, top)) { Height = top ? 48 : 40 });
             for (var index = 0; index < day.Items.Count; index++)
             {
                 var item = day.Items[index];
