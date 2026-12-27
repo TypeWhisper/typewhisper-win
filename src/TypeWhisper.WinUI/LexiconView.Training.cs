@@ -194,7 +194,7 @@ public sealed partial class LexiconView
         {
             ended = true; timer.Stop(); _trainingDialog = null;
             if (capture is not null) await capture.DisposeAsync();
-            if (!_closing) DispatcherQueue.Enqueue(() =>
+            if (!_closing) DispatcherQueue.TryEnqueue(() =>
             {
                 if (!_closing) _actions.Children.OfType<Control>().FirstOrDefault()?.Focus(FocusState.Programmatic);
             });

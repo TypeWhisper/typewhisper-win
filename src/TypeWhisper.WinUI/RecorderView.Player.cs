@@ -75,13 +75,13 @@ public sealed partial class RecorderView
             _librarySource = MediaSource.CreateFromStorageFile(file);
             var player = _libraryPlayer = new MediaPlayer { AutoPlay = false };
             _libraryPlayingPath = path;
-            player.PlaybackSession.PlaybackStateChanged += (_, _) => DispatcherQueue.Enqueue(() =>
+            player.PlaybackSession.PlaybackStateChanged += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 if (!ReferenceEquals(player, _libraryPlayer)) return;
                 RefreshLibraryActions();
                 LibraryStatus.Text = player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing ? Loc.T("Playing {0}", name) : Loc.T("Playback paused");
             });
-            player.MediaFailed += (_, _) => DispatcherQueue.Enqueue(() =>
+            player.MediaFailed += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 if (!ReferenceEquals(player, _libraryPlayer)) return;
                 StopAudioPlayback();

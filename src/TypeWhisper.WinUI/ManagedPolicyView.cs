@@ -40,7 +40,7 @@ internal sealed class ManagedPolicyView : UserControl
         Render(WinUIManagedPolicy.Current);
     }
 
-    private void OnChanged(ManagedPolicySnapshot snapshot) => DispatcherQueue.Enqueue(() => Render(snapshot));
+    private void OnChanged(ManagedPolicySnapshot snapshot) => DispatcherQueue.TryEnqueue(() => Render(snapshot));
 
     private void Render(ManagedPolicySnapshot snapshot)
     {

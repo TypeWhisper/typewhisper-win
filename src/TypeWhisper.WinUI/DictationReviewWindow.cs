@@ -22,15 +22,14 @@ internal sealed class DictationReviewWindow : Window
 
     internal DictationReviewWindow(DictationOutputResult result, PortablePluginRuntimeRegistry? registry = null)
     {
-        this.Track();
         NativeWindowAppearance.ApplyAppTitleBar(this);
         // Stay above the paste target only until the user leaves this review, so it never covers that field afterwards.
         // Closing an active review deactivates it once more, when its window no longer takes presenter changes.
-        this.WhenActivated((_, e) =>
+        Activated += (_, e) =>
         {
             if (!_allowClose && e.WindowActivationState == WindowActivationState.Deactivated && AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
                 presenter.IsAlwaysOnTop = false;
-        });
+        };
         Title = result.ReviewTitle + " · TypeWhisper";
         AppWindow.Resize(new SizeInt32(680, 520));
         var body = new Grid { Padding = new Thickness(24), RowSpacing = 16,
@@ -103,7 +102,7 @@ internal sealed class DictationReviewWindow : Window
         var pluginButtons = new StackPanel { Spacing = 10, HorizontalAlignment = HorizontalAlignment.Left };
         pluginButtons.Children.Add(_actionPicker); pluginButtons.Children.Add(_runAction);
         pluginActions.Children.Add(pluginButtons);
-        var moreActions = new Expander { Style = Look.Style("FoldOutStyle"), Header = Loc.T("More actions"), HorizontalAlignment = HorizontalAlignment.Stretch,
+        var moreActions = new Expander { Header = Loc.T("More actions"), HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Visibility = available.Length == 0 ? Visibility.Collapsed : Visibility.Visible,
             Content = new ScrollViewer { Content = pluginActions, MaxHeight = 150,
@@ -196,7 +195,7 @@ internal sealed class DictationReviewWindow : Window
         try
         {
             await _actionController.ShutdownAsync();
-            if (!DispatcherQueue.Enqueue(() =>
+            if (!DispatcherQueue.TryEnqueue(() =>
             {
                 try { _allowClose = true; Close(); completion.TrySetResult(); }
                 catch (Exception ex) { completion.TrySetException(ex); }

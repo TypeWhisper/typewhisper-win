@@ -47,7 +47,7 @@ internal sealed class MicrophoneTestControl : StackPanel
         Children.Add(_explanation);
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(100);
-        _timer.OnTick(() => Update());
+        _timer.Tick += (_, _) => Update();
         Unloaded += (_, _) => StopTest();
     }
 

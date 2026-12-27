@@ -12,8 +12,8 @@ namespace TypeWhisper.WinUI;
 public sealed class ActivityView : UserControl
 {
     private readonly StackPanel _body = new() { Spacing = 20 };
-    private readonly Grid _header = new() { ColumnSpacing = 12, Padding = new Thickness(12, 8, 12, 20) };
-    private readonly TextBlock _title = SentenceBlock.Create();
+    private readonly Grid _header = new() { ColumnSpacing = 12, Padding = new Thickness(24, 16, 24, 16) };
+    private readonly TextBlock _title = Text(Loc.T("Statistics"), 24);
     private readonly StackPanel _periods = new() { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
     private readonly ScrollViewer _scroll;
     private readonly List<Action<double>> _responsive = [];
@@ -24,9 +24,6 @@ public sealed class ActivityView : UserControl
     private bool _loading;
     private bool _refreshAgain;
     private string? _loadError;
-    // What the page shows, and the last page asked for.
-    private object? _shown;
-    private int _turn;
     private DateOnly _rangeStart = DateOnly.FromDateTime(DateTime.Today).AddDays(-29);
     private DateOnly _rangeEnd = DateOnly.FromDateTime(DateTime.Today);
     private DateRangePicker? _rangePicker;
@@ -36,17 +33,17 @@ public sealed class ActivityView : UserControl
     {
         var root = new Grid { Background = Brush("InkBrush") }; root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new());
         _header.ColumnDefinitions.Add(new()); _header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level1);
+        _title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; AutomationProperties.SetHeadingLevel(_title, AutomationHeadingLevel.Level1);
         _header.Children.Add(_title); Grid.SetColumn(_periods, 1); _header.Children.Add(_periods);
-        root.Children.Add(_header);
-        _scroll = new ScrollViewer { Content = _body, Padding = new Thickness(12, 0, 12, 24), HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        root.Children.Add(new Border { Child = _header, BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = Brush("HairlineBrush") });
+        _scroll = new ScrollViewer { Content = _body, Padding = new Thickness(24, 20, 24, 24), HorizontalContentAlignment = HorizontalAlignment.Stretch,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetRow(_scroll, 1); root.Children.Add(_scroll); Content = root;
         _header.RowDefinitions.Add(new() { Height = GridLength.Auto }); _header.RowDefinitions.Add(new() { Height = GridLength.Auto });
         SizeChanged += (_, _) =>
         {
-            foreach (var resize in _responsive) resize(Math.Max(0, ActualWidth - 24));
-            var narrow = ActualWidth < 860;
+            foreach (var resize in _responsive) resize(Math.Max(0, ActualWidth - 48));
+            var narrow = ActualWidth < 660;
             Grid.SetRow(_periods, narrow ? 1 : 0); Grid.SetColumn(_periods, narrow ? 0 : 1); Grid.SetColumnSpan(_periods, narrow ? 2 : 1);
             _periods.Margin = new Thickness(0, narrow ? 10 : 0, 0, 0);
         };
@@ -63,60 +60,38 @@ public sealed class ActivityView : UserControl
         if (_reader is null) return;
         if (_loading) { _refreshAgain = true; return; }
         _loading = true;
-        var changed = _records.Count == 0 || _loadError is not null;
         if (_records.Count == 0) Render();
         try
         {
             do
             {
                 _refreshAgain = false;
-                // Thousands of entries are read and put in order in the background.
-                var records = await Task.Run(() => _reader.ReadAsync());
-                if (!records.SequenceEqual(_records)) { _records = records; changed = true; }
+                _records = await _reader.ReadAsync();
                 _loadError = null;
             } while (_refreshAgain);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _loadError = Loc.T("Activity could not be loaded from local history. Try again."); changed = true;
+            _loadError = Loc.T("Activity could not be loaded from local history. Try again.");
         }
-        // What is on the page stays while the history has nothing new.
-        finally { _loading = false; if (changed) Render(); }
+        finally { _loading = false; Render(); }
     }
 
-    internal void Present()
-    {
-        // Without entries the refresh draws right away that it is loading.
-        if (_records.Count > 0 || _reader is null) Render();
-        _ = RefreshAsync();
-    }
+    internal void Present() { Render(); _ = RefreshAsync(); }
     internal bool CloseRangeIfOpen()
     {
         if (_rangePicker?.IsOpen != true) return false;
         _rangePicker.Close(); return true;
     }
-    private async void Render()
+    private void Render()
     {
-        var turn = ++_turn;
-        _rangePicker?.Close();
-        var (records, chosen, start, end, now) = (_records, _period, _rangeStart, _rangeEnd, DateTime.UtcNow);
-        var waiting = _loading && records.Count == 0;
-        // Coming back to the page needs no new one while it would show the same. Entries of a clock that runs ahead
-        // count as soon as their time has come.
-        var shown = (records, chosen, start, end, DateOnly.FromDateTime(DateTime.Today), records.Count(record => record.Timestamp > now),
-            _historySavingEnabled(), waiting, _loadError, _reader is null, Look.Color("TextBrush"));
-        if (shown.Equals(_shown)) { _scroll.ChangeView(null, 0, null, true); return; }
-        // Every word of the history is counted, which takes a moment for thousands of texts. The page stays as it is until then.
-        var summary = records.Count == 0 ? Summarize() : await Task.Run(Summarize);
-        if (turn != _turn) return;
-        _shown = shown;
         _rangePicker?.Close(); _rangePicker = null;
         _body.Children.Clear(); _periods.Children.Clear(); _responsive.Clear();
-        SentenceBlock.Show(_title, waiting || _loadError is not null ? [new(Loc.T("Statistics"), SentencePart.Plain)] : PageSentences.Usage(summary.Words, _period switch
-        {
-            UsagePeriod.Week => PageSentences.Period(7), UsagePeriod.Month => PageSentences.Period(30),
-            UsagePeriod.Custom => PageSentences.Period(Short(_rangeStart), Short(_rangeEnd)), _ => PageSentences.Period(null)
-        }), _ => false, (_, _) => { });
+        _title.Text = Loc.T("Statistics");
+        var data = new UsageData(_records);
+        var summary = _period == UsagePeriod.Custom
+            ? data.SummarizeRange(_rangeStart, _rangeEnd)
+            : data.Summarize(_period);
         {
             foreach (var period in new[] { UsagePeriod.Week, UsagePeriod.Month, UsagePeriod.AllTime })
             {
@@ -128,7 +103,7 @@ public sealed class ActivityView : UserControl
             _rangePicker.Applied += (start, end) => { _rangeStart = start; _rangeEnd = end; _period = UsagePeriod.Custom; Render(); };
             _periods.Children.Add(_rangePicker);
         }
-        if (_reader is null || waiting || _loadError is not null)
+        if (_reader is null || _loading && _records.Count == 0 || _loadError is not null)
         {
             _body.Children.Add(Text(_loadError ?? (_reader is null ? Loc.T("Activity is not connected to history.") : Loc.T("Loading local history…")), 14));
             if (_loadError is not null) _body.Children.Add(Button(Loc.T("Retry"), () => _ = RefreshAsync()));
@@ -137,14 +112,8 @@ public sealed class ActivityView : UserControl
         else RenderStatistics(summary);
         _body.Children.Add(Text(Loc.T("Based only on entries currently saved in local history. Editing, deletion and retention change these figures. Dictations that were not saved are not counted. Dates and hours use this device's local time."), 11, true));
         if (!_historySavingEnabled()) _body.Children.Add(Text(Loc.T("History saving is off. New dictations will not appear in these statistics. Existing saved entries are still included."), 12, true));
-        foreach (var resize in _responsive) resize(Math.Max(0, ActualWidth - 24));
+        foreach (var resize in _responsive) resize(Math.Max(0, ActualWidth - 48));
         _scroll.ChangeView(null, 0, null, true);
-
-        UsageSummary Summarize()
-        {
-            var data = new UsageData(records);
-            return chosen == UsagePeriod.Custom ? data.SummarizeRange(start, end) : data.Summarize(chosen);
-        }
     }
 
     private void RenderEmpty()
@@ -158,11 +127,11 @@ public sealed class ActivityView : UserControl
     }
     private void RenderStatistics(UsageSummary summary)
     {
-        _body.Children.Add(Metrics([
-            (Loc.T("Time saved"), UsageData.TimeSaved(summary), "history"), (Loc.T("Words"), summary.Words.ToString("N0"), "text"),
-            (Loc.T("Words per minute"), UsageData.SpokenWordsPerMinute(summary), "speed"), (Loc.T("Apps used"), summary.KnownApps.ToString(), "desktop"),
+        _body.Children.Add(MetricGrid([
             (Loc.T("Days with saved entries"), summary.ActiveDays.ToString(), "calendar"), (Loc.T("Saved entries"), summary.Transcriptions.ToString("N0"), "signal"),
-            (Loc.T("Recorded minutes"), summary.Minutes.ToString("N1"), "microphone"), (Loc.T("Recorded models"), summary.KnownModels.ToString(), "chip")]));
+            (Loc.T("Recorded apps"), summary.KnownApps.ToString(), "desktop"), (Loc.T("Recorded models"), summary.KnownModels.ToString(), "chip")], false));
+        _body.Children.Add(MetricGrid([(Loc.T("Words"), summary.Words.ToString("N0"), "text"),
+            (Loc.T("Recorded minutes"), summary.Minutes.ToString("N1"), "history")], false));
         _body.Children.Add(ActivityChart(summary));
         var usage = new Grid { ColumnSpacing = 16, RowSpacing = 16 };
         usage.Children.Add(Ranking(Loc.T("Top apps"), summary.Apps, summary.Transcriptions)); usage.Children.Add(Ranking(Loc.T("Models used"), summary.Models, summary.Transcriptions));
@@ -170,26 +139,32 @@ public sealed class ActivityView : UserControl
         _body.Children.Add(Heatmap(summary));
         _body.Children.Add(Text(Loc.T("Words use the current displayed transcript. Recorded minutes sum the stored duration; entries without a recorded duration contribute zero. Rankings count saved entries, including entries with missing attribution."), 11, true));
     }
-    // The figures share one card, so that the page has a single place to look at.
-    private Border Metrics((string Label, string Value, string Icon)[] metrics)
+    private Grid MetricGrid((string Label, string Value, string Icon)[] metrics, bool links)
     {
-        var grid = new Grid { ColumnSpacing = 20, RowSpacing = 20 };
-        foreach (var (label, value, icon) in metrics)
+        var grid = new Grid { ColumnSpacing = 12, RowSpacing = 12 };
+        foreach (var metric in metrics)
         {
-            var number = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9 };
-            number.Children.Add(new TypeWhisperGlyph { Kind = icon, Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Center });
-            var figure = Text(value, 26); figure.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; number.Children.Add(figure);
-            var metric = new StackPanel { Spacing = 2, Children = { number, Text(label, 12, true) } };
-            AutomationProperties.SetName(metric, $"{label}: {value}"); grid.Children.Add(metric);
+            var panel = new StackPanel { Spacing = 9, Padding = new Thickness(2, 4, 2, 4), HorizontalAlignment = HorizontalAlignment.Center };
+            panel.Children.Add(new TypeWhisperGlyph { Kind = metric.Icon, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center });
+            var number = Text(metric.Value, 27); number.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; number.TextAlignment = TextAlignment.Center; panel.Children.Add(number);
+            var label = Text(metric.Label, 11, true); label.TextAlignment = TextAlignment.Center; panel.Children.Add(label);
+            var card = Card(panel, 12); AutomationProperties.SetName(card, $"{metric.Label}: {metric.Value}");
+            if (links)
+            {
+                var button = Button("", () => NavigateRequested?.Invoke("Statistics")); button.Content = card;
+                button.Padding = new Thickness(0); button.HorizontalContentAlignment = HorizontalAlignment.Stretch; button.HorizontalAlignment = HorizontalAlignment.Stretch;
+                AutomationProperties.SetName(button, Loc.T("{0}: {1}. View statistics", metric.Label, metric.Value)); grid.Children.Add(button);
+            }
+            else grid.Children.Add(card);
         }
-        ResponsiveColumns(grid, 4, 600); return Card(grid);
+        ResponsiveColumns(grid, Math.Min(4, metrics.Length), 600); return grid;
     }
     private void ResponsiveColumns(Grid grid, int wideColumns, double breakpoint)
     {
         var last = 0;
         void Resize(double width)
         {
-            var columns = width >= breakpoint ? wideColumns : wideColumns > 3 ? 2 : 1;
+            var columns = width >= breakpoint ? wideColumns : wideColumns == 4 ? 2 : 1;
             if (columns == last) return; last = columns; grid.ColumnDefinitions.Clear(); grid.RowDefinitions.Clear();
             for (var i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new());
             for (var i = 0; i < (grid.Children.Count + columns - 1) / columns; i++) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -223,7 +198,11 @@ public sealed class ActivityView : UserControl
             button.Padding = new Thickness(0); button.MinWidth = 0; button.MinHeight = 0; button.VerticalContentAlignment = VerticalAlignment.Stretch; button.HorizontalContentAlignment = HorizontalAlignment.Stretch; button.HorizontalAlignment = HorizontalAlignment.Stretch;
             var dates = day.End == day.Date ? Short(day.Date) : $"{Short(day.Date)} – {Short(day.End)}";
             var value = day.Words == 1 ? Loc.T("1 word") : Loc.T("{0:N0} words", day.Words);
-            var tooltip = new ChartTip(button, dates, value);
+            var tooltipContent = new StackPanel { Spacing = 5 };
+            tooltipContent.Children.Add(Text(dates, 11, true)); tooltipContent.Children.Add(Text(value, 14));
+            var tooltip = new ToolTip { Content = tooltipContent, Style = (Style)Application.Current.Resources["HeatmapToolTipStyle"] };
+            ToolTipService.SetToolTip(button, tooltip);
+            ToolTipService.SetPlacement(button, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top);
             AutomationProperties.SetName(button, $"{dates}: {value}");
             var over = false;
             void Update()
@@ -234,8 +213,7 @@ public sealed class ActivityView : UserControl
             button.PointerEntered += (_, _) => { over = true; Update(); };
             button.PointerExited += (_, _) => { over = false; Update(); };
             button.GotFocus += (_, _) => Update(); button.LostFocus += (_, _) => Update();
-            // The page can come back as it is, but not with the pointer still over this bar.
-            button.Unloaded += (_, _) => { over = false; Update(); };
+            button.Unloaded += (_, _) => tooltip.IsOpen = false;
             button.KeyDown += (_, e) =>
             {
                 if (e.Key == global::Windows.System.VirtualKey.Escape && tooltip.IsOpen)
@@ -245,7 +223,7 @@ public sealed class ActivityView : UserControl
         }
         panel.Children.Add(chart);
         var labels = new Grid(); labels.ColumnDefinitions.Add(new()); labels.ColumnDefinitions.Add(new()); labels.ColumnDefinitions.Add(new());
-        for (var i = 0; i < 3; i++) { var label = Text(summary.Days[(summary.Days.Length - 1) * i / 2].Date.ToString(MonthDay, CultureInfo.CurrentUICulture), 10, true); label.HorizontalAlignment = i == 0 ? HorizontalAlignment.Left : i == 1 ? HorizontalAlignment.Center : HorizontalAlignment.Right; Grid.SetColumn(label, i); labels.Children.Add(label); }
+        for (var i = 0; i < 3; i++) { var label = Text(summary.Days[(summary.Days.Length - 1) * i / 2].Date.ToString(MonthDay, CultureInfo.CurrentCulture), 10, true); label.HorizontalAlignment = i == 0 ? HorizontalAlignment.Left : i == 1 ? HorizontalAlignment.Center : HorizontalAlignment.Right; Grid.SetColumn(label, i); labels.Children.Add(label); }
         panel.Children.Add(labels); return Card(panel);
     }
     private Border Ranking(string title, UsageRank[] ranks, int total)
@@ -288,7 +266,12 @@ public sealed class ActivityView : UserControl
                 cell.CornerRadius = new CornerRadius(2);
                 cell.HorizontalAlignment = HorizontalAlignment.Stretch; cell.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 cell.IsTabStop = cells.Count == 0;
-                var tooltip = new ChartTip(cell, $"{names[day]} · {hour:00}:00–{hour:00}:59", transcriptions);
+                var tooltipContent = new StackPanel { Spacing = 5 };
+                tooltipContent.Children.Add(Text($"{names[day]} · {hour:00}:00–{hour:00}:59", 11, true));
+                tooltipContent.Children.Add(Text(transcriptions, 14));
+                var tooltip = new ToolTip { Content = tooltipContent, Style = (Style)Application.Current.Resources["HeatmapToolTipStyle"] };
+                ToolTipService.SetToolTip(cell, tooltip);
+                ToolTipService.SetPlacement(cell, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top);
                 var over = false;
                 void Update()
                 {
@@ -301,7 +284,7 @@ public sealed class ActivityView : UserControl
                 cell.PointerExited += (_, _) => { over = false; Update(); };
                 cell.GotFocus += (_, _) => { foreach (var item in cells) item.IsTabStop = ReferenceEquals(item, cell); Update(); };
                 cell.LostFocus += (_, _) => Update();
-                cell.Unloaded += (_, _) => { over = false; Update(); };
+                cell.Unloaded += (_, _) => tooltip.IsOpen = false;
                 var index = cells.Count;
                 cell.KeyDown += (_, e) =>
                 {
@@ -316,8 +299,6 @@ public sealed class ActivityView : UserControl
                         _ => -1
                     };
                     if (destination < 0) return;
-                    // Only one square is a tab stop, and a square that is none cannot take the focus.
-                    cells[destination].IsTabStop = true;
                     cells[destination].Focus(FocusState.Keyboard); e.Handled = true;
                 };
                 AutomationProperties.SetName(cell, caption);
@@ -327,27 +308,6 @@ public sealed class ActivityView : UserControl
         AutomationProperties.SetName(grid, Loc.T("Hourly activity, Monday to Sunday, 00:00 to 23:00. Darker cells mean less activity."));
         body.Children.Add(grid); body.Children.Add(Text(Loc.T("Less  ░ ▒ ▓  More · local time"), 10, true)); return Card(body);
     }
-    // The page has hundreds of bars and squares and hardly any of their tips is ever looked at, so each is made when it first opens.
-    private sealed class ChartTip(FrameworkElement owner, string when, string what)
-    {
-        private ToolTip? _tip;
-
-        internal bool IsOpen
-        {
-            get => _tip?.IsOpen == true;
-            set
-            {
-                if (_tip is null)
-                {
-                    if (!value) return;
-                    _tip = new ToolTip { Content = new StackPanel { Spacing = 5, Children = { Text(when, 11, true), Text(what, 14) } }, Style = (Style)Application.Current.Resources["HeatmapToolTipStyle"] };
-                    ToolTipService.SetToolTip(owner, _tip);
-                    ToolTipService.SetPlacement(owner, Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top);
-                }
-                _tip.IsOpen = value;
-            }
-        }
-    }
     private static Border Card(UIElement child, double padding = 18) => new() { Child = child, Padding = new Thickness(padding), Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12) };
     private static HandCursorButton Button(string label, Action click, bool primary = false)
     {
@@ -355,9 +315,9 @@ public sealed class ActivityView : UserControl
         button.Click += (_, _) => click(); return button;
     }
     private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
-    // Dates in digits follow the Windows regional format: Loc.Use switches only the UI culture, so CurrentCulture stays the user's own.
+    // Dates follow the Windows regional format: Loc.Use switches only the UI culture, so CurrentCulture stays the user's own.
     private static string Short(DateOnly date) => date.ToString("d", CultureInfo.CurrentCulture);
-    // The name of a month is a word, so it is in the language of the app, such as "Oct 5", "5. Okt." or "10月5日".
-    private static string MonthDay => CultureInfo.CurrentUICulture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM");
+    // The regional month-day order with a short month name, such as "Oct 5", "5. Okt." or "10月5日".
+    private static string MonthDay => CultureInfo.CurrentCulture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM");
     private static TextBlock Text(string text, double size, bool muted = false) => new() { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, Foreground = Brush(muted ? "MutedBrush" : "TextBrush") };
 }

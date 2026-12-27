@@ -17,11 +17,8 @@ namespace TypeWhisper.WinUI;
 
 public sealed partial class OverlayWindow : Window
 {
-    // The pill grows inside a window of one size. Everything around it lets clicks through to the app behind.
-    private const int WindowWidth = 440;
-    private const int WindowHeight = 300;
-    private const int MinimalWidth = 112;
-    private const int MinimalHeight = 22;
+    internal const int WindowWidth = 458;
+    internal const int WindowHeight = 72;
     private const int DwmwaWindowCornerPreference = 33;
     private const int DwmwcpRound = 2;
 
@@ -52,15 +49,6 @@ public sealed partial class OverlayWindow : Window
     // Picks the frame source for the display the indicator is on; called again when it moves to another display.
     private void StartFrameLoop()
     {
-        if (Resting)
-        {
-            StopFrameLoop();
-            // Only follows the user to another display.
-            _restTimer ??= RestTimer();
-            _restTimer.Start();
-            return;
-        }
-        _restTimer?.Stop();
         _stepPerTick = NativeMethods.RefreshRateOf(WinRT.Interop.WindowNative.GetWindowHandle(this)) > FrameTimerAboveHz;
         if (_stepPerTick)
         {
@@ -72,7 +60,7 @@ public sealed partial class OverlayWindow : Window
                 // slipped to the next period, and at 16.7 ms every one.
                 _frameTimer.Interval = TimeSpan.FromMilliseconds(10);
                 _frameTimer.IsRepeating = true;
-                _frameTimer.OnTick(() => OnFrame());
+                _frameTimer.Tick += (_, _) => OnFrame();
             }
             if (!_frameTimer.IsRunning)
             {
@@ -88,18 +76,8 @@ public sealed partial class OverlayWindow : Window
         }
     }
 
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _restTimer;
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer RestTimer()
-    {
-        var timer = DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromMilliseconds(500);
-        timer.OnTick(() => FollowDisplay());
-        return timer;
-    }
-
     private void StopFrameLoop()
     {
-        _restTimer?.Stop();
         _frameTimer?.Stop();
         DetachRendering();
     }
@@ -123,22 +101,16 @@ public sealed partial class OverlayWindow : Window
     private int _diagnosticDrawCount;
     private long _diagnosticSampleStart = Stopwatch.GetTimestamp();
     private double _scale = 1;
-    private OverlayPreferences _layout = OverlayPreferences.Default;
-    private readonly OverlayPanel _panel = new();
+    private int _logicalWidth = WindowWidth;
+    private int _logicalHeight = WindowHeight;
+    private OverlayPreferences _layout = new(OverlayMode.Standard, true, false);
     internal void SetLayout(OverlayPreferences preferences)
     {
-        var floating = _layout.FloatingLiveText != preferences.FloatingLiveText;
         _layout = preferences;
         _transcriptWindow?.SetTextSize(preferences.LiveTranscriptionFontSize);
-        _panel.TextSize = preferences.LiveTranscriptionFontSize;
-        _panel.ApplyDesign(preferences.Design);
-        NativeWindowAppearance.ShowInCaptures(this, preferences.ShowInCaptures);
-        if (_transcriptWindow is { } transcript) NativeWindowAppearance.ShowInCaptures(transcript, preferences.ShowInCaptures);
-        if (floating) SetTranscriptPreviewEnabled(_transcriptPreviewEnabled);
+        _transcriptWindow?.SetFloating(preferences.FloatingLiveText);
+        SetJoinedShape(_transcriptPreviewEnabled && _mode != OverlayMode.Minimal);
     }
-
-    /// <summary>How far a notice has to stay away from its usual place, so it does not cover the overlay.</summary>
-    internal double NoticeOffset => _mode == OverlayMode.Minimal ? MinimalHeight + 8 : OverlayPanel.Edge + _panel.ShownHeight + 8 - NoticeWindow.EdgeMargin;
 
     internal LiveTextPreviewFrame? FloatingPlacement => _transcriptWindow?.FloatingPlacement;
     internal event Action<LiveTextPreviewFrame>? FloatingPlacementChanged;
@@ -155,10 +127,14 @@ public sealed partial class OverlayWindow : Window
         if (corrections.Count == 0 || _closed) return;
         HidePreview();
         SetTranscriptPreviewEnabled(false);
-        // The same place and look, also for someone who chose Minimal, whose line has no room for words.
-        SetMode(OverlayMode.Overlay, area);
-        _panel.ShowSaved(corrections.Count == 1 ? Loc.T("Saved to Dictionary") : Loc.T("Saved {0} corrections to Dictionary", corrections.Count),
-            string.Join(" · ", corrections.Select(c => $"{c.Original} → {c.Replacement}")));
+        SetTechnicalDetailsEnabled(false);
+        // Use the same anchor and shell, with enough room for a readable acknowledgement even in Minimal mode.
+        SetMode(OverlayMode.Standard, area);
+        CorrectionHeading.Text = corrections.Count == 1 ? Loc.T("Saved to Dictionary") : Loc.T("Saved {0} corrections to Dictionary", corrections.Count);
+        CorrectionText.Text = string.Join(" · ", corrections.Select(c => $"{c.Original} → {c.Replacement}"));
+        RecordingLayout.Visibility = NoticeText.Visibility = DiagnosticsText.Visibility = Visibility.Collapsed;
+        CorrectionFeedback.Visibility = Visibility.Visible;
+        CorrectionCountdown.ScaleX = 1;
         IsCorrectionFeedbackVisible = true;
         _previewVisible = _sessionStarted = true;
         _feedbackClock.Restart();
@@ -168,25 +144,20 @@ public sealed partial class OverlayWindow : Window
         StartFrameLoop();
         FadeIn();
     }
-    /// <summary>Whether the overlay only waits for the next dictation. Then nothing moves and nothing is drawn.</summary>
-    internal bool Resting { get; set { if (field == value) return; field = _panel.Still = value; Array.Clear(_levels); if (_sessionStarted) StartFrameLoop(); } }
-    /// <summary>What the overlay says while it waits: ready, or why no dictation would start now.</summary>
-    internal string RestingText { get; set { if (field == value) return; field = value; if (Resting && _previewVisible) UpdateStateAppearance(); } } = Loc.T("Ready");
-    /// <summary>The notice about learned words is over.</summary>
-    internal event Action? CorrectionFeedbackEnded;
     internal bool IsPaused => _paused;
     internal bool IsPreviewVisible => _previewVisible;
 
     internal OverlayWindow(bool transcriptPreviewEnabled = true, Func<float>? externalLevel = null, Func<DictationOverlayState>? runtimeState = null, Func<string>? liveText = null)
     {
-        this.Track();
         _liveText = liveText;
         _externalLevel = externalLevel;
         _runtimeState = runtimeState;
         _transcriptPreviewEnabled = transcriptPreviewEnabled;
         InitializeComponent();
-        OverlayRoot.Children.Add(_panel);
         Title = Loc.T("TypeWhisper Recording Overlay");
+        StatusText.Text = Loc.T("RECORDING");
+        CorrectionHeading.Text = Loc.T("Saved to Dictionary");
+        DiagnosticsText.Text = Loc.T("Measuring…");
         NativeWindowAppearance.ApplyAppTitleBar(this);
         SystemBackdrop = new WinUIEx.TransparentTintBackdrop();
         ExtendsContentIntoTitleBar = true;
@@ -202,11 +173,12 @@ public sealed partial class OverlayWindow : Window
         }
         NativeWindowAppearance.RemoveOverlayFrame(this);
         AppWindow.Resize(new SizeInt32(WindowWidth, WindowHeight));
+        PositionBottomCenter();
 
         OverlayRoot.Loaded += (_, _) =>
         {
             NativeWindowAppearance.RemoveOverlayFrame(this);
-            DispatcherQueue.Enqueue(
+            DispatcherQueue.TryEnqueue(
                 Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
                 () => NativeWindowAppearance.RemoveOverlayFrame(this));
             _isLoaded = true;
@@ -215,7 +187,7 @@ public sealed partial class OverlayWindow : Window
             WaveformCanvas.Invalidate();
         };
 
-        this.WhenClosed(() =>
+        Closed += (_, _) =>
         {
             _closed = true;
             _iconRequest++;
@@ -225,7 +197,7 @@ public sealed partial class OverlayWindow : Window
             _transcriptWindow?.Close();
             _transcriptWindow = null;
             SystemBackdrop = null;
-        });
+        };
     }
 
     internal void ActivateWithoutTakingFocus()
@@ -235,7 +207,7 @@ public sealed partial class OverlayWindow : Window
         ConfigureNativeWindow();
         AppWindow.Show(activateWindow: false);
         NativeWindowAppearance.RemoveOverlayFrame(this);
-        DispatcherQueue.Enqueue(
+        DispatcherQueue.TryEnqueue(
             Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
             () => NativeWindowAppearance.RemoveOverlayFrame(this));
         if (starting && _isLoaded)
@@ -260,6 +232,8 @@ public sealed partial class OverlayWindow : Window
     {
         IsCorrectionFeedbackVisible = false;
         _feedbackClock.Reset();
+        CorrectionFeedback.Visibility = Visibility.Collapsed;
+        RecordingLayout.Visibility = Visibility.Visible;
         NoticeText.Visibility = Visibility.Collapsed;
         _previewVisible = false;
         _sessionStarted = false;
@@ -269,7 +243,6 @@ public sealed partial class OverlayWindow : Window
         StopFrameLoop();
         _transcriptWindow?.HideImmediately();
         AppWindow.Hide();
-        _panel.Open = false;
     }
 
     internal void TogglePaused()
@@ -296,61 +269,76 @@ public sealed partial class OverlayWindow : Window
 
     private void UpdateStateAppearance()
     {
-        if (IsCorrectionFeedbackVisible) return;
         if (_runtimeState is not null)
         {
             var state = _runtimeState();
-            LoadIcon(Resting ? (uint)Environment.ProcessId : state.TargetProcessId);
-            var notice = !Resting && HasNotice(state);
-            WaveformCanvas.Visibility = notice ? Visibility.Collapsed : Visibility.Visible;
-            NoticeText.Visibility = notice ? Visibility.Visible : Visibility.Collapsed;
+            if (_iconProcessId != state.TargetProcessId)
+            {
+                _iconProcessId = state.TargetProcessId;
+                _ = UpdateTargetIconAsync(state.TargetProcessId, ++_iconRequest);
+            }
+            StatusText.Text = state.Label;
+            StatusText.Foreground = new SolidColorBrush(state.Phase == DictationPhase.Error ? Color.FromArgb(255, 255, 120, 130)
+                : state.Phase == DictationPhase.Copied ? Color.FromArgb(255, 244, 188, 106) : Color.FromArgb(255, 10, 132, 255));
+            var notice = HasNotice(state);
+            if (!IsCorrectionFeedbackVisible)
+            {
+                RecordingLayout.Visibility = notice ? Visibility.Collapsed : Visibility.Visible;
+                NoticeText.Visibility = notice ? Visibility.Visible : Visibility.Collapsed;
+            }
             NoticeText.Text = notice ? state.AccessibleMessage : "";
+            NoticeText.FontSize = _mode == OverlayMode.Minimal ? 11 : _mode == OverlayMode.Compact ? 12 : 14;
             NoticeText.Foreground = state.ShowsCancelWarning
                 ? new SolidColorBrush(Color.FromArgb(255, 244, 188, 106)) : (Brush)Application.Current.Resources["TextBrush"];
-            ShowPanel();
-            AutomationProperties.SetName(OverlayRoot, $"{ModeLabel()} · {(Resting ? RestingText : state.AccessibleMessage)}");
-            ToolTipService.SetToolTip(MinimalRoot, Resting ? RestingText : state.AccessibleMessage);
+            RecordingDot.Visibility = state.Phase == DictationPhase.Recording ? Visibility.Visible : Visibility.Collapsed;
+            PauseMark.Visibility = Visibility.Collapsed;
+            AutomationProperties.SetName(OverlayRoot, $"{ModeLabel()} · {state.AccessibleMessage}");
+            ToolTipService.SetToolTip(OverlayRoot, state.AccessibleMessage);
             return;
         }
-        LoadIcon((uint)Environment.ProcessId);
-        ShowPanel();
+        StatusText.Text = _paused ? Loc.T("PAUSED") : Loc.T("RECORDING");
+        StatusText.Foreground = new SolidColorBrush(_paused
+            ? Color.FromArgb(255, 244, 188, 106) : Color.FromArgb(255, 10, 132, 255));
+        RecordingDot.Visibility = _paused ? Visibility.Collapsed : Visibility.Visible;
+        if (_mode != OverlayMode.Minimal)
+        {
+            UpdateWidgetText(LeftWidgetText, _layout.Left);
+            UpdateWidgetText(RightWidgetText, _layout.Right);
+        }
+        PauseMark.Visibility = _paused ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(OverlayRoot, Loc.T("{0} recording preview · {1}", ModeLabel(), _paused ? Loc.T("Paused") : Loc.T("Recording")));
+        DiagnosticsText.Text = _paused ? Loc.T("Paused") : Loc.T("Measuring…");
         _diagnosticSampleStart = Stopwatch.GetTimestamp();
         _diagnosticDrawCount = 0;
     }
 
-    // What the pill says about the dictation now.
-    private void ShowPanel()
+    private string ModeLabel() => _mode switch
     {
-        if (_mode == OverlayMode.Minimal || IsCorrectionFeedbackVisible) return;
-        if (Resting)
-        {
-            _panel.Show(new(OverlayMark.App, Status: RestingText));
-            _panel.Listening = false;
-            return;
-        }
-        var state = _runtimeState?.Invoke() ?? new DictationOverlayState(DictationPhase.Recording, _duration.Elapsed, "", "");
-        var recording = state.Phase == DictationPhase.Recording && !HasNotice(state);
-        ShowSlots(state);
-        _panel.Show(OverlayContents.For(state, _layout, _paused, _transcriptPreviewEnabled && !_layout.FloatingLiveText ? LiveText() : ""));
-        _panel.Listening = recording && !_paused;
-        if (!recording) _panel.Details = "";
-    }
-
-    private string LiveText() => _liveText?.Invoke() ?? TranscriptPreviewWindow.DemoText(_duration.Elapsed);
-
-    private string ModeLabel() => _mode == OverlayMode.Minimal ? Loc.T("Minimal") : Loc.T("Overlay");
+        OverlayMode.Compact => Loc.T("Compact"),
+        OverlayMode.Minimal => Loc.T("Minimal"),
+        _ => Loc.T("Standard")
+    };
 
     internal void SetMode(OverlayMode mode, DisplayArea area)
     {
         if (IsCorrectionFeedbackVisible) HidePreview();
         _mode = mode;
         var minimal = mode == OverlayMode.Minimal;
-        MinimalRoot.Visibility = minimal ? Visibility.Visible : Visibility.Collapsed;
-        _panel.Visibility = minimal ? Visibility.Collapsed : Visibility.Visible;
-        MinimalRoot.CornerRadius = _layout.AtTop ? new CornerRadius(0, 0, 9, 9) : new CornerRadius(9, 9, 0, 0);
-        var logicalWidth = !minimal ? WindowWidth : !Resting && _runtimeState?.Invoke() is { } state && HasNotice(state) ? 280 : MinimalWidth;
-        var logicalHeight = minimal ? MinimalHeight : WindowHeight;
+        var compact = mode == OverlayMode.Compact;
+        _logicalWidth = minimal ? (_runtimeState?.Invoke() is { } state && HasNotice(state) ? 280 : 112) : compact ? 280 : WindowWidth;
+        _logicalHeight = minimal ? 22 : compact ? 36 : WindowHeight;
+        OverlayRoot.Padding = minimal ? new Thickness(16, 4, 16, 4) : compact ? new Thickness(12, 6, 12, 6) : new Thickness(14, 10, 14, 10);
+        DotHost.Visibility = minimal || compact ? Visibility.Collapsed : Visibility.Visible;
+        DotHost.Width = DotHost.Height = compact ? 28 : 34;
+        StatusHost.Visibility = minimal ? Visibility.Collapsed : Visibility.Visible;
+        StatusHost.Width = compact ? 42 : 104;
+        StatusText.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        DiagnosticsText.Visibility = _technicalDetails && mode == OverlayMode.Standard ? Visibility.Visible : Visibility.Collapsed;
+        DurationText.Margin = compact ? new Thickness(0) : new Thickness(0, 2, 0, 0);
+        StatusText.FontSize = compact ? 8 : 9;
+        WaveformHost.Height = minimal ? 14 : compact ? 24 : 42;
+        RecordingLayout.ColumnSpacing = minimal ? 0 : 12;
+        ApplyWidgets();
 
         var work = area.WorkArea;
         var currentArea = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
@@ -358,25 +346,30 @@ public sealed partial class OverlayWindow : Window
             AppWindow.Move(new PointInt32(work.X + work.Width / 2, work.Y + work.Height / 2));
         var dpi = NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
         _scale = dpi == 0 ? 1 : dpi / 96d;
-        // The pill keeps its distance from the edges itself, because its shadow needs the room around it.
-        var width = Math.Min((int)Math.Round(logicalWidth * _scale), Math.Max(1, work.Width - (minimal ? (int)(32 * _scale) : 0)));
-        var height = Math.Min((int)Math.Round(logicalHeight * _scale), work.Height);
-        var sideMargin = minimal ? (int)Math.Round(24 * _scale) : 0;
+        var width = Math.Min((int)Math.Round(_logicalWidth * _scale), Math.Max(1, work.Width - (int)(32 * _scale)));
+        var height = (int)Math.Round(_logicalHeight * _scale);
+        var edgeMargin = minimal ? 0 : (int)Math.Round(38 * _scale);
+        var sideMargin = (int)Math.Round(24 * _scale);
         var x = _layout.HorizontalIndex switch { 0 => work.X + sideMargin, 2 => work.X + work.Width - width - sideMargin, _ => work.X + (work.Width - width) / 2 };
-        AppWindow.MoveAndResize(new RectInt32(x, _layout.AtTop ? work.Y : work.Y + work.Height - height, width, height));
-        _panel.Place(_layout.AtTop, _layout.HorizontalIndex);
-        ConfigureNativeWindow();
+        AppWindow.MoveAndResize(new RectInt32(x,
+            _layout.AtTop ? work.Y + edgeMargin : work.Y + work.Height - height - edgeMargin, width, height));
+        NativeWindowAppearance.RemoveOverlayFrame(this);
 
-        if (minimal) _transcriptWindow?.HideImmediately();
+        if (minimal)
+        {
+            _transcriptWindow?.HideImmediately();
+            SetJoinedShape(false);
+        }
         else
         {
             AnchorTranscript();
             SetTranscriptPreviewEnabled(_transcriptPreviewEnabled);
+            if (!_transcriptPreviewEnabled) SetJoinedShape(false);
         }
         UpdateStateAppearance();
-        if (minimal) WaveformCanvas.Invalidate();
+        WaveformCanvas.Invalidate();
         // The indicator can be on another display now, so a running loop picks its source again.
-        if (_renderingAttached || _frameTimer?.IsRunning == true || _restTimer?.IsRunning == true) StartFrameLoop();
+        if (_renderingAttached || _frameTimer?.IsRunning == true) StartFrameLoop();
     }
 
     internal void SetTranscriptPreviewEnabled(bool enabled)
@@ -385,31 +378,36 @@ public sealed partial class OverlayWindow : Window
         if (!_isLoaded || !_previewVisible || _mode == OverlayMode.Minimal)
             return;
 
-        if (enabled && _layout.FloatingLiveText)
+        if (enabled)
             ShowTranscriptPreview();
         else
             _transcriptWindow?.SetExpanded(false, AppWindow.Position);
-        ShowPanel();
     }
 
     internal void SetTechnicalDetailsEnabled(bool enabled)
     {
         _technicalDetails = enabled;
+        DiagnosticsText.Visibility = enabled && _mode == OverlayMode.Standard ? Visibility.Visible : Visibility.Collapsed;
         _diagnosticSampleStart = Stopwatch.GetTimestamp();
         _diagnosticDrawCount = 0;
-        _panel.Details = enabled && !IsCorrectionFeedbackVisible ? "- dBFS · - fps" : "";
+        DiagnosticsText.Text = _paused ? Loc.T("Paused") : Loc.T("Measuring…");
     }
 
-    // The text in a window of its own, which the user can move and resize.
     private void ShowTranscriptPreview()
     {
+        SetJoinedShape(true);
         if (_transcriptWindow is null)
         {
             _transcriptWindow = new TranscriptPreviewWindow(_liveText);
             _transcriptWindow.FloatingPlacementChanged += frame => FloatingPlacementChanged?.Invoke(frame);
             _transcriptWindow.SetTextSize(_layout.LiveTranscriptionFontSize);
-            _transcriptWindow.WhenClosed(() => _transcriptWindow = null);
-            NativeWindowAppearance.ShowInCaptures(_transcriptWindow, _layout.ShowInCaptures);
+            _transcriptWindow.SetFloating(_layout.FloatingLiveText);
+            _transcriptWindow.Collapsed += (_, _) => SetJoinedShape(false);
+            _transcriptWindow.Closed += (_, _) =>
+            {
+                _transcriptWindow = null;
+                SetJoinedShape(false);
+            };
             AnchorTranscript();
             _transcriptWindow.ShowWithoutTakingFocus(AppWindow.Position);
         }
@@ -419,65 +417,108 @@ public sealed partial class OverlayWindow : Window
         _transcriptWindow.SetExpanded(true, AppWindow.Position);
     }
 
-    // Before the user moves it, the window opens beside the pill.
-    private void AnchorTranscript()
+    private void SetJoinedShape(bool joined)
     {
-        var bar = (int)Math.Round((OverlayPanel.Edge + OverlayPanel.BarHeight) * _scale);
-        var (position, size) = (AppWindow.Position, AppWindow.Size);
-        _transcriptWindow?.SetAnchor(new PointInt32(position.X + (int)Math.Round(OverlayPanel.Edge * _scale), _layout.AtTop ? position.Y : position.Y + size.Height - bar), _scale, _layout.AtTop, bar);
+        joined &= !_layout.FloatingLiveText;
+        OverlayRoot.CornerRadius = _mode == OverlayMode.Minimal
+            ? (_layout.AtTop ? new CornerRadius(0, 0, 9, 9) : new CornerRadius(9, 9, 0, 0)) : joined
+            ? (_layout.AtTop ? new CornerRadius(14, 14, 0, 0) : new CornerRadius(0, 0, 14, 14))
+            : new CornerRadius(14);
     }
 
-    private void ShowSlots(DictationOverlayState state) => _panel.ShowSlots(SlotText(_layout.Left, state), SlotText(_layout.Right, state));
+    private void AnchorTranscript() => _transcriptWindow?.SetAnchor(AppWindow.Position, AppWindow.Size.Width, _scale, _layout.AtTop, AppWindow.Size.Height);
 
-    private string SlotText(OverlayWidget widget, DictationOverlayState state) => widget switch
+    private void ApplyWidgets()
     {
-        OverlayWidget.Timer => $"{(int)state.Duration.TotalMinutes}:{state.Duration.Seconds:00}",
-        // The regional short time, so 12-hour regions read "10:05 PM".
-        OverlayWidget.Clock => DateTime.Now.ToString("t", CultureInfo.CurrentCulture),
-        OverlayWidget.Profile => _runtimeState is null ? Loc.T("Workflow") : state.Workflow,
-        OverlayWidget.HotkeyMode => _runtimeState is null ? Loc.T("Toggle") : state.RecordingModeLabel,
-        OverlayWidget.AppName => state.TargetApp.Length > 0 ? Loc.T(state.TargetApp) : "Notepad",
-        OverlayWidget.Indicator => _paused ? Loc.T("Paused") : Loc.T("Recording"),
-        _ => ""
-    };
+        var minimal = _mode == OverlayMode.Minimal;
+        var left = minimal ? OverlayWidget.Waveform : _layout.Left;
+        var right = minimal ? OverlayWidget.None : _layout.Right;
+        WaveformHost.Visibility = left == OverlayWidget.Waveform || right == OverlayWidget.Waveform ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumn(WaveformHost, right == OverlayWidget.Waveform ? 2 : 1);
+        StatusHost.Visibility = left == OverlayWidget.Timer || right == OverlayWidget.Timer ? Visibility.Visible : Visibility.Collapsed;
+        Grid.SetColumn(StatusHost, left == OverlayWidget.Timer ? 1 : 2);
+        StatusHost.Width = _mode == OverlayMode.Compact ? 42 : 104;
+        RecordingLayout.ColumnDefinitions[1].Width = left == OverlayWidget.None ? GridLength.Auto : right == OverlayWidget.Waveform ? new GridLength(1, GridUnitType.Auto) : new GridLength(1, GridUnitType.Star);
+        RecordingLayout.ColumnDefinitions[2].Width = right == OverlayWidget.Waveform ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        RightWidgetHost.MaxWidth = _mode == OverlayMode.Compact ? 122 : 172;
+        // Without a name beside it the icon carries the widget alone, so Standard shows it a little larger.
+        var iconSize = _mode == OverlayMode.Compact ? 16 : 22;
+        LeftAppIconHost.Width = LeftAppIconHost.Height = RightAppIconHost.Width = RightAppIconHost.Height = iconSize;
+        LeftAppFallback.FontSize = RightAppFallback.FontSize = iconSize;
+        UpdateWidgetText(LeftWidgetText, left);
+        UpdateWidgetText(RightWidgetText, right);
+        // A mandatory status dot remains even when both configurable slots are empty.
+        DotHost.Visibility = minimal ? Visibility.Collapsed : Visibility.Visible;
+        DotHost.Width = DotHost.Height = _mode == OverlayMode.Compact ? 18 : 34;
+    }
 
-    private void LoadIcon(uint processId)
+    private void UpdateWidgetText(TextBlock text, OverlayWidget widget)
     {
-        if (_iconProcessId == processId) return;
-        _iconProcessId = processId;
-        _ = UpdateTargetIconAsync(processId, ++_iconRequest);
+        var host = text == LeftWidgetText ? LeftWidgetHost : RightWidgetHost;
+        var iconHost = text == LeftWidgetText ? LeftAppIconHost : RightAppIconHost;
+        host.Visibility = widget is OverlayWidget.None or OverlayWidget.Timer or OverlayWidget.Waveform ? Visibility.Collapsed : Visibility.Visible;
+        iconHost.Visibility = widget == OverlayWidget.AppIcon ? Visibility.Visible : Visibility.Collapsed;
+        text.Visibility = widget == OverlayWidget.AppIcon ? Visibility.Collapsed : Visibility.Visible;
+        var appName = widget is OverlayWidget.AppName or OverlayWidget.AppIcon
+            ? (_runtimeState?.Invoke().TargetApp is { } app ? Loc.T(app) : null) ?? "Notepad" : "";
+        AutomationProperties.SetName(iconHost, widget == OverlayWidget.AppIcon ? appName : "");
+        text.Text = widget switch
+        {
+            // The regional short time, so 12-hour regions read "10:05 PM". The host trims at 122/172 px, which holds it at 12 px.
+            OverlayWidget.Clock => DateTime.Now.ToString("t", CultureInfo.CurrentCulture),
+            OverlayWidget.Profile => _runtimeState is null ? Loc.T("Default profile") : "Parakeet",
+            OverlayWidget.HotkeyMode => _runtimeState?.Invoke().RecordingModeLabel ?? Loc.T("Toggle"),
+            OverlayWidget.AppName => appName,
+            OverlayWidget.Indicator => _runtimeState?.Invoke().Label ?? (_paused ? Loc.T("Paused") : Loc.T("Recording")),
+            _ => ""
+        };
     }
 
     private async Task UpdateTargetIconAsync(uint processId, int request)
     {
-        _panel.Icon = null;
+        LeftAppIcon.Source = RightAppIcon.Source = null;
+        LeftAppFallback.Visibility = RightAppFallback.Visibility = Visibility.Visible;
         var icon = await TargetAppIcon.LoadAsync(processId);
-        if (!_closed && request == _iconRequest) _panel.Icon = icon;
+        if (_closed || request != _iconRequest) return;
+        LeftAppIcon.Source = RightAppIcon.Source = icon;
+        LeftAppFallback.Visibility = RightAppFallback.Visibility = icon is null ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void PositionBottomCenter()
+    {
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary);
+        if (area is null)
+            return;
+
+        var work = area.WorkArea;
+        AppWindow.Move(new PointInt32(
+            work.X + (work.Width - WindowWidth) / 2,
+            work.Y + work.Height - WindowHeight - 38));
     }
 
     internal Func<DisplayArea>? DisplayProvider { get; set; }
     private readonly Stopwatch _displayCheck = Stopwatch.StartNew();
 
-    private void FollowDisplay()
-    {
-        if (!_previewVisible || IsCorrectionFeedbackVisible || DisplayProvider is null) return;
-        _displayCheck.Restart();
-        var area = DisplayProvider();
-        if (DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.None)?.DisplayId != area.DisplayId) SetMode(_mode, area);
-    }
-
     private void OnFrame()
     {
-        if (_displayCheck.ElapsedMilliseconds >= 250) FollowDisplay();
+        if (_previewVisible && !IsCorrectionFeedbackVisible && DisplayProvider is not null && _displayCheck.ElapsedMilliseconds >= 250)
+        {
+            _displayCheck.Restart();
+            var area = DisplayProvider();
+            var current = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.None);
+            if (current?.DisplayId != area.DisplayId)
+            {
+                SetMode(_mode, area);
+                AnchorTranscript();
+            }
+        }
         if (IsCorrectionFeedbackVisible)
         {
             var remaining = Math.Clamp(1 - _feedbackClock.Elapsed.TotalSeconds / 12, 0, 1);
-            _panel.SavedTimeLeft = remaining;
-            _panel.Step();
-            if (remaining == 0) { HidePreview(); CorrectionFeedbackEnded?.Invoke(); }
+            CorrectionCountdown.ScaleX = remaining;
+            if (remaining == 0) HidePreview();
             return;
         }
-        if (_mode != OverlayMode.Minimal) _panel.Step();
         if (_paused || !_previewVisible) return;
         var timestamp = Stopwatch.GetTimestamp();
         var targetTicks = Stopwatch.Frequency / 60d;
@@ -506,20 +547,12 @@ public sealed partial class OverlayWindow : Window
         var dbfs = _externalLevel is not null ? 20 * Math.Log10(Math.Max(0.000001f, _externalLevel()))
             : _useMicrophone ? _audioLevelSource.LatestDbfs : 20 * Math.Log10(demoRms);
         var sampleSeconds = (timestamp - _diagnosticSampleStart) / (double)Stopwatch.Frequency;
-        _diagnosticDrawCount++;
         if (sampleSeconds >= 1)
         {
-            if (_technicalDetails && _mode == OverlayMode.Overlay)
-                _panel.Details = $"{dbfs:0} dBFS · {_diagnosticDrawCount / sampleSeconds:0} fps";
+            if (_technicalDetails && _mode == OverlayMode.Standard)
+                DiagnosticsText.Text = $"{dbfs:0} dBFS · {_diagnosticDrawCount / sampleSeconds:0} fps";
             _diagnosticSampleStart = timestamp;
             _diagnosticDrawCount = 0;
-        }
-        if (_mode == OverlayMode.Overlay)
-        {
-            _panel.Level(Math.Clamp((float)(dbfs + 50) / 32, 0, 1));
-            // Words and the time change a few times a second at most.
-            if (++_steps % 6 == 0) ShowPanel();
-            return;
         }
         var normalized = (float)Math.Clamp((dbfs + 60) / 60, 0, 1);
 
@@ -528,13 +561,19 @@ public sealed partial class OverlayWindow : Window
         _levels[^1] = normalized > previous
             ? previous + (normalized - previous) * 0.68f
             : previous + (normalized - previous) * 0.20f;
+
+        DurationText.Text = (_runtimeState?.Invoke().Duration ?? _duration.Elapsed).ToString(@"mm\:ss");
+        if (_mode != OverlayMode.Minimal)
+        {
+            UpdateWidgetText(LeftWidgetText, _layout.Left);
+            UpdateWidgetText(RightWidgetText, _layout.Right);
+        }
         WaveformCanvas.Invalidate();
     }
-    private int _steps;
 
     private void WaveformCanvas_Draw(CanvasControl sender, CanvasDrawEventArgs args)
     {
-        if (!Resting && _runtimeState?.Invoke() is { Phase: DictationPhase.Processing or DictationPhase.Error or DictationPhase.Copied or DictationPhase.Completed or DictationPhase.LoadingModel } state)
+        if (_runtimeState?.Invoke() is { Phase: DictationPhase.Processing or DictationPhase.Error or DictationPhase.Copied or DictationPhase.Completed or DictationPhase.LoadingModel } state)
         {
             var color = state.Phase == DictationPhase.Error ? Color.FromArgb(255, 255, 120, 130)
                 : state.Phase == DictationPhase.Completed ? Color.FromArgb(255, 96, 210, 140) : Color.FromArgb(255, 244, 188, 106);
@@ -542,18 +581,19 @@ public sealed partial class OverlayWindow : Window
             for (var i = -1; i <= 1; i++) args.DrawingSession.FillCircle((float)sender.Size.Width / 2 + i * 10, centerY, 2.5f, color);
             return;
         }
+        _diagnosticDrawCount++;
         var size = sender.Size;
         if (size.Width <= 1 || size.Height <= 1)
             return;
 
-        if (_paused)
+        if (_paused && _mode == OverlayMode.Minimal)
         {
             var pauseColor = Color.FromArgb(255, 244, 188, 106);
             args.DrawingSession.FillRoundedRectangle((float)size.Width / 2 - 5, 2, 3, 10, 1, 1, pauseColor);
             args.DrawingSession.FillRoundedRectangle((float)size.Width / 2 + 2, 2, 3, 10, 1, 1, pauseColor);
             return;
         }
-        const int barCount = 16;
+        var barCount = _mode == OverlayMode.Minimal ? 16 : _mode == OverlayMode.Compact ? 28 : 44;
         var center = (float)size.Height / 2;
         var width = (float)size.Width;
         var slotWidth = width / barCount;
@@ -574,8 +614,7 @@ public sealed partial class OverlayWindow : Window
 
     private void FadeIn()
     {
-        if (_mode != OverlayMode.Minimal) { _panel.Open = true; return; }
-        var visual = ElementCompositionPreview.GetElementVisual(MinimalRoot);
+        var visual = ElementCompositionPreview.GetElementVisual(OverlayRoot);
         visual.Scale = Vector3.One;
         if (!new global::Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
         {
@@ -595,7 +634,7 @@ public sealed partial class OverlayWindow : Window
 
     private void ConfigureNativeWindow()
     {
-        NativeWindowAppearance.MakeNonActivatingToolWindow(this, clicksPassThrough: _mode != OverlayMode.Minimal);
+        NativeWindowAppearance.MakeNonActivatingToolWindow(this);
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var preference = DwmwcpRound;
         _ = NativeMethods.DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref preference, sizeof(int));

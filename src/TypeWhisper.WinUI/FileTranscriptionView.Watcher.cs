@@ -59,7 +59,7 @@ public sealed partial class FileTranscriptionView
         _watchStatus = Text(_watcher.Error ?? _watcher.Status, 14);
         AutomationProperties.SetLiveSetting(_watchStatus, AutomationLiveSetting.Polite);
         _body.Children.Add(_watchStatus);
-        _notice.Text = Loc.T("Uses the model selected under All models. Cloud models upload each file automatically while watching. Originals are kept.");
+        _notice.Text = Loc.T("Uses the model selected in Dictation. Cloud models upload each file automatically while watching. Originals are kept.");
         if (_watcher.Settings is null || _watchEditing)
         {
             _watchEditing = true;
@@ -173,7 +173,7 @@ public sealed partial class FileTranscriptionView
         choose.VerticalAlignment = VerticalAlignment.Bottom;
         AutomationProperties.SetName(choose, Loc.T("Browse {0}", label));
         Grid.SetColumn(choose, 1); row.Children.Add(choose);
-        if (advanced) _body.Children.Add(new Expander { Style = Look.Style("FoldOutStyle"), Header = Loc.T("Output folder · Transcripts subfolder by default"), Content = row, HorizontalAlignment = HorizontalAlignment.Stretch });
+        if (advanced) _body.Children.Add(new Expander { Header = Loc.T("Output folder · Transcripts subfolder by default"), Content = row, HorizontalAlignment = HorizontalAlignment.Stretch });
         else _body.Children.Add(row);
         return input;
     }

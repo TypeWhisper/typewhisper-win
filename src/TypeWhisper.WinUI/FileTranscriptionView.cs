@@ -19,7 +19,6 @@ public sealed partial class FileTranscriptionView : UserControl
     private readonly TextBlock _notice = Text("", 12, true);
     private readonly Breadcrumbs _crumbs = new();
     private readonly Border _primaryHost = new();
-    private readonly Border _footer = new() { BorderThickness = new Thickness(0, 1, 0, 0) };
     private readonly StackPanel _actions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private LocalDictationSession? _session;
     private readonly ScrollViewer _scroll;
@@ -37,22 +36,22 @@ public sealed partial class FileTranscriptionView : UserControl
     // Module option content, created once when the queue first shows it. Content that failed is left out.
     private List<UIElement>? _moduleOptions;
     internal event Action? ExitRequested;
-    /// <summary>A result was opened or closed, so a step back leads somewhere else.</summary>
-    internal event Action? StepChanged;
-    /// <summary>Whether the text of a file is open. A step back leads to the list of files first.</summary>
-    internal bool ShowsResult => (_watchTab ? (object?)_watchResult : _result) is not null;
-    private bool _showedResult;
 
     public FileTranscriptionView()
     {
-        var root = new Grid { Background = Brush("InkBrush"), RowSpacing = 10, Padding = new Thickness(12, 0, 12, 0) };
+        var root = new Grid { Background = Brush("InkBrush"), RowSpacing = 10, Padding = new Thickness(24, 8, 24, 0) };
         root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new()); root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new() { Height = GridLength.Auto });
         var header = new StackPanel { Spacing = 14 };
         _tabs.SetItems([new("queue", Loc.T("Files")), new("watch", Loc.T("Watch folder"))], "queue");
         _tabs.SelectionChanged += id => { _watchTab = id == "watch"; _result = null; Render(); _tabs.SelectedControl.Focus(FocusState.Programmatic); };
         header.Children.Add(_crumbs);
-        header.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { _tabs, _headingHelp } }); root.Children.Add(header);
-        _scroll = new ScrollViewer { Margin = new Thickness(0, 0, -20, 0), Padding = (Thickness)Application.Current.Resources["VerticalScrollGutter"], Content = _body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        header.Children.Add(_tabs);
+        var heading = Text(Loc.T("File transcription"), 22); heading.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        var titleRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        titleRow.Children.Add(heading); titleRow.Children.Add(_headingHelp);
+        header.Children.Add(titleRow); root.Children.Add(header);
+        _scroll = new ScrollViewer { Padding = (Thickness)Application.Current.Resources["VerticalScrollGutter"], Content = _body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetRow(_scroll, 1); root.Children.Add(_scroll);
         AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite); Grid.SetRow(_notice, 2); root.Children.Add(_notice);
         var footer = new Grid { MinHeight = 76, RowSpacing = 10 };
@@ -62,15 +61,15 @@ public sealed partial class FileTranscriptionView : UserControl
         actionRow.ColumnDefinitions.Add(new()); actionRow.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         actionRow.Children.Add(_actions); Grid.SetColumn(_primaryHost, 1); actionRow.Children.Add(_primaryHost);
         Grid.SetRow(actionRow, 1); footer.Children.Add(actionRow);
-        _footer.Child = footer; _footer.BorderBrush = Brush("HairlineBrush");
-        Grid.SetRow(_footer, 3); root.Children.Add(_footer);
+        var border = new Border { Child = footer, BorderThickness = new Thickness(0, 1, 0, 0), BorderBrush = Brush("HairlineBrush") };
+        Grid.SetRow(border, 3); root.Children.Add(border);
         Content = root;
         _queue.Changed += () =>
         {
             // Background progress must not replace a transcript the user is selecting or reading.
             void UpdateQueue() { if (!_watchTab && _result is null) Render(); }
             if (DispatcherQueue.HasThreadAccess) UpdateQueue();
-            else DispatcherQueue.Enqueue(UpdateQueue);
+            else DispatcherQueue.TryEnqueue(UpdateQueue);
         };
         EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(_actions));
         InitializeWatcher();
@@ -80,9 +79,9 @@ public sealed partial class FileTranscriptionView : UserControl
     {
         _session = session;
         if (_watcher.Settings?.StartWithApp == true) _watcher.Start();
-        session.Changed += () => DispatcherQueue.Enqueue(() => { if (IsLoaded && !_watchTab && !_queue.Running && !_picking && _result is null) Render(); });
+        session.Changed += () => DispatcherQueue.TryEnqueue(() => { if (IsLoaded && !_watchTab && !_queue.Running && !_picking && _result is null) Render(); });
     }
-    internal void Present() { _notice.Text = Loc.T("Uses the model selected under All models. Cloud providers receive the selected audio when you choose Start."); Render(); }
+    internal void Present() { _notice.Text = Loc.T("Uses the model selected in Dictation. Cloud providers receive the selected audio when you choose Start."); Render(); }
     internal void Stop() { _queue.Cancel(); _recoveryDialog?.Hide(); }
     internal bool ContainsSource(string path) => _queue.Jobs.Any(job =>
         string.Equals(job.Path, Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase));
@@ -111,15 +110,12 @@ public sealed partial class FileTranscriptionView : UserControl
         var previousName = focused is FrameworkElement element ? AutomationProperties.GetName(element) : "";
         _primaryHost.Child = null;
         RenderContent();
-        if (_showedResult != ShowsResult) { _showedResult = ShowsResult; StepChanged?.Invoke(); }
-        // Without a file there is nothing to start yet, only something to choose.
-        _footer.Visibility = _watchTab || _result is not null || _queue.Jobs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var primary = _actions.Children.OfType<HandCursorButton>().LastOrDefault(button =>
             button.Style == (Style)Application.Current.Resources["PrimaryButtonStyle"] || button.Content?.ToString() == Loc.T("Cancel run · Enter"));
         if (primary is not null) { _actions.Children.Remove(primary); _primaryHost.Child = primary; }
         if (!_watchTab && (_queue.Running || _picking))
             foreach (var action in _actions.Children.OfType<Control>()) action.IsEnabled = false;
-        if (restoreFocus) DispatcherQueue.Enqueue(() =>
+        if (restoreFocus) DispatcherQueue.TryEnqueue(() =>
         {
             if (!IsLoaded || (_watchTab && _watchEditing)) return;
             UpdateLayout();
@@ -132,7 +128,7 @@ public sealed partial class FileTranscriptionView : UserControl
 
     private void FocusPrimaryAction()
     {
-        DispatcherQueue.Enqueue(() =>
+        DispatcherQueue.TryEnqueue(() =>
         {
             UpdateLayout();
             if (_primaryHost.Child is Control { IsEnabled: true } primary) primary.Focus(FocusState.Keyboard);
@@ -142,8 +138,8 @@ public sealed partial class FileTranscriptionView : UserControl
     {
         _body.Children.Clear(); _actions.Children.Clear(); _formatPicker = null; _primaryAction = null;
         SettingsHelp.Update(_headingHelp, _watchTab
-            ? Loc.T("Watch a folder for audio and video files. Finished files are transcribed and exported automatically while TypeWhisper is running, using the model selected under All models.")
-            : Loc.T("Choose audio or video files to transcribe using the model selected under All models. Up to 20 files, maximum 5 hours per file. Turn on queue recovery to keep results after closing the app."));
+            ? Loc.T("Watch a folder for audio and video files. Finished files are transcribed and exported automatically while TypeWhisper is running, using the model selected in Dictation.")
+            : Loc.T("Choose audio or video files to transcribe using the model selected in Dictation. Up to 20 files, maximum 5 hours per file. Turn on queue recovery to keep results after closing the app."));
         if (_watchTab) { RenderWatcher(); return; }
         _crumbs.SetItems(new(Loc.T("Files"), _result is null ? null : () => { _result = null; Render(); }), new(_result is null ? Loc.T("Queue") : Loc.T("Result")));
         if (_result is not null) { RenderResult(_result); return; }
@@ -170,7 +166,7 @@ public sealed partial class FileTranscriptionView : UserControl
         recoveryRow.Children.Add(recovery);
         recoveryRow.Children.Add(SettingsHelp.Button(Loc.T("Queue recovery"), Loc.T("Recovery saves file paths and transcripts locally, including when History is off. Original media files are not copied. Turn recovery off to remove its saved data.")));
         recoveryContent.Children.Add(recoveryRow);
-        _body.Children.Add(new Expander { Style = Look.Style("FoldOutStyle"), Header = _queue.RecoveryEnabled ? Loc.T("Queue recovery is on") : Loc.T("Queue recovery"), Content = recoveryContent, HorizontalAlignment = HorizontalAlignment.Stretch });
+        _body.Children.Add(new Expander { Header = _queue.RecoveryEnabled ? Loc.T("Queue recovery is on") : Loc.T("Queue recovery"), Content = recoveryContent, HorizontalAlignment = HorizontalAlignment.Stretch });
         foreach (var option in ModuleOptions()) _body.Children.Add(option);
         if (_queue.RecoveryError is { } recoveryError) _body.Children.Add(Text(recoveryError, 12, true));
         if (_queue.RecoveryError is not null)
@@ -189,7 +185,7 @@ public sealed partial class FileTranscriptionView : UserControl
         var browse = Button(Loc.T("Choose files…"), async () => await ChooseFiles()); browse.IsEnabled = !_queue.Running && !_picking; importActions.Children.Add(browse);
         dropContent.Children.Add(importActions);
         dropContent.Children.Add(Text(Loc.T("Audio & video · up to 20 files · maximum 5 hours per file"), 11, true));
-        var drop = new Border { Child = dropContent, Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(1), CornerRadius = Look.CardRadius, Padding = new Thickness(16, 40, 16, 40), AllowDrop = true };
+        var drop = new Border { Child = dropContent, Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(16), AllowDrop = true };
         drop.DragOver += (_, e) => { e.AcceptedOperation = !_queue.Running && !_picking && e.DataView.Contains(StandardDataFormats.StorageItems) ? DataPackageOperation.Copy : DataPackageOperation.None; drop.BorderBrush = Brush(e.AcceptedOperation == DataPackageOperation.Copy ? "AccentBrush" : "HairlineBrush"); };
         drop.DragLeave += (_, _) => drop.BorderBrush = Brush("HairlineBrush");
         drop.Drop += async (_, e) =>
@@ -205,9 +201,9 @@ public sealed partial class FileTranscriptionView : UserControl
             catch (Exception) { _notice.Text = Loc.T("Could not accept this drop. Try Choose files instead."); }
             finally { drop.BorderBrush = Brush("HairlineBrush"); deferral.Complete(); }
         };
-        if (_queue.Jobs.Count == 0) _body.Children.Insert(0, drop);
+        if (_queue.Jobs.Count == 0) _body.Children.Add(drop);
         else _actions.Children.Add(Button(Loc.T("Add files…"), async () => await ChooseFiles()));
-        if (_session?.IsReady != true) _body.Children.Add(Text(Loc.T("Choose a ready model under All models before starting."), 12, true));
+        if (_session?.IsReady != true) _body.Children.Add(Text(Loc.T("Choose a ready model in Dictation before starting."), 12, true));
         else if (!_queue.Running && !_session.CanTranscribeFile) _body.Children.Add(Text(Loc.T("Finish the current recording or model operation before starting."), 12, true));
         if (_queue.Jobs.Count > 0)
         {
@@ -248,7 +244,7 @@ public sealed partial class FileTranscriptionView : UserControl
     private async Task RunQueue(FileTranscriptionJob? onlyJob = null)
     {
         if (_session is null || !_session.CanTranscribeFile || _queue.Running) return;
-        _notice.Text = Loc.T("Transcribing with the model selected under All models…");
+        _notice.Text = Loc.T("Transcribing with the model selected in Dictation…");
         try { await _queue.RunAsync(_session.TranscribeFileAsync, AcceptResult, onlyJob); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _notice.Text = Loc.T("File processing failed: {0}", ex.Message); return; }
         _notice.Text = Loc.T("{0} completed · {1} failed · {2} canceled", _queue.Jobs.Count(j => j.Status == FileTranscriptionStatus.Ready), _queue.Jobs.Count(j => j.Status == FileTranscriptionStatus.Failed), _queue.Jobs.Count(j => j.Status == FileTranscriptionStatus.Canceled));
@@ -269,7 +265,7 @@ public sealed partial class FileTranscriptionView : UserControl
         if (hooks.Count > 0)
         {
             var transcription = ModuleFileTranscriptions.Map(result, job.Path, recordId);
-            DispatcherQueue.Enqueue(() => ModuleFileTranscriptions.Notify(hooks, transcription, AppDiagnostics.WriteFailure));
+            DispatcherQueue.TryEnqueue(() => ModuleFileTranscriptions.Notify(hooks, transcription, AppDiagnostics.WriteFailure));
         }
         return warning;
     }

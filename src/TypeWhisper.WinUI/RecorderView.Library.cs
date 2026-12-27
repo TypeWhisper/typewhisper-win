@@ -76,8 +76,7 @@ public sealed partial class RecorderView
     private FrameworkElement BuildLibraryEntry(RecorderLibraryEntry entry)
     {
         var row = new StackPanel { Spacing = 8 };
-        ToolTipService.SetToolTip(row, entry.Name);
-        row.Children.Add(new TextBlock { Text = PageSentences.RecordingTitle(System.IO.Path.GetFileNameWithoutExtension(entry.Name)), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+        row.Children.Add(new TextBlock { Text = System.IO.Path.GetFileNameWithoutExtension(entry.Name), FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
         var duration = entry.Duration?.ToString(@"hh\:mm\:ss") ?? Loc.T("Duration unavailable");
         var date = entry.CreatedAt == DateTimeOffset.MinValue ? Loc.T("Date unavailable") : entry.CreatedAt.ToLocalTime().ToString("g");
         row.Children.Add(new TextBlock { Text = $"{duration} · {date}", FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["MutedBrush"] });
