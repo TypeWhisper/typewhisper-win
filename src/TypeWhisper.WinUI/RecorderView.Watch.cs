@@ -267,6 +267,8 @@ public sealed partial class RecorderView
         var models = false;
         var dialog = _confirmation = Dialogs.Confirmation(service is { } sent ? Loc.T("Send the files from “{0}” to {1}?", name, sent.Name) : Loc.T("Watch “{0}”?", name), content,
             service is null ? Loc.T("Watch") : Loc.T("Send and watch"));
+        // Nothing leaves this PC, so there is nothing to hold back.
+        if (service is null) dialog.DefaultButton = ContentDialogButton.Primary;
         if (service is not null)
         {
             content.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Look.Brush("MutedBrush"), Text = Loc.T("You are asked again when you choose another service.") });
