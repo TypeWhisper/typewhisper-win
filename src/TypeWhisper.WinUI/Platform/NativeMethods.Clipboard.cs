@@ -45,10 +45,6 @@ internal static partial class NativeMethods
     public static partial bool EmptyClipboard();
 
     [LibraryImport("user32.dll", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool IsClipboardFormatAvailable(uint format);
-
-    [LibraryImport("user32.dll", SetLastError = true)]
     public static partial uint EnumClipboardFormats(uint format);
 
     [LibraryImport("user32.dll", SetLastError = true)]

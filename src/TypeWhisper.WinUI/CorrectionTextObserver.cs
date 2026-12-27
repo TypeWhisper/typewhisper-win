@@ -61,8 +61,25 @@ internal sealed class CorrectionTextObserver : ITargetAppTextObserver, IDisposab
         }
         finally { Release(range); Release(pattern); }
     }
-    private bool BelongsToTarget(IUIAutomationElement element, IntPtr target) =>
-        element.CurrentProcessId == _process && AutomationElementWindow.Contains(_automation, element, target);
+    private bool BelongsToTarget(IUIAutomationElement element, IntPtr target)
+    {
+        if (element.CurrentProcessId != _process) return false;
+        var walker = _automation.RawViewWalker;
+        IUIAutomationElement? parent = null;
+        try
+        {
+            var current = element;
+            for (var depth = 0; depth < 32; depth++)
+            {
+                if ((IntPtr)current.CurrentNativeWindowHandle == target) return true;
+                var next = walker.GetParentElement(current); Release(parent); parent = next;
+                if (next is null) return false;
+                current = next;
+            }
+            return false;
+        }
+        finally { Release(parent); Release(walker); }
+    }
     public void Dispose() { Release(_element); Release(_automation); }
     private static void Release(object? value) { if (value is not null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); }
 }

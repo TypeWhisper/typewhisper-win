@@ -64,7 +64,7 @@ internal static class CorrectionLearning
                     var engine = new TargetAppCorrectionLearningService(suggestions =>
                     {
                         var completion = new TaskCompletionSource<IReadOnlyList<LearnedDictionaryCorrection>>(TaskCreationOptions.RunContinuationsAsynchronously);
-                        if (!dispatcher.Enqueue(() =>
+                        if (!dispatcher.TryEnqueue(() =>
                         {
                             try { completion.SetResult(!cancellation.IsCancellationRequested && Allowed ? Save(suggestions) : []); }
                             catch (Exception e) { completion.SetException(e); }

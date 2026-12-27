@@ -44,20 +44,14 @@ internal sealed class ForegroundWindowHistory : IDisposable
     internal static uint ProcessOf(IntPtr window) =>
         NativeMethods.IsWindow(window) && NativeMethods.GetWindowThreadProcessId(window, out var processId) != 0 ? processId : 0;
 
-    internal static bool IsTaskbar(IntPtr window) => PasteTargetFilter.IsTaskbar(ClassName(window));
-
     private static PasteTarget? Eligible(IntPtr window)
     {
         if (window == IntPtr.Zero) return null;
         var processId = ProcessOf(window);
-        return PasteTargetFilter.IsEligible(ClassName(window), ProcessName(processId), processId, OwnProcessId)
-            ? new(window, processId) : null;
-    }
-
-    private static string? ClassName(IntPtr window)
-    {
         var name = new StringBuilder(256);
-        return GetClassName(window, name, name.Capacity) > 0 ? name.ToString() : null;
+        var length = GetClassName(window, name, name.Capacity);
+        return PasteTargetFilter.IsEligible(length > 0 ? name.ToString() : null, ProcessName(processId), processId, OwnProcessId)
+            ? new(window, processId) : null;
     }
 
     private static string? ProcessName(uint processId)

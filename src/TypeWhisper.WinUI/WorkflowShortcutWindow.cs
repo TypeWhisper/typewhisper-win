@@ -24,7 +24,6 @@ internal sealed class WorkflowShortcutWindow : Window
     private bool _allowClose;
     internal WorkflowShortcutWindow(string name, string source, string provider)
     {
-        this.Track();
         Title = name + " · TypeWhisper";
         NativeWindowAppearance.ApplyAppTitleBar(this);
         AppWindow.Resize(new SizeInt32(680, 500));

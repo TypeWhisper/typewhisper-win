@@ -19,8 +19,6 @@ public sealed class WorkflowTemplatePicker : UserControl
         SizeChanged += (_, _) => LayoutCards();
     }
 
-    internal void Choose(string id) { SelectedId = id; UpdateSelection(); SelectionChanged?.Invoke(id); }
-
     internal void SetOptions(IReadOnlyList<Choice> options, string selectedId)
     {
         SelectedId = selectedId;
@@ -44,7 +42,7 @@ public sealed class WorkflowTemplatePicker : UserControl
                 VerticalContentAlignment = VerticalAlignment.Top, CornerRadius = new CornerRadius(8), IsEnabled = choice.Enabled };
             AutomationProperties.SetName(button, choice.Label + ". " + choice.Description);
             ToolTipService.SetToolTip(button, choice.Description);
-            button.Click += (_, _) => Choose(choice.Id);
+            button.Click += (_, _) => { SelectedId = choice.Id; UpdateSelection(); SelectionChanged?.Invoke(choice.Id); };
             button.KeyDown += (_, e) =>
             {
                 var next = e.Key switch
@@ -71,14 +69,14 @@ public sealed class WorkflowTemplatePicker : UserControl
             button.Style = (Style)Application.Current.Resources[selected ? "PrimaryButtonStyle" : "SecondaryButtonStyle"];
             check.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
             // On the accent fill the title, the description and the check are white.
-            check.Foreground = selected ? Look.Brush("OnSelectionBrush") : Brush("AccentBrush");
+            check.Foreground = selected ? new SolidColorBrush(Microsoft.UI.Colors.White) : Brush("AccentBrush");
             if (button.Content is StackPanel { Children: [Grid top, TextBlock description] })
             {
-                description.Foreground = selected ? Look.Brush("OnSelectionBrush") : Brush("MutedBrush");
+                description.Foreground = selected ? new SolidColorBrush(Microsoft.UI.Colors.White) : Brush("MutedBrush");
                 foreach (var child in top.Children)
                 {
                     if (child is TypeWhisperGlyph glyph) glyph.Inverse = selected;
-                    else if (child is TextBlock title && !ReferenceEquals(title, check)) title.Foreground = selected ? Look.Brush("OnSelectionBrush") : Brush("TextBrush");
+                    else if (child is TextBlock title && !ReferenceEquals(title, check)) title.Foreground = selected ? new SolidColorBrush(Microsoft.UI.Colors.White) : Brush("TextBrush");
                 }
             }
             AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));

@@ -31,7 +31,7 @@ internal sealed class CorrectionCommitObserver(DispatcherQueue dispatcher, IntPt
     {
         if (dispatcher.HasThreadAccess) { action(); return; }
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!dispatcher.Enqueue(() => { try { action(); completion.SetResult(); } catch (Exception e) { completion.SetException(e); } }))
+        if (!dispatcher.TryEnqueue(() => { try { action(); completion.SetResult(); } catch (Exception e) { completion.SetException(e); } }))
             throw new InvalidOperationException("App is closing.");
         completion.Task.GetAwaiter().GetResult();
     }

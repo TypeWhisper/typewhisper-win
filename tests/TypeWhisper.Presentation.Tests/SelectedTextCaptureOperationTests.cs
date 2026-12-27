@@ -56,19 +56,8 @@ public sealed class SelectedTextCaptureOperationTests
         var platform = new Platform { State = new("old clipboard text", 1, false) };
         await Assert.ThrowsAsync<InvalidOperationException>(() => SelectedTextCaptureOperation.RunAsync(platform, options: Fast));
         Assert.Equal(1, platform.Copies);
-        Assert.InRange(platform.Polls, 1, 5);
-        Assert.Equal(0, platform.Reads);
+        Assert.InRange(platform.Reads, 1, 5);
         Assert.Equal(0, platform.Accepted);
-        Assert.True(platform.OriginalRestored);
-    }
-
-    [Fact]
-    public async Task ClipboardStaysClosedUntilTheTargetHasCopied()
-    {
-        var platform = new Platform { CopyArrivesAfterPolls = 2 };
-        Assert.Equal("selected\ntext", await SelectedTextCaptureOperation.RunAsync(platform, options: Fast));
-        Assert.Equal(1, platform.Copies);
-        Assert.Equal(1, platform.Reads);
         Assert.True(platform.OriginalRestored);
     }
 
@@ -76,7 +65,7 @@ public sealed class SelectedTextCaptureOperationTests
     public async Task OversizedSelectionIsRestoredButNeverTruncatedOrReturned()
     {
         var platform = new Platform { State = new(new string('x', SelectedTextCaptureOperation.MaxInputCharacters + 1), 2, true) };
-        await Assert.ThrowsAsync<SelectionTooLongException>(() => SelectedTextCaptureOperation.RunAsync(platform));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => SelectedTextCaptureOperation.RunAsync(platform));
         Assert.Equal(1, platform.Accepted);
         Assert.True(platform.OriginalRestored);
     }
@@ -151,11 +140,7 @@ public sealed class SelectedTextCaptureOperationTests
         public bool AcceptResult = true;
         public SelectedClipboardState State = new("selected\ntext", 2, true);
         public uint CopyCount = 4;
-        public int Begun, Copies, Polls, Reads, Accepted, Restored;
-        // The target copies only after this many polls, and never if the clipboard was opened before that.
-        public int CopyArrivesAfterPolls;
-        private bool Copied => Polls >= CopyArrivesAfterPolls && !_copyLost;
-        private bool _copyLost;
+        public int Begun, Copies, Reads, Accepted, Restored;
         public bool OriginalRestored;
         public Action? AfterBegin, AfterRead;
         public Func<Task> RestoreWork = () => Task.CompletedTask;
@@ -164,15 +149,8 @@ public sealed class SelectedTextCaptureOperationTests
         { Begun++; AfterBegin?.Invoke(); return Task.FromResult<ISelectedTextCaptureLease>(Lease); }
         public bool OwnsMarker(ISelectedTextCaptureLease lease) => true;
         public uint SendCopy() { Copies++; return CopyCount; }
-        public uint ClipboardSequenceNumber
-        { get { Polls++; return Copied ? State.SequenceNumber : Lease.MarkerSequenceNumber; } }
         public Task<SelectedClipboardState> ReadClipboardAsync(CancellationToken ct)
-        {
-            Reads++;
-            _copyLost |= !Copied;
-            AfterRead?.Invoke();
-            return Task.FromResult(_copyLost ? new(null, Lease.MarkerSequenceNumber, false) : State);
-        }
+        { Reads++; AfterRead?.Invoke(); return Task.FromResult(State); }
         public bool AcceptCopiedSequence(ISelectedTextCaptureLease lease, SelectedClipboardState state)
         { if (AcceptResult) Accepted++; return AcceptResult; }
         public async Task RestoreAsync(ISelectedTextCaptureLease lease)
