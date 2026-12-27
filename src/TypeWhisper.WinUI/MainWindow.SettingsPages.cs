@@ -43,6 +43,7 @@ public sealed partial class MainWindow
         "Dictionary" or "Snippets" => _lexicon?.Search,
         "Integrations" or SettingsWindow.DiscoverCategory => PluginSearch,
         "Models" or SettingsPlaces.TextModels => _models?.Search,
+        "Recorder" => RecorderView.Search,
         _ => null
     };
 
@@ -82,10 +83,10 @@ public sealed partial class MainWindow
                 return _models;
             case "Recorder":
                 return RecorderView;
-            case "File transcription":
-                EnsureFileTranscription();
-                if (entering) _fileTranscription!.Present();
-                return _fileTranscription;
+            case SettingsPlaces.WatchedFolder:
+                EnsureWatchedFolder();
+                if (entering) _watchedFolder!.Present();
+                return _watchedFolder;
             case "Statistics":
                 if (_statistics is null)
                 {
@@ -137,7 +138,7 @@ public sealed partial class MainWindow
     private bool SettingsPageStep(string category) => SettingsPageDetail(category) || category switch
     {
         "Home" => _history?.Editing == true,
-        "File transcription" => _fileTranscription?.ShowsResult == true,
+        "Recorder" => RecorderView.ShowsText,
         "Sync & backup" => _backup?.ShowsPreview == true,
         _ => false
     };
@@ -151,17 +152,12 @@ public sealed partial class MainWindow
             case "Home": return _history?.GoBack() == true;
             case "Workflows": WorkflowsView.GoBack(); break;
             case "Dictionary" or "Snippets": if (_lexicon is null) return false; _lexicon.GoBack(); break;
-            case "File transcription": if (_fileTranscription is null) return false; _fileTranscription.GoBack(); break;
+            case "Recorder": return RecorderView.GoBack();
             case "Statistics": return _statistics?.CloseRangeIfOpen() == true;
             case "Sync & backup": return _backup?.ClosePreview() == true;
             default: return false;
         }
         return !_settingsPageExited;
-    }
-
-    private void SettingsPageKey(string category, KeyRoutedEventArgs e)
-    {
-        if (category == "File transcription") _fileTranscription?.HandleActionKey(e);
     }
 
     // The first section of the privacy page: what is kept can be seen there.
@@ -206,19 +202,17 @@ public sealed partial class MainWindow
         _lexicon.ExitRequested += () => _settingsPageExited = true;
     }
 
-    private void EnsureFileTranscription()
+    // It also watches while its page is closed.
+    private void EnsureWatchedFolder()
     {
-        if (_fileTranscription is not null) return;
-        _fileTranscription = new FileTranscriptionView();
-        _fileTranscription.Connect(_dictation);
-        _fileTranscription.StepChanged += () => _settingsWindow?.RefreshSearch();
-        _fileTranscription.ExitRequested += () => _settingsPageExited = true;
+        if (_watchedFolder is not null) return;
+        _watchedFolder = new WatchedFolderView();
+        _watchedFolder.Connect(_dictation);
     }
 
     internal void OpenLexicon(bool snippets = false, string? section = null) =>
         OpenSettingsPage(snippets ? "Snippets" : "Dictionary", section is null ? null : () => _lexicon?.Present(snippets, section));
 
-    internal void OpenFileTranscription(Action? afterShown = null) => OpenSettingsPage("File transcription", afterShown);
     internal void OpenStatistics() => OpenSettingsPage("Statistics");
     internal void OpenSyncBackup() => OpenSettingsPage("Sync & backup");
     private void OpenWorkflows(Action? afterShown = null) => OpenSettingsPage("Workflows", afterShown);

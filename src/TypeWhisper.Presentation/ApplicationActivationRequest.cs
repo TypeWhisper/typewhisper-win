@@ -26,7 +26,7 @@ public sealed record ApplicationActivationRequest(string? Route, IReadOnlyList<s
     private static readonly Dictionary<string, string> SettingsPages = new(StringComparer.OrdinalIgnoreCase)
     {
         ["start"] = "Start", ["more"] = "More", ["memory"] = "Memory", ["home"] = "Home", ["general"] = "General", ["appearance"] = "Appearance", ["dictation"] = "Dictation", ["audio"] = "Audio",
-        ["recovery"] = "Files & recovery", ["shortcuts"] = "Shortcuts", ["file-transcription"] = "File transcription",
+        ["recovery"] = "Files & recovery", ["shortcuts"] = "Shortcuts", ["file-transcription"] = "File transcription", ["watch-folder"] = "Watch folder",
         ["recorder"] = "Recorder", ["history"] = "Privacy", ["statistics"] = "Statistics", ["dictionary"] = "Dictionary",
         ["snippets"] = "Snippets", ["workflows"] = "Workflows", ["models"] = "Models", ["premium"] = "Premium", ["plugins"] = "Integrations",
         ["sync-backup"] = "Sync & backup", ["advanced"] = "Advanced", ["about"] = "Account & about"

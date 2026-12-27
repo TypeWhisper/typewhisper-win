@@ -11,23 +11,19 @@ public sealed class TranscriptFileExportTests : IDisposable
     public async Task BatchPreservesExistingFilesAndHandlesSameStemAndUnicode()
     {
         File.WriteAllText(Path.Combine(_root, "meeting.txt"), "existing document");
-        var queue = new FileTranscriptionQueue();
-        queue.Add(Path.Combine(_root, "meeting.wav")); queue.Add(Path.Combine(_root, "meeting.mp3"));
-        queue.Add(Path.Combine(_root, "Grüße.wav"));
-        await queue.RunAsync((_,_,_) => Task.FromResult(new FileTranscriptionOutput("Grüße, 世界!", "p", "m", 1, [])));
-        Assert.Empty(await TranscriptFileExport.ExportBatchAsync(queue.Jobs, _root, "txt"));
+        TranscriptExport Text(string name) => new(Guid.NewGuid(), name, "Grüße, 世界!", [], 1);
+        Assert.Empty(await TranscriptFileExport.ExportBatchAsync([Text("meeting"), Text("meeting"), Text("Grüße"), Text("Call: 10/12 v1.2")], _root, "txt"));
         Assert.Equal("existing document", File.ReadAllText(Path.Combine(_root, "meeting.txt")));
-        Assert.Equal(4, Directory.GetFiles(_root).Length);
+        Assert.Equal(5, Directory.GetFiles(_root).Length);
+        Assert.True(File.Exists(Path.Combine(_root, "Call_ 10_12 v1.2.txt")));
         Assert.Equal("Grüße, 世界!", File.ReadAllText(Path.Combine(_root, "Grüße.txt")));
     }
 
     [Fact]
     public async Task MissingTimingDoesNotInventSubtitlesAndOtherResultsContinue()
     {
-        var queue = new FileTranscriptionQueue(); queue.Add(Path.Combine(_root, "a.wav")); queue.Add(Path.Combine(_root, "b.wav"));
-        await queue.RunAsync((path,_,_) => Task.FromResult(new FileTranscriptionOutput("Actual text", "p", "m", 2,
-            path.EndsWith("a.wav") ? [] : [new("Timed text", 0, 1)])));
-        var failures = await TranscriptFileExport.ExportBatchAsync(queue.Jobs, _root, "srt");
+        var failures = await TranscriptFileExport.ExportBatchAsync([new(Guid.NewGuid(), "a", "Actual text", [], 2),
+            new(Guid.NewGuid(), "b", "Actual text", [new("Timed text", 0, 1)], 2)], _root, "srt");
         Assert.Single(failures); Assert.False(File.Exists(Path.Combine(_root, "a.srt")));
         Assert.Contains("Timed text", File.ReadAllText(Path.Combine(_root, "b.srt")));
     }

@@ -4,13 +4,15 @@ namespace TypeWhisper.Presentation;
 public static class RecorderWavStore
 {
     /// <summary>Returns a bounded title safe for Windows filenames on every host platform.</summary>
-    public static string NormalizeTitle(string? title)
+    /// <param name="title">The title.</param>
+    /// <param name="maximum">How long it may be.</param>
+    public static string NormalizeTitle(string? title, int maximum = 64)
     {
         if (string.IsNullOrWhiteSpace(title)) return "";
         var safe = new string(title.Select(c => c < 32 || "<>:\"/\\|?*".Contains(c) ? '_' : c).ToArray()).Trim().Trim('.');
-        if (safe.Length > 64)
+        if (safe.Length > maximum)
         {
-            safe = safe[..64];
+            safe = safe[..maximum];
             if (char.IsHighSurrogate(safe[^1])) safe = safe[..^1];
         }
         return safe.TrimEnd(' ', '.');
@@ -37,7 +39,7 @@ public static class RecorderWavStore
         try
         {
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16))
-                spool.WriteWave(output);
+                spool.WriteWave(output, title);
             File.Move(temporary, path);
             return path;
         }

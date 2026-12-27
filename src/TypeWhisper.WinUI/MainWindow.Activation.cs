@@ -111,8 +111,8 @@ public sealed partial class MainWindow
             case "--dictionary": OpenLexicon(); break;
             case "--snippets": OpenLexicon(true); break;
             case "--files":
-                // The file view reports added files, or why it cannot take them now, in its own notice.
-                OpenFileTranscription(request.Files.Count == 0 ? null : () => _fileTranscription?.AddActivatedFiles(request.Files));
+                // The page shows the files in its list, or says why it cannot take one.
+                OpenRecorder(request.Files.Count == 0 ? null : () => RecorderView.AddActivatedFiles(request.Files));
                 break;
             case "--setup": OpenSetup(); break;
             // Starting TypeWhisper again while it runs opens the small window, also when its icon is hidden.

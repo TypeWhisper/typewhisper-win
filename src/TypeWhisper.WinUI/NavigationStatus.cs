@@ -27,7 +27,7 @@ internal static class PlaceNotices
 {
     /// <summary>What the row of one place says instead of its usual words, or null.</summary>
     internal static PlaceNotice? Of(IReadOnlyList<PlaceNotice> notices, SettingsPlace place) =>
-        notices.Where(notice => place.Pages.Contains(SettingsPlaces.PageOf(notice.Page))).OrderByDescending(notice => notice.Mood).FirstOrDefault();
+        notices.Where(notice => place.Has(SettingsPlaces.PageOf(notice.Page))).OrderByDescending(notice => notice.Mood).FirstOrDefault();
 
     /// <summary>What the start page says about everything behind "Advanced": the problems, and without one what is new.</summary>
     internal static (string Text, NoticeMood Mood) Summary(IReadOnlyList<PlaceNotice> notices)

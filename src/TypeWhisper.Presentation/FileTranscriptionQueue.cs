@@ -40,14 +40,26 @@ public sealed class FileTranscriptionJob(string path, Guid? id = null)
     public Guid Id { get; } = id ?? Guid.NewGuid();
     /// <summary>Original absolute media path.</summary>
     public string Path { get; } = path;
+    /// <summary>When the user added it.</summary>
+    public DateTimeOffset AddedAt { get; init; } = DateTimeOffset.Now;
     /// <summary>Display filename.</summary>
     public string Name => System.IO.Path.GetFileName(Path);
     /// <summary>Current operation phase.</summary>
     public FileTranscriptionStatus Status { get; internal set; }
     /// <summary>Provider or decoder status, without invented progress.</summary>
     public string Stage { get; internal set; } = Loc.T("Queued");
+    /// <summary>How much of the sound is transcribed, from 0 to 1, or null when nothing is known about it.</summary>
+    public double? Progress { get; internal set; }
+    /// <summary>Whether a run takes this job. A job of an earlier session waits until the user starts it.</summary>
+    public bool Requested { get; internal set; }
     /// <summary>Accepted result, available only after success.</summary>
     public FileTranscriptionOutput? Result { get; internal set; }
+    /// <summary>The result from before while the file is transcribed again.</summary>
+    internal FileTranscriptionOutput? Earlier { get; set; }
+    /// <summary>Why the last attempt gave no new text although <see cref="Result"/> still has the one from before.</summary>
+    public string? RepeatError { get; internal set; }
+    /// <summary>Whether the last attempt gave no new text, although there is one from before.</summary>
+    public bool RepeatStopped { get; internal set; }
     internal FileTranscriptionSourceFingerprint? SourceFingerprint { get; set; }
     internal FileTranscriptionAcceptanceReceipt Receipt { get; set; }
 }
@@ -76,7 +88,7 @@ public sealed class FileTranscriptionQueue
                 result = result with { Warning = JoinWarning(result.Warning, warning) };
             _jobs.Add(new(entry.SourcePath, entry.Id)
             {
-                Status = state, Stage = entry.RecoveryNotice ?? entry.Stage ?? (state switch { FileTranscriptionStatus.Ready => Loc.T("Ready · recovered"), FileTranscriptionStatus.Queued => Loc.T("Queued"), FileTranscriptionStatus.Failed => Loc.T("Failed"), _ => Loc.T("Canceled") }),
+                AddedAt = entry.AddedAt ?? entry.Source?.LastWriteTimeUtc ?? DateTimeOffset.Now, Status = state, Stage = entry.RecoveryNotice ?? entry.Stage ?? (state switch { FileTranscriptionStatus.Ready => Loc.T("Ready · recovered"), FileTranscriptionStatus.Queued => Loc.T("Queued"), FileTranscriptionStatus.Failed => Loc.T("Failed"), _ => Loc.T("Canceled") }),
                 Result = result, SourceFingerprint = entry.Source, Receipt = entry.Receipt
             });
         }
@@ -107,11 +119,15 @@ public sealed class FileTranscriptionQueue
     /// <summary>The longest file the queue transcribes: five hours, as long as the longest recording (issue #859).</summary>
     public static TimeSpan MaximumDuration => RecorderSpool.MaximumDuration;
 
+    /// <summary>How many files can wait at a time, and how many are remembered after a restart.</summary>
+    public const int MaximumJobs = 20;
+
     /// <summary>File extensions offered to the native media decoder.</summary>
     public static IReadOnlyList<string> Extensions { get; } = Array.AsReadOnly(new[]
         { ".wav", ".mp3", ".m4a", ".flac", ".ogg", ".mp4", ".mov", ".webm", ".aac", ".wma", ".mkv", ".avi" });
     private readonly List<FileTranscriptionJob> _jobs = [];
     private CancellationTokenSource? _run;
+    private (FileTranscriptionJob Job, CancellationTokenSource Cancellation)? _current;
     private Task _runCompletion = Task.CompletedTask;
     private bool _shutdown;
     /// <summary>Current queue order.</summary>
@@ -129,45 +145,51 @@ public sealed class FileTranscriptionQueue
     public string? Add(string path)
     {
         if (_shutdown) return Loc.T("The file queue has shut down.");
-        if (Running) return Loc.T("Wait for the current run to finish before adding files.");
         if (string.IsNullOrWhiteSpace(path) || !Extensions.Contains(System.IO.Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
             return Loc.T("Choose a supported audio or video file.");
         try { path = System.IO.Path.GetFullPath(path); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return Loc.T("The file path is invalid."); }
         if (_jobs.Any(j => string.Equals(j.Path, path, StringComparison.OrdinalIgnoreCase))) return Loc.T("This file is already in the queue.");
-        if (_jobs.Count >= 20) return Loc.T("The queue supports up to 20 files at a time.");
+        // What is remembered after a restart holds 20 files. Without it only the ones that still wait count.
+        if ((RecoveryEnabled ? _jobs.Count : _jobs.Count(j => j.Status is FileTranscriptionStatus.Queued or FileTranscriptionStatus.Processing)) >= MaximumJobs)
+            return Loc.T("The queue supports up to 20 files at a time.");
         var job = new FileTranscriptionJob(path);
         if (RecoveryEnabled) TryCaptureFingerprint(job);
         _jobs.Add(job); Checkpoint(); Changed?.Invoke(); return null;
     }
 
-    /// <summary>Processes queued files serially, preserving completed results on failure or cancellation.</summary>
+    /// <summary>Processes queued files serially, preserving completed results on failure or cancellation. During a run it adds the files to it.</summary>
     /// <param name="process">Decodes and formats one file without writing history or snippet usage.</param>
     /// <param name="onlyJob">Optional selected job; other queued files remain untouched.</param>
     /// <param name="onAccepted">Optional synchronous persistence commit, called once per accepted result. Its returned warning is shown with the result; failures never discard accepted text.</param>
     public Task RunAsync(Func<string, Action<string>, CancellationToken, Task<FileTranscriptionOutput>> process,
         Func<FileTranscriptionOutput, string?>? onAccepted = null, FileTranscriptionJob? onlyJob = null)
     {
-        if (_shutdown || Running || (onlyJob is not null && (!_jobs.Contains(onlyJob) || onlyJob.Status != FileTranscriptionStatus.Queued)) || !_jobs.Any(j => j.Status == FileTranscriptionStatus.Queued)) return Task.CompletedTask;
+        var requested = _jobs.Where(j => j.Status == FileTranscriptionStatus.Queued && (onlyJob is null || j == onlyJob)).ToArray();
+        if (_shutdown || requested.Length == 0 || _run?.IsCancellationRequested == true) return Task.CompletedTask;
+        foreach (var job in requested) job.Requested = true;
+        if (Running) { Changed?.Invoke(); return _runCompletion; }
         var cancellation = new CancellationTokenSource();
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _runCompletion = completion.Task;
         _run = cancellation;
-        _ = ExecuteRunAsync(process, onAccepted, cancellation, completion, onlyJob);
+        _ = ExecuteRunAsync(process, onAccepted, cancellation, completion);
         return completion.Task;
     }
 
     private async Task ExecuteRunAsync(Func<string, Action<string>, CancellationToken, Task<FileTranscriptionOutput>> process,
         Func<FileTranscriptionOutput, string?>? onAccepted,
-        CancellationTokenSource cancellation, TaskCompletionSource completion, FileTranscriptionJob? onlyJob)
+        CancellationTokenSource run, TaskCompletionSource completion)
     {
         Exception? failure = null;
         try
         {
-            foreach (var job in _jobs.Where(j => j.Status == FileTranscriptionStatus.Queued && (onlyJob is null || j == onlyJob)).ToArray())
+            while (!run.IsCancellationRequested && _jobs.FirstOrDefault(j => j.Status == FileTranscriptionStatus.Queued && j.Requested) is { } job)
             {
-                if (cancellation.IsCancellationRequested) break;
-                job.Status = FileTranscriptionStatus.Processing; job.Stage = Loc.T("Loading audio…"); Changed?.Invoke();
+                using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(run.Token);
+                _current = (job, cancellation);
+                job.Requested = false;
+                job.Status = FileTranscriptionStatus.Processing; job.Stage = Loc.T("Loading audio…"); job.Progress = null; Changed?.Invoke();
                 try
                 {
                     cancellation.Token.ThrowIfCancellationRequested();
@@ -181,7 +203,7 @@ public sealed class FileTranscriptionQueue
                     }
                     var result = await process(job.Path, stage =>
                     {
-                        if (ReferenceEquals(_run, cancellation) && !cancellation.IsCancellationRequested && job.Status == FileTranscriptionStatus.Processing)
+                        if (ReferenceEquals(_run, run) && !cancellation.IsCancellationRequested && job.Status == FileTranscriptionStatus.Processing)
                         { job.Stage = stage; Changed?.Invoke(); }
                     }, cancellation.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
@@ -207,6 +229,7 @@ public sealed class FileTranscriptionQueue
                 { job.Status = FileTranscriptionStatus.Canceled; job.Stage = Loc.T("Canceled"); }
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 { job.Status = cancellation.IsCancellationRequested ? FileTranscriptionStatus.Canceled : FileTranscriptionStatus.Failed; job.Stage = cancellation.IsCancellationRequested ? Loc.T("Canceled") : ex.Message; }
+                finally { _current = null; job.Progress = null; Restore(job); }
                 Checkpoint(); Changed?.Invoke();
             }
         }
@@ -215,15 +238,15 @@ public sealed class FileTranscriptionQueue
         {
             try
             {
-                if (cancellation.IsCancellationRequested)
-                    foreach (var job in _jobs.Where(j => j.Status is FileTranscriptionStatus.Queued or FileTranscriptionStatus.Processing))
-                    { job.Status = FileTranscriptionStatus.Canceled; job.Stage = Loc.T("Canceled"); }
+                if (run.IsCancellationRequested)
+                    foreach (var job in _jobs.Where(j => j.Status == FileTranscriptionStatus.Processing || j.Status == FileTranscriptionStatus.Queued && j.Requested))
+                    { job.Status = FileTranscriptionStatus.Canceled; job.Stage = Loc.T("Canceled"); job.Requested = false; Restore(job); }
                 _run = null; Checkpoint(); Changed?.Invoke();
             }
             catch (Exception ex) { failure ??= ex; }
             finally
             {
-                cancellation.Dispose();
+                run.Dispose();
                 if (failure is null) completion.TrySetResult();
                 else completion.TrySetException(failure);
             }
@@ -232,6 +255,24 @@ public sealed class FileTranscriptionQueue
 
     /// <summary>Requests cancellation; an uninterruptible decoder is still drained.</summary>
     public void Cancel() => _run?.Cancel();
+    /// <summary>Cancels one file. The others go on.</summary>
+    public void Cancel(FileTranscriptionJob job)
+    {
+        if (_current is { } current && current.Job == job) current.Cancellation.Cancel();
+        else if (_jobs.Contains(job) && job.Status == FileTranscriptionStatus.Queued)
+        {
+            job.Status = FileTranscriptionStatus.Canceled; job.Stage = Loc.T("Canceled"); job.Requested = false;
+            Restore(job);
+            Checkpoint(); Changed?.Invoke();
+        }
+    }
+    /// <summary>Says how much of the running file is transcribed, from 0 to 1.</summary>
+    public void Report(string path, double progress)
+    {
+        if (_current is not { } current || current.Job.Path != path || current.Cancellation.IsCancellationRequested) return;
+        current.Job.Progress = Math.Clamp(progress, 0, 1);
+        Changed?.Invoke();
+    }
     /// <summary>Cancels and awaits the active decoder. Repeated calls await the same run; the queue remains reusable.</summary>
     public Task CancelAndDrainAsync()
     {
@@ -245,19 +286,36 @@ public sealed class FileTranscriptionQueue
         _shutdown = true;
         return CancelAndDrainAsync();
     }
-    /// <summary>Requeues a failed or canceled request only when idle.</summary>
-    public bool Retry(FileTranscriptionJob job)
+    /// <summary>Requeues a failed or canceled request.</summary>
+    public bool Retry(FileTranscriptionJob job) => job.Status is FileTranscriptionStatus.Failed or FileTranscriptionStatus.Canceled && Requeue(job);
+    /// <summary>Requeues a transcribed file for a new text, for example with another model.</summary>
+    public bool Repeat(FileTranscriptionJob job) => job.Status == FileTranscriptionStatus.Ready && Requeue(job);
+
+    private bool Requeue(FileTranscriptionJob job)
     {
-        if (_shutdown || Running || !_jobs.Contains(job) || job.Status is not (FileTranscriptionStatus.Failed or FileTranscriptionStatus.Canceled)) return false;
-        job.Status = FileTranscriptionStatus.Queued; job.Stage = Loc.T("Queued"); job.Result = null;
+        if (_shutdown || !_jobs.Contains(job)) return false;
+        (job.Earlier, job.Result, job.RepeatError, job.RepeatStopped) = (job.Result, null, null, false);
+        job.Status = FileTranscriptionStatus.Queued; job.Stage = Loc.T("Queued");
         job.Receipt = FileTranscriptionAcceptanceReceipt.None;
         if (RecoveryEnabled) TryCaptureFingerprint(job);
         Checkpoint(); Changed?.Invoke(); return true;
     }
-    /// <summary>Removes a queue entry without modifying source media.</summary>
+    // The new text did not come. The one from before is still right, and the reason is kept beside it.
+    private static void Restore(FileTranscriptionJob job)
+    {
+        if (job.Earlier is { } earlier && job.Status is FileTranscriptionStatus.Failed or FileTranscriptionStatus.Canceled)
+        {
+            (job.Result, job.RepeatStopped) = (earlier, true);
+            job.RepeatError = job.Status == FileTranscriptionStatus.Failed ? job.Stage : null;
+            job.Status = FileTranscriptionStatus.Ready; job.Stage = Loc.T("Ready"); job.Receipt = FileTranscriptionAcceptanceReceipt.Completed;
+        }
+        job.Earlier = null;
+    }
+
+    /// <summary>Removes a queue entry that is not being transcribed, without modifying source media.</summary>
     public bool Remove(FileTranscriptionJob job)
     {
-        if (Running || !_jobs.Remove(job)) return false;
+        if (job.Status == FileTranscriptionStatus.Processing || !_jobs.Remove(job)) return false;
         Checkpoint(); Changed?.Invoke(); return true;
     }
 
@@ -276,25 +334,24 @@ public sealed class FileTranscriptionQueue
         return _store!.TrySave(CaptureCheckpoint());
     }
 
-    private FileTranscriptionRecoveryEntry[] CaptureCheckpoint() => _jobs.Select(job => new FileTranscriptionRecoveryEntry(job.Id, job.Path, job.SourceFingerprint,
-            job.Status switch
+    // Until a new text is there, a file that is transcribed again is saved with the one it has.
+    private FileTranscriptionRecoveryEntry[] CaptureCheckpoint() => _jobs.TakeLast(MaximumJobs).Select(job => job is { Earlier: { } earlier, Result: null }
+        ? new FileTranscriptionRecoveryEntry(job.Id, job.Path, job.SourceFingerprint, FileTranscriptionRecoveryStatus.Ready, FileTranscriptionRecoveryResult.FromOutput(earlier),
+            FileTranscriptionAcceptanceReceipt.Completed, Loc.T("Ready"), job.AddedAt)
+        : new FileTranscriptionRecoveryEntry(job.Id, job.Path, job.SourceFingerprint, job.Status switch
             {
                 FileTranscriptionStatus.Queued => FileTranscriptionRecoveryStatus.Queued,
                 FileTranscriptionStatus.Processing => FileTranscriptionRecoveryStatus.Processing,
                 FileTranscriptionStatus.Ready => FileTranscriptionRecoveryStatus.Ready,
                 FileTranscriptionStatus.Canceled => FileTranscriptionRecoveryStatus.Canceled,
                 _ => FileTranscriptionRecoveryStatus.Failed
-            }, job.Result is null ? null : FileTranscriptionRecoveryResult.FromOutput(job.Result), job.Receipt, job.Stage)).ToArray();
+            }, job.Result is null ? null : FileTranscriptionRecoveryResult.FromOutput(job.Result), job.Receipt, job.Stage, job.AddedAt)).ToArray();
     /// <summary>Checks whether actual provider segments have usable finite timing.</summary>
-    public static bool HasSubtitles(FileTranscriptionOutput result) => double.IsFinite(result.Duration) && result.Duration > 0 && result.Segments.Count > 0
-        && result.Segments.Zip(result.Segments.Skip(1), (a, b) => b.Start >= a.Start).All(ordered => ordered) && result.Segments.All(s =>
-        !string.IsNullOrWhiteSpace(s.Text) && double.IsFinite(s.Start) && double.IsFinite(s.End) && s.Start >= 0 && s.End > s.Start && s.End <= result.Duration + 1);
+    public static bool HasSubtitles(FileTranscriptionOutput result) => TranscriptFileExport.HasSubtitles(result.Segments, result.Duration);
     /// <summary>Exports accepted text or actual provider subtitle segments.</summary>
     public static string Export(FileTranscriptionJob job, string format)
     {
         if (job.Status != FileTranscriptionStatus.Ready || job.Result is not { } result) throw new InvalidOperationException(Loc.T("The result is not ready."));
-        if (format == "txt") return result.Text;
-        if (!HasSubtitles(result)) throw new InvalidOperationException(Loc.T("This provider did not return usable subtitle timing."));
-        return format switch { "srt" => SubtitleExporter.ToSrt(result.Segments), "vtt" => SubtitleExporter.ToWebVtt(result.Segments), _ => throw new ArgumentException("Unsupported format.", nameof(format)) };
+        return TranscriptFileExport.Content(result.Text, result.Segments, result.Duration, format);
     }
 }

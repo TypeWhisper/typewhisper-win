@@ -70,8 +70,6 @@ public sealed class FlyoutSettingsTests : IDisposable
     [InlineData("en", "All shortcuts", "Shortcuts", "Main dictation")]
     [InlineData("en", "  all   shortcuts ", "Shortcuts", "Main dictation")]
     [InlineData("de", "Alle Tastenkürzel", "Shortcuts", "Hauptdiktat")]
-    // The page and the shortcut have the same name. The page stays first.
-    [InlineData("en", "Recorder", "Recorder", "Recorder")]
     public void AnotherSettingWithExactlyThisNameStaysFirst(string language, string query, string page, string second)
     {
         var found = Find(language, query);
@@ -79,6 +77,11 @@ public sealed class FlyoutSettingsTests : IDisposable
         Assert.Equal(second, found[1].Label);
         Assert.Equal(FlyoutSettingKind.Shortcut, FlyoutSettings.KindOf(found[1].Category, found[1].Key));
     }
+
+    // The page is called Recordings now. Whoever looks for its old name still finds it beside the shortcut.
+    [Fact]
+    public void TheOldNameOfThePageLeadsToTheShortcutAndThePage() =>
+        Assert.Equal([("Shortcuts", "RecorderToggleHotkeys"), ("Recorder", "")], Find("en", "Recorder").Take(2).Select(entry => (entry.Category, entry.Key)));
 
     [Theory]
     // More to change than there is room for: the last line leads to the large window.

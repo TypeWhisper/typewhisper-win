@@ -198,6 +198,29 @@ public sealed class RecordingTextTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheTextFromBeforeStaysWhenItIsNotWrittenAgain()
+    {
+        var attempt = 0;
+        var texts = Texts(async (_, _, _, ct) =>
+        {
+            if (++attempt == 2) throw new IOException("no answer");
+            if (attempt == 3) await Task.Delay(Timeout.Infinite, ct);
+            return Output("text " + attempt);
+        });
+        texts.Add("one.wav", null);
+        await Until(() => texts.Of("one.wav")?.Status == RecordingTextStatus.Ready);
+        texts.Add("one.wav", null);
+        await Until(() => texts.Of("one.wav") is { RepeatError: "no answer", Text: "text 1", Status: RecordingTextStatus.Ready });
+        await Until(() => texts.Current is null);
+        texts.Add("one.wav", null);
+        await Until(() => attempt == 3);
+        await texts.StopAsync("one.wav");
+        Assert.True(texts.Of("one.wav") is { RepeatError: null, Text: "text 1", Status: RecordingTextStatus.Ready, Earlier: null });
+        texts.Add("one.wav", null);
+        await Until(() => texts.Of("one.wav") is { Text: "text 4", Earlier: null });
+    }
+
+    [Fact]
     public async Task ForgettingWaitsUntilNothingReadsTheRecording()
     {
         var reading = false;

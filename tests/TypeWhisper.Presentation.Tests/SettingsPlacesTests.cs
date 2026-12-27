@@ -179,15 +179,15 @@ public sealed class SettingsPlacesTests
     [Fact]
     public void EveryResultUnderRecordingsHasARowToGoTo()
     {
-        var rows = new[] { "LiveRecorderSettings.cs", "RecorderView.xaml.cs", "DictationRecoveryView.cs" }
-            .SelectMany(file => System.Text.RegularExpressions.Regex.Matches(Source(file), @"(?:new SettingsRow\(|\.Tag = )(?:""(\w+)""|SettingsPlaces\.(\w+))"))
+        var rows = new[] { "RecorderView.Card.cs", "WatchedFolderView.cs", "DictationRecoveryView.cs" }
+            .SelectMany(file => System.Text.RegularExpressions.Regex.Matches(Source(file), @"(?:new SettingsRow\(|\bTag = )(?:""(\w+)""|SettingsPlaces\.(\w+))"))
             .Select(match => match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value switch
             {
                 nameof(SettingsPlaces.RecorderSources) => SettingsPlaces.RecorderSources,
-                nameof(SettingsPlaces.RecorderFormat) => SettingsPlaces.RecorderFormat,
                 var other => other
             }).ToHashSet();
-        var pages = SettingsPlaces.Of("Recorder")!.Pages;
+        var place = SettingsPlaces.Of("Recorder")!;
+        var pages = place.Pages.Concat(place.Behind).ToArray();
         var keys = SettingsCatalog.SearchEntries.Where(entry => pages.Contains(entry.Category) && entry.Key.Length > 0).Select(entry => entry.Key).ToArray();
         Assert.Equal(7, keys.Length);
         Assert.All(keys, key => Assert.Contains(SettingsPlaces.RowOf(key), rows));
@@ -251,18 +251,18 @@ public sealed class SettingsPlacesTests
         trail.Go("", SettingsPlaces.Start, null);
         Assert.Equal(BackStep.None, trail.Next(SettingsPlaces.Start, searching: false, open: false));
         Assert.Equal(BackStep.Search, trail.Next(SettingsPlaces.Start, searching: true, open: false));
-        trail.Go(SettingsPlaces.Start, "File transcription", null);
-        // Found settings cover the result of a file, and that covers the list.
-        Assert.Equal(BackStep.Search, trail.Next("File transcription", searching: true, open: true));
-        Assert.Equal(BackStep.Inside, trail.Next("File transcription", searching: false, open: true));
-        Assert.Equal(BackStep.Page, trail.Next("File transcription", searching: false, open: false));
-        Assert.Equal(SettingsPlaces.Start, trail.Previous("File transcription"));
+        trail.Go(SettingsPlaces.Start, "Recorder", null);
+        // Found settings cover an open recording, and that belongs to the list.
+        Assert.Equal(BackStep.Search, trail.Next("Recorder", searching: true, open: true));
+        Assert.Equal(BackStep.Inside, trail.Next("Recorder", searching: false, open: true));
+        Assert.Equal(BackStep.Page, trail.Next("Recorder", searching: false, open: false));
+        Assert.Equal(SettingsPlaces.Start, trail.Previous("Recorder"));
     }
 
     // Pages where Esc closes something first. The arrow, Alt+Left and the mouse have to know the same ones.
     [Theory]
     [InlineData("\"Home\" => _history?.Editing == true")]
-    [InlineData("\"File transcription\" => _fileTranscription?.ShowsResult == true")]
+    [InlineData("\"Recorder\" => RecorderView.ShowsText")]
     [InlineData("\"Sync & backup\" => _backup?.ShowsPreview == true")]
     [InlineData("category == \"Workflows\" ? WorkflowsView.IsDetail")]
     public void EveryPageWithAStepOfItsOwnTellsAboutIt(string part) => Assert.Contains(part, Source("MainWindow.SettingsPages.cs"), StringComparison.Ordinal);

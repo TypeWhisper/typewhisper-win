@@ -65,7 +65,7 @@ public sealed record FileTranscriptionRecoveryResult(string Text, string Provide
 public sealed record FileTranscriptionRecoveryEntry(Guid Id, string SourcePath,
     FileTranscriptionSourceFingerprint? Source, FileTranscriptionRecoveryStatus Status,
     FileTranscriptionRecoveryResult? Result = null,
-    FileTranscriptionAcceptanceReceipt Receipt = FileTranscriptionAcceptanceReceipt.None, string? Stage = null)
+    FileTranscriptionAcceptanceReceipt Receipt = FileTranscriptionAcceptanceReceipt.None, string? Stage = null, DateTimeOffset? AddedAt = null)
 {
     /// <summary>Explains interruption or uncertain persistence without claiming successful side effects.</summary>
     [JsonIgnore]

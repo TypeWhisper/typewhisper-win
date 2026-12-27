@@ -35,6 +35,8 @@ public sealed partial class SettingsWindow
     internal Func<StartPage>? CreateStartPage { get; set; }
     /// <summary>The search of a page, or null for a page where the field finds settings.</summary>
     internal Func<string, PageSearch?>? SearchOf { get; set; }
+    /// <summary>The buttons beside the title of a page, or null for a page without any.</summary>
+    internal Func<string, FrameworkElement?>? HeadActionsOf { get; set; }
     /// <summary>Whether a page shows one entry of its list, such as a workflow that is being edited.</summary>
     internal Func<string, bool>? ShowsDetail { get; set; }
     /// <summary>Whether something is open on a page that a step back closes first, such as an entry or the result of a file.</summary>
@@ -71,12 +73,13 @@ public sealed partial class SettingsWindow
     // The search moves under a long title when both do not fit side by side.
     private void ArrangeHead(double width)
     {
-        var narrow = TextRoom(width) < 660;
-        Grid.SetRow(SearchFrame, narrow ? 1 : 0); Grid.SetColumn(SearchFrame, narrow ? 0 : 2); Grid.SetColumnSpan(SearchFrame, narrow ? 3 : 1);
+        var actions = HeadActions.Visibility == Visibility.Visible;
+        var narrow = TextRoom(width) < (actions ? 760 : 660);
+        Grid.SetRow(SearchFrame, narrow ? 1 : 0); Grid.SetColumn(SearchFrame, narrow ? 0 : 2); Grid.SetColumnSpan(SearchFrame, narrow ? 4 : 1);
         // The tabs of a page stand beside its title, or below it when there is no room.
         var beside = GroupTabs.Visibility == Visibility.Visible && TextRoom(width) >= 900 && TabsFit(width);
-        Grid.SetColumnSpan(PageTitle, narrow ? 3 : beside ? 1 : 2);
-        Grid.SetRow(GroupTabs, beside ? 0 : 2); Grid.SetColumn(GroupTabs, beside ? 1 : 0); Grid.SetColumnSpan(GroupTabs, beside ? 1 : 3);
+        Grid.SetColumnSpan(PageTitle, narrow && !actions ? 4 : narrow ? 3 : beside ? 1 : 2);
+        Grid.SetRow(GroupTabs, beside ? 0 : 2); Grid.SetColumn(GroupTabs, beside ? 1 : 0); Grid.SetColumnSpan(GroupTabs, beside ? 1 : 4);
         GroupTabs.Margin = new Thickness(0, beside ? 2 : 12, 0, 0);
         GroupTabs.VerticalAlignment = VerticalAlignment.Center;
         SearchFrame.Margin = new Thickness(0, narrow ? 12 : 0, 0, 0);
@@ -120,6 +123,9 @@ public sealed partial class SettingsWindow
             AutomationProperties.SetName(BackButton, Loc.T("Back to {0}", BackName.Text));
             ToolTipService.SetToolTip(BackButton, Loc.T("Back to {0}", BackName.Text) + "\n" + ShortcutKeys.Display("Alt+Left", ShortcutKeys.LayoutCharacter));
         }
+        var beside = _searchActive ? null : HeadActionsOf?.Invoke(page);
+        if (!ReferenceEquals(HeadActions.Child, beside)) HeadActions.Child = beside;
+        HeadActions.Visibility = beside is null ? Visibility.Collapsed : Visibility.Visible;
         TilesHost.Visibility = start ? Visibility.Visible : Visibility.Collapsed;
         // An entry of a list has a title of its own.
         PageHead.Visibility = !_searchActive && (detail || page.StartsWith("plugin:", StringComparison.Ordinal)) ? Visibility.Collapsed : Visibility.Visible;
@@ -218,6 +224,8 @@ public sealed partial class SettingsWindow
     {
         var search = Searched;
         var hint = search?.Hint ?? Loc.T("Search settings…");
+        // A page whose list is empty has nothing to search, and settings are searched elsewhere.
+        SearchFrame.Visibility = !_searchActive && HeadActions.Visibility == Visibility.Visible && search is null ? Visibility.Collapsed : Visibility.Visible;
         SearchPlaceholder.Text = hint;
         AutomationProperties.SetName(SettingsSearch, hint.TrimEnd('…'));
         FillSearch(search?.Text() ?? "");
@@ -247,7 +255,7 @@ public sealed partial class SettingsWindow
     // An entry of a list has no search, so the start page gives it.
     private async void FocusSearch(FocusState state)
     {
-        if (PageHead.Visibility == Visibility.Collapsed && !await TryShowCategoryAsync(SettingsPlaces.Start)) return;
+        if ((PageHead.Visibility == Visibility.Collapsed || SearchFrame.Visibility == Visibility.Collapsed) && !await TryShowCategoryAsync(SettingsPlaces.Start)) return;
         SettingsSearch.Focus(state);
         SettingsSearch.SelectAll();
     }

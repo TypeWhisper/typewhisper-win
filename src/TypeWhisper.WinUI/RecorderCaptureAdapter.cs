@@ -30,21 +30,29 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     private Task _drain = Task.CompletedTask;
     private volatile string? _writeWarning;
     internal TimeSpan SegmentElapsed => _stopAt ?? _timeline.Elapsed;
-    internal float Level => Math.Max(_micLevel, _systemLevel);
-    internal string? Warning
+    internal float Level => Math.Max(Microphone.Level, ComputerSound.Level);
+    /// <summary>What the user should know about the running recording. A problem costs sound, the rest is only news.</summary>
+    internal IReadOnlyList<(string Text, bool Problem)> Notices
     {
         get
         {
-            var text = string.Join(" ", new[] { _warning, _missing, _moved, _writeWarning }.Where(message => !string.IsNullOrWhiteSpace(message)));
-            return text.Length == 0 ? null : text;
+            var notices = new List<(string, bool)>(4);
+            if (!string.IsNullOrWhiteSpace(_moved)) notices.Add((_moved, false));
+            foreach (var problem in new[] { _missing, _writeWarning, _warning }) if (!string.IsNullOrWhiteSpace(problem)) notices.Add((problem, true));
+            return notices;
         }
     }
+    /// <summary>How the sources of the running recording are doing. A lost source keeps its last level, which is not shown.</summary>
+    internal RecorderSourceStatus Microphone => _microphoneStatus with { Level = _microphoneStatus.Missing ? 0 : _micLevel };
+    /// <inheritdoc cref="Microphone" />
+    internal RecorderSourceStatus ComputerSound => _systemStatus with { Level = _systemStatus.Missing ? 0 : _systemLevel };
     /// <summary>What is missing from the running recording right now, or null while every source delivers.</summary>
     internal string? Missing => _missing;
     private string? _warning;
     // Written by the drain pass, read by the UI thread.
     private volatile string? _missing;
     private volatile string? _moved;
+    private volatile RecorderSourceStatus _microphoneStatus = new(null, false, false, 0), _systemStatus = new(null, false, false, 0);
     internal void BeginSession() { _warning = null; _writeWarning = null; _missing = null; _moved = null; }
     internal RecorderCaptureAdapter(AudioRecordingService microphone, DispatcherQueue dispatcher)
     {
@@ -222,6 +230,8 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     {
         _missing = RecorderSourceMonitor.DescribeMissing(_microphoneSource, _systemSource);
         _moved = RecorderSourceMonitor.DescribeMoved(_microphoneSource, _systemSource);
+        _microphoneStatus = new(_microphoneSource.Device, _microphoneSource.Missing, _microphoneSource.MovedTo is not null, 0);
+        _systemStatus = new(_systemSource.Device, _systemSource.Missing, _systemSource.MovedTo is not null, 0);
     }
     // A disk that cannot be written keeps the audio queued in memory; the next pass or the save retries it.
     private void TryFlush(RecorderSpool spool)
@@ -261,3 +271,10 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         _system.Dispose();
     }
 }
+
+/// <summary>A source of the running recording.</summary>
+/// <param name="Device">The device it uses, when known.</param>
+/// <param name="Missing">Whether it does not deliver.</param>
+/// <param name="Moved">Whether it moved to this device while the recording ran.</param>
+/// <param name="Level">How loud it is, from 0 to 1.</param>
+internal sealed record RecorderSourceStatus(string? Device, bool Missing, bool Moved, float Level);

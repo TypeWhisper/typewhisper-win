@@ -116,6 +116,9 @@ public sealed class TypeWhisperGlyph : UserControl
         "settings" => "\uE713",
         "sliders" => "\uE9E9",
         "file" => "\uE8A5",
+        "video" => "\uE714",
+        "upload" => "\uE898",
+        "export" => "\uEDE1",
         "text-file" => "\uF000",
         "dictionary" => "\uE82D",
         "account" => "\uE77B",
@@ -203,6 +206,10 @@ internal sealed partial class IconTile : Grid
 {
     internal IconTile(string kind, double size = 32) : this(new TypeWhisperGlyph { Kind = kind, Width = Math.Round(size * 0.56), Height = Math.Round(size * 0.56),
         Foreground = Look.Brush("OnTileBrush") }, size) { }
+
+    /// <summary>A tile for the entries of a list, where many blue ones would shout.</summary>
+    internal static IconTile Quiet(string kind, double size) => new(new TypeWhisperGlyph { Kind = kind, Width = Math.Round(size * 0.5), Height = Math.Round(size * 0.5),
+        Foreground = Look.Brush(Look.HighContrast ? "OnTileBrush" : "AccentBrush") }, size) { Background = Look.Brush(Look.HighContrast ? "TileBrush" : "InkBrush") };
 
     internal IconTile(FrameworkElement icon, double size = 32)
     {

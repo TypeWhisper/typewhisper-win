@@ -7,9 +7,9 @@ namespace TypeWhisper.Presentation;
 public sealed record RecorderPreferences
 {
     /// <summary>Whether the microphone is selected for a new recording.</summary>
-    public bool MicrophoneEnabled { get; init; } = true;
+    public bool MicrophoneEnabled { get; init; }
     /// <summary>Whether system audio is selected for a new recording.</summary>
-    public bool SystemAudioEnabled { get; init; }
+    public bool SystemAudioEnabled { get; init; } = true;
     /// <summary>The loopback endpoint ID, or null to use the Windows default output.</summary>
     public string? OutputDeviceId { get; init; }
     /// <summary>Whether a recording is transcribed by itself after it was stopped.</summary>
@@ -51,7 +51,7 @@ public sealed class RecorderPreferencesStore
     /// <summary>Raised on the owner thread after a save attempt.</summary>
     public event Action? Changed;
 
-    /// <summary>Loads existing preferences; absent settings use microphone on, system audio off and the default output.</summary>
+    /// <summary>Loads existing preferences; absent settings record the computer sound of the default output, without the microphone.</summary>
     public RecorderPreferencesStore(string path)
     {
         _path = Path.GetFullPath(path);

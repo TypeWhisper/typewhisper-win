@@ -87,9 +87,9 @@ internal static partial class SettingsCatalog
         Choice("Live text", "LiveTranscriptionFontSize", Loc.T("Text size"), "12", ["10", "11", "12", "13", "14", "15", "16", "17", "18"], ""),
         Choice("Live text", "PreviewBubbleAutoHideMilliseconds", Loc.T("Result preview duration"), "1.5 seconds", [Loc.Mark("Immediately"), Loc.Mark("0.5 seconds"), Loc.Mark("1 second"), Loc.Mark("1.5 seconds"), Loc.Mark("2 seconds"), Loc.Mark("3 seconds"), Loc.Mark("5 seconds")], Loc.T("After successful paste. Review windows stay open; errors remain visible for five seconds.")),
 
-        Choice("Recorder", "RecorderSystemAudioDeviceId", Loc.T("System audio device"), "System default", [Loc.Mark("System default")]),
-        Toggle("Recorder", "RecorderMicEnabled", Loc.T("Microphone on by default"), true),
-        Toggle("Recorder", "RecorderSystemAudioEnabled", Loc.T("System audio on by default")),
+        Choice("Recorder", "RecorderSystemAudioDeviceId", Loc.T("Computer sound from"), "System default", [Loc.Mark("System default")]),
+        Toggle("Recorder", "RecorderMicEnabled", Loc.T("Record the microphone"), true),
+        Toggle("Recorder", "RecorderSystemAudioEnabled", Loc.T("Record the computer sound")),
         Toggle("Recorder", "RecorderTranscribeAfterStopping", Loc.T("Transcribe after stopping"), true),
         Choice("Recorder", "RecorderOutputFormat", Loc.T("Audio format"), "WAV", ["WAV"], Loc.T("16 kHz mono WAV recording.")),
         Choice("Recorder", "RecorderTrackMode", Loc.T("Tracks"), "Mixed", [Loc.Mark("Mixed")], Loc.T("Microphone and system audio are mixed into one mono track.")),
@@ -174,8 +174,8 @@ internal static partial class SettingsCatalog
         new("Workflows", "", Loc.T("Workflows"), Loc.T("Create and edit workflows, triggers and their LLM."), "workflow", "prompt template automation selected text"),
         new("Dictionary", "", Loc.T("Dictionary"), Loc.T("Your words, corrections and term packs."), "dictionary", "vocabulary words corrections spelling"),
         new("Snippets", "", Loc.T("Snippets"), Loc.T("Reusable text with spoken triggers."), "text", "text expansion shortcut"),
-        new("Recorder", "", Loc.T("Recorder"), Loc.T("Record microphone and system audio."), "recordings", "meeting session recordings"),
-        new("File transcription", "", Loc.T("File transcription"), Loc.T("Transcribe audio and video files or watch a folder."), "file", "import audio video watch folder queue"),
+        new("Recorder", "", Loc.T("Recordings"), Loc.T("Record calls and videos, or add files, and get their text."), "recordings", "meeting session recorder import audio video queue microphone system audio", Loc.T("Recorder") + "\n" + Loc.T("File transcription")),
+        new(SettingsPlaces.WatchedFolder, "", Loc.T("Watch folder"), Loc.T("New files in a folder are transcribed by themselves."), "sync", "automatic import audio video export " + Loc.T("File transcription")),
         new("Statistics", "", Loc.T("Statistics"), Loc.T("Words, apps and models over time."), "stats", "activity usage streaks"),
         new("Sync & backup", "", Loc.T("Sync & backup"), Loc.T("Back up, restore, export or delete your data."), "cloud-sync", "backup restore export delete data " + Loc.T("Folder, backup"))
     ];

@@ -4,7 +4,13 @@ namespace TypeWhisper.WinUI;
 /// <param name="Name">What the user reads on it.</param>
 /// <param name="Detail">A few words about what is there.</param>
 /// <param name="Pages">The names that --page, links and the search use. More than one are tabs on the page.</param>
-internal sealed record SettingsPlace(string Name, string Detail, string Icon, params string[] Pages);
+internal sealed record SettingsPlace(string Name, string Detail, string Icon, params string[] Pages)
+{
+    /// <summary>Pages that only a link on the first page leads to.</summary>
+    internal string[] Behind { get; init; } = [];
+
+    internal bool Has(string page) => Pages.Contains(page) || Behind.Contains(page);
+}
 
 /// <summary>A heading of the page with everything else, and its rows.</summary>
 internal sealed record SettingsTopic(string Name, SettingsPlace[] Places);
@@ -20,6 +26,8 @@ internal static class SettingsPlaces
     internal const string Discover = "Discover";
     /// <summary>The page with the models that write, a tab beside the ones that hear the user.</summary>
     internal const string TextModels = "Text models";
+    /// <summary>The page for a folder whose new files become texts, behind the recordings.</summary>
+    internal const string WatchedFolder = "Watch folder";
     private const string PluginPrefix = "plugin:";
     /// <summary>Setup, which covers the pages while it is open.</summary>
     internal const string Setup = "Setup";
@@ -32,7 +40,7 @@ internal static class SettingsPlaces
         new(Loc.Mark("History"), "", "history", "Home"),
         new(Loc.Mark("Workflows"), "", "workflow", "Workflows"),
         new(Loc.Mark("Words"), "", "dictionary", "Dictionary", "Snippets"),
-        new(Loc.Mark("Recordings"), Loc.Mark("Files, recorder"), "recordings", "Recorder", "File transcription", "Files & recovery")
+        new(Loc.Mark("Recordings"), Loc.Mark("Calls, videos and files as text"), "recordings", "Recorder") { Behind = [WatchedFolder, "Files & recovery"] }
     ];
 
     internal static IReadOnlyList<SettingsTopic> Topics { get; } =
@@ -70,7 +78,7 @@ internal static class SettingsPlaces
     internal static string PageOf(string page) => page == Discover || page.StartsWith(PluginPrefix, StringComparison.Ordinal) ? "Integrations" : page;
 
     /// <summary>The tile or row a page belongs to, or null for the start page and the one with everything else.</summary>
-    internal static SettingsPlace? Of(string page) => All.FirstOrDefault(place => place.Pages.Contains(PageOf(page)));
+    internal static SettingsPlace? Of(string page) => All.FirstOrDefault(place => place.Has(PageOf(page)));
 
     /// <summary>Whether the window has this page.</summary>
     internal static bool Has(string page) => page is Start or More || Of(page) is not null;
@@ -92,7 +100,7 @@ internal static class SettingsPlaces
         "Appearance" => Loc.T("Display while dictating"),
         "Account & about" => Loc.T("Account and updates"),
         TextModels => Loc.T("Models"),
-        _ => Of(page) is { Pages.Length: 1 } place ? Loc.T(place.Name) : Loc.T(page)
+        _ => Of(page) is { Pages: [var only] } place && only == page ? Loc.T(place.Name) : Loc.T(page)
     };
 
     /// <summary>What the tab of a page says, beside the title they share.</summary>
@@ -132,20 +140,21 @@ internal static class SettingsPlaces
     internal static IReadOnlyList<string> StartSettings { get; } =
         ["MainDictationHotkeys", "SelectedMicrophoneDevice", "Language", "DictationModel", DisplayStyle, "AutostartEnabled"];
 
-    /// <summary>The sentence of the recorder that says what it records, and its row with the format.</summary>
-    internal const string RecorderSources = "RecorderSources", RecorderFormat = "RecorderOutputFormat";
+    /// <summary>The card on the page with the recordings that says what is recorded.</summary>
+    internal const string RecorderSources = "RecorderSources";
 
     private static readonly Dictionary<string, string> Rows = new(StringComparer.OrdinalIgnoreCase)
     {
         ["StageChoice"] = DisplayStyle, ["StandardChoice"] = DisplayStyle, ["CompactChoice"] = DisplayStyle, ["MinimalChoice"] = DisplayStyle,
-        ["RecorderMicEnabled"] = RecorderSources, ["RecorderSystemAudioEnabled"] = RecorderSources, ["RecorderTrackMode"] = RecorderFormat
+        ["RecorderMicEnabled"] = RecorderSources, ["RecorderSystemAudioEnabled"] = RecorderSources, ["RecorderTrackMode"] = RecorderSources,
+        ["RecorderOutputFormat"] = RecorderSources, ["RecorderSystemAudioDeviceId"] = RecorderSources
     };
 
-    /// <summary>The row to go to for a setting. A former style and some settings of the recorder share one.</summary>
+    /// <summary>The row to go to for a setting. A former style and the settings of a recording share one.</summary>
     internal static string RowOf(string key) => Rows.GetValueOrDefault(key, key);
 
     /// <summary>The page a row is on now, for a link that may name the one it used to be on.</summary>
-    internal static string PageOfRow(string page, string? key) => key is not null && Moved.TryGetValue(key, out var move) && move[0] == page ? move[1] : page;
+    internal static string PageOfRow(string page, string? key) => page == "File transcription" ? "Recorder" : key is not null && Moved.TryGetValue(key, out var move) && move[0] == page ? move[1] : page;
 }
 
 /// <summary>What a step back does: clear the search of the settings, close what is open on the page, or go to the page before.</summary>

@@ -157,8 +157,10 @@ public sealed class RecorderSpool : IDisposable
     }
 
     /// <summary>Writes the mixed recording as a 16 kHz mono 16-bit WAV after flushing every track.</summary>
+    /// <param name="output">Where the WAV goes.</param>
+    /// <param name="title">The name the user gave the recording. It is kept in the file with the sources.</param>
     /// <exception cref="InvalidOperationException">No audio was captured.</exception>
-    public void WriteWave(Stream output)
+    public void WriteWave(Stream output, string? title = null)
     {
         ArgumentNullException.ThrowIfNull(output);
         lock (_lock)
@@ -171,9 +173,11 @@ public sealed class RecorderSpool : IDisposable
             var microphone = _tracks[(int)RecorderTrack.Microphone];
             var microphoneGain = microphone is { Length: > 0 } ? NormalizationGain(microphone.Peak(length)) : 1f;
 
+            var info = new RecordingInfo(string.IsNullOrWhiteSpace(title) ? null : title.Trim(), microphone is { Length: > 0 },
+                _tracks[(int)RecorderTrack.System] is { Length: > 0 }).ToChunk();
             var header = new byte[44];
             "RIFF"u8.CopyTo(header);
-            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), 36 + length * 2);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), 36 + length * 2 + info.Length);
             "WAVEfmt "u8.CopyTo(header.AsSpan(8));
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(16), 16);
             BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(20), 1);
@@ -211,6 +215,7 @@ public sealed class RecorderSpool : IDisposable
                         BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(sample * 2), (short)Math.Clamp(mixed[sample], -short.MaxValue, short.MaxValue));
                     output.Write(bytes, 0, count * 2);
                 }
+                output.Write(info);
                 output.Flush();
             }
             finally { foreach (var reader in readers) reader.Dispose(); }

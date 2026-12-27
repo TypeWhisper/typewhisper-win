@@ -29,7 +29,7 @@ public sealed class RecorderLibraryStoreTests : IDisposable
         var entry = Assert.Single(await store.ReadAsync());
         Assert.Equal(path, entry.FilePath);
         Assert.Equal(Path.GetFileName(path), entry.Name);
-        Assert.Equal(6444, entry.SizeBytes);
+        Assert.Equal(new FileInfo(path).Length, entry.SizeBytes);
         Assert.Equal(TimeSpan.FromMilliseconds(200), entry.Duration);
         Assert.Equal(new DateTimeOffset(File.GetCreationTimeUtc(path)), entry.CreatedAt);
         Assert.Null(entry.Error);
