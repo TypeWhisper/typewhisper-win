@@ -94,7 +94,7 @@ public sealed partial class MainWindow
         // Under a check-only policy the notice informs; installation stays with the organization's deployment.
         ShowTrayNotification?.Invoke(Loc.T("TypeWhisper {0} is available", offer.Version),
             ApplicationUpdates.CanInstall ? Loc.T("Click to install it now, later or skip this version.") : Loc.T("Installation is managed by your organization."),
-            () => DispatcherQueue.TryEnqueue(() => ShowApplicationUpdateNotice(offer)));
+            () => DispatcherQueue.Enqueue(() => ShowApplicationUpdateNotice(offer)));
     }
 
 #if DEBUG

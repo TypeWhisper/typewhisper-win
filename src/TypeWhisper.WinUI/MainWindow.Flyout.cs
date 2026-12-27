@@ -240,7 +240,7 @@ public sealed partial class MainWindow
         try
         {
             var found = _dictation.GetMicrophones().Select(device => new Choice(device.Id, device.Name, "")).ToArray();
-            DispatcherQueue.TryEnqueue(() => { if (!_closing && _flyout?.IsOpen == true) ShowFlyoutMicrophones(found); });
+            DispatcherQueue.Enqueue(() => { if (!_closing && _flyout?.IsOpen == true) ShowFlyoutMicrophones(found); });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("flyout.microphones.failed", ex); }
     });
@@ -333,5 +333,5 @@ public sealed partial class MainWindow
         ? _dictation.WorkflowModelShortcutStartRefusal(next.Snapshot.TranscriptionModel) : _dictation.ShortcutStartRefusal;
 
     /// <summary>Leaves a large window for the small one.</summary>
-    private void ShowSmall(DisplayArea area) => DispatcherQueue.TryEnqueue(() => OpenFlyout(_foregroundHistory.LastTarget, area));
+    private void ShowSmall(DisplayArea area) => DispatcherQueue.Enqueue(() => OpenFlyout(_foregroundHistory.LastTarget, area));
 }

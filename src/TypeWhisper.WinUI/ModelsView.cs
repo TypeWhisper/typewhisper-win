@@ -98,13 +98,13 @@ internal sealed partial class ModelsView : UserControl
     private void Changed()
     {
         if (Interlocked.Exchange(ref _queued, 1) == 1) return;
-        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { _queued = 0; if (IsLoaded) Refresh(); })) _queued = 0;
+        if (!DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { _queued = 0; if (IsLoaded) Refresh(); })) _queued = 0;
     }
 
     private void TextModelsChanged()
     {
         Changed();
-        if (!_session.LocalLlmDownload.State.IsBusy) DispatcherQueue.TryEnqueue(ReadTextModels);
+        if (!_session.LocalLlmDownload.State.IsBusy) DispatcherQueue.Enqueue(ReadTextModels);
     }
 
     private void Refresh()

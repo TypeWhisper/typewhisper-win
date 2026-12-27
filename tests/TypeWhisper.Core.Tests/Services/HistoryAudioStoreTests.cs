@@ -170,7 +170,8 @@ public sealed class HistoryAudioStoreTests : IDisposable
         try
         {
             Assert.True(held.Wait(TimeSpan.FromSeconds(60)));
-            var load = service.EnsureLoadedAsync();
+            // Not on this thread: a list that is read at once lets the load go on where it was called, and it would wait here.
+            var load = Task.Run(service.EnsureLoadedAsync);
             // The list is read; the load now waits for the audio store.
             var read = Task.Run(() => SpinWait.SpinUntil(() => service.Version > 0, TimeSpan.FromSeconds(30)));
             await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(5)));

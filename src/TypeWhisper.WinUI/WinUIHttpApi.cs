@@ -206,7 +206,7 @@ internal sealed partial class WinUIHttpApi(LocalDictationSession session, Dispat
     private Task<LocalApiResponse> DispatchAsync(LocalApiRequest request, CancellationToken ct)
     {
         var completion = new TaskCompletionSource<LocalApiResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!dispatcher.TryEnqueue(async () =>
+        if (!dispatcher.Enqueue(async () =>
         {
             try
             {

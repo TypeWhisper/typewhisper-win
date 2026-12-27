@@ -523,6 +523,42 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         Assert.Contains("Model downloads are turned off", denied.Message);
     }
 
+    // A plugin in the app process learns the rule from its host and fails with that text. The registry reports it as the
+    // policy's refusal, whose text the app shows; every other message of a plugin stays hidden.
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(DownloadRule.Invalid)]
+    [InlineData(null)]
+    public async Task APluginThatNeedsARefusedDownloadIsReportedAsTheRefusal(long? value)
+    {
+        var store = await Store();
+        var policy = DownloadRule.Policy(value);
+        await using var registry = PolicyRegistry(store, () => policy);
+        Host(Id).DownloadRefusal = policy.ModelDownloadRefusal;
+        foreach (var setting in new[] { "LocalModels", "Downloaded" }) Host(Id).SetSetting(setting, true);
+        Assert.Null(await registry.SetEnabledAsync(Id, true));
+        var model = Assert.Single(registry.TranscriptionProviders).ModelStates.First();
+        // A plugin that does not ask works as before.
+        await registry.SelectModelAsync(model);
+        var selected = Host(Id).GetSetting<int>("selectCalls");
+        Host(Id).SetSetting("LoadDownloads", true);
+        Task Transcribe() => registry.UseTranscriptionAsync(model.SelectionId, async (engine, ct) => { await engine.LoadModelAsync(model.ModelId, ct); return true; });
+        if (value is null)
+        {
+            await registry.SelectModelAsync(model);
+            await Transcribe();
+            return;
+        }
+        foreach (var use in new Func<Task>[] { () => registry.SelectModelAsync(model), Transcribe })
+        {
+            var denied = await Assert.ThrowsAsync<ManagedPolicyDeniedException>(use);
+            Assert.Equal(("model-download", policy.ModelDownloadRefusal()), (denied.PolicyKey, denied.Message));
+        }
+        Assert.Equal(selected, Host(Id).GetSetting<int>("selectCalls"));
+        Host(Id).SetSetting("LoadThrows", true);
+        await Assert.ThrowsAsync<IOException>(() => registry.SelectModelAsync(model));
+    }
+
     // The plugin finishes the download after the policy pass cancelled it, so the check after the download fails the
     // call: that is reported as the refusal as well.
     [Fact]

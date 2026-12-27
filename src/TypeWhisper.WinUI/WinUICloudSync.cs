@@ -55,7 +55,7 @@ internal static partial class WinUICloudSync
         Load(dispatcher);
         if (_timer is not null || _closing) return;
         _timer = dispatcher.CreateTimer(); _timer.Interval = TimeSpan.FromSeconds(15);
-        _timer.Tick += (_, _) => { if (!ChoosingFolder) _ = SyncAsync(); };
+        _timer.OnTick(() => { if (!ChoosingFolder) _ = SyncAsync(); });
         _timer.Start();
         PremiumView.Access.Changed += AccessChanged;
         // A page opened during startup shows the checked license.
@@ -104,7 +104,7 @@ internal static partial class WinUICloudSync
     private static Task PublishAsync(Action action, bool changed)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!_dispatcher!.TryEnqueue(() =>
+        if (!_dispatcher!.Enqueue(() =>
         {
             try { action(); completion.SetResult(); }
             catch (Exception ex) { completion.SetException(ex); }

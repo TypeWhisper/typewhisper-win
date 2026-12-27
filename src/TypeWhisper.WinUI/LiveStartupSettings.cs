@@ -35,7 +35,7 @@ internal static class LiveStartupSettings
             if (await change(toggle.IsOn) is { } outcome) Show(outcome);
             else toggle.IsEnabled = true;
         };
-        void OnPolicyChanged(ManagedPolicySnapshot _) => row.DispatcherQueue.TryEnqueue(ApplyPolicy);
+        void OnPolicyChanged(ManagedPolicySnapshot _) => row.DispatcherQueue.Enqueue(ApplyPolicy);
         ViewSubscriptions.Attach(row, () => WinUIManagedPolicy.Changed += OnPolicyChanged, () => WinUIManagedPolicy.Changed -= OnPolicyChanged);
         return ApplyPolicy;
     }

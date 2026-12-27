@@ -61,14 +61,14 @@ public sealed partial class MarketplaceView : UserControl
     internal void ConfigureRuntime(LocalDictationSession runtime)
     {
         _runtime = runtime;
-        runtime.Packages.Updates.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        runtime.Packages.Updates.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
         _isInstalled = runtime.Packages.Store.IsInstalled;
 
         ResetFiltersButton.Content = Loc.T("Retry");
         Loaded += async (_, _) => await RefreshCatalogAsync();
-        runtime.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        WinUIManagedPolicy.Changed += _ => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        PremiumView.Access.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        runtime.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        WinUIManagedPolicy.Changed += _ => DispatcherQueue.Enqueue(RefreshWhenShown);
+        PremiumView.Access.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
     }
 
     // Like the Premium page, Discover offers nothing that needs Premium while the organization provides the license or

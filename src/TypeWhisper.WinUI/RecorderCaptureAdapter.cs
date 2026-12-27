@@ -158,12 +158,12 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     private void MicLevel(object? sender, AudioLevelEventArgs value)
     {
         var generation = _generation;
-        _dispatcher.TryEnqueue(() => { if (generation == _generation) _micLevel = Math.Clamp(value.PeakLevel, 0, 1); });
+        _dispatcher.Enqueue(() => { if (generation == _generation) _micLevel = Math.Clamp(value.PeakLevel, 0, 1); });
     }
     private void SystemLevel(float value)
     {
         var generation = _generation;
-        _dispatcher.TryEnqueue(() => { if (generation == _generation) _systemLevel = Math.Clamp(value, 0, 1); });
+        _dispatcher.Enqueue(() => { if (generation == _generation) _systemLevel = Math.Clamp(value, 0, 1); });
     }
     public void Dispose()
     {

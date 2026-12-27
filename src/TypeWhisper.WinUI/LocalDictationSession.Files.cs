@@ -33,7 +33,7 @@ internal sealed partial class LocalDictationSession
                 stage(message); Changed?.Invoke();
             }
             if (_fileDispatcher.HasThreadAccess) Publish();
-            else _fileDispatcher.TryEnqueue(Publish);
+            else _fileDispatcher.Enqueue(Publish);
         }
         try
         {

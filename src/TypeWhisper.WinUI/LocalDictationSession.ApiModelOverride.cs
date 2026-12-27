@@ -120,7 +120,7 @@ internal sealed partial class LocalDictationSession
             {
                 if (!model.Ready) await Models.DownloadAsync(modelId, ct, propagateErrors: true);
                 changedModel = true;
-                await Models.ActivateAsync(modelId, ct, persistSelection: false);
+                await Models.ActivateAsync(modelId, ct, persistSelection: false, forRequest: true);
             }
             else
             {

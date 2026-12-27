@@ -161,7 +161,7 @@ internal sealed class OverlayPanel : UserControl
     }
 
     // Windows can change this at any time, and tells it on a thread of its own.
-    private void GlassIsSolid(bool solid) => DispatcherQueue.TryEnqueue(() =>
+    private void GlassIsSolid(bool solid) => DispatcherQueue.Enqueue(() =>
     {
         if (_glass.Visibility != Visibility.Visible || _glassIsSolid == solid) return;
         _glassIsSolid = solid;

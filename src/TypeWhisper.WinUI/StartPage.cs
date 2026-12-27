@@ -123,8 +123,8 @@ internal sealed class StartPage : UserControl
         Session.MicrophonesChanged -= MicrophonesChanged; WinUIManagedPolicy.Changed -= PolicyChanged;
     }
 
-    private void PolicyChanged(TypeWhisper.Core.Models.ManagedPolicySnapshot _) => DispatcherQueue.TryEnqueue(() => { if (ViewSubscriptions.IsShown(this)) Refresh(); });
-    private void MicrophonesChanged() => DispatcherQueue.TryEnqueue(() => { if (ViewSubscriptions.IsShown(this)) { ShowMicrophone(); ListMicrophones(); } });
+    private void PolicyChanged(TypeWhisper.Core.Models.ManagedPolicySnapshot _) => DispatcherQueue.Enqueue(() => { if (ViewSubscriptions.IsShown(this)) Refresh(); });
+    private void MicrophonesChanged() => DispatcherQueue.Enqueue(() => { if (ViewSubscriptions.IsShown(this)) { ShowMicrophone(); ListMicrophones(); } });
 
     /// <summary>Shows what is known now. What Windows and the files have to be asked for follows.</summary>
     internal void Present(NavigationStatus? status)
@@ -258,7 +258,7 @@ internal sealed class StartPage : UserControl
             _recorderPlace.Child = _recorder = SettingsCatalog.MainShortcut(_services.Values, value =>
             {
                 var error = _services.CommitShortcut(value);
-                if (error is null) DispatcherQueue.TryEnqueue(() => { if (_recording) { ShowRecorder(false); _change.Focus(FocusState.Programmatic); } });
+                if (error is null) DispatcherQueue.Enqueue(() => { if (_recording) { ShowRecorder(false); _change.Focus(FocusState.Programmatic); } });
                 return error;
             }, _services.Problem);
         _recording = open;
@@ -266,7 +266,7 @@ internal sealed class StartPage : UserControl
         Unfold.Run(open ? _recorderPlace : null, open ? null : _recorderPlace);
         ShowShortcut();
         // The keys can be pressed right away.
-        if (open) DispatcherQueue.TryEnqueue(() => { if (_recording && _recorder.IsLoaded) _recorder.StartEditing(); });
+        if (open) DispatcherQueue.Enqueue(() => { if (_recording && _recorder.IsLoaded) _recorder.StartEditing(); });
     }
 
     // Microphone -------------------------------------------------------------------------------
@@ -292,7 +292,7 @@ internal sealed class StartPage : UserControl
         try
         {
             var found = Session.GetMicrophones().Select(device => new Choice(device.Id, device.Name, "")).ToArray();
-            DispatcherQueue.TryEnqueue(() => { if (found.SequenceEqual(_devices)) return; _devices = found; ShowMicrophone(); });
+            DispatcherQueue.Enqueue(() => { if (found.SequenceEqual(_devices)) return; _devices = found; ShowMicrophone(); });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("start.microphones.failed", ex); }
     });
@@ -331,7 +331,7 @@ internal sealed class StartPage : UserControl
         else if (used is null || provider is null) _model.State("");
         else _model.State(SpeechModels.LocalityOf(provider, SpeechModels.Registered(Session, provider)) switch
         {
-            TypeWhisper.Core.Models.ContentLocality.Local => Loc.T("On this PC. Cloud services are in the same list."),
+            TypeWhisper.Core.Models.ContentLocality.Local => Session.DeviceInsteadOfChosen ?? Loc.T("On this PC. Cloud services are in the same list."),
             TypeWhisper.Core.Models.ContentLocality.Cloud => Loc.T("In the cloud, from {0}", PluginTexts.Name(provider.PluginId, provider.Name)),
             _ => PluginTexts.Name(provider.PluginId, provider.Name)
         });

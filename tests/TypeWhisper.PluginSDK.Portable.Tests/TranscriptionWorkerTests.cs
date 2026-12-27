@@ -531,6 +531,138 @@ public sealed class TranscriptionWorkerTests : IAsyncLifetime
         Assert.False(TranscriptionWorkerArguments.TryParse([TranscriptionWorkerServer.Argument, .. withoutId.ToArguments()], out _));
     }
 
+    // The worker process never downloads for a device while the organization refuses it, and tells the plugin why.
+    [Theory]
+    [InlineData(0L)]
+    [InlineData(DownloadRule.Invalid)]
+    public async Task ARefusedDownloadNeverStartsInTheWorker(long value)
+    {
+        // Written by an older host or by hand: the name is the host's, so the file's value is ignored.
+        Directory.CreateDirectory(DataDirectory);
+        File.WriteAllText(Path.Join(DataDirectory, "settings.json"), JsonSerializer.Serialize(new Dictionary<string, object>
+            { ["selectedModel"] = "small", ["MissingFor"] = "NvidiaCuda", [PluginHostSettings.ModelDownloadRefusal] = "stored" }));
+        long? rule = value;
+        var isolation = new TranscriptionIsolation(WorkerPath, [TranscriptionWorkerServer.Argument], new HashSet<string> { PluginId }, new Version(1, 1, 5))
+            { ModelDownloadRefusal = () => DownloadRule.Refusal(rule) };
+        await using var engine = isolation.TryIsolate(_inner, PackageDirectory, _host)!;
+        engine.SetAccelerationPreference(TranscriptionAccelerationPreference.NvidiaCuda);
+        var fields = Fields(await engine.TranscribePcmAsync(new float[] { 0 }, null, false, default));
+        Assert.Equal("Auto", fields["accel"]);
+        Assert.Equal(DownloadRule.Refusal(value), fields["refusal"]);
+
+        // The CPU was chosen and misses its files: nothing else runs instead, and the reason is the organization's.
+        _host.SetSetting("MissingFor", "Cpu");
+        engine.SetAccelerationPreference(TranscriptionAccelerationPreference.Cpu);
+        var refused = await Assert.ThrowsAsync<TypeWhisper.Core.Models.ManagedPolicyDeniedException>(() => engine.LoadModelAsync("small", default));
+        Assert.Equal(DownloadRule.Refusal(value), refused.Message);
+        refused = await Assert.ThrowsAsync<TypeWhisper.Core.Models.ManagedPolicyDeniedException>(() =>
+            engine.TranscribePcmAsync(new float[] { 0 }, null, false, default));
+        Assert.Equal("model-download", refused.PolicyKey);
+        lock (_logs) Assert.DoesNotContain(_logs, line => line.StartsWith("downloading", StringComparison.Ordinal));
+
+        rule = 1;
+        _host.SetSetting("MissingFor", "");
+        await engine.UnloadModelAsync();
+        fields = Fields(await engine.TranscribePcmAsync(new float[] { 0 }, null, false, default));
+        Assert.Equal(("Cpu", ""), (fields["accel"], fields["refusal"]));
+    }
+
+    [Fact]
+    public async Task AGraphicsCardIsSetUpBesideTheRunningWorkerAndStopsAndStartsWithThePolicy()
+    {
+        var bundles = Path.Combine(_root, "bundles");
+        WritePackage(Path.Combine(bundles, PluginId), typeof(WorkerProbePlugin));
+        using var http = new HttpClient();
+        var store = new PortablePluginStore(Path.Combine(_root, "store"), new Version(1, 1, 5), http);
+        await store.InitializeAsync(bundles);
+        var host = new LoggingHost(Path.Combine(_root, "registry-data"), _logs);
+        host.SetSetting("selectedModel", "small");
+        long? rule = null;
+        var isolation = new TranscriptionIsolation(WorkerPath, [TranscriptionWorkerServer.Argument], new HashSet<string> { PluginId }, new Version(1, 1, 5))
+            { ModelDownloadRefusal = () => DownloadRule.Refusal(rule) };
+        await using var registry = new PortablePluginRuntimeRegistry(store, new Version(1, 1, 5), _ => host, null, () => DownloadRule.Policy(rule))
+            { TranscriptionIsolation = isolation };
+        Assert.Null(await registry.SetEnabledAsync(PluginId, true));
+        host.SetSetting("MissingFor", "NvidiaCuda");
+        host.SetSetting("NoGpu", true);
+        Task<Dictionary<string, string>> Transcribe() => registry.UseTranscriptionAsync(Assert.Single(registry.TranscriptionProviders).SelectionId, async (engine, ct) =>
+        {
+            engine.SetAccelerationPreference(TranscriptionAccelerationPreference.NvidiaCuda);
+            return Fields(await ((IPcmTranscriptionEnginePlugin)engine).TranscribePcmAsync(new float[] { 0 }, null, false, ct));
+        });
+        var limit = TimeSpan.FromSeconds(30);
+        var first = await Transcribe().WaitAsync(limit);
+        Assert.Equal("Auto", first["accel"]);
+        await ManualTimeProvider.WaitUntilAsync(() => { lock (_logs) return _logs.Contains("downloading for NvidiaCuda"); });
+        Assert.Equal("In use: CPU · TypeWhisper is setting up the graphics card in the background.", registry.DeviceInsteadOfChosen(PluginId));
+        // The download never ends, and dictations do not notice.
+        Assert.Equal((first["pid"], "Auto"), ((await Transcribe().WaitAsync(limit))["pid"], first["accel"]));
+
+        rule = 0;
+        await registry.ReapplyPolicyAsync();
+        await ManualTimeProvider.WaitUntilAsync(() => registry.DeviceInsteadOfChosen(PluginId)?.EndsWith(DownloadRule.Off, StringComparison.Ordinal) == true);
+        Assert.Equal(first["pid"], (await Transcribe().WaitAsync(limit))["pid"]);
+
+        rule = null;
+        host.SetSetting("MissingFor", "");
+        // Nothing else happens meanwhile: a page that shows the device only hears of the takeover from the registry.
+        var told = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        registry.Changed += () => { if (registry.IsolatedAccelerationStatus(PluginId)?.ActiveBackend == TranscriptionAccelerationBackend.NvidiaCuda) told.TrySetResult(); };
+        await registry.ReapplyPolicyAsync();
+        await told.Task.WaitAsync(limit);
+        Assert.Null(registry.DeviceInsteadOfChosen(PluginId));
+        var last = await Transcribe().WaitAsync(limit);
+        Assert.Equal("NvidiaCuda", last["accel"]);
+        Assert.NotEqual(first["pid"], last["pid"]);
+    }
+
+    // The unload of a refused plugin waits for the registry. Until then its engine sets up no graphics card.
+    [Fact]
+    public async Task APluginThePolicyRefusesSetsUpNoGraphicsCardWhileItWaitsToBeUnloaded()
+    {
+        var bundles = Path.Combine(_root, "bundles");
+        WritePackage(Path.Combine(bundles, PluginId), typeof(WorkerProbePlugin));
+        using var http = new HttpClient();
+        var store = new PortablePluginStore(Path.Combine(_root, "store"), new Version(1, 1, 5), http);
+        await store.InitializeAsync(bundles);
+        var host = new LoggingHost(Path.Combine(_root, "registry-data"), _logs);
+        host.SetSetting("selectedModel", "small");
+        host.SetSetting("MissingFor", "NvidiaCuda");
+        host.SetSetting("NoGpu", true);
+        long? rule = 0;
+        var packageRefused = false;
+        var isolation = new TranscriptionIsolation(WorkerPath, [TranscriptionWorkerServer.Argument], new HashSet<string> { PluginId }, new Version(1, 1, 5))
+            { ModelDownloadRefusal = () => DownloadRule.Refusal(rule) };
+        await using var registry = new PortablePluginRuntimeRegistry(store, new Version(1, 1, 5), _ => host, null, () => packageRefused
+            ? DownloadRule.Policy(rule) with { AllowedPlugins = new HashSet<string>() } : DownloadRule.Policy(rule)) { TranscriptionIsolation = isolation };
+        Assert.Null(await registry.SetEnabledAsync(PluginId, true));
+        var limit = TimeSpan.FromSeconds(30);
+        var selection = Assert.Single(registry.TranscriptionProviders).SelectionId;
+        await registry.UseTranscriptionAsync(selection, (engine, ct) =>
+        {
+            engine.SetAccelerationPreference(TranscriptionAccelerationPreference.NvidiaCuda);
+            return ((IPcmTranscriptionEnginePlugin)engine).TranscribePcmAsync(new float[] { 0 }, null, false, ct);
+        }).WaitAsync(limit);
+
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var request = registry.UseTranscriptionAsync(selection, async (_, _) => { held.SetResult(); await release.Task; return 0; });
+        await held.Task.WaitAsync(limit);
+        (rule, packageRefused) = (null, true);
+        var pass = registry.ReapplyPolicyAsync();
+        try
+        {
+            // Longer than a worker takes to start and to begin its download.
+            await Task.Delay(1500);
+            Assert.False(pass.IsCompleted);
+            lock (_logs) Assert.DoesNotContain("downloading for NvidiaCuda", _logs);
+        }
+        finally { release.SetResult(); }
+        await pass.WaitAsync(limit);
+        try { await request.WaitAsync(limit); } catch (Exception ex) when (ex is not TimeoutException) { }
+        Assert.Empty(registry.TranscriptionProviders);
+    }
+
     private sealed class LoggingHost(string directory, List<string> logs) : IPluginHostServices
     {
         private readonly VocabularyHostServices _inner = new(directory);

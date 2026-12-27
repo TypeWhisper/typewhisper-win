@@ -18,7 +18,7 @@ public sealed partial class MainWindow
         if (action is HybridHotkeyAction.Start or HybridHotkeyAction.Toggle)
         {
             SuppressStartupWhatsNew(deferDismiss: true);
-            DispatcherQueue.TryEnqueue(_dictation.ShowLoadingForDictationAttempt);
+            DispatcherQueue.Enqueue(_dictation.ShowLoadingForDictationAttempt);
         }
         // A modifier chord such as Ctrl+Shift+Left emits Cancel after a rejected Start. Only
         // interrupt capture that this gesture owns, never processing, files or model work.

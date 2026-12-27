@@ -22,7 +22,7 @@ public sealed partial class HistoryView
     /// <summary>Whether a module's view is shown, which takes its own text.</summary>
     internal bool ShowsModule => _group is not null;
 
-    private void GroupChanged() => DispatcherQueue.TryEnqueue(() =>
+    private void GroupChanged() => DispatcherQueue.Enqueue(() =>
     {
         if (!IsLoaded) return;
         if (_group is { } group && !IsShown(group)) { LeaveGroup(); _follow = true; }

@@ -48,7 +48,7 @@ any problems; the support report contains the same section.
 | `AllowedLlmProviders` | list | enforced | Stable LLM selection IDs that may receive text, including workflows, translation and alias suggestions. |
 | `AllowedPlugins` | list | enforced | Package IDs that may be installed, loaded, enabled and executed. Packages outside the list are never loaded; their plugin page shows the reason. A package that is running when the list changes is unloaded, and it loads again once the list allows it. The upgrade from a 1.0 profile also skips packages outside the list. |
 | `AllowPluginDownloads` | `REG_DWORD` 0/1 | enforced | 0 blocks plugin installation and updates from the catalog, including automatic updates and setup-time installs. Installed packages keep running. |
-| `AllowModelDownloads` | `REG_DWORD` 0/1 | enforced | 0 blocks model downloads started by the app: local transcription models, registry plugin models, local text models and local speech models. Existing downloaded models keep working. |
+| `AllowModelDownloads` | `REG_DWORD` 0/1 | enforced | 0 blocks every model and runtime download of the app and its local plugins: transcription models, local text and speech models, graphics card runtimes and the dictionary boosting files, also while a model loads. A download that is running when the policy arrives ends. Files that are already installed keep working. Cohere Transcribe follows the key completely from plugin version 1.3.3; see the known limits below. |
 | `AllowHistoryAsk` | `REG_DWORD` 0/1 | enforced | 0 turns off Ask History, a Premium feature of the official builds from 1.3 on, and deletes its History search index and saved conversations; History then offers no questions about its entries. 1 or no value leaves the choice to the user. Builds without Ask History report the key as unknown. |
 
 Restriction keys placed under `Recommended` are reported as problems and ignored.
@@ -116,13 +116,17 @@ page name the reason.
 
 Known limits of this release:
 
-- A plugin that fetches runtime files while loading a model (for example GPU
-  runtimes inside the transcription worker, or the vocabulary assets of the local
-  Parakeet plugin) is not stopped by `AllowModelDownloads`; the key covers the
-  downloads the app itself starts. Provision those assets with the deployment.
-  Granite Speech installs its Python and PyTorch runtime as part of its model
-  download instead, so `AllowModelDownloads` blocks the runtime together with the
-  model.
+- Cohere Transcribe before plugin version 1.3.3 can still fetch files while it loads
+  a model: it replaces missing or damaged model files and downloads a missing
+  runtime. From 1.3.3 on it downloads nothing while `AllowModelDownloads` is 0.
+- With `AllowModelDownloads` 0, a user who chose the graphics card without its files
+  keeps that choice, but Parakeet, whisper.cpp and Cohere Transcribe run on the CPU
+  or another installed runtime, and the app says why. The choice counts again once
+  downloads are allowed. If the files for the CPU are missing too, loading the model
+  fails with a message that names the organization. Provision the model and runtime
+  files with the deployment.
+- Dictionary boosting stays off while its files are missing and `AllowModelDownloads`
+  is 0. Dictation works without it.
 - Configuration actions such as validating an API key still run under
   `AllowCloudTextProcessing`; they carry credentials, not transcripts.
 - The pickers for dictation providers, models, workflow text models, memory
@@ -223,11 +227,11 @@ configuration, including WPAD and PAC scripts.
 | --- | --- |
 | `api.polar.sh` | Activation and validation of commercial license keys, including `ManagedLicenseKey`. |
 | `app.typewhisper.com` | Premium account sign-in and account status. |
-| `api.github.com`, `github.com`, `release-assets.githubusercontent.com` | App update checks and downloads (unless `UpdateMode` is 0), plugin package downloads, and the transcribe.cpp runtime that Parakeet on the graphics card and Voxtral (Local) download. |
+| `api.github.com`, `github.com`, `release-assets.githubusercontent.com` | App update checks and downloads (unless `UpdateMode` is 0), plugin package downloads, and files of the local plugins: the transcribe.cpp runtime that Parakeet on the graphics card and Voxtral (Local) download, the CrispASR runtime of Cohere Transcribe, some Parakeet models and the dictionary boosting model. |
 | `typewhisper.github.io` | The plugin catalog (`plugins-v3.json` from TypeWhisper 1.3, `plugins-v2.json` before). |
 | `huggingface.co` and the `*.hf.co` content hosts it redirects to (the wildcard must cover several subdomain levels, such as `us.aws.cdn.hf.co` and `cas-server.xethub.hf.co`) | Model downloads of the local plugins: Parakeet (sherpa-onnx), dictionary boosting assets, whisper.cpp, GigaAM, Voxtral (Local), local text models, local speech output. |
 | `www.python.org`, `raw.githubusercontent.com`, `pypi.org`, `files.pythonhosted.org`, `download.pytorch.org`, `download-r2.pytorch.org` | The Python and PyTorch runtime Granite Speech installs as part of its model download: embedded Python, the pinned pip bootstrap script and the Python packages. The PyTorch package index on `download.pytorch.org` currently points to `download-r2.pytorch.org` for its wheel files. Covered by `AllowModelDownloads`. |
-| `developer.download.nvidia.com`, `api.nuget.org` | Runtime files some local plugins fetch while loading a model (whisper.cpp with CUDA, ONNX runtimes). Not covered by `AllowModelDownloads`; see the known limits above. |
+| `developer.download.nvidia.com` | The CUDA runtime files whisper.cpp fetches when the graphics card is chosen. Covered by `AllowModelDownloads`. |
 | `graph.microsoft.com`, `www.googleapis.com` | Calendar access for the meeting feature, only when a user connects a calendar. |
 | `www.typewhisper.com` | Documentation links opened in the browser. |
 
@@ -237,7 +241,7 @@ whatever endpoint the user enters.
 
 | Plugin | Hosts |
 | --- | --- |
-| AssemblyAI | `api.assemblyai.com`, `sync.assemblyai.com`, `streaming.assemblyai.com`, `cdn.assemblyai.com` |
+| AssemblyAI | `api.assemblyai.com`, `sync.assemblyai.com`, `dictation.assemblyai.com`, `streaming.assemblyai.com`, `cdn.assemblyai.com` |
 | Cerebras | `api.cerebras.ai` |
 | Claude | `api.anthropic.com` |
 | Cloudflare ASR | `api.cloudflare.com` |
@@ -247,8 +251,10 @@ whatever endpoint the user enters.
 | Fireworks | `api.fireworks.ai` |
 | Fish Audio | `api.fish.audio` |
 | Gemini | `generativelanguage.googleapis.com` |
+| GitHub Copilot | chosen by the Copilot runtime from GitHub that the plugin contains, among them `github.com`, `api.github.com` and `*.githubcopilot.com`; GitHub keeps the [complete list](https://docs.github.com/en/copilot/reference/copilot-allowlist-reference) |
 | Gladia | `api.gladia.io`, `files.gladia.io` |
 | Groq | `api.groq.com` |
+| Linear | `api.linear.app` |
 | Meta | `api.meta.ai` |
 | Microsoft AI | the configured Azure Speech endpoint, such as `<region>.api.cognitive.microsoft.com` or `<resource>.cognitiveservices.azure.com`, and the backup endpoint if one is set |
 | OpenAI | `api.openai.com`; `auth.openai.com` for ChatGPT sign-in, which also opens `auth.openai.com` and `chatgpt.com` in the browser |
@@ -258,7 +264,7 @@ whatever endpoint the user enters.
 | Smallest.ai | `api.smallest.ai` |
 | Speechify | `api.speechify.ai` |
 | Soniox | `api.soniox.com`, `api.eu.soniox.com`, `api.jp.soniox.com`; `stt-rt.soniox.com`, `stt-rt.eu.soniox.com`, `stt-rt.jp.soniox.com` for live transcription; `tts-rt.soniox.com`, `tts-rt.eu.soniox.com`, `tts-rt.jp.soniox.com` for speech |
-| Speechmatics | `eu1.asr.api.speechmatics.com`, `us1.asr.api.speechmatics.com` |
+| Speechmatics | `eu1.asr.api.speechmatics.com`, `us1.asr.api.speechmatics.com`; `eu.rt.speechmatics.com`, `us.rt.speechmatics.com` for live transcription |
 | Voxtral (Mistral) | `api.mistral.ai` |
 | xAI | `api.x.ai` |
 | Zoom Scribe | `api.zoom.us` |

@@ -58,6 +58,7 @@ internal sealed class WinUIPluginPackages
     {
         var data = WinUIProfile.DataPath("PluginData", id);
         return new(data, secrets: new WindowsPluginSecretStore(data), assetDirectory: id == LocalTranscriptionPlugin.PluginId
-            ? WinUIProfile.PluginAssetPath(id) : data, defaultLlm: () => DefaultLlm?.Invoke(), premiumAccess: WinUIPluginPremiumAccess.Shared);
+            ? WinUIProfile.PluginAssetPath(id) : data, defaultLlm: () => DefaultLlm?.Invoke(), premiumAccess: WinUIPluginPremiumAccess.Shared,
+            modelDownloadRefusal: LocalDictationSession.ModelDownloadRefusal);
     }
 }

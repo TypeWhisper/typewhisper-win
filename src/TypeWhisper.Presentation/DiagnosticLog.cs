@@ -91,6 +91,17 @@ public sealed partial class DiagnosticLogFile
     private const int MaximumDataEntries = 16;
     private const int MaximumStackFrames = 12;
     private static readonly TimeSpan PruneInterval = TimeSpan.FromHours(1);
+    // Declared before the keys that use it. A reason that is missing here is dropped, so nothing else can be written as one.
+    private static readonly FrozenSet<string> Reasons = new[]
+    {
+        // A dictation shortcut that starts nothing, and a start the input queue discards.
+        "shortcuts-paused", "closing", "file-transcription", "recorder", "workflow", "recording", "plugins-busy", "not-ready",
+        "phase-processing", "phase-configuring", "phase-loadingmodel", "busy", "canceled", "expired",
+        // A module's contribution or policy key that is left out.
+        "missing", "invalid-id", "incomplete", "limit", "duplicate", "reserved", "failed", "unknown-hotkey-action",
+        "invalid-name", "unknown-kind", "reserved-name", "enumeration-maximum", "marker-conflict", "case-conflict", "kind-conflict",
+        "declaration-conflict",
+    }.ToFrozenSet(StringComparer.Ordinal);
     // Only these keys are recorded, each with its own value domain, so a new key cannot carry
     // content by accident: it is dropped until it is added here.
     private static readonly FrozenDictionary<string, Func<string, bool>> DataKeys = new Dictionary<string, Func<string, bool>>
@@ -106,6 +117,15 @@ public sealed partial class DiagnosticLogFile
         // Setting and plugin identifiers, capture decisions, and app and OS versions.
         ["arch"] = Token, ["build"] = Token, ["decision"] = Token, ["engine"] = Token, ["kind"] = Token, ["model"] = Token,
         ["os"] = Token, ["plugin"] = Token, ["task"] = Token, ["version"] = Token,
+        // Why a start or a module's contribution was refused, only as one of the reasons the app itself writes, and how
+        // long a discarded start had waited.
+        ["reason"] = Reasons.Contains, ["waitedMs"] = Number,
+        // Providers in use, and what a workflow or a chosen language changed about a dictation.
+        ["provider"] = Token, ["using"] = Token, ["automatic"] = Flag, ["submit"] = Token, ["switched"] = Flag,
+        ["language"] = value => LanguageTag().IsMatch(value),
+        // Modules: identifiers of a module, its contributions and its policy keys, the panel request, and ModuleKit versions.
+        ["id"] = Token, ["module"] = Token, ["key"] = Token, ["request"] = value => value is "show" or "hide" or "toggle",
+        ["required"] = Token, ["supported"] = Token,
         // Whether the profile is the Data folder of a portable copy (#834); never its path.
         ["portable"] = Flag,
         // Plugin settings actions: the action name without its profile, and the innermost error's codes.
@@ -338,6 +358,8 @@ public sealed partial class DiagnosticLogFile
     private static partial Regex NumberValue();
     [GeneratedRegex(@"^[A-Za-z0-9_.:+\-]{1,64}$")]
     private static partial Regex TokenValue();
+    [GeneratedRegex(@"^(?:auto|[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2})$")]
+    private static partial Regex LanguageTag();
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_.+`]{0,127}$")]
     private static partial Regex TypeName();
     [GeneratedRegex(@"^0x[0-9A-F]{8}$")]
