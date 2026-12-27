@@ -23,7 +23,10 @@ internal static class ModelAccuracy
 
     private static readonly Dictionary<(string PluginId, string ModelId), (ModelErrors? German, ModelErrors? English)> Measured = new()
     {
-        //MEASURED
+        // Measured with this app's engine on Windows.
+        [(Parakeet, "parakeet-ultra-0.6b")] = (new(9), new(6)),
+        [(Parakeet, "fluid-speech-pro")] = (new(8), new(6)),
+        [(Parakeet, "parakeet-tdt-0.6b")] = (new(11), new(8)),
         [(Parakeet, "canary-180m-flash")] = (new(15), new(10)),
         // The same files in the same engine.
         [(CohereLocal, "cohere-transcribe-2-q5_k")] = (new(7), new(4)),
