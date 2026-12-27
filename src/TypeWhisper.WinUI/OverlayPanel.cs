@@ -126,6 +126,12 @@ internal sealed class OverlayPanel : UserControl
     /// <summary>How high it can get, which is as much as its window has room for.</summary>
     internal double Tallest { private get; set { if (field == value) return; field = value; Arrange(); } } = 260;
 
+    /// <summary>How wide it can get, which is less than the user chose on a small display.</summary>
+    internal double Widest { private get; set { if (field == value) return; field = value; Arrange(); } } = OverlayPreferences.MaximumTextWidth;
+
+    /// <summary>How wide the live text makes it on this display.</summary>
+    internal double WithText => Math.Min(_wide, Widest);
+
     /// <summary>What it needs for so many lines of live text.</summary>
     internal double HeightFor(int lines) => Math.Max(MessageHeight + 20, Math.Ceiling(BarHeight + TextInset + 2 + lines * Line));
 
@@ -367,13 +373,13 @@ internal sealed class OverlayPanel : UserControl
         {
             var text = _shown.Transcript.Length > 0;
             _bar.Padding = new Thickness(Inset, _shown.Message.Length > 0 ? 10 : 0, Inset, _shown.Message.Length > 0 ? 10 : 0);
-            _bar.Measure(new(text ? _wide : Wide, double.PositiveInfinity));
-            width = text ? _wide : Math.Clamp(Math.Ceiling(_bar.DesiredSize.Width), Narrow, Wide);
+            _bar.Measure(new(text ? WithText : Wide, double.PositiveInfinity));
+            width = text ? WithText : Math.Clamp(Math.Ceiling(_bar.DesiredSize.Width), Narrow, Wide);
             height = Math.Max(BarHeight, Math.Ceiling(_bar.DesiredSize.Height));
-            _text.Width = _wide - 2 * Inset;
+            _text.Width = WithText - 2 * Inset;
             // Below the status line of a pill at the top the text needs its distance from the end instead.
             _text.Margin = _atTop ? new Thickness(Inset, 2, Inset, TextInset) : new Thickness(Inset, TextInset, Inset, 2);
-            _text.Measure(new(_wide, double.PositiveInfinity));
+            _text.Measure(new(WithText, double.PositiveInfinity));
             var line = Line;
             var words = _text.DesiredSize.Height - TextInset - 2;
             // Whole lines only: an older one leaves completely. Large text shows fewer of them.
@@ -434,7 +440,7 @@ internal sealed class OverlayPanel : UserControl
         _textHost.Opacity = Math.Clamp(room / 30, 0, 1);
         // Lines that no longer fit go out at the top.
         var top = _atTop ? 2 : TextInset;
-        _textClip.Rect = new(0, top, _wide, Math.Max(0, room - top));
+        _textClip.Rect = new(0, top, WithText, Math.Max(0, room - top));
         // The end of the text stands at the end of its room, or as many lines lower as the user went back.
         _shift.Y = room - _text.DesiredSize.Height + _scroll.Value;
         if (_thumb.Visibility != Visibility.Visible) return;

@@ -87,7 +87,7 @@ public sealed partial class OverlayWindow
         _ = _panel.CapturePointer(e.Pointer);
         // The left button, or the right one for who swapped them. Neither while the app in front runs as administrator.
         _button = Held(1) ? 1 : Held(2) ? 2 : 0;
-        _pressed = point; _pressedWindow = AppWindow.Position; _pressedArea = (_layout.TextWidth, _layout.Lines);
+        _pressed = point; _pressedWindow = AppWindow.Position; _pressedArea = (_panel.WithText, _layout.Lines);
         _sizing = sizing;
         if (_restTimer is not null) _restTimer.Interval = RestInterval;
         if (!sizing) return;
@@ -101,6 +101,7 @@ public sealed partial class OverlayWindow
         AppWindow.MoveAndResize(new RectInt32(_layout.HorizontalIndex switch { 0 => pill.X - edge, 2 => pill.Right + edge - width, _ => pill.X + (pill.Width - width) / 2 },
             _layout.AtTop ? pill.Y - edge : pill.Bottom + edge - height, width, height));
         _panel.Tallest = height / _scale - 2 * OverlayPlacement.Edge;
+        _panel.Widest = work.Width / _scale - 2 * OverlayPlacement.Edge;
     }
 
     private void Drag()

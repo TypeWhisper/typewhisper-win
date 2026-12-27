@@ -372,6 +372,7 @@ public sealed partial class OverlayWindow : Window
             AppWindow.MoveAndResize(new RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
             _panel.Place(_layout.AtTop, _layout.HorizontalIndex);
             _panel.Tallest = tallest;
+            _panel.Widest = bounds.Width / _scale - 2 * OverlayPlacement.Edge;
         }
         ConfigureNativeWindow();
         UpdateStateAppearance();
