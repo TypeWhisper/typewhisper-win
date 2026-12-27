@@ -3592,5 +3592,7 @@
   "The speaker recognition was stopped. The text is unchanged.": "Распознавание говорящих остановлено. Текст не изменён.",
   "Show less": "Показать меньше",
   "Open": "Открыть",
-  "{0} operations": "Операций: {0}"
+  "{0} operations": "Операций: {0}",
+  "Preparing {0}": "Подготовка {0}",
+  "The processing device was not changed": "Устройство обработки не изменено"
 }

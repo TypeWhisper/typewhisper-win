@@ -142,6 +142,40 @@ public sealed class OngoingWorkTests
         Assert.True(Read().Items[0].Stopping);
     }
 
+    private OngoingWork.Operation Prepare(string name) => _work.Begin(new(OngoingWorkKind.Preparation, name, "preparing " + name, ["Models"]));
+
+    [Fact]
+    public void ModelThatLoadsAfterItsDownloadStaysTheSameBar()
+    {
+        var download = Begin("a");
+        _clock.Pass(5);
+        Begin("b");
+        _clock.Pass(5);
+        var before = Read().Items;
+        download.Report(1);
+        var load = Prepare("a");
+        var after = Read().Items;
+        Assert.Equal(["preparing a", "b"], after.Select(item => item.Text));
+        Assert.Equal(before.Select(item => item.Id), after.Select(item => item.Id));
+        Assert.Null(after[0].Progress);
+        // The end of the download comes late and says nothing any more.
+        download.Succeed("a is ready");
+        Assert.Equal("preparing a", Read().Items[0].Text);
+        load.Succeed("a is ready");
+        Assert.Equal(OngoingWorkState.Ready, Read().Items[0].State);
+    }
+
+    [Fact]
+    public void DownloadAndLoadCountTogether()
+    {
+        Begin("a");
+        _clock.Pass(3);
+        Prepare("a");
+        Assert.Equal(TimeSpan.FromSeconds(2), Read().Next);
+        _clock.Pass(2);
+        Assert.Equal(["preparing a"], Shown());
+    }
+
     [Fact]
     public void FailuresLieBeforeFinishedBeforeRunningAndTheOldestFirst()
     {

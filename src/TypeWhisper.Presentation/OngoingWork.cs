@@ -5,6 +5,8 @@ public enum OngoingWorkKind
 {
     /// <summary>Downloads a model.</summary>
     Download,
+    /// <summary>Gets a model ready, after its download or when another one is chosen.</summary>
+    Preparation,
     /// <summary>Transcribes the files of one run.</summary>
     Files,
     /// <summary>Finds out who speaks in a recording.</summary>
@@ -24,7 +26,7 @@ public enum OngoingWorkState
 
 /// <summary>How to start an operation in <see cref="OngoingWork"/>.</summary>
 /// <param name="Kind">What it does.</param>
-/// <param name="Key">What it works on. Another attempt at the same takes the place of the one before.</param>
+/// <param name="Key">What it works on. Another attempt at the same, or its next step, takes the place of the one before.</param>
 /// <param name="Text">What the bar says while it runs.</param>
 /// <param name="Pages">The pages that show the operation themselves. The first one is opened from the bar.</param>
 public sealed record OngoingWorkStart(OngoingWorkKind Kind, string Key, string Text, IReadOnlyList<string> Pages)
@@ -100,16 +102,18 @@ public sealed class OngoingWork(TimeProvider? clock = null)
         Entry entry;
         lock (_sync)
         {
-            entry = new Entry(++_lastId, start, _clock.GetTimestamp());
-            // Another attempt stays where the failed one was, instead of leaving for five seconds.
+            var now = _clock.GetTimestamp();
+            // Another attempt or the next step stays the same bar, instead of leaving for five seconds.
             if (_entries.FindIndex(item => item.Start.Key == start.Key) is >= 0 and var index)
             {
                 var before = _entries[index];
-                if (before is { State: OngoingWorkState.Failed, Shown: not null }) entry.Shown = entry.Began;
-                if (_order.IndexOf(before.Id) is >= 0 and var place) _order[place] = entry.Id;
+                var goesOn = before is { State: OngoingWorkState.Running, Ended: false };
+                entry = new Entry(before.Id, start, goesOn ? before.Began : now) { Shown = before.Shown is null ? null : goesOn ? before.Shown : now };
                 _entries.RemoveAt(index);
+                // Something that goes on keeps its age, which decides about the order.
+                if (goesOn) _entries.Insert(index, entry); else _entries.Add(entry);
             }
-            _entries.Add(entry);
+            else _entries.Add(entry = new Entry(++_lastId, start, now));
         }
         Notify();
         return new Operation(this, entry);

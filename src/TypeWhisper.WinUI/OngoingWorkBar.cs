@@ -138,7 +138,7 @@ internal sealed class OngoingWorkBar : UserControl
         if (_view.Expanded && !before.Expanded) { UpdateLayout(); _scroll.ChangeView(null, _scroll.ScrollableHeight, null, true); }
         if (focused && !Look.HasFocus(this) && shown.Length > 0) _known[shown[^1].Id].Focus();
         // Narrator hears that something came to the front or ended, not every percent.
-        if (items.Count > 0 && (before.Items.Count == 0 || before.Items[0].Id != items[0].Id || before.Items[0].State != items[0].State)) _known[items[0].Id].Announce();
+        if (items.Count > 0 && (before.Items.Count == 0 || before.Items[0].Id != items[0].Id || before.Items[0].State != items[0].State || before.Items[0].Kind != items[0].Kind)) _known[items[0].Id].Announce();
     }
 
     private void Lift()
@@ -256,7 +256,7 @@ internal sealed class OngoingWorkBar : UserControl
         {
             _item = item; _count = count;
             var running = item.State == OngoingWorkState.Running;
-            _icon.Kind = item.State switch { OngoingWorkState.Ready => "complete", OngoingWorkState.Failed => "warning", _ => item.Kind switch { OngoingWorkKind.Download => "download", OngoingWorkKind.Speakers => "people", _ => "text-file" } };
+            _icon.Kind = item.State switch { OngoingWorkState.Ready => "complete", OngoingWorkState.Failed => "warning", _ => item.Kind switch { OngoingWorkKind.Download => "download", OngoingWorkKind.Preparation => "library", OngoingWorkKind.Speakers => "people", _ => "text-file" } };
             _icon.Foreground = Look.Brush(item.State switch { OngoingWorkState.Ready => "SuccessBrush", OngoingWorkState.Failed => "DangerBrush", _ => "AccentBrush" });
             _text.Text = item.Text;
             _percent.Text = item.Progress is { } progress ? progress.ToString("P0", System.Globalization.CultureInfo.CurrentCulture) : "";

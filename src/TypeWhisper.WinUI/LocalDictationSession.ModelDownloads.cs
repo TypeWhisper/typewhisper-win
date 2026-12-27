@@ -114,7 +114,11 @@ internal sealed partial class LocalDictationSession
             // judged again after the load, before the selection is saved.
             DenyRegistrySelectionIfRefused(model.SelectionId);
             var ct = _operationCancellation.Begin();
-            await PluginRuntime.SelectModelAsync(model, ct);
+            // A cloud service has nothing to load.
+            var ended = !model.SupportsDownload ? null : Prepare(model.PluginId, model.ModelId, SpeechName(provider => provider.PluginId == model.PluginId, model.ModelId, model.DisplayName), SessionProviderId(model.SelectionId));
+            try { await PluginRuntime.SelectModelAsync(model, ct); }
+            catch (Exception ex) { ended?.Invoke(ex); throw; }
+            ended?.Invoke(null);
             await PluginRuntime.RefreshCapabilitiesAsync();
             if (_disposed) return;
             DenyRegistrySelectionIfRefused(model.SelectionId);
