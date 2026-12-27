@@ -8,6 +8,7 @@ namespace TypeWhisper.Core.Services;
 /// and executed sequentially. Built-in priorities:
 ///   Short Utterance Punctuation: 50
 ///   Number Normalization: 100
+///   Dictated Email Addresses: 120
 ///   Plugin PostProcessors: their own Priority value
 ///   App Formatting: 150
 ///   Spoken Formatting: 200
@@ -22,6 +23,8 @@ public sealed class PostProcessingPipeline : IPostProcessingPipeline
 {
     private const int ShortUtterancePunctuationPriority = 50;
     private const int NumberNormalizationPriority = 100;
+    // Before spoken punctuation turns a German "Punkt" into a period and before the app formatter and the LLM see the text.
+    private const int EmailAddressPriority = 120;
     private const int FormattingPriority = 150;
     private const int SpokenFormattingPriority = 200;
     private const int LlmPriority = 300;
@@ -114,6 +117,12 @@ public sealed class PostProcessingPipeline : IPostProcessingPipeline
                 options.ConfiguredLanguageCandidates,
                 options.TranscriptionNumberNormalizationEnabled,
                 options.NormalizeNumbersOverride))));
+
+        if (options.EmailAddressRewriter is not null)
+        {
+            steps.Add((EmailAddressPriority, "EmailAddresses",
+                (text, _) => Task.FromResult(options.EmailAddressRewriter(text))));
+        }
 
         // App-aware formatting at priority 150 (after number normalization)
         if (options.AppFormatter is not null)

@@ -55,6 +55,9 @@ public sealed record PipelineOptions
     /// <summary>Applies rule-based spoken punctuation and structural formatting.</summary>
     public Func<string, string>? SpokenFormatter { get; init; }
 
+    /// <summary>Writes dictated email addresses from the dictionary as addresses.</summary>
+    public Func<string, string>? EmailAddressRewriter { get; init; }
+
     /// <summary>Applies dictionary corrections to text.</summary>
     public Func<string, string>? DictionaryCorrector { get; init; }
 

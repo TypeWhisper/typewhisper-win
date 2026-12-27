@@ -21,7 +21,7 @@ public sealed record DictationTextPipelineResult
 public static class DictationTextPipeline
 {
     /// <summary>
-    /// Applies short punctuation, numbers, snippets, vocabulary boosting, dictionary corrections,
+    /// Applies short punctuation, numbers, dictated email addresses, snippets, vocabulary boosting, dictionary corrections,
     /// and finally regional spelling. Snippets are awaited on the caller's context so their
     /// adapter can read clipboard text on the UI thread. Cancellation aborts the whole operation.
     /// </summary>
@@ -39,7 +39,8 @@ public static class DictationTextPipeline
         string? engineId = null,
         string? modelId = null,
         Func<string, CancellationToken, Task<string>>? workflow = null,
-        IReadOnlyList<DictationTextProcessor>? textProcessors = null)
+        IReadOnlyList<DictationTextProcessor>? textProcessors = null,
+        Func<string, string>? writeEmailAddresses = null)
     {
         ArgumentNullException.ThrowIfNull(rawText);
         ArgumentNullException.ThrowIfNull(preferences);
@@ -124,6 +125,7 @@ public static class DictationTextPipeline
                 PluginPostProcessors = processors,
                 TargetProcessName = targetProcessName,
                 AppFormatter = preferences.AppAwareFormattingEnabled ? (text, process) => AppFormatterService.Format(text, process) : null,
+                EmailAddressRewriter = writeEmailAddresses,
                 SpokenFormatter = text => DictationFormatting.Apply(text, spokenFormatting),
                 VocabularyBooster = Protect(Loc.T("Vocabulary boosting failed. Text from the preceding step was retained."), boostVocabulary),
                 DictionaryCorrector = Protect(Loc.T("Dictionary corrections failed. Text from the preceding step was retained."), correctDictionary)

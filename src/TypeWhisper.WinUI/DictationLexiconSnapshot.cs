@@ -46,7 +46,8 @@ internal sealed class DictationLexiconSnapshot(DictationDictionarySnapshot? dict
             },
             boostVocabulary: boostVocabulary && dictionary is not null ? dictionary.ApplyBoosting : null,
             correctDictionary: dictionary is not null ? dictionary.ApplyCorrections : null,
-            ct: ct, task: task, targetProcessName: targetProcessName, engineId: engineId, modelId: modelId, workflow: workflow, textProcessors: textProcessors);
+            ct: ct, task: task, targetProcessName: targetProcessName, engineId: engineId, modelId: modelId, workflow: workflow, textProcessors: textProcessors,
+            writeEmailAddresses: dictionary is not null ? dictionary.WriteEmailAddresses : null);
         warnings.AddRange(processed.Warnings);
         return new(processed.Text, warnings, appliedIds, processed.WorkflowError, processed.TextProcessors);
     }
