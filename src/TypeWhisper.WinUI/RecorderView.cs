@@ -10,7 +10,7 @@ namespace TypeWhisper.WinUI;
 /// </summary>
 public sealed partial class RecorderView : UserControl
 {
-    private static readonly TimeSpan ShownInterval = TimeSpan.FromMilliseconds(30), HiddenInterval = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan RecordingInterval = TimeSpan.FromMilliseconds(30), ShownInterval = TimeSpan.FromMilliseconds(60), HiddenInterval = TimeSpan.FromMilliseconds(500);
     private RecorderController? _recorder;
     private RecorderCaptureAdapter? _capture;
     private TimeSpan ActiveDuration => (_recorder?.Duration ?? TimeSpan.Zero)
@@ -235,7 +235,7 @@ public sealed partial class RecorderView : UserControl
         var listens = _presented && !active && !busy && _recorderPreferences?.Current.SystemAudioEnabled == true;
         // A minimized window keeps the timer, which finds out when it is back.
         if (listens && Seen) _meter.Start(_recorderPreferences!.Current.OutputDeviceId); else _meter.Stop();
-        var interval = Seen ? ShownInterval : HiddenInterval;
+        var interval = !Seen ? HiddenInterval : _recorder?.State == RecorderState.Recording ? RecordingInterval : ShownInterval;
         if (_timer.Interval != interval) _timer.Interval = interval;
         if (!listens && _recorder?.State != RecorderState.Recording) _timer.Stop();
         else if (!_timer.IsRunning) _timer.Start();
