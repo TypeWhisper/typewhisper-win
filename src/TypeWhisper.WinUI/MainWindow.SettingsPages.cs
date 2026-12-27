@@ -25,6 +25,7 @@ public sealed partial class MainWindow
     private void InitializeSettingsPages()
     {
         SettingsWindow.InstalledEntries = InstalledSearchEntries;
+        _dictation.DownloadAgain = (plugin, model, speech) => EnsureModels().DownloadAgain(plugin, model, speech);
         // A dictation that starts on the history shows its text there. The view of a module takes its own.
         _dictation.PageTarget = window => _settingsWindow?.ShowsPage("Home", window) == true && _history?.ShowsModule != true ? _pageDictation : null;
         WorkflowsView.ClearSearchRequested += (_, _) => { SearchWorkflows(""); _settingsWindow?.RefreshSearch(); };
@@ -76,14 +77,8 @@ public sealed partial class MainWindow
                 if (entering) _lexicon!.Present(category == "Snippets");
                 return _lexicon;
             case "Models" or SettingsPlaces.TextModels:
-                if (_models is null)
-                {
-                    _models = new ModelsView(_dictation);
-                    _models.PluginRequested += OpenProviderSettings;
-                    _models.PageRequested += page => OpenSettingsPage(page);
-                    _models.DefaultsSaved += WorkflowsView.DefaultModelChanged;
-                }
-                if (entering) _models.Present(category == SettingsPlaces.TextModels);
+                EnsureModels();
+                if (entering) _models!.Present(category == SettingsPlaces.TextModels);
                 return _models;
             case "Recorder":
                 return RecorderView;
@@ -190,6 +185,16 @@ public sealed partial class MainWindow
     {
         if (_settingsPage == "Statistics" && _statistics is not null) await _statistics.RefreshAsync();
         else if (_settingsPage == "Home" && _history is not null) await _history.RefreshAsync();
+    }
+
+    private ModelsView EnsureModels()
+    {
+        if (_models is not null) return _models;
+        _models = new ModelsView(_dictation);
+        _models.PluginRequested += OpenProviderSettings;
+        _models.PageRequested += page => OpenSettingsPage(page);
+        _models.DefaultsSaved += WorkflowsView.DefaultModelChanged;
+        return _models;
     }
 
     private void EnsureLexicon()

@@ -287,7 +287,7 @@ internal sealed partial class ModelsView
         if (_working is not null) { Say(entry, Busy(state)); return; }
         _working = (entry.Key, state);
         _notes.Clear(); _told = null;
-        Refresh();
+        if (IsLoaded) Refresh();
         string? error;
         try { error = await action(); }
         catch (OperationCanceledException) { error = ModelTexts.Stopped(state, entry.Name); }
@@ -377,6 +377,14 @@ internal sealed partial class ModelsView
             }
             return error is null && none && !_canceled ? await UseSpeechAsync(entry.ProviderId, modelId) : error;
         });
+    }
+
+    /// <summary>Downloads a model again after that failed, without the page having to be open. Says whether it began.</summary>
+    internal bool DownloadAgain(string pluginId, string modelId, bool speech)
+    {
+        if (!CanStart || (speech ? SpeechEntries() : TextEntries()).FirstOrDefault(entry => entry.PluginId == pluginId && entry.ModelId == modelId && entry.State == ModelState.Available) is not { } again) return false;
+        Download(again);
+        return true;
     }
 
     private async void Cancel(ModelEntry entry)

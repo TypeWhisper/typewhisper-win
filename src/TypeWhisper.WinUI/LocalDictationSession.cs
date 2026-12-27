@@ -654,6 +654,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         { AudioPreferencesError = Loc.T("Audio preferences could not be loaded. Defaults are in use: {0}", ex.Message); }
         _audio.SuspendMicrophonePreroll(!PrerollDesktop.IsInteractive());
         _audio.MicrophonePrerollEnabled = AudioPreferences.MicrophonePrerollEnabled;
+        FollowDownloads();
     }
 
     internal async Task InitializeAsync()

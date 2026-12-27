@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using TypeWhisper.Presentation;
 using TypeWhisper.WinUI.Platform;
 using global::Windows.Graphics;
 using global::Windows.UI;
@@ -124,6 +125,17 @@ public sealed partial class SettingsWindow : Window
         _display?.Show(preferences, _liveTranscriptionAvailable);
     }
 
+    private OngoingWorkBar? _ongoing;
+
+    /// <summary>Shows what goes on elsewhere in a bar over the bottom of the page.</summary>
+    /// <param name="open">Opens the page of an operation.</param>
+    internal void ShowOngoingWork(LocalDictationSession session, Action<OngoingWorkItem> open)
+    {
+        _ongoing = new OngoingWorkBar(session, () => SetupHost.Child is not null ? SettingsPlaces.Setup : _searchActive ? null : _currentCategory);
+        _ongoing.OpenRequested += open;
+        OngoingWorkHost.Children.Add(_ongoing);
+    }
+
     internal void SetPreviewVisible(bool visible, bool paused = false)
     {
         _previewVisible = visible; _previewPaused = paused;
@@ -165,6 +177,7 @@ public sealed partial class SettingsWindow : Window
         // Only one recorder edits at a time. Without one, skip walking the page on every key press.
         if (!ShortcutRecorder.AnyEditing)
         {
+            if (e.Key == global::Windows.System.VirtualKey.Escape && SetupHost.Child is null && _ongoing?.Collapse() == true) { e.Handled = true; return; }
             // Before the control with the focus, because tabs move on with the arrow keys.
             if (SetupHost.Child is not null || !IsBackKey(e)) return;
             e.Handled = true;
@@ -285,6 +298,7 @@ public sealed partial class SettingsWindow : Window
         WorkspaceChanged?.Invoke(workspace ? category : null);
         ShowPlace();
         ShowSearch();
+        _ongoing?.PageChanged();
         if (WorkspaceHost.Child is RecorderView recorder) RenderRecorderDefaults(recorder.DefaultsPanel);
         var catalog = category is not ("Appearance" or SettingsPlaces.Start or SettingsPlaces.More) && !integration && !workspace;
         CatalogScroll.Visibility = catalog ? Visibility.Visible : Visibility.Collapsed;
@@ -403,6 +417,7 @@ public sealed partial class SettingsWindow : Window
         SettingsFooter.Visibility = Visibility.Collapsed;
         SetupHost.Child = CreateSetupWizard(ExitSetup, step);
         SetupHost.Visibility = Visibility.Visible;
+        _ongoing?.PageChanged();
         // Last, because the title bar goes by what the window shows.
         ShowFrame(settings: false);
     }

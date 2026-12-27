@@ -3578,5 +3578,19 @@
   "TypeWhisper could not finish syncing with the previous folder. Your latest changes may be missing there. They are kept on this PC.": "TypeWhisper konnte den Abgleich mit dem bisherigen Ordner nicht abschließen. Dort können deine letzten Änderungen fehlen. Auf diesem PC bleiben sie erhalten.",
   "Sending your latest changes to the previous folder…": "Deine letzten Änderungen gehen noch an den bisherigen Ordner …",
   "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "Das Diktat hat nicht begonnen, weil die zuvor benutzte App nicht nach vorne geholt werden konnte. Klicke dorthin, wo der Text stehen soll, und starte erneut.",
-  "The workflow of this dictation could not be changed.": "Der Workflow dieses Diktats konnte nicht geändert werden."
+  "The workflow of this dictation could not be changed.": "Der Workflow dieses Diktats konnte nicht geändert werden.",
+  "Downloading {0}": "Lade {0}",
+  "Transcribing {0} of {1}": "Transkribiere {0} von {1}",
+  "Recognizing speakers": "Erkenne Sprecher",
+  "{0} is ready": "{0} ist fertig",
+  "{0} files are ready": "{0} Dateien sind fertig",
+  "The speakers are ready": "Die Sprecher sind erkannt",
+  "Download failed": "Download fehlgeschlagen",
+  "Transcription failed": "Transkription fehlgeschlagen",
+  "{0} of {1} files failed": "{0} von {1} Dateien fehlgeschlagen",
+  "The speakers were not recognized": "Sprecher nicht erkannt",
+  "The speaker recognition was stopped. The text is unchanged.": "Die Sprechererkennung wurde gestoppt. Der Text ist unverändert.",
+  "Show less": "Weniger anzeigen",
+  "Open": "Öffnen",
+  "{0} operations": "{0} Vorgänge"
 }

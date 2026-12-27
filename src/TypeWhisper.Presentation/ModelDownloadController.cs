@@ -5,6 +5,8 @@ public sealed record ModelDownloadState(bool IsBusy, bool IsClosing, double? Pro
 {
     /// <summary>Whether this operation removes model files rather than downloading them.</summary>
     public bool IsRemoval { get; init; }
+    /// <summary>Whether the operation ended because it was asked to.</summary>
+    public bool Canceled { get; init; }
 }
 
 /// <summary>
@@ -131,14 +133,16 @@ public sealed class ModelDownloadController
         lock (_sync)
         {
             // Cancellation wins until completion is published under this same admission lock.
+            var canceled = false;
             if (generation != _generation || request.IsCancellationRequested || _state.IsClosing)
             {
                 succeeded = false;
+                canceled = true;
                 message = CanceledMessage(removal);
             }
             request.Dispose();
             _callbacks = Task.CompletedTask;
-            _state = _state with { IsBusy = false, Message = message, Succeeded = succeeded };
+            _state = _state with { IsBusy = false, Message = message, Succeeded = succeeded, Canceled = canceled };
             if (fatal is not null) completion.TrySetException(fatal);
             else completion.TrySetResult();
         }
