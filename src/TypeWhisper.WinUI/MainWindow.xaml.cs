@@ -200,7 +200,7 @@ public sealed partial class MainWindow : Window
     internal Func<Task<string?>>? RestartApplicationAsync { get; set; }
     private Task<string?> RestartWhenIdleAsync()
     {
-        if (_closing || _profileRestoreClosing || _dictation.Packages.Updates.Busy || !_dictation.CanChangeProvider || _dictation.Models.Busy || _dictation.CtcVocabulary.Busy)
+        if (_closing || _profileRestoreClosing || _dictation.Packages.Updates.Busy || !_dictation.CanRestart || _dictation.Models.Busy || _dictation.CtcVocabulary.Busy)
             return Task.FromResult<string?>(Loc.T("Finish recording and processing before restarting TypeWhisper."));
         return RestartApplicationAsync?.Invoke() ?? Task.FromResult<string?>(Loc.T("Restart is currently unavailable."));
     }
@@ -213,7 +213,7 @@ public sealed partial class MainWindow : Window
         DisposeShortcutRegistrations();
         DisposeEscapeCancel();
         await StopWorkflowShortcutsAsync();
-        // The recorder owns the session gate while capturing; save it before session shutdown waits for that gate.
+        // The recording is saved first, so nothing that fails or takes long in the session can cost it.
         var reviews = DrainReviewWindowsAsync();
         await Task.WhenAll(RecorderView.ShutdownAsync(), reviews);
         await ShutdownCoreAsync();

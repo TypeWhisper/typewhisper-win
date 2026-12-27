@@ -9,7 +9,7 @@ internal sealed partial class LocalDictationSession
     /// <summary>Downloads, models that load, file transcriptions and speaker recognitions that run or just ended.</summary>
     internal OngoingWork Ongoing { get; } = new();
     /// <summary>Whether a dictation or the recorder records.</summary>
-    internal bool IsCapturing => _recorderReserved || _audio.IsRecording;
+    internal bool IsCapturing => RecorderRuns || _recorderReserved || _audio.IsRecording;
     /// <summary>Downloads a model again, given its plugin, its ID, its name and whether it hears the user. Says whether that began.</summary>
     internal Func<string, string, string, bool, bool>? DownloadAgain { get; set; }
 
