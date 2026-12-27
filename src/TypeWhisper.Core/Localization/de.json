@@ -3569,5 +3569,6 @@
   "Position, size, screen and both sides": "Position, Größe, Bildschirm und beide Seiten",
   "Where you put it": "Wo du sie hingelegt hast",
   "You can also drag the overlay with the mouse. Its corner changes the size of the live text.": "Du kannst die Anzeige auch mit der Maus verschieben. An ihrer Ecke änderst du die Größe des Live-Texts.",
-  "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "Das Diktat hat nicht begonnen, weil die zuvor benutzte App nicht nach vorne geholt werden konnte. Klicke dorthin, wo der Text stehen soll, und starte erneut."
+  "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "Das Diktat hat nicht begonnen, weil die zuvor benutzte App nicht nach vorne geholt werden konnte. Klicke dorthin, wo der Text stehen soll, und starte erneut.",
+  "The workflow of this dictation could not be changed.": "Der Workflow dieses Diktats konnte nicht geändert werden."
 }

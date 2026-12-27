@@ -82,7 +82,7 @@ public sealed partial class MainWindow
         var shortcut = Shortcuts(main).Concat(_recordingShortcuts.Values.SelectMany(entry => Shortcuts(entry.Registration.Value))).FirstOrDefault() ?? "";
         var facts = new DictationFacts
         {
-            Recording = phase == DictationPhase.Recording, Writing = phase == DictationPhase.Processing, Busy = busy, Installing = setup is not null,
+            Recording = phase == DictationPhase.Recording, Writing = phase == DictationPhase.Processing, Busy = busy, Changing = phase == DictationPhase.Configuring, Installing = setup is not null,
             MicrophoneBlocked = microphone.Blocked, HasMicrophone = microphone.Name is not null,
             // The model can be loaded before startup has read the shortcut, and then nothing starts a dictation yet.
             ModelReady = _dictationStarted && DictationFacts.HasModel(ready, LocalDictationSession.TranscriptionSelectionLocked,
@@ -93,6 +93,8 @@ public sealed partial class MainWindow
         {
             DictationReadiness.Installing => SetupWizard.InstallationText(setup!),
             DictationReadiness.ShortcutUnavailable => _shortcutProblems.Blocking!.Reason,
+            // Dictation worked until now, so it says what it waits for.
+            DictationReadiness.Starting when facts.Changing && facts.ModelReady => _dictation.Status,
             _ => ""
         }, setup?.Progress);
 #if DEBUG

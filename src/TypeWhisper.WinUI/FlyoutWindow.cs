@@ -251,7 +251,8 @@ internal sealed partial class FlyoutWindow : Window
         _records = _services.Records();
         // The list is drawn with them when the user comes back to it.
         if (_steps.Setting is not null) return;
-        Render();
+        // Nobody asked for the list again, so only what the user does is read out.
+        Render(announce: false);
         if (selected is not null && _items.FindIndex(item => item.Record?.Id == selected) is >= 0 and var index) Select(index, announce: false);
     }
 
@@ -277,7 +278,7 @@ internal sealed partial class FlyoutWindow : Window
         foreach (var part in _top.Children) if (part != _notice) part.Visibility = idle ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void Render()
+    private void Render(bool announce = true)
     {
         var query = _steps.Text.Trim();
         Clear(); ShowTop();
@@ -309,11 +310,11 @@ internal sealed partial class FlyoutWindow : Window
             empty.Margin = new Thickness(12, 14, 12, 0);
             AutomationProperties.SetLiveSetting(empty, AutomationLiveSetting.Polite);
             _rows.Children.Add(empty);
-            if (query.Length > 0) Look.Announce(empty);
+            if (announce && query.Length > 0) Look.Announce(empty);
             return;
         }
         Number();
-        Select(0, announce: query.Length > 0);
+        Select(0, announce: announce && query.Length > 0);
     }
 
     private void AddCommands(IReadOnlyList<FlyoutCommand> commands)

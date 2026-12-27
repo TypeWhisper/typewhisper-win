@@ -3569,5 +3569,6 @@
   "Position, size, screen and both sides": "Положение, размер, экран и обе стороны",
   "Where you put it": "Там, куда вы его поместили",
   "You can also drag the overlay with the mouse. Its corner changes the size of the live text.": "Оверлей можно перемещать и мышью. За его угол меняется размер живого текста.",
-  "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "Диктовка не началась, потому что не удалось вывести на передний план приложение, которым вы пользовались до этого. Щёлкните там, где должен появиться текст, и начните снова."
+  "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "Диктовка не началась, потому что не удалось вывести на передний план приложение, которым вы пользовались до этого. Щёлкните там, где должен появиться текст, и начните снова.",
+  "The workflow of this dictation could not be changed.": "Не удалось изменить рабочий процесс этой диктовки."
 }

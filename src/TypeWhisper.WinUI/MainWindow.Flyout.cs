@@ -306,6 +306,8 @@ public sealed partial class MainWindow
         var taken = _flyoutWorkflow.Choose(id, _dictation.ChooseWorkflow);
         // The running dictation checks a workflow itself.
         var error = !(running && taken) && ReadWorkflows().FirstOrDefault(workflow => workflow.Id == id) is { } workflow ? WorkflowProblem(workflow) : null;
+        // The dictation has just ended, for example.
+        if (!taken) error ??= Loc.T("The workflow of this dictation could not be changed.");
         if (error is not null && !running) _flyoutWorkflow.NextId = null;
         if (error is not null || !taken) { _flyoutRunning = null; ShowFlyoutWorkflow(); }
         _flyout?.ShowNotice(error ?? "");

@@ -3569,5 +3569,6 @@
   "Position, size, screen and both sides": "位置、サイズ、画面、左右の表示",
   "Where you put it": "自分で置いた場所",
   "You can also drag the overlay with the mouse. Its corner changes the size of the live text.": "オーバーレイはマウスでも移動できます。角をドラッグするとライブテキストのサイズが変わります。",
-  "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "直前に使っていたアプリを前面に表示できなかったため、音声入力を開始しませんでした。テキストを入力する場所をクリックして、もう一度開始してください。"
+  "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "直前に使っていたアプリを前面に表示できなかったため、音声入力を開始しませんでした。テキストを入力する場所をクリックして、もう一度開始してください。",
+  "The workflow of this dictation could not be changed.": "この音声入力のワークフローを変更できませんでした。"
 }

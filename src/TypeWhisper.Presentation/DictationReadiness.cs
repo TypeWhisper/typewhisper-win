@@ -36,6 +36,8 @@ public readonly record struct DictationFacts
     public bool Writing { get; init; }
     /// <summary>The app is starting or changing its speech recognition.</summary>
     public bool Busy { get; init; }
+    /// <summary>A model or plugin is being changed. No dictation starts before that is done, not even with another model.</summary>
+    public bool Changing { get; init; }
     /// <summary>Speech recognition is being installed or downloaded.</summary>
     public bool Installing { get; init; }
     /// <summary>Windows denies the app the microphone.</summary>
@@ -66,7 +68,7 @@ public readonly record struct DictationFacts
         Recording ? DictationReadiness.Recording
         : Writing ? DictationReadiness.Writing
         : !ModelReady && Installing ? DictationReadiness.Installing
-        : !ModelReady && Busy ? DictationReadiness.Starting
+        : !ModelReady && Busy || Changing ? DictationReadiness.Starting
         : MicrophoneBlocked ? DictationReadiness.MicrophoneBlocked
         : !HasMicrophone ? DictationReadiness.NoMicrophone
         : !ModelReady ? DictationReadiness.NoSpeechRecognition

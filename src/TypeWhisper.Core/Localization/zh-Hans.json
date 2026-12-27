@@ -3569,5 +3569,6 @@
   "Position, size, screen and both sides": "位置、大小、屏幕和两侧",
   "Where you put it": "你放置的位置",
   "You can also drag the overlay with the mouse. Its corner changes the size of the live text.": "你也可以用鼠标拖动悬浮窗。拖动它的角可以改变实时文本的大小。",
-  "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "未开始听写，因为无法将你之前使用的应用切换到前台。请点击要输入文本的位置，然后重新开始。"
+  "Dictation did not start because the app you used before could not be brought to the front. Click where the text should go and start again.": "未开始听写，因为无法将你之前使用的应用切换到前台。请点击要输入文本的位置，然后重新开始。",
+  "The workflow of this dictation could not be changed.": "无法更改本次听写的工作流。"
 }
