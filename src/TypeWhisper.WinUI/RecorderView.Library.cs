@@ -65,7 +65,8 @@ public sealed partial class RecorderView
             if (SelectedRecording?.FilePath != _libraryPlayingPath) StopAudioPlayback();
             RefreshLibraryActions();
             if (LibraryEntries.SelectedItem is { } item) LibraryEntries.ScrollIntoView(item);
-            if (_libraryOpen && _presented) LibraryEntries.Focus(FocusState.Programmatic);
+            // The list can only take the focus once its new rows are laid out.
+            if (_libraryOpen && _presented) { LibraryEntries.UpdateLayout(); LibraryEntries.Focus(FocusState.Programmatic); }
             LibraryStatus.Text = entries.Count == 0 ? Loc.T("No saved recordings yet.") : entries.Count == 1 ? Loc.T("{0} saved recording", entries.Count) : Loc.T("{0} saved recordings", entries.Count);
         }
         catch (OperationCanceledException) { }
