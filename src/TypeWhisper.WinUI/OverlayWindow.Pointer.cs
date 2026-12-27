@@ -120,6 +120,8 @@ public sealed partial class OverlayWindow
     private void Release()
     {
         if (_pressed is not { } start) return;
+        // The last way since the frame before.
+        Drag();
         var (dragged, sizing) = (_dragging && NativeMethods.GetCursorPos(out _), _sizing);
         _ = NativeMethods.GetCursorPos(out var point);
         var pill = PillBounds();
