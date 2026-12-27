@@ -60,10 +60,15 @@ public sealed partial class RecorderView
     {
         try
         {
-            if (_texts is null || _session?.TranscriptionService is not { } service || _recorderPreferences is not { } preferences || !_presented) return;
+            if (_texts is null || _session is not { } session || _recorderPreferences is not { } preferences || !_presented) return;
             var waiting = LibraryPaths().Any(path => _texts.Of(path)?.Status == RecordingTextStatus.Asking);
-            if (preferences.Current.PlanFor(service.Id) != RecordingTextPlan.Ask || !(starting || waiting)) return;
-            if (await AskAsync(service) is { } allowed) _texts.Answer(LibraryPaths(), service.Id, allowed);
+            if (session.TranscriptionService is not { } service)
+            {
+                // The sound stays on this PC now, so there is nothing left to ask.
+                if (waiting && session.IsReady) _texts.Answer(LibraryPaths(), null, transcribe: true);
+            }
+            else if (preferences.Current.AskedService == service.Id) { if (waiting) _texts.Answer(LibraryPaths(), service.Id, preferences.Current.ServiceAllowed); }
+            else if (waiting || starting && preferences.Current.PlanFor(service.Id) == RecordingTextPlan.Ask) await AskAsync(service);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recording-text.question-failed", ex); }
         finally { if (_presented) ShowTexts(); }
@@ -97,6 +102,8 @@ public sealed partial class RecorderView
             if (answer == ContentDialogResult.None) return null;
             var allowed = answer == ContentDialogResult.Primary;
             preferences.Save(preferences.Current with { AskedService = service.Id, ServiceAllowed = allowed });
+            // The answer is the same for all recordings that were waiting for one.
+            _texts?.Answer(LibraryPaths(), service.Id, allowed);
             return allowed;
         }
         finally { _asking = false; }
