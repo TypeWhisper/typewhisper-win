@@ -117,8 +117,8 @@ internal sealed partial class LocalDictationSession
     internal async Task<PluginDiarizationResult> DiarizeAsync(string providerId, PluginDiarizationRequest request, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        // The history shows the speakers of an entry and how far their recognition is.
-        var work = Ongoing.Begin(new(OngoingWorkKind.Speakers, "speakers:" + request.AudioPath, Loc.T("Recognizing speakers"), ["Home"]) { Stop = stop.Cancel });
+        // The history and the recordings show the speakers of an entry and how far their recognition is.
+        var work = Ongoing.Begin(new(OngoingWorkKind.Speakers, "speakers:" + request.AudioPath, Loc.T("Recognizing speakers"), ["Home", "Recorder"]) { Stop = stop.Cancel });
         try
         {
             var result = await PluginRuntime.DiarizeAsync(providerId, request, new Reported(value =>

@@ -43,6 +43,8 @@ public sealed partial class MainWindow
             yield return new("plugin:" + id, "", title, Loc.T("Plugin settings"), "plugin", "API key account login");
         foreach (var section in ModuleCatalog.SettingsSections.Where(section => !string.IsNullOrWhiteSpace(section.Title)))
             yield return new(ModuleContributionCatalog.SettingsCategory(section.Page), ModuleContributionCatalog.SettingsSectionKey(section.Id), section.Title, "", "plugin");
+        // Only there with a module that tells speakers apart.
+        if (ModuleCatalog.SpeakerTexts is not null) yield return new("Recorder", "RecorderSpeakers", Loc.T("Tell speakers apart"), Loc.T("Shows who said what."), "people");
     }
 
     private readonly ShortcutProblems _shortcutProblems = new();

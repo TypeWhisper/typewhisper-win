@@ -78,11 +78,12 @@ public sealed partial class RecorderView
     }
 
     // A row of the menu with a switch. What is asked for is tried, and the switch shows what became of it.
-    private static Grid Switch(string icon, string title, string about, bool on, bool enabled, Func<bool, bool> change)
+    private static Grid Switch(string icon, string title, string about, bool on, bool enabled, Func<bool, bool> change, string? tag = null)
     {
         var row = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 5, -6, 5) };
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center, Children = { Look.Text(title), Look.Caption(about) } };
+        FrameworkElement end;
         var toggle = AppToggleSwitch.Create(on);
         toggle.IsEnabled = enabled;
         AutomationProperties.SetName(toggle, title);
@@ -92,9 +93,17 @@ public sealed partial class RecorderView
             on = change(toggle.IsOn);
             toggle.IsOn = on;
         };
-        Grid.SetColumn(words, 1); Grid.SetColumn(toggle, 2);
+        if (tag is null) end = toggle;
+        else
+        {
+            var label = Look.Text(tag, 12, "AccentBrush"); label.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+            end = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Children =
+                { new Border { Child = label, Padding = new Thickness(8, 2, 8, 3), CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center, Background = Look.Brush("SelectionSurfaceBrush") }, toggle } };
+            AutomationProperties.SetName(toggle, title + ", " + tag);
+        }
+        Grid.SetColumn(words, 1); Grid.SetColumn(end, 2);
         row.Children.Add(new TypeWhisperGlyph { Kind = icon, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush("AccentBrush") });
-        row.Children.Add(words); row.Children.Add(toggle);
+        row.Children.Add(words); row.Children.Add(end);
         return row;
     }
 

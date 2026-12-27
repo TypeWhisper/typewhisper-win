@@ -174,7 +174,7 @@ public sealed partial class RecorderView
                 var first = open || index == 0 || Same(day.Items[index - 1].Path, _openedPath);
                 var last = open || index == day.Items.Count - 1 || Same(day.Items[index + 1].Path, _openedPath);
                 _index[item.Path] = rows.Count;
-                rows.Add(new([item, first, last, open, open && _wholeText, open && _savedRecords.ContainsKey(item.Path)], (_, _) => RowFor(item, first, last, open, index > 0)));
+                rows.Add(new([item, first, last, open, open && _wholeText, open && _savedRecords.ContainsKey(item.Path), open ? SpeakerLook(item) : null], (_, _) => RowFor(item, first, last, open, index > 0)));
             }
         }
         if (!_list.Show(rows)) _listScroll.ChangeView(null, 0, null, true);
@@ -213,7 +213,7 @@ public sealed partial class RecorderView
 
     private RecordingRow RowFor(RecordingItem item, bool first, bool last, bool open, bool gap)
     {
-        var row = new RecordingRow(item, first, last, open ? Opened(item) : null, gap && first);
+        var row = new RecordingRow(item, first, last, open ? Opened(item) : null, gap && first, open && SpokenBy(item) is { Speakers.Count: var count and > 0 } ? count == 1 ? Loc.T("1 speaker") : Loc.T("{0} speakers", count) : null);
         row.Chosen += () => Open(open ? null : item.Path);
         row.MainRequested += () => RunMain(item.Path);
         row.PlayRequested += () => PlayFrom(item.Path);
@@ -293,11 +293,17 @@ public sealed partial class RecorderView
         var body = new StackPanel { Spacing = 14, Padding = new Thickness(0, 2, 0, 14) };
         if (item.State == RecordingState.Ready)
         {
-            var cut = !_wholeText && item.Text.Length > LongText + 2_000;
-            var words = cut ? item.Text[..(item.Text.LastIndexOf(' ', LongText) is > 0 and var end ? end : LongText)] + " …" : item.Text;
-            var text = Look.Text(words, 15); text.IsTextSelectionEnabled = true; text.LineHeight = 24;
-            text.ContextFlyout = null;
-            body.Children.Add(text);
+            if (SpeakerNotice(item) is { } notice) body.Children.Add(notice);
+            bool cut;
+            if (SpokenBy(item) is { Parts.Count: > 0 } spoken) body.Children.Add(SpokenParts(item, spoken, out cut));
+            else
+            {
+                cut = !_wholeText && item.Text.Length > LongText + 2_000;
+                var words = cut ? item.Text[..(item.Text.LastIndexOf(' ', LongText) is > 0 and var end ? end : LongText)] + " …" : item.Text;
+                var text = Look.Text(words, 15); text.IsTextSelectionEnabled = true; text.LineHeight = 24;
+                text.ContextFlyout = null;
+                body.Children.Add(text);
+            }
             if (cut)
             {
                 var more = Look.Button(Loc.T("Show the whole text"), "QuietButtonStyle", () => { _wholeText = true; RefreshList(); });
@@ -312,12 +318,13 @@ public sealed partial class RecorderView
         {
             actions.Children.Add(Marked("copy", Loc.T("Copy text"), "PrimaryButtonStyle", () => CopyText(item.Path)));
             actions.Children.Add(Marked("export", Loc.T("Export…"), "SecondaryButtonStyle", () => _ = ExportAsync(item.Path)));
+            if (SpokenBy(item) is { Parts.Count: > 0 } && item.RecordId is { } id) actions.Children.Add(Marked("people", Loc.T("Correct speakers…"), "SecondaryButtonStyle", () => CorrectSpeakers(id)));
         }
         var delete = Marked("delete", item.File is null ? Loc.T("Delete") : Loc.T("Remove"), "SecondaryButtonStyle", () => Remove(item.Path));
         delete.IsEnabled = item.State != RecordingState.Transcribing || item.File is null;
         actions.Children.Add(delete);
         // Actions of modules work on the entry of the history that belongs to this text.
-        if (_savedRecords.TryGetValue(item.Path, out var record) && ModuleActionMenu.For([record]) is { } modules) actions.Children.Add(modules);
+        if (_savedRecords.TryGetValue(item.Path, out var record) && ModuleActionMenu.For([record], Speakers?.Id) is { } modules) actions.Children.Add(modules);
         body.Children.Add(actions);
         return body;
     }
@@ -344,6 +351,11 @@ public sealed partial class RecorderView
         {
             yield return new(Loc.T("Copy text · C"), () => CopyText(path));
             yield return new(Loc.T("Export…"), () => _ = ExportAsync(path));
+            if (item.RecordId is { } id && SpeakersOf(id) is var speakers)
+            {
+                if (speakers.IsKnown) yield return new(Loc.T("Correct speakers…"), () => CorrectSpeakers(id));
+                else if (speakers.CanDetect) yield return new(Loc.T("Tell speakers apart"), () => { TellApart(id); if (!Same(_openedPath, path)) Open(path); });
+            }
         }
         if (item.State is RecordingState.Waiting or RecordingState.Transcribing) yield return new(Loc.T("Cancel"), () => Cancel(item));
         else if (item.State != RecordingState.Damaged) yield return new(ready ? Loc.T("Transcribe again · T") : Loc.T("Transcribe · T"), () => Transcribe(item));
@@ -353,10 +365,10 @@ public sealed partial class RecorderView
 
     private void FillMenu(MenuFlyout menu, string path) => EntryActionMenu.Refill(menu, ActionsFor(path));
 
-    private void CopyText(string path)
+    private async void CopyText(string path)
     {
         if (Find(path) is not { State: RecordingState.Ready } item) return;
-        Notify(ClipboardText.TrySet(item.Text) ? Loc.T("Transcript copied.") : Loc.T("Clipboard is unavailable. Try again."));
+        Notify(ClipboardText.TrySet(await WordsOfAsync(item)) ? Loc.T("Transcript copied.") : Loc.T("Clipboard is unavailable. Try again."));
     }
 
     private void Transcribe(RecordingItem item)
@@ -464,7 +476,8 @@ internal sealed partial class RecordingRow : UserControl
 
     /// <param name="body">What stands below it while it is open.</param>
     /// <param name="gap">Whether it keeps a distance to the card above it.</param>
-    internal RecordingRow(RecordingItem item, bool first, bool last, FrameworkElement? body, bool gap)
+    /// <param name="about">What the open entry says about itself instead of where its sound is from.</param>
+    internal RecordingRow(RecordingItem item, bool first, bool last, FrameworkElement? body, bool gap, string? about = null)
     {
         IsTabStop = false;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
@@ -477,7 +490,7 @@ internal sealed partial class RecordingRow : UserControl
         }, 36));
         var title = Look.Text(item.Title); title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
         var words = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center, Children = { title } };
-        var known = Known(item, open);
+        var known = Known(item, open, about);
         var transcribing = item.State == RecordingState.Transcribing;
         if (transcribing)
         {
@@ -551,13 +564,13 @@ internal sealed partial class RecordingRow : UserControl
         _share.Text = share is > 0 ? Loc.T("Transcribing, {0}%", (int)(share.Value * 100)) : Loc.T("Transcribing…");
     }
 
-    private static string Known(RecordingItem item, bool open)
+    private static string Known(RecordingItem item, bool open, string? about)
     {
         if (!open && item.State is RecordingState.Failed or RecordingState.Damaged && item.Problem is { Length: > 0 } problem) return problem.ReplaceLineEndings(" ");
         var parts = new List<string?> { item.At == DateTimeOffset.MinValue ? null : item.At.ToLocalTime().ToString("t", CultureInfo.CurrentCulture), item.Length is { } length ? RecordingList.Clock(length) : null };
         if (open)
         {
-            parts.Add(item.Kind switch
+            parts.Add(about ?? item.Kind switch
             {
                 RecordingKind.Computer when item.Both => Loc.T("Computer sound and microphone"), RecordingKind.Computer => Loc.T("Computer sound"), RecordingKind.Microphone => Loc.T("Microphone"), _ => null
             });

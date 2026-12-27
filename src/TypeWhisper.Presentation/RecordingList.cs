@@ -55,6 +55,8 @@ public sealed record RecordingItem(string Path, string Title, DateTimeOffset At,
     public string? Problem { get; init; }
     /// <summary>The model that wrote the text.</summary>
     public string? Model { get; init; }
+    /// <summary>The identifier of the History record of the text, or null when there is none.</summary>
+    public string? RecordId { get; init; }
 
     /// <summary>Whether subtitles can be made of it.</summary>
     public bool HasSubtitles => State == RecordingState.Ready && TranscriptFileExport.HasSubtitles(Segments, Length?.TotalSeconds ?? 0);
@@ -104,7 +106,7 @@ public static partial class RecordingList
         return new(entry.FilePath, title, at, entry.Info switch { null => RecordingKind.Recording, { ComputerSound: true } => RecordingKind.Computer, _ => RecordingKind.Microphone }, state)
         {
             Both = entry.Info is { ComputerSound: true, Microphone: true }, Length = entry.Duration, Text = state == RecordingState.Ready ? text!.Text : "",
-            Segments = text?.Segments ?? [], Model = text?.DisplayName,
+            Segments = text?.Segments ?? [], Model = text?.DisplayName, RecordId = state == RecordingState.Ready ? text!.RecordId : null,
             Problem = entry.Error is not null ? Loc.T("Could not read recording: {0}", entry.Error) : state == RecordingState.Ready ? Remark(text!.RepeatError, text.Warning) : text?.Error
         };
     }
@@ -125,7 +127,7 @@ public static partial class RecordingList
         return new(job.Path, job.Name, job.AddedAt, kind, state)
         {
             File = job, Length = job.Result is { Duration: > 0 } known && double.IsFinite(known.Duration) ? TimeSpan.FromSeconds(known.Duration) : null, Text = job.Result?.Text ?? "",
-            Segments = job.Result?.Segments ?? [], Model = job.Result?.DisplayName, Problem = state == RecordingState.Failed ? job.Stage : Remark(job.RepeatError, job.Result?.Warning)
+            Segments = job.Result?.Segments ?? [], Model = job.Result?.DisplayName, RecordId = job.Result?.RecordId, Problem = state == RecordingState.Failed ? job.Stage : Remark(job.RepeatError, job.Result?.Warning)
         };
     }
 

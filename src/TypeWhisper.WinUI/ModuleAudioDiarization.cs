@@ -12,7 +12,8 @@ internal sealed record ModuleDiarizationRuntime(
     Action<Action> Unsubscribe,
     Func<string, IProgress<double>?, CancellationToken, Task> Prepare,
     Func<string, PluginDiarizationRequest, IProgress<double>?, CancellationToken, Task<PluginDiarizationResult>> Diarize,
-    Func<string, CancellationToken, Task<float[]>> Decode);
+    Func<string, CancellationToken, Task<float[]>> Decode,
+    Func<string, IReadOnlyList<ModuleSpeakerTurn>, IReadOnlyList<ModuleSpeakerTurn>>? MarkMicrophone = null);
 
 // IAudioDiarization over the plugin runtime: decodes the file to 16 kHz mono, lets the runtime judge the policy and
 // run the provider, and turns the provider's labels into S1, S2, … in the order the speakers first speak.
@@ -66,7 +67,8 @@ internal sealed class ModuleAudioDiarization : IAudioDiarization
         try
         {
             var result = await _runtime.Diarize(provider.Id, request, progress, cancellationToken).ConfigureAwait(false);
-            return Turns(result.Turns, request.DurationSeconds);
+            var turns = Turns(result.Turns, request.DurationSeconds);
+            return _runtime.MarkMicrophone is { } mark ? await Task.Run(() => mark(audioFilePath, turns), cancellationToken).ConfigureAwait(false) : turns;
         }
         catch (ManagedPolicyDeniedException refused) { throw Refused(refused); }
     }

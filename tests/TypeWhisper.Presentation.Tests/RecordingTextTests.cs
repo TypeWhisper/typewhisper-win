@@ -103,6 +103,37 @@ public sealed class RecordingTextTests : IAsyncLifetime
         Assert.Null(RecordingAudio.TryOpen(path + ".wav"));
     }
 
+    [Fact]
+    public async Task WordsKeepTheirPlaceInTheWholeRecording()
+    {
+        var samples = Speech(150);
+        var starts = new List<double>();
+        var read = 0;
+        var result = await RecordingTranscriber.RunAsync(RecordingAudio.FromSamples(samples), local: true, (part, _) =>
+        {
+            starts.Add(read / (double)Rate);
+            read += part.Length;
+            return Task.FromResult(new RecordingPart("a", "one two", [], null) { Words = [new("one", 1, 1.5), new("two", 2, 2.5)] });
+        }, null, CancellationToken.None, _clock);
+
+        Assert.True(starts.Count > 1);
+        Assert.Equal(starts.SelectMany(start => new[] { start + 1, start + 2 }), result.Words.Select(word => word.Start), (left, right) => Math.Abs(left - right) < 0.001);
+    }
+
+    [Theory]
+    [InlineData("\u2581Good|\u2581mor|ning|,|\u2581Anna", "Good|morning,|Anna")]
+    [InlineData(" Good| mor|ning|,| Anna", "Good|morning,|Anna")]
+    [InlineData("Good|morning,|Anna", "Good|morning,|Anna")]
+    [InlineData("Go|od| |\u2581Anna", "Good|Anna")]
+    [InlineData("", "")]
+    public void PiecesOfWordsArePutTogether(string pieces, string words)
+    {
+        var split = pieces.Length == 0 ? [] : pieces.Split('|');
+        var joined = RecordingWords.Of([.. split.Select((text, index) => new TranscriptionSegment(text, index, index + 1))]);
+        Assert.Equal(words, string.Join('|', joined.Select(word => word.Text)));
+        if (words.StartsWith("Good|morning,", StringComparison.Ordinal) && split.Length == 5) Assert.Equal((1d, 4d), (joined[1].Start, joined[1].End));
+    }
+
     // Both sides of a song or a call are nearly the same sound. Added up like the sources of a recording they would clip.
     [Theory]
     [InlineData(false)]
