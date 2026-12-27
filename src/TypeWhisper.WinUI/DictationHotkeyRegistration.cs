@@ -59,7 +59,7 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
         _queue = window.DispatcherQueue;
         _releaseTimer = _queue.CreateTimer();
         _releaseTimer.Interval = TimeSpan.FromMilliseconds(50);
-        _releaseTimer.Tick += (_, _) => ObserveRelease();
+        _releaseTimer.OnTick(() => ObserveRelease());
         _regular = new(window, Registered, idBase);
         void Dispatch(HybridHotkeyAction? action)
         {
@@ -283,7 +283,7 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
         if (owned)
         {
             _mouseEvents.Enqueue((key, down, time, chord, editing));
-            _queue.TryEnqueue(() => _drainMouse());
+            _queue.Enqueue(() => _drainMouse());
         }
         return owned;
     }

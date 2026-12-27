@@ -59,7 +59,7 @@ public sealed partial class MainWindow
     // The tray entries; each runs on the UI thread after the menu has closed.
     internal IReadOnlyList<TrayModuleItem> ModuleTrayItems() => ModuleCatalog.MenuItems.Select(item => new TrayModuleItem(item.Title, item.Glyph,
         () => item.HotkeyActionId is { } id ? ModuleShortcutDisplay(id) : null,
-        () => DispatcherQueue.TryEnqueue(() =>
+        () => DispatcherQueue.Enqueue(() =>
         {
             if (!_closing && !_profileRestoreClosing) ModuleCalls.Run("menu-item", item.Id, item.Perform, AppDiagnostics.WriteFailure);
         }))).ToArray();

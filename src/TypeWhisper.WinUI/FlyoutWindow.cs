@@ -126,7 +126,7 @@ internal sealed partial class FlyoutWindow : Window
         NativeWindowAppearance.MakeFloatingPanel(this);
         _latest = DispatcherQueue.CreateTimer();
         _latest.Interval = TimeSpan.FromMilliseconds(500); _latest.IsRepeating = false;
-        _latest.Tick += (_, _) => _reveal?.Invoke();
+        _latest.OnTick(() => _reveal?.Invoke());
     }
 
     private Border BuildSearch()

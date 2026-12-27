@@ -196,7 +196,7 @@ internal sealed class DictationReviewWindow : Window
         try
         {
             await _actionController.ShutdownAsync();
-            if (!DispatcherQueue.TryEnqueue(() =>
+            if (!DispatcherQueue.Enqueue(() =>
             {
                 try { _allowClose = true; Close(); completion.TrySetResult(); }
                 catch (Exception ex) { completion.TrySetException(ex); }

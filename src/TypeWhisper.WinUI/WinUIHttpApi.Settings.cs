@@ -49,8 +49,8 @@ internal sealed partial class WinUIHttpApi
         handedOff = true;
         return LocalApiResponse.Json(202, new { status = "restoring", restart_required = true, changed_files = preview.ChangedFileCount }) with
         {
-            ResponseFailed = () => dispatcher.TryEnqueue(() => _importReserved = false),
-            AfterResponse = () => dispatcher.TryEnqueue(async () =>
+            ResponseFailed = () => dispatcher.Enqueue(() => _importReserved = false),
+            AfterResponse = () => dispatcher.Enqueue(async () =>
             {
                 if (_closed || _importPending) return;
                 _importPending = true;

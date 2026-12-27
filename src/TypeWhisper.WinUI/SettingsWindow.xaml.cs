@@ -359,7 +359,7 @@ public sealed partial class SettingsWindow : Window
 
     private void RetryRefreshAfterStartup()
     {
-        if (_startupRefreshPending) DispatcherQueue.TryEnqueue(TryRefreshAfterStartup);
+        if (_startupRefreshPending) DispatcherQueue.Enqueue(TryRefreshAfterStartup);
     }
 
     private void RetryRefreshAfterPopup(object? sender, object e)
@@ -533,7 +533,7 @@ public sealed partial class SettingsWindow : Window
     // the lookup is retried at idle priority for a few frames before it falls back to the start of the page.
     internal void RevealRow(string key, string category, int attempt = 0, bool deepLink = false)
     {
-        DispatcherQueue.TryEnqueue(attempt == 0 ? Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal : Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        DispatcherQueue.Enqueue(attempt == 0 ? Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal : Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             SettingsRoot.UpdateLayout();
             // Only the shown page counts; the other page hosts stay in the tree while collapsed.
@@ -576,7 +576,7 @@ public sealed partial class SettingsWindow : Window
     // that has just opened still grows. So the row goes to its place once more after each of the two.
     private void HoldRow(FrameworkElement row)
     {
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => BringRow(row));
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => BringRow(row));
         DependencyObject? ancestor = row;
         while (ancestor is not (null or ScrollViewer)) ancestor = VisualTreeHelper.GetParent(ancestor);
         if (ancestor is not ScrollViewer { Content: FrameworkElement page }) return;

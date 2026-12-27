@@ -43,7 +43,7 @@ internal static class LiveTranscriptionTaskSettings
                             ? ""
                             : Loc.T("This model supports transcription only. Select a translation-capable model to translate audio to English."));
         }
-        void OnChanged() => row.DispatcherQueue.TryEnqueue(() => { if (row.IsLoaded) Refresh(); });
+        void OnChanged() => row.DispatcherQueue.Enqueue(() => { if (row.IsLoaded) Refresh(); });
         picker.SelectionChanged += id =>
         {
             if (Enum.TryParse<TranscriptionTask>(id, out var task)) selectionError = session.SelectTranscriptionTask(task);

@@ -58,7 +58,7 @@ internal sealed partial class LivePluginTextSettings : UserControl
     private bool _busy;
     // Redraws the help of the processing device, which can change while the page is open.
     private Action? _showDevice;
-    private void OnSessionChanged() => DispatcherQueue.TryEnqueue(() => { if (IsLoaded) _showDevice?.Invoke(); });
+    private void OnSessionChanged() => DispatcherQueue.Enqueue(() => { if (IsLoaded) _showDevice?.Invoke(); });
 
     // A worker process runs the engine, so the in-process plugin cannot tell which device it uses.
     private string Help(PluginTextSetting field) =>
