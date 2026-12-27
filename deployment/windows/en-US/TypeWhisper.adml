@@ -58,9 +58,9 @@ Enabled or Not Configured: plugin downloads are allowed.</string>
 
 Enabled or Not Configured: model downloads are allowed.</string>
       <string id="AllowAutomaticOnlineChecks">Allow automatic online checks</string>
-      <string id="AllowAutomaticOnlineChecks_Explain">Disabled: the app does not contact a server on its own to check or load information, neither at launch, on a schedule nor when a page opens. This turns off the automatic check for app updates, loading the plugin catalog, automatic plugin updates and model lists that a plugin loads by itself. Users can still start each check themselves. Plugins keep their installed version until a user updates them.
+      <string id="AllowAutomaticOnlineChecks_Explain">Disabled: the app does not contact a server on its own to check or load information, neither at launch, on a schedule nor when a page opens. This turns off the automatic check for app updates, loading the plugin catalog, automatic plugin updates, model lists that a plugin loads by itself and recurring license checks. Users can still start each check themselves. Plugins keep their installed version until a user updates them.
 
-Services a user or your organization turned on are not affected, such as cloud transcription and sync. This policy is not a firewall. To block connections reliably, use your network controls.
+Services a user or your organization turned on are not affected, such as cloud transcription and sync. A managed license key still activates itself. This policy is not a firewall. To block connections reliably, use your network controls.
 
 Enabled or Not Configured: the app checks on its own.</string>
 
