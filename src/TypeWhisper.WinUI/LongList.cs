@@ -59,6 +59,8 @@ internal sealed class LongList : UserControl
         {
             for (var index = 0; index < removed; index++) _source.RemoveAt(same);
             for (var index = same; index < same + added; index++) _source.Insert(index, Item(index));
+            // An ItemsRepeater loses its rows when a second change comes before it has arranged the first one.
+            if (IsLoaded && removed + added > 0) UpdateLayout();
             return true;
         }
         _rows.ItemsSource = _source = new(Enumerable.Range(0, rows.Count).Select(Item));
