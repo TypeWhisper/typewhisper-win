@@ -1,0 +1,1 @@
+`spoken-no.wav` is `no/0cb74144_nohash_3.wav` of the [Speech Commands](https://arxiv.org/abs/1804.03209) dataset v0.02 by Pete Warden, Google, unchanged, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
