@@ -27,6 +27,23 @@ internal static class NativeWindowAppearance
         titleBar.ButtonInactiveForegroundColor = muted;
         titleBar.ButtonHoverBackgroundColor = ((SolidColorBrush)Application.Current.Resources["ElevatedBrush"]).Color;
         titleBar.ButtonPressedBackgroundColor = ((SolidColorBrush)Application.Current.Resources["HairlineBrush"]).Color;
+        window.Closed += ReleaseTitleBar;
+    }
+
+    // Windows App SDK keeps the pictures of the title bar buttons when a window goes: about 200 graphics objects each time
+    // History closes. Windows allows a process 10,000 of them, and then no new window opens. Without a title bar and a
+    // border there is nothing left to keep. The order matters, and nobody should see it.
+    private static void ReleaseTitleBar(object sender, WindowEventArgs args)
+    {
+        if (sender is not Window window) return;
+        window.Closed -= ReleaseTitleBar;
+        try
+        {
+            window.AppWindow.Hide();
+            window.AppWindow.TitleBar.ResetToDefault();
+            if (window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.SetBorderAndTitleBar(false, false);
+        }
+        catch (Exception ex) { AppDiagnostics.WriteFailure("window.title-bar.release-failed", ex); }
     }
 
     private const int GwlStyle = -16;
