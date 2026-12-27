@@ -69,4 +69,33 @@ public sealed class RecorderSourceMonitorTests
         system.Resumed("Speakers");
         Assert.Equal("Computer sound now comes from Speakers.", RecorderSourceMonitor.DescribeMoved(Source(device: "Desk microphone"), system));
     }
+
+    [Fact]
+    public void ADeviceInPlaceOfTheChosenOneIsNamedUntilThatIsBack()
+    {
+        var microphone = new RecorderSourceMonitor();
+        microphone.Begin(wanted: true, started: true, "Webcam", insteadOf: "Headset");
+        Assert.Equal("“Headset” is not connected. Webcam is used until it is back.", RecorderSourceMonitor.DescribeMoved(microphone, Source(wanted: false)));
+        microphone.Resumed("Headset");
+        Assert.Equal("The microphone is now Headset.", RecorderSourceMonitor.DescribeMoved(microphone, Source(wanted: false)));
+        microphone.Lost(At(5));
+        Assert.Null(RecorderSourceMonitor.DescribeMoved(microphone, Source(wanted: false)));
+        // An output chosen by an earlier version has no name.
+        microphone.Resumed("Webcam", insteadOf: "");
+        Assert.Equal("The chosen device is not connected. Webcam is used until it is back.", RecorderSourceMonitor.DescribeMoved(microphone, Source(wanted: false)));
+    }
+
+    [Fact]
+    public void ADeviceTheUserChoseIsNoNews()
+    {
+        var system = Source(device: "Headphones");
+        system.Lost(At(5));
+        system.Resumed("Speakers");
+        system.Switched("Monitor");
+        Assert.Equal("Monitor", system.Device);
+        Assert.False(system.Missing);
+        Assert.Null(RecorderSourceMonitor.DescribeMoved(Source(wanted: false), system));
+        system.Switched("Speakers", insteadOf: "Headphones");
+        Assert.Equal("“Headphones” is not connected. Speakers is used until it is back.", RecorderSourceMonitor.DescribeMoved(Source(wanted: false), system));
+    }
 }

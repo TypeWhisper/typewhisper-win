@@ -84,6 +84,9 @@ public sealed class ChoicePicker : UserControl
         AutomationProperties.SetName(_button, automationName);
     }
 
+    /// <summary>How wide the list is when it opens over the page. Set before it opens the first time.</summary>
+    internal double ListWidth { get; init; } = 262;
+
     // Beside a settings row's title the picker is as high as a button.
     internal void UseRowHeight() => _button.MinHeight = 36;
 
@@ -192,7 +195,7 @@ public sealed class ChoicePicker : UserControl
         list.Chosen += Choose;
         list.Dismissed += ClosePopup;
         if (_inRow) return list;
-        var panel = new StackPanel { Width = 262, Spacing = 6 };
+        var panel = new StackPanel { Width = ListWidth, Spacing = 6 };
         var heading = Look.Caption(_heading); heading.Margin = new Thickness(12, 6, 12, 4);
         panel.Children.Add(heading); panel.Children.Add(list);
         _flyout = new Flyout { Content = panel, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft, FlyoutPresenterStyle = Look.Style("ChoiceFlyoutStyle") };

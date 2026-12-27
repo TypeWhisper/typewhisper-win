@@ -32,7 +32,6 @@ public sealed partial class RecorderView
     // The card sets its switches itself, which is no choice of the user.
     private bool _showing;
     private bool _stacked;
-    private string? _microphoneName;
 
     /// <summary>Raised when the user wants to go to another page.</summary>
     internal event Action<string>? PageRequested;
@@ -57,6 +56,8 @@ public sealed partial class RecorderView
         _microphone = new RecorderSourcePart("microphone", Loc.T("Microphone"));
         _computer.Switched += on => ChooseSource(on, computer: true);
         _microphone.Switched += on => ChooseSource(on, computer: false);
+        _computer.DeviceRequested += (place, keyboard) => _ = ChooseOutputAsync(place, keyboard);
+        _microphone.DeviceRequested += (place, keyboard) => _ = ChooseMicrophoneAsync(place, keyboard);
         _record = Marked("record", Loc.T("Record"), "PrimaryButtonStyle", () => _ = RunRecorderAsync());
         _stop = Marked("stop", Loc.T("Stop"), "PrimaryButtonStyle", () => _ = RunRecorderAsync());
         foreach (var button in new[] { _record, _stop })
@@ -248,36 +249,24 @@ public sealed partial class RecorderView
         _microphone.Show(preferences.MicrophoneEnabled, switchable: !_running, enabled: !busy, listens: _running);
         _showing = false;
         _sources.RowSpacing = _stacked && _computer.Visibility == _microphone.Visibility ? 14 : 0;
-        if (active && _capture is { } capture)
+        if (_recorder?.State == RecorderState.Recording && _capture is { } capture)
         {
             _computer.Say(capture.ComputerSound.Missing ? Loc.T("Not connected") : capture.ComputerSound.Moved ? Loc.T("Now from {0}", Device(capture.ComputerSound.Device)) : Device(capture.ComputerSound.Device),
                 capture.ComputerSound.Missing, capture.ComputerSound.Moved);
             _microphone.Say(capture.Microphone.Missing ? Loc.T("Not connected") : capture.Microphone.Moved ? Loc.T("Now {0}", Device(capture.Microphone.Device)) : Device(capture.Microphone.Device),
                 capture.Microphone.Missing, capture.Microphone.Moved);
         }
-        else if (!_running)
+        // During a pause the devices are the ones it goes on with.
+        else if (!_running || active)
         {
-            _computer.Say(!preferences.SystemAudioEnabled ? Loc.T("What you hear, for example a call") : _meter.Missing ? Loc.T("Not connected") : Device(_meter.Device), preferences.SystemAudioEnabled && _meter.Missing);
-            _microphone.Say(preferences.MicrophoneEnabled ? Device(_microphoneName ?? _session?.SelectedMicrophoneName) : Loc.T("Add your own voice"));
+            if (preferences.SystemAudioEnabled) _computer.Say(_meter.Missing ? Loc.T("Not connected") : Device(_meter.Device), _meter.Missing);
+            else _computer.Explain(Loc.T("What you hear, for example a call"));
+            if (preferences.MicrophoneEnabled) _microphone.Say(_microphoneFound is { Name: null } ? Loc.T("Not connected") : Device(_microphoneFound?.Name), _microphoneFound is { Name: null });
+            else _microphone.Explain(Loc.T("Add your own voice"));
         }
 
         // Until Windows says which device it is.
         static string Device(string? name) => string.IsNullOrWhiteSpace(name) ? "…" : name;
-    }
-
-    // Which microphone a recording would open. Asking Windows takes a moment; nothing is opened for it.
-    private void FindMicrophone()
-    {
-        if (_session is not { } session || _recorderPreferences?.Current.MicrophoneEnabled != true) return;
-        _ = Task.Run(() =>
-        {
-            try
-            {
-                var name = session.ActiveMicrophone?.Name;
-                DispatcherQueue.Enqueue(() => { if (_microphoneName == name) return; _microphoneName = name; Refresh(); });
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.microphone.failed", ex); }
-        });
     }
 
     // Whether the page is on the screen. Behind a minimized window nothing has to move.
@@ -294,10 +283,11 @@ public sealed partial class RecorderView
             return;
         }
         _computer.Level(_running ? 0 : _meter.Level); _microphone.Level(0);
-        if (!_running && _recorderPreferences?.Current is { SystemAudioEnabled: true } preferences && _computer.Shown != (_meter.Device, _meter.Missing))
+        var paused = _recorder?.State == RecorderState.Paused;
+        if ((!_running || paused) && (paused ? _preferencesAtStart : _recorderPreferences?.Current) is { SystemAudioEnabled: true } && _computer.Shown != (_meter.Device, _meter.Missing, _meter.Instead))
         {
-            _computer.Shown = (_meter.Device, _meter.Missing);
-            ShowSources(preferences, active: false, _recorder?.Busy == true);
+            _computer.Shown = (_meter.Device, _meter.Missing, _meter.Instead);
+            RefreshCard();
         }
     }
 
@@ -354,8 +344,11 @@ public sealed partial class RecorderView
             notices.Add((Loc.T("This recording stops and is saved automatically in {0} min, at the {1}-hour limit.", Math.Max(1, (int)Math.Ceiling(remaining.TotalMinutes)), (int)RecorderController.MaximumDuration.TotalHours), false));
         else if (LimitNotice() is { } limit) notices.Add((limit, false));
         if (_running && _capture is { } capture) notices.AddRange(capture.Notices);
-        if (!_running && _recorderPreferences?.Current is { SystemAudioEnabled: true, OutputDeviceId: not null } && _meter.Missing)
-            notices.Add((Loc.T("The chosen output is not connected. Connect it, or choose another one under “…”."), true));
+        if (!_running && _recorderPreferences?.Current is { } chosen)
+        {
+            if (chosen.SystemAudioEnabled && _meter is { Instead: true, Missing: false, Device: { } output }) notices.Add((RecorderSourceMonitor.DescribeInstead(chosen.OutputDeviceName ?? "", output), false));
+            if (chosen.MicrophoneEnabled && _microphoneFound is { InsteadOf: { } missing, Name: { } input }) notices.Add((RecorderSourceMonitor.DescribeInstead(missing, input), false));
+        }
         if (_shownNotices.SequenceEqual(notices)) return;
         var news = notices.Any(notice => !_shownNotices.Contains(notice));
         _shownNotices = notices;
@@ -384,7 +377,11 @@ public sealed partial class RecorderView
 internal sealed partial class RecorderSourcePart : UserControl
 {
     private const int Bars = 10;
-    private readonly TextBlock _device = Look.Caption("");
+    // The name of the device opens the list to choose another one. A source that is off explains itself in its place.
+    private readonly TextBlock _device = Look.Caption(""), _about = Look.Caption("");
+    private readonly HandCursorButton _choose = Look.Button("", "QuietButtonStyle");
+    private readonly TypeWhisperGlyph _chevron = new() { Kind = "chevron-down", Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center };
+    private readonly string _name;
     private const double Wide = Bars * 3 + (Bars - 1) * 3;
     // The lit bars lie on top of the others, and how far they are uncovered is how loud it is.
     private readonly StackPanel _lit = Row("AccentBrush");
@@ -396,17 +393,30 @@ internal sealed partial class RecorderSourcePart : UserControl
     /// <summary>The user switched the source on or off.</summary>
     internal event Action<bool>? Switched;
     /// <summary>What the meter said when the device was last shown.</summary>
-    internal (string? Device, bool Missing) Shown { get; set; }
+    internal (string? Device, bool Missing, bool Instead) Shown { get; set; }
+    /// <summary>The user wants to choose the device: where the list belongs, and whether the keyboard asked for it.</summary>
+    internal event Action<FrameworkElement, bool>? DeviceRequested;
 
     internal RecorderSourcePart(string icon, string name)
     {
+        _name = name;
         IsTabStop = false;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         var row = new Grid { ColumnSpacing = 12 };
         row.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new()); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        var title = Look.Text(name); title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; title.TextWrapping = _device.TextWrapping = TextWrapping.NoWrap;
-        title.TextTrimming = _device.TextTrimming = TextTrimming.CharacterEllipsis;
-        var words = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { title, _device } };
+        var title = Look.Text(name); title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; title.TextWrapping = _device.TextWrapping = _about.TextWrapping = TextWrapping.NoWrap;
+        title.TextTrimming = _device.TextTrimming = _about.TextTrimming = TextTrimming.CharacterEllipsis;
+        // The name takes the room it needs and gives way to the arrow when there is not enough.
+        var line = new Grid { ColumnSpacing = 5 };
+        line.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) }); line.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        Grid.SetColumn(_chevron, 1); line.Children.Add(_device); line.Children.Add(_chevron);
+        _choose.Content = line; _choose.MinHeight = 24; _choose.MinWidth = 0;
+        // The name begins where the title begins; only its ground reaches further.
+        _choose.Padding = new Thickness(6, 2, 6, 3); _choose.Margin = new Thickness(-6, -2, 0, -4); _choose.CornerRadius = new CornerRadius(6);
+        _choose.HorizontalAlignment = HorizontalAlignment.Left; _choose.Visibility = Visibility.Collapsed;
+        _choose.Click += (_, _) => DeviceRequested?.Invoke(_choose, _choose.FocusState == FocusState.Keyboard);
+        AutomationProperties.SetAutomationId(_choose, icon == "microphone" ? "RecorderMicrophoneDevice" : "RecorderOutputDevice");
+        var words = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center, Children = { title, _about, _choose } };
         _level.Children.Add(Row("ControlBorderBrush")); _level.Children.Add(_lit);
         AutomationProperties.SetAccessibilityView(_level, AccessibilityView.Raw);
         AutomationProperties.SetName(_switch, name);
@@ -425,12 +435,26 @@ internal sealed partial class RecorderSourcePart : UserControl
         if (!on) Level(0);
     }
 
+    /// <summary>Says what a source that is off would add.</summary>
+    internal void Explain(string about)
+    {
+        _about.Visibility = Visibility.Visible; _choose.Visibility = Visibility.Collapsed;
+        if (_about.Text == about) return;
+        _about.Text = about;
+        ToolTipService.SetToolTip(_about, about);
+        AutomationProperties.SetHelpText(_switch, about);
+    }
+
+    /// <summary>Names the device, which can be changed here.</summary>
     internal void Say(string device, bool problem = false, bool news = false)
     {
+        _about.Visibility = Visibility.Collapsed; _choose.Visibility = Visibility.Visible;
         if (_device.Text == device && _device.Tag is ValueTuple<bool, bool> shown && shown == (problem, news)) return;
         _device.Text = device; _device.Tag = (problem, news);
         _device.Foreground = Look.Brush(problem ? "DangerBrush" : news ? "AccentBrush" : "MutedBrush");
-        ToolTipService.SetToolTip(_device, device);
+        _chevron.Foreground = _device.Foreground;
+        ToolTipService.SetToolTip(_choose, device);
+        AutomationProperties.SetName(_choose, Loc.T("Device for {0}: {1}", _name, device));
         AutomationProperties.SetHelpText(_switch, device);
     }
 

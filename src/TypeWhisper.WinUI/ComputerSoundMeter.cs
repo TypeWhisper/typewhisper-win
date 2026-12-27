@@ -16,6 +16,7 @@ internal sealed class ComputerSoundMeter : IDisposable
     private volatile float _level;
     private volatile string? _device;
     private volatile bool _missing;
+    private volatile bool _instead;
 
     /// <summary>The loudest moment since the last look, from 0 to 1.</summary>
     internal float Level => _level;
@@ -23,6 +24,8 @@ internal sealed class ComputerSoundMeter : IDisposable
     internal string? Device => _device;
     /// <summary>Whether there is no such device now.</summary>
     internal bool Missing => _missing;
+    /// <summary>Whether the device of Windows takes the place of the wanted one, which is not connected.</summary>
+    internal bool Instead => _instead;
 
     /// <param name="deviceId">The device to follow, or null for the one Windows uses.</param>
     internal void Start(string? deviceId)
@@ -45,6 +48,21 @@ internal sealed class ComputerSoundMeter : IDisposable
 
     public void Dispose() => Stop();
 
+    // The chosen device while it is connected.
+    private static MMDevice? Wanted(MMDeviceEnumerator devices, string? deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId)) return null;
+        try
+        {
+            var device = devices.GetDevice(deviceId.StartsWith(Platform.WasapiLoopbackCaptureFactory.CaptureDevicePrefix, StringComparison.OrdinalIgnoreCase) ? deviceId[Platform.WasapiLoopbackCaptureFactory.CaptureDevicePrefix.Length..] : deviceId);
+            if (device.State == DeviceState.Active) return device;
+            device.Dispose();
+        }
+        // Windows does not know it any more.
+        catch (Exception ex) when (ex is not OutOfMemoryException) { }
+        return null;
+    }
+
     private async Task FollowAsync(string? deviceId, CancellationToken ct)
     {
         MMDevice? device = null;
@@ -57,8 +75,9 @@ internal sealed class ComputerSoundMeter : IDisposable
                 {
                     if (look % ChecksPerDevice == 0 || device is null)
                     {
-                        var current = string.IsNullOrWhiteSpace(deviceId) ? devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia) : devices.GetDevice(deviceId);
-                        if (current.State != DeviceState.Active) { current.Dispose(); throw new InvalidOperationException("The output is not active."); }
+                        var wanted = Wanted(devices, deviceId);
+                        var current = wanted ?? devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+                        if (!ct.IsCancellationRequested) _instead = wanted is null && !string.IsNullOrWhiteSpace(deviceId);
                         if (device?.ID == current.ID) current.Dispose();
                         else { device?.Dispose(); device = current; if (!ct.IsCancellationRequested) _device = current.FriendlyName; }
                         if (!ct.IsCancellationRequested) _missing = false;

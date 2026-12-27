@@ -37,10 +37,6 @@ public sealed partial class RecorderView
     private StackPanel Menu()
     {
         var menu = new StackPanel { Width = 320, Padding = new Thickness(10, 0, 10, 0) };
-        var output = Entry("desktop", Loc.T("Computer sound from"), OutputName(), () => _ = ChooseOutputAsync(), leads: true);
-        // The device of a running recording stays the one it began with.
-        output.IsEnabled = !_running;
-        menu.Children.Add(output);
         menu.Children.Add(Entry("drive", Loc.T("Save recordings in"), _folders?.Chosen ?? Loc.T("The folder of TypeWhisper"), ChooseFolder, leads: true));
         var separate = _recorderPreferences?.Current.SeparateTracks == true;
         menu.Children.Add(Entry("folder", Loc.T("Open the recordings folder"), separate ? Loc.T("WAV, 16 kHz, stereo") : Loc.T("WAV, 16 kHz, mono"), OpenFolder));
@@ -146,46 +142,5 @@ public sealed partial class RecorderView
     private void OpenBelowMore(ChoicePicker picker)
     {
         if (_more is { IsLoaded: true } more) picker.OpenAt(more, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight }, keyboard: more.FocusState == FocusState.Keyboard);
-    }
-
-    // The device of the computer sound ----------------------------------------------------
-
-    private static IReadOnlyList<Choice>? _outputs;
-
-    private string OutputName()
-    {
-        var id = _recorderPreferences?.Current.OutputDeviceId;
-        if (string.IsNullOrWhiteSpace(id)) return _meter.Device is { } device ? Loc.T("{0}, as in Windows", device) : Loc.T("As in Windows");
-        return _outputs?.FirstOrDefault(choice => choice.Id == id)?.Label ?? _meter.Device ?? Loc.T("Saved device");
-    }
-
-    private async Task ChooseOutputAsync()
-    {
-        if (_recorderPreferences is not { } preferences || _session is not { } session) return;
-        // Windows can take a moment to list its outputs.
-        var (found, failed) = await Task.Run(() =>
-        {
-            try
-            {
-                return (session.GetRecorderOutputDevices().Where(device => !string.IsNullOrWhiteSpace(device.Id)).DistinctBy(device => device.Id)
-                    .Select(device => new Choice(device.Id!, device.Name, "")).ToArray(), false);
-            }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.outputs.failed", ex); return (Array.Empty<Choice>(), true); }
-        });
-        if (_libraryClosing || !_presented) return;
-        if (failed) { Notify(Loc.T("Audio devices could not be listed. Your saved selection is unchanged.")); return; }
-        _outputs = found;
-        var id = preferences.Current.OutputDeviceId ?? "";
-        List<Choice> choices = [new("", Loc.T("As in Windows"), Loc.T("Follows the output you choose in Windows")), .. found];
-        if (choices.All(choice => choice.Id != id)) choices.Add(new(id, Loc.T("Saved device"), Loc.T("Not connected")));
-        var picker = new ChoicePicker();
-        picker.Configure(Loc.T("Computer sound from"), "speaker", Loc.T("Computer sound from"));
-        picker.SetOptions(choices, id);
-        picker.SelectionChanged += chosen =>
-        {
-            if (preferences.Save(preferences.Current with { OutputDeviceId = chosen.Length == 0 ? null : chosen }) is { } error) Notify(error);
-            Refresh();
-        };
-        OpenBelowMore(picker);
     }
 }

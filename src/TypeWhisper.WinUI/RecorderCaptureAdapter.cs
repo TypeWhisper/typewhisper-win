@@ -8,21 +8,32 @@ namespace TypeWhisper.WinUI;
 // recording of several hours never sits in memory (issue #859). The sources keep only what was not yet
 // drained, and their stop returns that remainder.
 // A source whose device goes away does not end the recording: the same pass that drains the sources opens it again as soon
-// as a device is there, and its track holds silence for the time in between.
+// as a device is there, and its track holds silence for the time in between. A source moves to another device, because the
+// user chose it or because the chosen one is back, without a gap: the old device delivers until the new one does.
 internal sealed class RecorderCaptureAdapter : IDisposable
 {
     private static readonly TimeSpan DrainInterval = TimeSpan.FromSeconds(1);
+    // How long a source stays with its device before it tries again to move to one that could not be opened.
+    private static readonly TimeSpan MoveAgain = TimeSpan.FromSeconds(10);
+    // How long a new microphone gets to deliver its first sound before the old one is let go.
+    private static readonly TimeSpan FirstSound = TimeSpan.FromSeconds(1.5);
     // Its own capture of the microphone, so a dictation can begin and end beside a recording without touching it. Windows
     // gives both the same sound. It is opened with the recording and released after it.
-    private readonly AudioRecordingService _microphone = new() { ReleaseCaptureBetweenRecordings = () => true };
-    private readonly Func<IReadOnlyList<MicrophonePriorityItem>> _microphones;
-    private readonly SystemAudioCaptureService _system = new();
+    private volatile AudioRecordingService _microphone = NewMicrophone();
+    private readonly Func<RecorderDevices> _devices;
+    private readonly SystemAudioCaptureService _system = new() { FallsBack = true };
+    // What the sources were last opened for.
+    private IReadOnlyList<MicrophonePriorityItem> _microphonesUsed = [];
+    private string? _outputUsed;
+    private string? _microphoneInstead;
+    private TimeSpan _moveMicrophoneAt, _moveOutputAt;
+    // What to tell about a device that could not be opened while the source still has its old one.
+    private string? _microphoneRefused, _outputRefused;
     private readonly RecorderSourceCoordinator _sources;
     private readonly SoundLevel _micLevel = new(), _systemLevel = new();
     private float[]? _pendingMicrophone;
     private readonly System.Diagnostics.Stopwatch _timeline = new();
     private TimeSpan? _stopAt;
-    private string? _outputDeviceId;
     private RecorderSpool? _spool;
     private readonly RecorderSourceMonitor _microphoneSource = new();
     private readonly RecorderSourceMonitor _systemSource = new();
@@ -37,6 +48,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         {
             var notices = new List<(string, bool)>(4);
             if (!string.IsNullOrWhiteSpace(_moved)) notices.Add((_moved, false));
+            if (!string.IsNullOrWhiteSpace(_refused)) notices.Add((_refused, false));
             foreach (var problem in new[] { _missing, _writeWarning, _warning }) if (!string.IsNullOrWhiteSpace(problem)) notices.Add((problem, true));
             return notices;
         }
@@ -53,19 +65,20 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     // Written by the drain pass, read by the UI thread.
     private volatile string? _missing;
     private volatile string? _moved;
+    private volatile string? _refused;
     private volatile RecorderSourceStatus _microphoneStatus = new(null, false, false), _systemStatus = new(null, false, false);
-    internal void BeginSession() { _warning = null; _writeWarning = null; _missing = null; _moved = null; }
-    /// <param name="microphones">The microphones to use, the first one that is connected.</param>
-    internal RecorderCaptureAdapter(Func<IReadOnlyList<MicrophonePriorityItem>> microphones)
+    internal void BeginSession() { _warning = null; _writeWarning = null; _missing = null; _moved = null; _refused = null; }
+    /// <param name="devices">The devices to use. Asked again while a recording runs, so it follows the choice of the user.</param>
+    internal RecorderCaptureAdapter(Func<RecorderDevices> devices)
     {
-        _microphones = microphones;
+        _devices = devices;
         _sources = new(() =>
         {
             StartMicrophone();
             return Task.CompletedTask;
         }, () =>
         {
-            _system.StartCapture(_outputDeviceId, timelineOffset: _timeline.Elapsed);
+            _system.StartCapture(_outputUsed = _devices().OutputId, timelineOffset: _timeline.Elapsed);
             if (!_system.IsRecording) throw new InvalidOperationException(Loc.T("System audio capture could not start."));
             return Task.CompletedTask;
         }, async () =>
@@ -86,25 +99,46 @@ internal sealed class RecorderCaptureAdapter : IDisposable
             { throw new RecorderCleanupException(Loc.T("System audio cleanup failed. Retry stopping before starting another recording."), ex); }
         });
     }
+    private static AudioRecordingService NewMicrophone() => new() { ReleaseCaptureBetweenRecordings = () => true };
     private void StartMicrophone()
     {
-        _microphone.SetMicrophonePriorityList(_microphones());
-        // The spool normalizes the whole microphone track when it is published.
-        _microphone.StartRecording(enableRecovery: false, normalize: false);
-        if (!_microphone.IsRecording) throw new InvalidOperationException(Loc.T("The microphone could not start. Check microphone access and your input device."));
+        _microphonesUsed = _devices().Microphones;
+        _microphoneMoves = false; _microphoneRefused = null;
+        _microphoneInstead = SelectMicrophone(_microphone, _microphonesUsed);
+        Open(_microphone);
     }
-    internal async Task StartAsync(RecorderSpool spool, bool microphone, bool system, string? outputDeviceId)
+    // The first microphone that is connected. When none is, the one of Windows takes its place, and the name of the missing one is returned.
+    private static string? SelectMicrophone(AudioRecordingService service, IReadOnlyList<MicrophonePriorityItem> wanted)
+    {
+        var found = Connected(service, wanted);
+        service.SetMicrophonePriorityList(found ? wanted : []);
+        return found || wanted.Count == 0 ? null : wanted[0].Name;
+    }
+    private static bool Connected(AudioRecordingService service, IReadOnlyList<MicrophonePriorityItem> wanted)
+    {
+        if (wanted.Count == 0) return false;
+        var devices = service.GetAvailableInputDeviceInfos(refresh: true);
+        return wanted.Any(item => MicrophoneFailure.ResolvePriorityDevice(item, devices) is not null);
+    }
+    private static void Open(AudioRecordingService service)
+    {
+        // The spool normalizes the whole microphone track when it is published.
+        service.StartRecording(enableRecovery: false, normalize: false);
+        if (!service.IsRecording) throw new InvalidOperationException(Loc.T("The microphone could not start. Check microphone access and your input device."));
+    }
+    internal async Task StartAsync(RecorderSpool spool, bool microphone, bool system)
     {
         _spool = spool;
-        _outputDeviceId = outputDeviceId;
         _timeline.Restart();
         _stopAt = null;
+        _moveMicrophoneAt = _moveOutputAt = TimeSpan.Zero;
+        _microphoneRefused = _outputRefused = null;
         _microphone.AudioLevelChanged += MicLevel;
         _system.AudioLevelChanged += SystemLevel;
         try { await _sources.StartAsync(microphone, system); }
         catch { Unsubscribe(); throw; }
-        _microphoneSource.Begin(microphone, !_sources.MicrophoneFailed, _microphone.ActiveDeviceName);
-        _systemSource.Begin(system, !_sources.SystemFailed, _system.DeviceName);
+        _microphoneSource.Begin(microphone, !_sources.MicrophoneFailed, _microphone.ActiveDeviceName, _microphoneInstead);
+        _systemSource.Begin(system, !_sources.SystemFailed, _system.DeviceName, OutputInstead(_devices()));
         UpdateSourceNotices();
         if (_microphoneSource.Missing) AppDiagnostics.Write("recorder.source.microphone.missing-at-start");
         if (_systemSource.Missing) AppDiagnostics.Write("recorder.source.system.missing-at-start");
@@ -148,6 +182,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         // The last pass after cancellation took everything the sources had finalized.
         _microphoneSource.End();
         _systemSource.End();
+        _microphoneRefused = _outputRefused = null;
         UpdateSourceNotices();
     }
     private async Task DrainAsync(RecorderSpool spool, CancellationToken ct)
@@ -171,6 +206,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     // Runs on the drain pass, so neither the UI nor the other source waits for a device that opens slowly.
     private void KeepSourcesRunning(RecorderSpool spool)
     {
+        var devices = _devices();
         if (_microphoneSource.Wanted && !_microphone.IsRecording) Lost(_microphoneSource, "microphone");
         if (_microphoneSource.RetryDue(_timeline.Elapsed))
             Retry(_microphoneSource, "microphone", () =>
@@ -181,12 +217,16 @@ internal sealed class RecorderCaptureAdapter : IDisposable
                 _microphone.RetryFailedCaptureCleanup();
                 StartMicrophone();
                 spool.AlignTrack(RecorderTrack.Microphone, _timeline.Elapsed);
-                return _microphone.ActiveDeviceName;
+                return (_microphone.ActiveDeviceName, _microphoneInstead);
             });
+        else MoveMicrophone(spool, devices.Microphones);
 
         if (_systemSource.Wanted && _system.IsInterrupted) Lost(_systemSource, "system");
-        var moved = _systemSource is { Wanted: true, Missing: false } && _system.DefaultDeviceMoved;
-        if (_systemSource.RetryDue(_timeline.Elapsed) || moved)
+        var chosen = devices.OutputId != _outputUsed;
+        if (chosen) { _system.Choose(devices.OutputId); _outputUsed = devices.OutputId; _moveOutputAt = TimeSpan.Zero; _outputRefused = null; }
+        var moved = _systemSource is { Wanted: true, Missing: false } && _timeline.Elapsed >= _moveOutputAt && _system.DeviceMoved;
+        if (moved && _outputUsed is not null) MoveOutput(devices, chosen);
+        else if (_systemSource.RetryDue(_timeline.Elapsed) || moved)
         {
             var reconnected = Retry(_systemSource, "system", () =>
             {
@@ -196,26 +236,103 @@ internal sealed class RecorderCaptureAdapter : IDisposable
                     var joinedAt = _timeline.Elapsed;
                     // First, so the track is in place also when the capture starts only at a later reconnect.
                     spool.AlignTrack(RecorderTrack.System, joinedAt);
-                    _system.StartCapture(_outputDeviceId, joinedAt, offsetIsTaken: true);
+                    _system.StartCapture(_outputUsed, joinedAt, offsetIsTaken: true);
                 }
-                return _system.DeviceName;
-            });
+                return (_system.DeviceName, OutputInstead(devices));
+            }, chosen);
             // The old output is still captured, but what is playing now is not.
             if (moved && !reconnected) Lost(_systemSource, "system");
         }
+        // The choice may name the device that is used already.
+        else if (chosen && _systemSource is { Wanted: true, Missing: false }) _systemSource.Switched(_system.DeviceName, OutputInstead(devices));
         UpdateSourceNotices();
     }
+    // Only a device that is chosen now, or that is back, is worth leaving one that delivers.
+    private void MoveMicrophone(RecorderSpool spool, IReadOnlyList<MicrophonePriorityItem> wanted)
+    {
+        if (_microphoneSource is not { Wanted: true, Missing: false }) return;
+        var chosen = !wanted.SequenceEqual(_microphonesUsed);
+        if (chosen) { _microphonesUsed = wanted; _moveMicrophoneAt = TimeSpan.Zero; _microphoneRefused = null; _microphoneMoves = true; }
+        else if (_microphoneSource.Instead is not null && Connected(_microphone, wanted)) _microphoneMoves = true;
+        if (!_microphoneMoves || _timeline.Elapsed < _moveMicrophoneAt) return;
+        var current = _microphone;
+        var next = NewMicrophone();
+        try
+        {
+            var instead = SelectMicrophone(next, wanted);
+            if (next.PreferredInputDevice is { } target && string.Equals(target.Id, current.ActiveDeviceId, StringComparison.OrdinalIgnoreCase))
+            {
+                _microphoneSource.Switched(current.ActiveDeviceName, instead);
+                Release(next);
+            }
+            else
+            {
+                Open(next);
+                // Both run now. The track goes on with the old one until the new one is heard.
+                for (var until = _timeline.Elapsed + FirstSound; next.TakeRecordedSamples().Length == 0 && _timeline.Elapsed < until && _drainStop?.IsCancellationRequested != true;) Thread.Sleep(10);
+                next.AudioLevelChanged += MicLevel;
+                current.AudioLevelChanged -= MicLevel;
+                spool.Append(RecorderTrack.Microphone, current.TakeRecordedSamples());
+                next.TakeRecordedSamples();
+                _microphone = next;
+                if (chosen || _microphoneRefused is not null) _microphoneSource.Switched(next.ActiveDeviceName, instead);
+                else _microphoneSource.Resumed(next.ActiveDeviceName, instead);
+                AppDiagnostics.Write("recorder.source.microphone.moved");
+                Release(current);
+            }
+            _microphoneMoves = false; _microphoneRefused = null;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (_microphoneRefused is null) AppDiagnostics.WriteFailure("recorder.source.microphone.move-failed", ex);
+            if (!ReferenceEquals(_microphone, next)) Release(next);
+            _microphoneRefused = Refused(wanted.Count == 0 ? null : wanted[0].Name, current.ActiveDeviceName);
+            _moveMicrophoneAt = _timeline.Elapsed + MoveAgain;
+        }
+    }
+    private bool _microphoneMoves;
+    // Closing a device can take a moment, and nothing waits for it.
+    private static void Release(AudioRecordingService service) => _ = Task.Run(() =>
+    {
+        try { service.StopRecording(); service.Dispose(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.source.microphone.release-failed", ex); }
+    });
+    private void MoveOutput(RecorderDevices devices, bool chosen)
+    {
+        try
+        {
+            _system.Reconnect();
+            if (chosen || _outputRefused is not null) _systemSource.Switched(_system.DeviceName, OutputInstead(devices));
+            else _systemSource.Resumed(_system.DeviceName, OutputInstead(devices));
+            _outputRefused = null;
+            AppDiagnostics.Write("recorder.source.system.moved");
+        }
+        // The old output is still captured.
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            if (_outputRefused is null) AppDiagnostics.WriteFailure("recorder.source.system.move-failed", ex);
+            _outputRefused = Refused(devices.OutputName, _system.DeviceName);
+            _moveOutputAt = _timeline.Elapsed + MoveAgain;
+        }
+    }
+    // The name of the chosen output while the one of Windows takes its place, empty when it has no name.
+    private string? OutputInstead(RecorderDevices devices) => _system.UsesFallback ? devices.OutputName ?? "" : null;
+    private static string Refused(string? wanted, string? used) => string.IsNullOrWhiteSpace(wanted) || string.IsNullOrWhiteSpace(used)
+        ? Loc.T("The chosen device could not be opened. The recording goes on with the one before.")
+        : Loc.T("“{0}” could not be opened. The recording goes on with {1}.", wanted, used);
     private void Lost(RecorderSourceMonitor source, string name)
     {
         if (source.Missing) return;
         source.Lost(_timeline.Elapsed);
         AppDiagnostics.Write($"recorder.source.{name}.lost");
     }
-    private bool Retry(RecorderSourceMonitor source, string name, Func<string?> start)
+    private bool Retry(RecorderSourceMonitor source, string name, Func<(string? Device, string? InsteadOf)> start, bool chosen = false)
     {
         try
         {
-            source.Resumed(start());
+            var (device, insteadOf) = start();
+            if (chosen) source.Switched(device, insteadOf);
+            else source.Resumed(device, insteadOf);
             AppDiagnostics.Write($"recorder.source.{name}.resumed");
             return true;
         }
@@ -231,6 +348,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     {
         _missing = RecorderSourceMonitor.DescribeMissing(_microphoneSource, _systemSource);
         _moved = RecorderSourceMonitor.DescribeMoved(_microphoneSource, _systemSource);
+        _refused = string.Join(" ", new[] { _outputRefused, _microphoneRefused }.Where(text => text is not null));
         _microphoneStatus = new(_microphoneSource.Device, _microphoneSource.Missing, _microphoneSource.MovedTo is not null);
         _systemStatus = new(_systemSource.Device, _systemSource.Missing, _systemSource.MovedTo is not null);
     }
@@ -264,6 +382,12 @@ internal sealed class RecorderCaptureAdapter : IDisposable
         _microphone.Dispose();
     }
 }
+
+/// <summary>The devices of a recording.</summary>
+/// <param name="Microphones">The microphones, of which the first one that is connected is used, or none for the one of Windows.</param>
+/// <param name="OutputId">The output whose sound is recorded, or null for the one of Windows.</param>
+/// <param name="OutputName">What that output was called when it was chosen.</param>
+internal sealed record RecorderDevices(IReadOnlyList<MicrophonePriorityItem> Microphones, string? OutputId, string? OutputName);
 
 /// <summary>A source of the running recording.</summary>
 /// <param name="Device">The device it uses, when known.</param>

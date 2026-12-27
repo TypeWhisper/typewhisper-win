@@ -3632,7 +3632,6 @@
   "Recordings stay without text": "録音はテキストなしのままです",
   "Recording {0}, {1}": "録音 {0} {1}",
   "{0} dictations did not finish. Their sound is still here.": "{0} 件の音声入力が完了していません。音声は残っています。",
-  "{0}, as in Windows": "{0}（Windows の設定）",
   "A dictation did not finish. Its sound is still here: {0}, {1} min.": "音声入力が 1 件完了していません。音声は残っています: {0}、{1} 分",
   "Add your own voice": "自分の声も録音",
   "As in Windows": "Windows の設定に従う",
@@ -3650,7 +3649,6 @@
   "Drop to transcribe": "ドロップして文字起こし",
   "Export all texts": "すべてのテキストを書き出す",
   "Export all texts…": "すべてのテキストを書き出す…",
-  "Follows the output you choose in Windows": "Windows で選んだ出力に従います",
   "Keep the file list after a restart": "再起動後もファイル一覧を残す",
   "Keeps their sound": "音声を残します",
   "Keeps their sound for {0} days": "音声を {0} 日間残します",
@@ -3694,7 +3692,6 @@
   "Subtitles need a model that returns times.": "字幕には、時刻情報を返すモデルが必要です。",
   "Text options": "テキストのオプション",
   "Text, SRT or WebVTT": "テキスト、SRT、WebVTT",
-  "The chosen output is not connected. Connect it, or choose another one under “…”.": "選択した出力が接続されていません。接続するか、「…」から別の出力を選んでください。",
   "The folder could not be opened.": "フォルダーを開けませんでした。",
   "The saved file list could not be removed.": "保存したファイル一覧を削除できませんでした。",
   "The saved file list was removed.": "保存したファイル一覧を削除しました。",
@@ -3724,5 +3721,12 @@
   "The folder could not be changed.": "フォルダーを変更できませんでした。",
   "New recordings are saved in this folder. Choose another one to watch.": "このフォルダーには新しい録音が保存されます。監視には別のフォルダーを選んでください。",
   "“{0}” is the watched folder. New recordings would be transcribed there a second time. Choose another folder.": "「{0}」は監視中のフォルダーです。新しい録音がもう一度文字起こしされてしまいます。別のフォルダーを選んでください。",
-  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "「{0}」には録音を保存できません。書き込めるフォルダーを選んでください。"
+  "Recordings cannot be saved in “{0}”. Choose a folder you can write to.": "「{0}」には録音を保存できません。書き込めるフォルダーを選んでください。",
+  "As for dictation": "音声入力と同じ",
+  "Microphone for recordings": "録音用のマイク",
+  "Device for {0}: {1}": "{0}のデバイス: {1}",
+  "“{0}” is not connected. {1} is used until it is back.": "「{0}」は接続されていません。再び接続されるまで {1} を使用します。",
+  "The chosen device is not connected. {0} is used until it is back.": "選択したデバイスは接続されていません。再び接続されるまで {0} を使用します。",
+  "“{0}” could not be opened. The recording goes on with {1}.": "「{0}」を開けませんでした。録音は {1} で続行します。",
+  "The chosen device could not be opened. The recording goes on with the one before.": "選択したデバイスを開けませんでした。録音はこれまでのデバイスで続行します。"
 }

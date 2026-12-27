@@ -88,6 +88,7 @@ internal static partial class SettingsCatalog
         Choice("Live text", "PreviewBubbleAutoHideMilliseconds", Loc.T("Result preview duration"), "1.5 seconds", [Loc.Mark("Immediately"), Loc.Mark("0.5 seconds"), Loc.Mark("1 second"), Loc.Mark("1.5 seconds"), Loc.Mark("2 seconds"), Loc.Mark("3 seconds"), Loc.Mark("5 seconds")], Loc.T("After successful paste. Review windows stay open; errors remain visible for five seconds.")),
 
         Choice("Recorder", "RecorderSystemAudioDeviceId", Loc.T("Computer sound from"), "System default", [Loc.Mark("System default")]),
+        Choice("Recorder", "RecorderMicrophoneDevice", Loc.T("Microphone for recordings"), "System default", [Loc.Mark("System default")]),
         Toggle("Recorder", "RecorderMicEnabled", Loc.T("Record the microphone"), true),
         Toggle("Recorder", "RecorderSystemAudioEnabled", Loc.T("Record the computer sound")),
         Toggle("Recorder", "RecorderTranscribeAfterStopping", Loc.T("Transcribe after stopping"), true),
@@ -184,7 +185,7 @@ internal static partial class SettingsCatalog
     private static string ChoiceIcon(Field field) => field.Key switch
     {
         _ when field.Category == "Shortcuts" => "keyboard",
-        "SelectedMicrophoneDevice" => "microphone",
+        "SelectedMicrophoneDevice" or "RecorderMicrophoneDevice" => "microphone",
         "RecorderSystemAudioDeviceId" or "AudioDuckingLevel" or "SpokenFeedbackProviderId" => "speaker",
         "UiLanguage" or "Language" or "TranslationTargetLanguage"
             or "EnglishOutputVariant" or "GermanOutputVariant"

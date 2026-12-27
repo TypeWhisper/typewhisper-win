@@ -200,6 +200,10 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// <summary>The name of the microphone in use, when known.</summary>
     public string? ActiveDeviceName => _activeDeviceName;
     /// <summary>
+    /// Gets the active device id.
+    /// </summary>
+    public string? ActiveDeviceId => _activeDeviceId;
+    /// <summary>
     /// Gets or sets the whisper mode enabled value.
     /// </summary>
     public bool WhisperModeEnabled { get; set; }
@@ -405,8 +409,9 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// <summary>
     /// Returns available input devices with stable ids when available.
     /// </summary>
-    internal IReadOnlyList<AudioInputDeviceInfo> GetAvailableInputDeviceInfos() =>
-        TryGetDeviceInfos();
+    /// <param name="refresh">Whether to ask Windows again instead of trusting the last answer.</param>
+    internal IReadOnlyList<AudioInputDeviceInfo> GetAvailableInputDeviceInfos(bool refresh = false) =>
+        TryGetDeviceInfos(refresh);
 
     internal bool TryGetCachedAvailableInputDeviceInfos(
         out IReadOnlyList<AudioInputDeviceInfo> deviceInfos)

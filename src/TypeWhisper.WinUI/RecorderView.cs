@@ -67,11 +67,12 @@ public sealed partial class RecorderView : UserControl
             async (spool, microphone, system) =>
             {
                 await session.SilenceSpeechAsync();
-                await _capture.StartAsync(spool, microphone, system, _preferencesAtStart.OutputDeviceId);
+                await _capture.StartAsync(spool, microphone, system);
             }, _capture.StopAsync, SaveRecordingAsync);
         _recorder.Changed += Refresh;
         ConnectTexts(session);
         ConnectFiles();
+        session.MicrophonesChanged += FindMicrophone;
         // Another model can turn the service on this page into another one.
         session.Changed += () => DispatcherQueue.Enqueue(() => { if (_presented) RefreshCard(); });
         Refresh();
@@ -236,7 +237,8 @@ public sealed partial class RecorderView : UserControl
     // The levels move while the page is on the screen. Without it only the running recording needs a look from time to time.
     private void FollowLevels(bool active, bool busy)
     {
-        var listens = _presented && !active && !busy && _recorderPreferences?.Current.SystemAudioEnabled == true;
+        // During a pause it only tells which device the recording goes on with.
+        var listens = _presented && !busy && (!active || _recorder?.State == RecorderState.Paused) && _recorderPreferences?.Current.SystemAudioEnabled == true;
         // A minimized window keeps the timer, which finds out when it is back.
         if (listens && Seen) _meter.Start(_recorderPreferences!.Current.OutputDeviceId); else _meter.Stop();
         var interval = !Seen ? HiddenInterval : _recorder?.State == RecorderState.Recording ? RecordingInterval : ShownInterval;
