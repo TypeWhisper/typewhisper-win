@@ -30,7 +30,6 @@ internal sealed record NoticeAction(string Label, Action Run, bool Primary = fal
 internal sealed class NoticeWindow : Window
 {
     private const int CardWidth = 420;
-    internal const int EdgeMargin = 38;
     private static readonly global::Windows.UI.Color ErrorColor = Microsoft.UI.ColorHelper.FromArgb(255, 255, 159, 10);
     private readonly Border _card;
     private readonly TextBlock _title = new() { FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
@@ -53,7 +52,6 @@ internal sealed class NoticeWindow : Window
 
     internal NoticeWindow()
     {
-        this.Track();
         Title = Loc.T("TypeWhisper Notice");
         SystemBackdrop = new WinUIEx.TransparentTintBackdrop();
         ExtendsContentIntoTitleBar = true;
@@ -104,15 +102,15 @@ internal sealed class NoticeWindow : Window
 
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(50);
-        _timer.OnTick(() =>
+        _timer.Tick += (_, _) =>
         {
             var elapsed = _elapsedBeforePause + _clock.Elapsed;
             var remaining = Math.Clamp(1 - elapsed.TotalMilliseconds / _duration.TotalMilliseconds, 0, 1);
             _countdown.ScaleX = remaining;
             if (remaining == 0) Dismiss();
-        });
+        };
         NativeWindowAppearance.RemoveOverlayFrame(this);
-        this.WhenClosed(() => { _closed = true; _timer.Stop(); SystemBackdrop = null; });
+        Closed += (_, _) => { _closed = true; _timer.Stop(); SystemBackdrop = null; };
     }
 
     internal bool IsShowing => !_closed && AppWindow.IsVisible;
@@ -160,17 +158,7 @@ internal sealed class NoticeWindow : Window
         _clock.Restart();
         _timer.Start();
         // The card measures its text only once it is part of the shown window.
-        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Fit);
-    }
-
-    /// <summary>Starts the time of the visible notice anew. Returns false when it is gone.</summary>
-    internal bool Extend()
-    {
-        if (!IsShowing) return false;
-        _elapsedBeforePause = TimeSpan.Zero;
-        // Under the pointer the time stands still.
-        if (_clock.IsRunning) _clock.Restart();
-        return true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Fit);
     }
 
     // The card fills the window, so measure it without a height limit and size the window to fit.
@@ -196,7 +184,7 @@ internal sealed class NoticeWindow : Window
         var width = Math.Min((int)Math.Round(CardWidth * scale), work.Width - (int)(32 * scale));
         var height = (int)Math.Ceiling(Math.Max(contentHeight, 56) * scale);
         var side = (int)Math.Round(24 * scale);
-        var edge = (int)Math.Round((EdgeMargin + _offset) * scale);
+        var edge = (int)Math.Round((38 + _offset) * scale);
         var x = layout.HorizontalIndex switch { 0 => work.X + side, 2 => work.X + work.Width - width - side, _ => work.X + (work.Width - width) / 2 };
         var y = layout.AtTop ? work.Y + edge : work.Y + work.Height - height - edge;
         AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
