@@ -1,4 +1,5 @@
 using TypeWhisper.Presentation;
+using TypeWhisper.WinUI.Platform;
 
 namespace TypeWhisper.WinUI;
 
@@ -51,7 +52,7 @@ public sealed partial class MainWindow
     private ActionShortcut? InitializeActionShortcut(string key, Action callback, int idBase, string fileName, string displayName, string name)
     {
         if (_closing || _profileRestoreClosing) return null;
-        var shortcut = new ActionShortcut(this, key, () => { SuppressStartupWhatsNew(); callback(); }, idBase, fileName, displayName, name, ShortcutConflict);
+        var shortcut = new ActionShortcut(this, key, () => { SuppressStartupWhatsNew(); BesideLiveText(callback); }, idBase, fileName, displayName, name, ShortcutConflict);
         var error = shortcut.Initialize();
         ShortcutLoaded(key, shortcut.Value, shortcut.Saved, shortcut.Refused, error);
         return shortcut;
@@ -66,6 +67,28 @@ public sealed partial class MainWindow
         ShortcutChanged(shortcut.Key, shortcut.Value, shortcut.Saved, shortcut.Refused, error);
         return error;
     }
+
+    // The text beside a running recording uses the engine a few seconds at a time. A shortcut gets it back first instead of being refused.
+    private void BesideLiveText(Action callback)
+    {
+        if (_dictation.LivePartRuns) _ = WaitAsync(NativeMethods.GetForegroundWindow());
+        else callback();
+
+        async Task WaitAsync(IntPtr window)
+        {
+            await _dictation.YieldLivePartAsync();
+            if (_closing) return;
+            // The user may be in another window by now, but the shortcut belongs to the one it was pressed in.
+            _shortcutPressedIn = window;
+            try { callback(); }
+            finally { _shortcutPressedIn = null; }
+        }
+    }
+
+    private IntPtr? _shortcutPressedIn;
+
+    // The window a shortcut was pressed in. Only its action asks for it, before it waits for anything.
+    private IntPtr ShortcutWindow => _shortcutPressedIn ?? NativeMethods.GetForegroundWindow();
 
     // Startup, recording, provider changes and running workflows keep shortcut actions from interfering.
     private bool ShortcutActionBusy => _dictationInitialization is not { IsCompleted: true } || !_dictation.CanChangeProvider

@@ -3728,5 +3728,19 @@
   "“{0}” is not connected. {1} is used until it is back.": "「{0}」は接続されていません。再び接続されるまで {1} を使用します。",
   "The chosen device is not connected. {0} is used until it is back.": "選択したデバイスは接続されていません。再び接続されるまで {0} を使用します。",
   "“{0}” could not be opened. The recording goes on with {1}.": "「{0}」を開けませんでした。録音は {1} で続行します。",
-  "The chosen device could not be opened. The recording goes on with the one before.": "選択したデバイスを開けませんでした。録音はこれまでのデバイスで続行します。"
+  "The chosen device could not be opened. The recording goes on with the one before.": "選択したデバイスを開けませんでした。録音はこれまでのデバイスで続行します。",
+  "Text so far": "ここまでのテキスト",
+  "The complete text comes after stopping": "全文は停止後に作成されます",
+  "The complete text comes after stopping.": "全文は停止後に作成されます。",
+  "The text could not keep up and has paused. The recording goes on, and the complete text comes after stopping.": "テキストが追いつかないため一時停止しました。録音は続いており、全文は停止後に作成されます。",
+  "The model does not answer right now, so the text has paused. The recording goes on, and the complete text comes after stopping.": "モデルが応答しないため、テキストは一時停止しました。録音は続いており、全文は停止後に作成されます。",
+  "It appears here once somebody speaks.": "誰かが話すとここに表示されます。",
+  "Hide": "隠す",
+  "Show": "表示",
+  "Hide the text so far": "ここまでのテキストを隠す",
+  "Show the text so far": "ここまでのテキストを表示",
+  "{0}, on this PC": "{0}（このPC上）",
+  "live text": "録音中のテキスト",
+  "Show text while recording": "録音中にテキストを表示",
+  "{0} then receives the sound twice, because the complete text comes after stopping.": "全文は停止後に作成されるため、{0}には音声が2回送信されます。"
 }

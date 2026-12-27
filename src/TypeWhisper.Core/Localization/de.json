@@ -3728,5 +3728,19 @@
   "“{0}” is not connected. {1} is used until it is back.": "„{0}“ ist nicht verbunden. Bis es wieder da ist, wird {1} benutzt.",
   "The chosen device is not connected. {0} is used until it is back.": "Das gewählte Gerät ist nicht verbunden. Bis es wieder da ist, wird {0} benutzt.",
   "“{0}” could not be opened. The recording goes on with {1}.": "„{0}“ ließ sich nicht öffnen. Die Aufnahme läuft mit {1} weiter.",
-  "The chosen device could not be opened. The recording goes on with the one before.": "Das gewählte Gerät ließ sich nicht öffnen. Die Aufnahme läuft mit dem bisherigen weiter."
+  "The chosen device could not be opened. The recording goes on with the one before.": "Das gewählte Gerät ließ sich nicht öffnen. Die Aufnahme läuft mit dem bisherigen weiter.",
+  "Text so far": "Text bis jetzt",
+  "The complete text comes after stopping": "Der vollständige Text kommt nach dem Stoppen",
+  "The complete text comes after stopping.": "Der vollständige Text kommt nach dem Stoppen.",
+  "The text could not keep up and has paused. The recording goes on, and the complete text comes after stopping.": "Der Text kam nicht hinterher und pausiert. Die Aufnahme läuft weiter, und der vollständige Text kommt nach dem Stoppen.",
+  "The model does not answer right now, so the text has paused. The recording goes on, and the complete text comes after stopping.": "Das Modell antwortet gerade nicht, deshalb pausiert der Text. Die Aufnahme läuft weiter, und der vollständige Text kommt nach dem Stoppen.",
+  "It appears here once somebody speaks.": "Er erscheint hier, sobald jemand spricht.",
+  "Hide": "Ausblenden",
+  "Show": "Einblenden",
+  "Hide the text so far": "Text bis jetzt ausblenden",
+  "Show the text so far": "Text bis jetzt einblenden",
+  "{0}, on this PC": "{0}, auf diesem PC",
+  "live text": "Text während der Aufnahme",
+  "Show text while recording": "Text während der Aufnahme anzeigen",
+  "{0} then receives the sound twice, because the complete text comes after stopping.": "{0} erhält den Ton dann zweimal, weil der vollständige Text nach dem Stoppen kommt."
 }

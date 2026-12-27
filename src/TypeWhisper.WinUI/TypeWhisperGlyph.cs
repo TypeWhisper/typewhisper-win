@@ -84,6 +84,7 @@ public sealed class TypeWhisperGlyph : UserControl
         "chip" => "\uE950",
         "layout" => "\uE8A1",
         "text" => "\uE8E4",
+        "captions" => "\uE7F0",
         "snippets" => "\uF0E3",
         "lock" => "\uE72E",
         "info" => "\uE946",

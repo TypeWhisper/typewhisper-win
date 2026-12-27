@@ -183,11 +183,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             return providers;
         }
     }
-    internal Task<string?> SelectProviderModelAsync(string providerId, string modelId) => providerId switch
+    internal async Task<string?> SelectProviderModelAsync(string providerId, string modelId)
     {
-        "local" => SelectModelAsync(modelId),
-        _ => SelectRegistryModelAsync(providerId, modelId)
-    };
+        await YieldLivePartAsync();
+        return await (providerId == "local" ? SelectModelAsync(modelId) : SelectRegistryModelAsync(providerId, modelId));
+    }
     internal IReadOnlyList<string> SupportedLanguages => UsesRegistryProvider ? ActiveRegistryProvider?.SupportedLanguages ?? [] : Models.SupportedLanguages;
     /// <summary>Whether the spoken-language picker offers automatic detection for the active model.</summary>
     internal bool DetectsLanguage => UsesRegistryProvider || SupportedLanguages.Count == 0;
@@ -314,6 +314,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     }
     internal async Task<string?> SetLocalAccelerationAsync(TypeWhisper.PluginSDK.Models.TranscriptionAccelerationPreference preference)
     {
+        await YieldLivePartAsync();
         if (!CanSelectModel || !await _gate.WaitAsync(0)) return Loc.T("Finish recording or the current model operation before changing the processing device.");
         try
         {
@@ -336,7 +337,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         foreach (var provider in DictationProviders)
             foreach (var model in provider.Models)
                 if (id == provider.Id + ":" + model.Id) return SelectProviderModelAsync(provider.Id, model.Id);
-        return SelectModelAsync(id);
+        return SelectProviderModelAsync("local", id);
     }
     internal async Task<string?> UninstallPluginAsync(string id, IProgress<PluginInstallationProgress>? progress = null)
     {

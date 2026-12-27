@@ -28,6 +28,8 @@ public sealed record RecorderPreferences
     public IReadOnlyList<string> EarlierFolders { get; init; } = [];
     /// <summary>Whether a recording is transcribed by itself after it was stopped.</summary>
     public bool TranscribeAfterStopping { get; init; } = true;
+    /// <summary>Whether the text is shown while a recording runs, if it is transcribed after stopping.</summary>
+    public bool ShowTextWhileRecording { get; init; }
     /// <summary>The service the user was last asked about, or null when never asked.</summary>
     public string? AskedService { get; init; }
     /// <summary>Whether <see cref="AskedService"/> may receive recordings.</summary>

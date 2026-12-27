@@ -156,6 +156,46 @@ public sealed class RecorderSpool : IDisposable
         failure?.Throw();
     }
 
+    /// <summary>The samples that <see cref="Read"/> can deliver while the recording runs. Their last second is left out, because
+    /// the sources do not arrive at the same moment.</summary>
+    public long ReadableSamples
+    {
+        get { lock (_lock) return _disposed ? 0 : Math.Max(0, _tracks.Max(track => track?.Written ?? 0) - SampleRate); }
+    }
+
+    /// <summary>Reads a stretch of the running recording from disk, both sources together. The recording goes on meanwhile. What
+    /// cannot be read is silent, and after the recording was removed there is nothing.</summary>
+    public float[] Read(long offset, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset); ArgumentOutOfRangeException.ThrowIfNegative(count);
+        var parts = new List<(FileStream Reader, bool Microphone)>(2);
+        try
+        {
+            // The files are opened while nobody can remove them, and read without holding up the sources.
+            lock (_lock)
+            {
+                if (_disposed) return [];
+                foreach (var track in _tracks)
+                    if (track is { Written: var written } && written > offset) parts.Add((track.OpenRead(), ReferenceEquals(track, _tracks[(int)RecorderTrack.Microphone])));
+            }
+            var mixed = new float[count];
+            var block = new short[count];
+            foreach (var (reader, microphone) in parts)
+            {
+                reader.Position = offset * 2;
+                var samples = block.AsSpan(0, reader.ReadAtLeast(MemoryMarshal.AsBytes(block.AsSpan()), count * 2, throwOnEndOfStream: false) / 2);
+                var peak = 0;
+                foreach (var sample in samples) peak = Math.Max(peak, Math.Abs((int)sample));
+                // Quiet speech is raised as in the saved recording, only that the loudest moment is not known yet.
+                var gain = microphone ? NormalizationGain(peak / (float)short.MaxValue) : 1f;
+                for (var index = 0; index < samples.Length; index++) mixed[index] += samples[index] * gain / 32768f;
+            }
+            for (var index = 0; index < count; index++) mixed[index] = Math.Clamp(mixed[index], -1f, 1f);
+            return mixed;
+        }
+        finally { foreach (var (reader, _) in parts) reader.Dispose(); }
+    }
+
     /// <summary>Writes the recording as a 16 kHz 16-bit WAV after flushing every track.</summary>
     /// <param name="output">Where the WAV goes.</param>
     /// <param name="title">The name the user gave the recording. It is kept in the file with the sources.</param>
@@ -304,6 +344,7 @@ public sealed class RecorderSpool : IDisposable
         internal bool Created { get; private set; }
         internal bool Received { get; set; }
         internal long Length => _written + _queuedCount;
+        internal long Written => _written;
 
         internal static Track Existing(string path)
         {

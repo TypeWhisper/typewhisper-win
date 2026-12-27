@@ -189,7 +189,7 @@ public sealed class SettingsPlacesTests
         var place = SettingsPlaces.Of("Recorder")!;
         var pages = place.Pages.Concat(place.Behind).ToArray();
         var keys = SettingsCatalog.SearchEntries.Where(entry => pages.Contains(entry.Category) && entry.Key.Length > 0).Select(entry => entry.Key).ToArray();
-        Assert.Equal(8, keys.Length);
+        Assert.Equal(9, keys.Length);
         Assert.All(keys, key => Assert.Contains(SettingsPlaces.RowOf(key), rows));
     }
 
