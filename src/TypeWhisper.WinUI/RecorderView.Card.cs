@@ -26,6 +26,7 @@ public sealed partial class RecorderView
     private TextBlock _textsTitle = null!, _textsHow = null!;
     private ToggleSwitch _textsSwitch = null!;
     private HandCursorButton _textsModels = null!;
+    private Grid _textsAbout = null!;
     private Grid _rescue = null!;
     private TextBlock _rescueText = null!;
     private IReadOnlyList<(string Text, bool Problem)> _shownNotices = [];
@@ -113,17 +114,19 @@ public sealed partial class RecorderView
         AutomationProperties.SetAutomationId(_textsSwitch, "RecorderTranscribeAfterStopping");
         _textsSwitch.Toggled += (_, _) => { if (!_showing) SwitchTexts(_textsSwitch.IsOn); };
         _textsModels = Look.Button(Loc.T("Choose a model"), "QuietButtonStyle", () => ModelsRequested?.Invoke());
-        var options = TextOptions();
+        var how = new Grid { ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        how.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); how.ColumnDefinitions.Add(new());
+        var model = BuildModelChoice(); Grid.SetColumn(model, 1);
+        how.Children.Add(_textsHow); how.Children.Add(model); _textsAbout = how;
         _textsRow = new Grid { ColumnSpacing = 12, RowSpacing = 2, Padding = new Thickness(0, 8, 0, 8), Tag = "RecorderTranscribeAfterStopping" };
-        foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto }) _textsRow.ColumnDefinitions.Add(new() { Width = width });
+        foreach (var width in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto }) _textsRow.ColumnDefinitions.Add(new() { Width = width });
         _textsRow.RowDefinitions.Add(new() { Height = GridLength.Auto }); _textsRow.RowDefinitions.Add(new() { Height = GridLength.Auto });
         Grid.SetRowSpan(_textsIcon, 2); Grid.SetColumn(_textsTitle, 1);
-        Grid.SetColumn(_textsModels, 3); Grid.SetRowSpan(_textsModels, 2); Grid.SetColumn(_textsSwitch, 5); Grid.SetRowSpan(_textsSwitch, 2);
-        _textsRow.Children.Add(_textsIcon); _textsRow.Children.Add(_textsTitle); _textsRow.Children.Add(_textsHow); _textsRow.Children.Add(_textsModels); _textsRow.Children.Add(_textsSwitch);
-        Grid.SetColumn(options, 4); Grid.SetRowSpan(options, 2); _textsRow.Children.Add(options);
+        Grid.SetColumn(_textsModels, 3); Grid.SetRowSpan(_textsModels, 2); Grid.SetColumn(_textsSwitch, 4); Grid.SetRowSpan(_textsSwitch, 2);
+        _textsRow.Children.Add(_textsIcon); _textsRow.Children.Add(_textsTitle); _textsRow.Children.Add(_textsAbout); _textsRow.Children.Add(_textsModels); _textsRow.Children.Add(_textsSwitch);
 
         _afterSession = Line(); _beforeTexts = Line(); _beforeLive = Line(); _beforeWatch = Line();
-        var body = new StackPanel { Children = { _sessionRow, _afterSession, _sources, _notices, _beforeLive, BuildLive(), _beforeTexts, _textsRow, _beforeWatch, BuildWatch() } };
+        var body = new StackPanel { Children = { _sessionRow, _afterSession, _sources, _notices, _beforeLive, BuildLive(), _beforeTexts, _textsRow, BuildOptions(), _beforeWatch, BuildWatch() } };
         _card = new Border { Child = body, Padding = new Thickness(16, 0, 16, 0), CornerRadius = Look.CardRadius, Background = Look.Brush("SurfaceBrush"), BorderThickness = new Thickness(1.5) };
 
         _rescueText = Look.Text("", 13); _rescueText.VerticalAlignment = VerticalAlignment.Center;
@@ -314,17 +317,17 @@ public sealed partial class RecorderView
         var cloud = on && service is not null;
         var missing = service is null && !session.IsReady;
         _textsIcon.Kind = cloud ? "upload" : "text";
-        _textsHow.Text = !on ? Loc.T("Recordings stay without text") : service is { } sent ? Loc.T("The sound is sent to {0}", sent.Name)
-            : missing ? Loc.T("No model is ready") : Loc.T("With {0}, on this PC", session.ActiveModelName);
-        if (on && !missing && SpeakerOption.IsActive) _textsHow.Text += " · " + Loc.T("speakers");
-        if (on && !missing && current.ShowTextWhileRecording) _textsHow.Text += " · " + Loc.T("live text");
+        var (sentence, name) = !on ? (Loc.T("Recordings stay without text"), null) : service is { } sent ? (Loc.T("The sound is sent to {0}", sent.Name), sent.Name)
+            : _choosingModel ? (Loc.T("Getting ready…"), null) : missing ? (Loc.T("No model is ready"), null) : (Loc.T("With {0}, on this PC", ModelName(session)), ModelName(session));
+        SayModel(sentence, name);
         _textsHow.Foreground = Look.Brush(cloud ? "AccentBrush" : "MutedBrush");
         _textsHow.FontWeight = cloud ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
         _textsModels.Visibility = Visible(on && missing);
         // Where the sound goes must not be overlooked, so it gets a line of its own.
         var below = cloud || _stacked;
-        Grid.SetColumn(_textsHow, below ? 1 : 2); Grid.SetColumnSpan(_textsHow, below ? 2 : 1); Grid.SetRow(_textsHow, below ? 1 : 0); Grid.SetRowSpan(_textsHow, below ? 1 : 2);
+        Grid.SetColumn(_textsAbout, below ? 1 : 2); Grid.SetColumnSpan(_textsAbout, below ? 2 : 1); Grid.SetRow(_textsAbout, below ? 1 : 0); Grid.SetRowSpan(_textsAbout, below ? 1 : 2);
         Grid.SetRowSpan(_textsTitle, below ? 1 : 2); Grid.SetColumnSpan(_textsTitle, below ? 2 : 1);
+        ShowOptions();
     }
 
     private void SwitchTexts(bool on)

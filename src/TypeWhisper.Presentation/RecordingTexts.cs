@@ -8,11 +8,11 @@ public sealed class RecordingServiceNotAllowedException() : InvalidOperationExce
 /// goes wrong here leaves them as they are. All members belong to the UI thread.
 /// </summary>
 /// <param name="store">Where the texts are kept.</param>
-/// <param name="transcribe">Transcribes a recording for the service it may be sent to, if any. Throws
+/// <param name="transcribe">Transcribes a recording for the service it may be sent to, if any, and with the model asked for. Throws
 /// <see cref="RecordingServiceNotAllowedException"/> when another service is selected.</param>
 /// <param name="accept">Commits an accepted result, for example to the History, and returns a warning when that did not work.</param>
 public sealed class RecordingTexts(RecordingTextStore store,
-    Func<string, string?, IProgress<double>, CancellationToken, Task<FileTranscriptionOutput>> transcribe,
+    Func<string, RecordingText, IProgress<double>, CancellationToken, Task<FileTranscriptionOutput>> transcribe,
     Func<string, FileTranscriptionOutput, string?> accept)
 {
     private const int MaximumAttempts = 2;
@@ -55,10 +55,11 @@ public sealed class RecordingTexts(RecordingTextStore store,
     /// <summary>Transcribes a recording when its turn comes.</summary>
     /// <param name="recording">The recording.</param>
     /// <param name="allowedService">The service that may receive it, or null when it must stay on this PC.</param>
-    public void Add(string recording, string? allowedService)
+    /// <param name="with">The model for this one time, or null for the one of dictation.</param>
+    public void Add(string recording, string? allowedService, RecordingModel? with = null)
     {
         if (_closing || IsQueued(recording)) return;
-        Queue(recording, new() { Status = RecordingTextStatus.Waiting, AllowedService = allowedService, Earlier = Finished(recording) });
+        Queue(recording, new() { Status = RecordingTextStatus.Waiting, AllowedService = allowedService, With = with, Earlier = Finished(recording) });
     }
 
     /// <summary>Remembers that the user has to say whether the recording may be sent.</summary>
@@ -127,7 +128,7 @@ public sealed class RecordingTexts(RecordingTextStore store,
             string? error = null;
             try
             {
-                var result = await transcribe(recording, text.AllowedService, new Report(share =>
+                var result = await transcribe(recording, text, new Report(share =>
                 {
                     if (!ReferenceEquals(_run, run) || share - Progress is > 0 and < 0.005) return;
                     Progress = share; Notify(recording);

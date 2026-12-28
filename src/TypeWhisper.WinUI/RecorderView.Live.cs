@@ -118,50 +118,6 @@ public sealed partial class RecorderView
         var start = text.IndexOf(' ', text.Length - most);
         return "…" + (start < 0 ? text[^most..] : text[(start + 1)..]);
     }
-
-    // What a text is made with, behind one button.
-    private HandCursorButton TextOptions()
-    {
-        // An option whose content cannot be created is left out; ModuleCalls has reported it.
-        var options = new StackPanel { Spacing = 14, Margin = new Thickness(0, 8, 0, 8) };
-        foreach (var option in HostModules.ActiveCatalog.FileTranscriptionOptions)
-            if (ModuleCalls.Get("file-transcription-option", option.Id, option.CreateContent, AppDiagnostics.WriteFailure) is { } content) options.Children.Add(content);
-        var text = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children =
-        {
-            new TextBlock { Text = Loc.T("Text options"), Foreground = Look.Brush("AccentBrush") },
-            new TypeWhisperGlyph { Kind = "chevron-down", Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush("AccentBrush") }
-        } };
-        var button = Look.Button("", "QuietButtonStyle");
-        button.Content = text;
-        AutomationProperties.SetName(button, Loc.T("Text options"));
-        AutomationProperties.SetAutomationId(button, "RecorderTextOptions");
-        var flyout = new Flyout { FlyoutPresenterStyle = Look.Style("ChoiceFlyoutStyle"), Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
-        flyout.Opening += (_, _) =>
-        {
-            // The modules made their options once, so they move into the new content.
-            (options.Parent as Panel)?.Children.Remove(options);
-            var rows = new StackPanel { Width = 380, Padding = new Thickness(10, 0, 10, 0) };
-            var service = _session?.TranscriptionService;
-            var model = new LinkRow(new TypeWhisperGlyph { Kind = "text", Width = 16, Height = 16, Foreground = Look.Brush("AccentBrush") }, Loc.T("Model")) { Leads = true };
-            model.State(service is { } receiver ? Loc.T("The sound is sent to {0}", receiver.Name) : _session?.IsReady == true ? Loc.T("{0}, on this PC", _session.ActiveModelName) : Loc.T("No model is ready"));
-            model.Click += (_, _) => { flyout.Hide(); ModelsRequested?.Invoke(); };
-            rows.Children.Add(model);
-            var line = Line(); line.Margin = new Thickness(0, 4, 0, 4);
-            rows.Children.Add(line);
-            if (SpeakerSwitch(flyout) is { } speakers) rows.Children.Add(speakers);
-            if (options.Children.Count > 0) rows.Children.Add(options);
-            rows.Children.Add(Switch("captions", Loc.T("Show text while recording"),
-                service is { } twice ? Loc.T("{0} then receives the sound twice, because the complete text comes after stopping.", twice.Name) : Loc.T("The complete text comes after stopping."),
-                _recorderPreferences?.Current.ShowTextWhileRecording == true, true, on =>
-                {
-                    if (_recorderPreferences is { } preferences && preferences.Save(preferences.Current with { ShowTextWhileRecording = on }) is { } error) Notify(error);
-                    return _recorderPreferences?.Current.ShowTextWhileRecording == true;
-                }));
-            flyout.Content = rows;
-        };
-        button.Flyout = flyout;
-        return button;
-    }
 }
 
 /// <summary>Shows the end of a text that is longer than its place.</summary>

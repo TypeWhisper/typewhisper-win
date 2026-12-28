@@ -15,7 +15,6 @@ public sealed partial class RecorderView
     private readonly Dictionary<string, string> _speakerWishes = [];
     // Whether the option turns on as soon as the plugin runs.
     private bool _speakersWanted;
-    private Action? _drawSpeakerOption;
 
     /// <summary>Whether the plugin is missing or turned off, and nothing but the app has to do something about it.</summary>
     private bool SpeakersCanBeSetUp => _session is { } session && SpeakerOption is { NeedsPlugin: true, NeedsAccess: false } && session.SpeakerSetupRefusal is null;
@@ -25,7 +24,7 @@ public sealed partial class RecorderView
         {
             if (_libraryClosing) return;
             if (session.SpeakerSetup.State.Stage == FeaturePluginStage.Canceled) { _speakerWishes.Clear(); _speakersWanted = false; }
-            _drawSpeakerOption?.Invoke();
+            ShowOptions();
             if (_speakerWishes.Count > 0 || _speakerSetupShown) QueueList();
         });
 
@@ -54,90 +53,19 @@ public sealed partial class RecorderView
         if (Ask("switch", item => item.SetOn(on) ?? "", "") is { Length: > 0 } error) Notify(error);
     }
 
-    // The option --------------------------------------------------------------------------
-
-    private FrameworkElement? SpeakerSwitch(Flyout flyout)
+    // How far the setup is, in words. The option knows its size and says it, the entry has room for less.
+    private static string SetupWords(LocalDictationSession session, bool withSize)
     {
-        if (Speakers is not { } speakers || _session is not { } session) return null;
-        var setup = session.SpeakerSetup;
-        var host = new StackPanel();
-        (ModuleSpeakerOption, FeaturePluginNeed, string?, FeaturePluginStage, string?)? drawn = null;
-        SetupProgress? progress = null;
-        // What went wrong the last time is no news when the options open again.
-        setup.Dismiss();
-        Draw();
-        host.Loaded += (_, _) => { _drawSpeakerOption = Draw; Draw(); };
-        host.Unloaded += (_, _) => { if (_drawSpeakerOption == Draw) _drawSpeakerOption = null; };
-        return host;
-
-        void Draw()
+        var state = session.SpeakerSetup.State;
+        var percent = (int)((state.Progress ?? 0) * 100);
+        return state.Stage switch
         {
-            var (option, need, refusal, state) = (SpeakerOption, setup.Need, session.SpeakerSetupRefusal, setup.State);
-            var look = (option, need, refusal, state.Stage, state.Error);
-            progress?.Show(session);
-            if (drawn == look) return;
-            drawn = look;
-            var focused = host.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject element && Within(element) ? (element as Control)?.FocusState ?? FocusState.Unfocused : FocusState.Unfocused;
-            host.Children.Clear();
-            progress = null;
-            var running = state.IsRunning;
-            var on = option.IsActive || running && _speakersWanted;
-            // The organization says no before anything is loaded, and what is on can always be turned off.
-            var refused = !option.NeedsAccess && !on ? refusal : null;
-            var about = option.NeedsAccess ? Loc.T("Shows who said what.")
-                : refused is not null ? Loc.T("Shows who said what.") + " " + refused
-                : running || on && need == FeaturePluginNeed.Nothing ? Loc.T("Shows who said what, once the text is there. On this PC.")
-                : need switch
-                {
-                    FeaturePluginNeed.Plugin => Loc.T("Shows who said what, once the text is there. On this PC. Downloads {0} the first time.", LocalDictationSession.SpeakerPluginSize),
-                    FeaturePluginNeed.TurnedOn => Loc.T("Shows who said what, once the text is there. On this PC. Also turns on the plugin for it and gets its model ({0}) if it is missing.", LocalDictationSession.SpeakerModelSize),
-                    FeaturePluginNeed.Model => Loc.T("Shows who said what, once the text is there. On this PC. Downloads {0} the first time.", option.DownloadSize ?? LocalDictationSession.SpeakerPluginSize),
-                    _ => Loc.T("Shows who said what, once the text is there. On this PC.")
-                };
-            var row = Switch("people", Loc.T("Tell speakers apart"), about, on, refused is null, Change, option.NeedsAccess ? Loc.T("Premium") : null);
-            host.Children.Add(row);
-            if (option.NeedsAccess) return;
-            if (running)
-            {
-                // Left on, the next recording would start the download again.
-                progress = new SetupProgress(() => { _speakersWanted = false; setup.Cancel(); TurnSpeakersOn(false); }) { Margin = new Thickness(28, 0, 0, 6) };
-                progress.Show(session);
-                host.Children.Add(progress);
-            }
-            else if (state is { Stage: FeaturePluginStage.Failed, Error: { } error })
-            {
-                var words = Look.Caption(error, "DangerBrush"); words.TextWrapping = TextWrapping.Wrap;
-                AutomationProperties.SetLiveSetting(words, AutomationLiveSetting.Polite);
-                var again = Look.Button(Loc.T("Try again"), "QuietButtonStyle", () => { _speakersWanted = !SpeakerOption.IsActive; SetUpSpeakers(); });
-                again.HorizontalAlignment = HorizontalAlignment.Left; again.Margin = new Thickness(-10, 0, 0, 0); again.Padding = new Thickness(10, 4, 10, 4);
-                host.Children.Add(new StackPanel { Margin = new Thickness(28, 0, 0, 4), Spacing = 2, Children = { words, again } });
-            }
-            if (focused != FocusState.Unfocused) (FocusManager.FindFirstFocusableElement(host) as Control)?.Focus(focused);
-        }
-
-        bool Change(bool on)
-        {
-            if (SpeakerOption.NeedsAccess) { flyout.Hide(); Call("access", speakers.ShowAccess); return false; }
-            var need = setup.Need;
-            if (!on)
-            {
-                _speakersWanted = false;
-                if (setup.State.IsRunning && _speakerWishes.Count == 0) setup.Cancel();
-                TurnSpeakersOn(false);
-                return SpeakerOption.IsActive;
-            }
-            if (session.SpeakerSetupRefusal is { } refusal) { Notify(refusal); return false; }
-            _speakersWanted = need is FeaturePluginNeed.Plugin or FeaturePluginNeed.TurnedOn;
-            if (!_speakersWanted) TurnSpeakersOn(true);
-            if (need != FeaturePluginNeed.Nothing) SetUpSpeakers();
-            return _speakersWanted || SpeakerOption.IsActive;
-        }
-
-        bool Within(DependencyObject? element)
-        {
-            for (; element is not null; element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element)) if (ReferenceEquals(element, host)) return true;
-            return false;
-        }
+            FeaturePluginStage.Installing => percent == 0 ? Loc.T("Getting the plugin…") : Loc.T("Getting the plugin, {0}%", percent),
+            FeaturePluginStage.TurningOn => Loc.T("Turning on the plugin…"),
+            _ when session.SpeakerModelRests => Loc.T("Paused at {0:0}% · goes on by itself", percent),
+            _ when percent == 0 => Loc.T("Downloading the speaker model…"),
+            _ => withSize ? Loc.T("Downloading {0}% of {1}, only once", percent, LocalDictationSession.SpeakerModelSize.TrimStart('~')) : Loc.T("Downloading the speaker model, {0}%", percent)
+        };
     }
 
     // The entry ---------------------------------------------------------------------------
@@ -193,12 +121,7 @@ public sealed partial class RecorderView
             _bar.IsIndeterminate = percent == 0 && !rests;
             _bar.Value = state.Progress ?? 0;
             _bar.ShowPaused = rests;
-            var words = state.Stage switch
-            {
-                FeaturePluginStage.Installing => percent == 0 ? Loc.T("Getting the plugin…") : Loc.T("Getting the plugin, {0}%", percent),
-                FeaturePluginStage.TurningOn => Loc.T("Turning on the plugin…"),
-                _ => rests ? Loc.T("Paused at {0:0}% · goes on by itself", percent) : percent == 0 ? Loc.T("Downloading the speaker model…") : Loc.T("Downloading the speaker model, {0}%", percent)
-            };
+            var words = SetupWords(session, withSize: false);
             if (_words.Text == words) return;
             _words.Text = words;
             AutomationProperties.SetName(_bar, words);

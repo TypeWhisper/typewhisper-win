@@ -25,21 +25,23 @@ internal sealed partial class LocalDictationSession
 
     /// <param name="allowedService">The service that may receive the sound.</param>
     /// <param name="file">Whether it is a file of the user instead of a recording of the recorder.</param>
-    internal async Task<FileTranscriptionOutput> TranscribeRecordingAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, bool file = false)
+    /// <param name="with">The model for this one time, or null for the one of dictation.</param>
+    internal async Task<FileTranscriptionOutput> TranscribeRecordingAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, bool file = false, RecordingModel? with = null)
     {
         await _recordingTurn.WaitAsync(ct);
-        try { return await TranscribeInPartsAsync(path, allowedService, progress, ct, file); }
+        try { return await TranscribeInPartsAsync(path, allowedService, progress, ct, file, with); }
         finally { _recordingTurn.Release(); }
     }
 
     /// <summary>Transcribes a file of the user with the selected model, for the list of recordings and the watched folder.</summary>
-    internal Task<FileTranscriptionOutput> TranscribeMediaFileAsync(string path, Action<string> stage, IProgress<double>? progress, CancellationToken ct)
+    internal Task<FileTranscriptionOutput> TranscribeMediaFileAsync(string path, Action<string> stage, IProgress<double>? progress, CancellationToken ct, RecordingModel? with = null)
     {
-        stage(Loc.T("Transcribing with {0}…", ActiveModelName));
-        return TranscribeRecordingAsync(path, TranscriptionService?.Id, progress, ct, file: true);
+        var engine = EngineFor(with);
+        stage(Loc.T("Transcribing with {0}…", engine.ModelName));
+        return TranscribeRecordingAsync(path, engine.Service?.Id, progress, ct, file: true, with);
     }
 
-    private async Task<FileTranscriptionOutput> TranscribeInPartsAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, bool file)
+    private async Task<FileTranscriptionOutput> TranscribeInPartsAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, bool file, RecordingModel? with)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         using var cancellation = _recordingCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -63,36 +65,38 @@ internal sealed partial class LocalDictationSession
             var boostVocabulary = DictionaryBoostingPreferences.Load();
             var lexicon = await Task.Run(() => DictationLexiconSnapshot.Load(
                 DictationDictionarySnapshot.StoragePath, DictationSnippetSnapshot.StoragePath), ct);
-            var (language, hints) = LanguageRequest;
-            var (engineId, modelId, modelName, registry) = (ActiveEngineId, ActiveModelId, ActiveModelName, UsesRegistryProvider);
+            var (_, engineId, modelId, modelName, registry, _, _, _, _, language, hints) = EngineFor(with);
             var refined = false;
             var warnings = new List<string>();
             double seconds = 0;
 
             async Task<RecordingPart> DecodeAsync(float[] samples, CancellationToken token)
             {
-                await EnterRecordingPartAsync(token);
+                // A lent model stays for the next part, unless somebody wants the engine meanwhile.
+                if (_modelLoan is not null && !KeepsLoan) await EndPartAsync();
+                if (_modelLoan is null) await EnterRecordingPartAsync(token);
+                var done = false;
                 try
                 {
+                    var engineNow = EngineFor(with);
                     // Judged for every part, right before its sound leaves this PC.
-                    if (TranscriptionService is { } service && service.Id != allowedService) throw new RecordingServiceNotAllowedException();
-                    if (TranscriptionPolicyRefusal() is { } refusal) throw new InvalidOperationException(refusal);
-                    if (!IsReady) throw new InvalidOperationException(Loc.T("No model is ready. Choose one under All models, then try again."));
-                    if (translate && !SupportsTranslation)
+                    if (engineNow.Service is { } service && service.Id != allowedService) throw new RecordingServiceNotAllowedException();
+                    if (engineNow.Refusal is { } refusal) throw new InvalidOperationException(refusal);
+                    if (!engineNow.Ready) throw new InvalidOperationException(with is null ? Loc.T("No model is ready. Choose one under All models, then try again.")
+                        : Loc.T("This model is not ready. Choose another one, or set it up under All models."));
+                    if (with is not null) { await LendModelAsync(with, token); engineNow = EngineFor(with); }
+                    if (translate && !engineNow.Translates)
                         throw new NotSupportedException(Loc.T("This model cannot translate audio to English. Choose Transcribe or a translation-capable model."));
-                    if ((engineId, modelId) != (ActiveEngineId, ActiveModelId))
-                    {
-                        (engineId, modelId, modelName, registry) = (ActiveEngineId, ActiveModelId, ActiveModelName, UsesRegistryProvider);
-                        (language, hints) = LanguageRequest;
-                        refined = false; seconds = 0;
-                    }
+                    if ((engineId, modelId) != (engineNow.EngineId, engineNow.ModelId)) { refined = false; seconds = 0; }
+                    (engineId, modelId, modelName, registry, language, hints) = (engineNow.EngineId, engineNow.ModelId, engineNow.ModelName, engineNow.Registry, engineNow.Language, engineNow.Hints);
                     await _livePreview.StopAsync();
                     var started = System.Diagnostics.Stopwatch.GetTimestamp();
-                    var decoded = await DecodeSamplesAsync(samples, registry, RegistrySelectionId(_providerId), language, hints, translate,
+                    var decoded = await DecodeSamplesAsync(samples, registry, RegistrySelectionId(engineNow.ProviderId), language, hints, translate,
                         lexicon.Dictionary?.EnabledTerms, token);
                     seconds += System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalSeconds;
                     token.ThrowIfCancellationRequested();
                     var engine = engineId + "/" + modelId;
+                    done = true;
                     if (FinalSpeechPolicy.ShouldReject(decoded.Text, decoded.NoSpeechProbability, false, textPreferences.TranscribeShortQuietClipsAggressively))
                         return new(engine, "", [], null);
                     var text = decoded.Text;
@@ -108,10 +112,13 @@ internal sealed partial class LocalDictationSession
                         Raw = decoded.Text, Words = translate ? [] : RecordingWords.Of([.. decoded.TokenTimings.Select(token => new TranscriptionSegment(token.Text, token.StartSeconds, token.EndSeconds))])
                     };
                 }
-                finally { LeaveRecordingPart(); }
+                finally { if (!done || !KeepsLoan) await EndPartAsync(); }
             }
 
-            var result = await RecordingTranscriber.RunAsync(audio, TranscriptionService is null, DecodeAsync, progress, ct);
+            RecordingPart result;
+            try { result = await RecordingTranscriber.RunAsync(audio, EngineFor(with).Service is null, DecodeAsync, progress, ct); }
+            // The last part leaves the model with the recording.
+            finally { if (_modelLoan is not null) await EndPartAsync(); }
             if (string.IsNullOrWhiteSpace(result.Text)) throw new InvalidOperationException(file ? Loc.T("No speech was recognized in this file.") : Loc.T("No speech was recognized in this recording."));
             var duration = audio.Length / 16000.0;
             var spoken = DictationProvenance.ResolveLanguage(result.Language, language);
@@ -168,7 +175,7 @@ internal sealed partial class LocalDictationSession
         && SessionOperationRefusal(besideRecordingText: true) is null;
 
     // Ends what holds the engine for a recording, as far as it can be done again.
-    private void GiveWay() { StopLivePart(); _recordingProcessing?.Cancel(); }
+    private void GiveWay() { _loanEnds = true; StopLivePart(); _recordingProcessing?.Cancel(); }
 
     // Takes the session gate, after the part of a recording that is being transcribed. Anything else refuses at once.
     private async Task<bool> EnterBesideRecordingTextAsync(CancellationToken ct)
@@ -194,7 +201,7 @@ internal sealed partial class LocalDictationSession
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (RecordingPartMayRun && await _gate.WaitAsync(0, ct))
             {
-                if (RecordingPartMayRun) { _recordingPart = true; return; }
+                if (RecordingPartMayRun) { (_recordingPart, _loanEnds) = (true, false); return; }
                 _gate.Release();
             }
             await Task.Delay(500, ct);

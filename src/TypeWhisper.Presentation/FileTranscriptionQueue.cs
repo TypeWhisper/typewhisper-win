@@ -56,6 +56,8 @@ public sealed class FileTranscriptionJob(string path, Guid? id = null)
     public double? Progress { get; internal set; }
     /// <summary>Whether a run takes this job. A job of an earlier session waits until the user starts it.</summary>
     public bool Requested { get; internal set; }
+    /// <summary>The model asked for this time, or null for the one of dictation.</summary>
+    public RecordingModel? With { get; set; }
     /// <summary>Accepted result, available only after success.</summary>
     public FileTranscriptionOutput? Result { get; internal set; }
     /// <summary>The result from before while the file is transcribed again.</summary>

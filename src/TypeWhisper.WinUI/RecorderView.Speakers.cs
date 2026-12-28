@@ -45,7 +45,7 @@ public sealed partial class RecorderView
         if (recordId is null)
         {
             _spoken = null;
-            _drawSpeakerOption?.Invoke();
+            ShowOptions();
             if (_presented) ShowTexts();
             QueueList();
             return;
@@ -140,6 +140,19 @@ public sealed partial class RecorderView
                 Look.Button(Loc.T("Find out who said what"), "SecondaryButtonStyle", () => TellApart(id, item.Path)))
             : Strip("info", Look.Text(Loc.T("{0} speakers were recognized, but this model gives no times. Nobody knows which words are whose.", untimed.Speakers.Count), 13), problem: false,
                 Look.Button(Loc.T("Show speakers…"), "SecondaryButtonStyle", () => CorrectSpeakers(id)));
+    }
+
+    private bool CanTellApart(ModuleSpeakerState state, string path) =>
+        !state.IsKnown && (state.CanDetect || !state.IsRunning && state.Problem is null && SpeakersCanBeSetUp && System.IO.File.Exists(path));
+
+    // What can be done about the speakers, right above the text. Null when there is nothing.
+    private HandCursorButton? SpeakerAction(RecordingItem item)
+    {
+        if (item.RecordId is not { } id || Speakers is null) return null;
+        var button = SpokenBy(item) is { Parts.Count: > 0 } ? Marked("people", Loc.T("Correct speakers…"), "SecondaryButtonStyle", () => CorrectSpeakers(id))
+            : CanTellApart(SpeakersOf(id), item.Path) ? Marked("people", Loc.T("Tell speakers apart"), "SecondaryButtonStyle", () => TellApart(id, item.Path)) : null;
+        button?.HorizontalAlignment = HorizontalAlignment.Left;
+        return button;
     }
 
     private void ShowSpeakerProgress(ModuleSpeakerState state)

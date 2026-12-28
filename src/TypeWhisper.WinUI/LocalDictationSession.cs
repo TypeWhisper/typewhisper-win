@@ -143,7 +143,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private string _providerId = "local";
     internal bool UsesRegistryProvider => _providerId != "local";
     private static string RegistrySelectionId(string id) => id == "groq" ? CloudTranscriptionPlugin.PluginId : id;
-    private PortableTranscriptionProvider? ActiveRegistryProvider => PluginRuntime.TranscriptionProviders.FirstOrDefault(provider => provider.SelectionId == RegistrySelectionId(_providerId));
+    private PortableTranscriptionProvider? ActiveRegistryProvider => _shownDuringLoan is { Provider: { } shown } ? shown : PluginRuntime.TranscriptionProviders.FirstOrDefault(provider => provider.SelectionId == RegistrySelectionId(_providerId));
     private readonly Dictionary<string, bool> _packageLocality = new(StringComparer.Ordinal);
     private bool PackageIsLocal(string id)
     {
@@ -153,10 +153,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         return local;
     }
     private readonly VocabularyHostServices _selection = new(WinUIProfile.DataPath("Dictation"));
-    internal string ActiveModelName => UsesRegistryProvider ? ActiveRegistryProvider is { } provider
+    internal string ActiveModelName => _shownDuringLoan is { } shown ? shown.ModelName : UsesRegistryProvider ? ActiveRegistryProvider is { } provider
         ? provider.Name + " · " + (provider.Models.FirstOrDefault(model => model.Id == provider.SelectedModelId)?.DisplayName ?? Loc.T("No model selected"))
         : Loc.T("Selected provider unavailable") : Models.ActiveModelName;
-    internal string? ActiveModelId => UsesRegistryProvider ? ActiveRegistryProvider?.SelectedModelId : Models.ActiveModelId;
+    internal string? ActiveModelId => _shownDuringLoan is { } shown ? shown.ModelId : UsesRegistryProvider ? ActiveRegistryProvider?.SelectedModelId : Models.ActiveModelId;
     internal string ActiveChoiceId => UsesRegistryProvider ? _providerId + ":" + ActiveModelId : Models.ActiveModelId ?? "";
     internal string ActiveProviderId => _providerId;
     internal string ActiveEngineId => UsesRegistryProvider ? ActiveRegistryProvider?.EngineId ?? RegistrySelectionId(_providerId) : "sherpa-onnx";
@@ -196,7 +196,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     /// <summary>Languages the user can select; a provider without its own list offers every language if it accepts hints.</summary>
     internal IReadOnlyList<string> SelectableLanguages => AcceptsLanguageHints ? SpokenLanguageChoices.For(SupportedLanguages) : LanguageChoices;
     /// <summary>The ordered spoken languages selected for the active provider; empty for automatic detection.</summary>
-    internal IReadOnlyList<string> SelectedLanguages => !UsesRegistryProvider ? Models.SelectedLanguages : ActiveRegistryProvider is { } provider
+    internal IReadOnlyList<string> SelectedLanguages => _shownDuringLoan is { } shown ? shown.Languages : !UsesRegistryProvider ? Models.SelectedLanguages : ActiveRegistryProvider is { } provider
         ? SpokenLanguageSelection.Read(WinUIPluginPackages.CreateServices(provider.PluginId), AcceptsLanguageHints ? EarlierLanguageHints : null) : [];
     // Preferred languages saved before each provider had its own selection. They applied only to providers that accept hints.
     private IReadOnlyList<string> EarlierLanguageHints => TextPreferences.Current.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries);

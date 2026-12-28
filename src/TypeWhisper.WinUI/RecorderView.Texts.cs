@@ -20,7 +20,7 @@ public sealed partial class RecorderView
     private void ConnectTexts(LocalDictationSession session)
     {
         _session = session;
-        _texts = new(new RecordingTextStore(System.IO.Path.Combine(WinUIProfile.DataPath("recordings"), "texts")), (path, service, progress, ct) => session.TranscribeRecordingAsync(path, service, progress, ct), Accept);
+        _texts = new(new RecordingTextStore(System.IO.Path.Combine(WinUIProfile.DataPath("recordings"), "texts")), (path, text, progress, ct) => session.TranscribeRecordingAsync(path, text.AllowedService, progress, ct, with: text.With), Accept);
         _texts.Changed += TextChanged;
         ConnectSpeakers();
         ConnectSpeakerSetup(session);
@@ -58,15 +58,15 @@ public sealed partial class RecorderView
         }
     }
 
-    // The user asked for the text of this recording.
-    private async Task TranscribeAsync(string path)
+    // The user asked for the text of this recording, perhaps with another model for this one time.
+    private async Task TranscribeAsync(string path, RecordingModel? with = null)
     {
         if (_texts is null || _session is null || _recorderPreferences is not { } preferences) return;
         // The answer is for this service only. When another one is selected meanwhile, it is asked about before it gets anything.
-        var service = _session.TranscriptionService;
+        var service = with is null ? _session.TranscriptionService : _session.ServiceOf(with);
         if (service is { } asked && !(preferences.Current.AskedService == asked.Id && preferences.Current.ServiceAllowed)
-            && await AskAsync(asked) != true) return;
-        if (!_libraryClosing) _texts.Add(path, service?.Id);
+            && !(with is null ? await AskAsync(asked) == true : await AskOnceAsync(path, asked))) return;
+        if (!_libraryClosing) _texts.Add(path, service?.Id, with);
     }
 
     // Asks once per service. Without an answer the recordings keep waiting for one.
@@ -125,6 +125,22 @@ public sealed partial class RecorderView
         finally { _asking = false; }
     }
 
+    // Asks for this recording only. What the user said about the service for dictation stays as it is.
+    private async Task<bool> AskOnceAsync(string path, (string Id, string Name) service)
+    {
+        // Files that are tried again with different models ask one after the other.
+        while (_asking && !_libraryClosing) await Task.Delay(100);
+        if (_libraryClosing) return false;
+        _asking = true;
+        try
+        {
+            var dialog = _confirmation = Dialogs.Confirmation(Loc.T("Send this recording to {0}?", service.Name),
+                Loc.T("{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.", service.Name, NameOf(path)), Loc.T("Send"));
+            return await Dialogs.ShowAsync(this, dialog) == ContentDialogResult.Primary;
+        }
+        finally { _asking = false; _confirmation = null; }
+    }
+
     private void TextChanged(string path)
     {
         if (_libraryClosing || _texts is null) return;
@@ -146,10 +162,11 @@ public sealed partial class RecorderView
             if (_textWorkOf != path)
             {
                 var name = _textWorkName = NameOf(path);
+                var with = texts.Of(path)?.With;
                 _textWork = _session.Ongoing.Begin(new(OngoingWorkKind.Files, "recording-text:" + path, Loc.T("Transcribing {0}", name), ["Recorder"])
                 {
                     Stop = () => _ = texts.StopAsync(path), Open = () => Reveal(path),
-                    Retry = () => { if (!System.IO.File.Exists(path)) return false; _ = TranscribeAsync(path); return true; }
+                    Retry = () => { if (!System.IO.File.Exists(path)) return false; _ = TranscribeAsync(path, with); return true; }
                 });
                 (_textWorkOf, _textWorkEarlier) = (path, texts.Of(path)?.Earlier?.Text);
             }
