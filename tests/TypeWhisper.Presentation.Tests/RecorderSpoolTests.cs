@@ -46,6 +46,35 @@ public sealed class RecorderSpoolTests : IDisposable
     }
 
     [Fact]
+    public void ASourceThatWasMissingContinuesAtItsPlaceInTheRunningSegment()
+    {
+        using var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.System, [0.1f, 0.1f]);
+        spool.EndSegment(Samples(2));
+        spool.Append(RecorderTrack.System, [0.1f, 0.1f, 0.1f, 0.1f, 0.1f]);
+        spool.Append(RecorderTrack.Microphone, [0.8f]);
+        // Away from the second to the fourth sample of this segment.
+        spool.AlignTrack(RecorderTrack.Microphone, Samples(4));
+        // Already there: nothing is cut or added.
+        spool.AlignTrack(RecorderTrack.Microphone, Samples(3));
+        spool.Append(RecorderTrack.Microphone, [0.8f]);
+        spool.EndSegment(Samples(5));
+        Assert.Equal(new[] { Level(0.1f), Level(0.1f), Level(0.8f, 0.1f), Level(0.1f), Level(0.1f), Level(0.1f), Level(0.8f, 0.1f) }, TestRecorder.Read(spool));
+    }
+
+    [Fact]
+    public void ASourceThatJoinsHoursLaterCostsNoMemoryForTheSilenceBefore()
+    {
+        using var spool = new RecorderSpool(_directory);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        spool.AlignTrack(RecorderTrack.System, TimeSpan.FromHours(4));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1 << 20);
+        // Silence alone is no recording.
+        Assert.Equal(0, spool.EndSegment(TimeSpan.FromHours(4)));
+        spool.Delete();
+    }
+
+    [Fact]
     public void SegmentWithoutAudioAddsNothingAndAnEmptyRecordingCannotBePublished()
     {
         using var spool = new RecorderSpool(_directory);

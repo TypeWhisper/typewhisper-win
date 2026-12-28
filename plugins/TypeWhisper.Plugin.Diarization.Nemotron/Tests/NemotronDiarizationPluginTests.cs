@@ -148,14 +148,14 @@ public sealed class NemotronDiarizationPluginTests : IDisposable
         Assert.Equal(("S1", 0.0), (turn.SpeakerLabel, turn.Start));
         Assert.InRange(turn.End, 2.99, 3.01);
         Assert.Equal("nemotron3-onnx", result.Engine);
-        Assert.EndsWith("/fast32", result.ModelVersion);
+        Assert.EndsWith("/offline", result.ModelVersion);
 
         await plugin.DiarizeAsync(Seconds(1), null, default);
-        await plugin.SaveTextSettingAsync("profile", "offline", default);
+        await plugin.SaveTextSettingAsync("profile", "fast32", default);
         await plugin.SaveTextSettingAsync("device", "directml:1:Fixture GPU", default);
         await plugin.DiarizeAsync(Seconds(1), null, default);
 
-        Assert.Equal([("fast32", null), ("offline", "Fixture GPU")], opened);
+        Assert.Equal([("offline", null), ("fast32", "Fixture GPU")], opened);
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public sealed class NemotronDiarizationPluginTests : IDisposable
         await plugin.ActivateAsync(host);
 
         var profile = Assert.Single(plugin.TextSettings);
-        Assert.Equal(("profile", "fast32"), (profile.Id, profile.Value));
+        Assert.Equal(("profile", "offline"), (profile.Id, profile.Value));
         Assert.Equal(["fast32", "offline"], profile.Choices.Select(choice => choice.Value));
 
         adapters = [new(0, "Fixture GPU", 4096)];
@@ -236,7 +236,7 @@ public sealed class NemotronDiarizationPluginTests : IDisposable
         var project = Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", ".."));
         var manifest = PortablePluginPackage.ReadManifest(project);
         var source = Path.Join(project, "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", manifest.Id);
-        Assert.Equal(("1.0.2", "1.3.0", "local"), (manifest.Version, manifest.MinHostVersion, manifest.Locality));
+        Assert.Equal(("1.0.3", "1.3.0", "local"), (manifest.Version, manifest.MinHostVersion, manifest.Locality));
         Assert.Equal(["diarization"], manifest.Categories);
         foreach (var license in new[] { "ONNXRuntime-LICENSE.txt", "DirectML-LICENSE.txt", "OpenMDW-1.1.txt" })
             Assert.True(File.Exists(Path.Join(source, "Licenses", license)), license);

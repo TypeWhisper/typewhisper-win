@@ -16,7 +16,7 @@ public enum RecorderTrack
 /// Keeps a running recording on disk instead of in memory, so its length is bounded by
 /// <see cref="MaximumDuration"/> and not by memory (issue #859). Each source goes into its own 16-bit
 /// track file; <see cref="EndSegment"/> aligns the tracks to the shared timeline after every pause,
-/// and <see cref="WriteWave"/> mixes them into the published WAV.
+/// and <see cref="WriteWave"/> puts them into the published WAV.
 /// </summary>
 /// <remarks>
 /// Appending and ending segments never touch the disk; <see cref="Flush"/> does. A failed write keeps
@@ -77,15 +77,35 @@ public sealed class RecorderSpool : IDisposable
         lock (_lock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            ref var target = ref _tracks[(int)track];
-            if (target is null)
-            {
-                target = new Track(Path.Combine(_directory, $"{_id}-{TrackName(track)}{TrackExtension}"));
-                // A source that joins in a later segment starts on the shared timeline.
-                target.Fit(SampleCount);
-            }
-            target.Append(samples);
+            GetOrCreate(track).Append(samples);
         }
+    }
+
+    /// <summary>
+    /// Fills a track with silence up to <paramref name="elapsed"/> of the running segment before a source that was missing
+    /// delivers again, so its audio keeps its place beside the other source. A track that is already longer stays as it is.
+    /// </summary>
+    public void AlignTrack(RecorderTrack track, TimeSpan elapsed)
+    {
+        lock (_lock)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var target = GetOrCreate(track);
+            var position = (long)Math.Clamp(SampleCount + Math.Round(elapsed.TotalSeconds * SampleRate), 0, MaximumSamples);
+            if (position > target.Length) target.Fit(position);
+        }
+    }
+
+    private Track GetOrCreate(RecorderTrack track)
+    {
+        ref var target = ref _tracks[(int)track];
+        if (target is null)
+        {
+            target = new Track(Path.Combine(_directory, $"{_id}-{TrackName(track)}{TrackExtension}"));
+            // A source that joins in a later segment starts on the shared timeline.
+            target.Fit(SampleCount);
+        }
+        return target;
     }
 
     /// <summary>
@@ -136,9 +156,53 @@ public sealed class RecorderSpool : IDisposable
         failure?.Throw();
     }
 
-    /// <summary>Writes the mixed recording as a 16 kHz mono 16-bit WAV after flushing every track.</summary>
+    /// <summary>The samples that <see cref="Read"/> can deliver while the recording runs. Their last second is left out, because
+    /// the sources do not arrive at the same moment.</summary>
+    public long ReadableSamples
+    {
+        get { lock (_lock) return _disposed ? 0 : Math.Max(0, _tracks.Max(track => track?.Written ?? 0) - SampleRate); }
+    }
+
+    /// <summary>Reads a stretch of the running recording from disk, both sources together. The recording goes on meanwhile. What
+    /// cannot be read is silent, and after the recording was removed there is nothing.</summary>
+    public float[] Read(long offset, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(offset); ArgumentOutOfRangeException.ThrowIfNegative(count);
+        var parts = new List<(FileStream Reader, bool Microphone)>(2);
+        try
+        {
+            // The files are opened while nobody can remove them, and read without holding up the sources.
+            lock (_lock)
+            {
+                if (_disposed) return [];
+                foreach (var track in _tracks)
+                    if (track is { Written: var written } && written > offset) parts.Add((track.OpenRead(), ReferenceEquals(track, _tracks[(int)RecorderTrack.Microphone])));
+            }
+            var mixed = new float[count];
+            var block = new short[count];
+            foreach (var (reader, microphone) in parts)
+            {
+                reader.Position = offset * 2;
+                var samples = block.AsSpan(0, reader.ReadAtLeast(MemoryMarshal.AsBytes(block.AsSpan()), count * 2, throwOnEndOfStream: false) / 2);
+                var peak = 0;
+                foreach (var sample in samples) peak = Math.Max(peak, Math.Abs((int)sample));
+                // Quiet speech is raised as in the saved recording, only that the loudest moment is not known yet.
+                var gain = microphone ? NormalizationGain(peak / (float)short.MaxValue) : 1f;
+                for (var index = 0; index < samples.Length; index++) mixed[index] += samples[index] * gain / 32768f;
+            }
+            for (var index = 0; index < count; index++) mixed[index] = Math.Clamp(mixed[index], -1f, 1f);
+            return mixed;
+        }
+        finally { foreach (var (reader, _) in parts) reader.Dispose(); }
+    }
+
+    /// <summary>Writes the recording as a 16 kHz 16-bit WAV after flushing every track.</summary>
+    /// <param name="output">Where the WAV goes.</param>
+    /// <param name="title">The name the user gave the recording. It is kept in the file with the sources.</param>
+    /// <param name="separate">Keeps two sources apart, the microphone on the left and the computer sound on the right.
+    /// Otherwise, and for a single source, the file is mono.</param>
     /// <exception cref="InvalidOperationException">No audio was captured.</exception>
-    public void WriteWave(Stream output)
+    public void WriteWave(Stream output, string? title = null, bool separate = false)
     {
         ArgumentNullException.ThrowIfNull(output);
         lock (_lock)
@@ -151,19 +215,27 @@ public sealed class RecorderSpool : IDisposable
             var microphone = _tracks[(int)RecorderTrack.Microphone];
             var microphoneGain = microphone is { Length: > 0 } ? NormalizationGain(microphone.Peak(length)) : 1f;
 
+            var info = new RecordingInfo(string.IsNullOrWhiteSpace(title) ? null : title.Trim(), microphone is { Length: > 0 },
+                _tracks[(int)RecorderTrack.System] is { Length: > 0 }).ToChunk();
+            // Afterwards the sources can no longer be told apart, unless the user keeps both.
+            var (speech, echo) = MeasureSpeech();
+            info = [.. info, .. speech?.ToChunk() ?? []];
+            var channels = separate && tracks.Length == 2 ? 2 : 1;
+            // A call from loudspeakers would be in the mix twice, and the late copy sounds like further people.
+            var ducking = channels == 1 && echo ? new EchoDucking() : null;
             var header = new byte[44];
             "RIFF"u8.CopyTo(header);
-            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), 36 + length * 2);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), 36 + length * 2 * channels + info.Length);
             "WAVEfmt "u8.CopyTo(header.AsSpan(8));
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(16), 16);
             BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(20), 1);
-            BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(22), 1);
+            BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(22), (short)channels);
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(24), SampleRate);
-            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(28), SampleRate * 2);
-            BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(32), 2);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(28), SampleRate * 2 * channels);
+            BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(32), (short)(2 * channels));
             BinaryPrimitives.WriteInt16LittleEndian(header.AsSpan(34), 16);
             "data"u8.CopyTo(header.AsSpan(36));
-            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(40), length * 2);
+            BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(40), length * 2 * channels);
             output.Write(header);
 
             var readers = new List<FileStream>(tracks.Length);
@@ -171,30 +243,53 @@ public sealed class RecorderSpool : IDisposable
             {
                 // Opened one by one inside the try, so a track that cannot be opened closes those opened before it.
                 foreach (var track in tracks) readers.Add(track.OpenRead());
-                var mixed = new int[BlockSamples];
+                var mixed = new int[BlockSamples * channels];
                 var block = new short[BlockSamples];
-                var bytes = new byte[BlockSamples * 2];
+                var bytes = new byte[BlockSamples * 2 * channels];
                 for (var offset = 0; offset < length; offset += BlockSamples)
                 {
                     var count = Math.Min(BlockSamples, length - offset);
-                    Array.Clear(mixed, 0, count);
-                    for (var index = 0; index < tracks.Length; index++)
+                    Array.Clear(mixed, 0, count * channels);
+                    // From the last source to the first: how far the microphone is lowered depends on the computer sound.
+                    for (var index = tracks.Length - 1; index >= 0; index--)
                     {
                         var available = (int)Math.Clamp(tracks[index].Length - offset, 0, count);
                         if (available == 0) continue;
                         readers[index].ReadExactly(MemoryMarshal.AsBytes(block.AsSpan(0, available)));
                         var gain = ReferenceEquals(tracks[index], microphone) ? microphoneGain : 1f;
+                        // The tracks are in the order of the sources, the microphone first.
+                        var side = channels == 1 ? 0 : index;
+                        if (ducking is not null && ReferenceEquals(tracks[index], microphone))
+                        {
+                            for (var sample = 0; sample < available; sample++) mixed[sample] += (int)(block[sample] * gain * ducking.Gain(mixed[sample] / 32768f));
+                            continue;
+                        }
                         for (var sample = 0; sample < available; sample++)
-                            mixed[sample] += gain == 1f ? block[sample] : (int)(block[sample] * gain);
+                            mixed[sample * channels + side] += gain == 1f ? block[sample] : (int)(block[sample] * gain);
                     }
-                    for (var sample = 0; sample < count; sample++)
+                    for (var sample = 0; sample < count * channels; sample++)
                         BinaryPrimitives.WriteInt16LittleEndian(bytes.AsSpan(sample * 2), (short)Math.Clamp(mixed[sample], -short.MaxValue, short.MaxValue));
-                    output.Write(bytes, 0, count * 2);
+                    output.Write(bytes, 0, count * 2 * channels);
                 }
+                output.Write(info);
                 output.Flush();
             }
             finally { foreach (var reader in readers) reader.Dispose(); }
         }
+    }
+
+    // Tells the user's voice from the others' when the speakers are detected. The recording is complete without it.
+    private (ChannelSpeech? Speech, bool Echo) MeasureSpeech()
+    {
+        if (_tracks[(int)RecorderTrack.Microphone] is not { Length: > 0 } microphone || _tracks[(int)RecorderTrack.System] is not { Length: > 0 } system) return default;
+        try
+        {
+            using var first = microphone.OpenRead();
+            using var second = system.OpenRead();
+            var speech = SpeakerChannelMeter.Measure(new(first.SafeFileHandle, 0, first.Length / 2), new(second.SafeFileHandle, 0, second.Length / 2), out var echo);
+            return (speech, echo);
+        }
+        catch (Exception) { return default; }
     }
 
     /// <summary>Removes the track files after the recording was published or discarded.</summary>
@@ -274,6 +369,7 @@ public sealed class RecorderSpool : IDisposable
         internal bool Created { get; private set; }
         internal bool Received { get; set; }
         internal long Length => _written + _queuedCount;
+        internal long Written => _written;
 
         internal static Track Existing(string path)
         {
