@@ -6,10 +6,10 @@ to C#.
 
 The portable package includes full license texts in `Licenses/`:
 
-- ONNX Runtime 1.24.4 with DirectML (`Microsoft.ML.OnnxRuntime.DirectML`), MIT License, with its upstream
-  third-party notices (`ONNXRuntime-LICENSE.txt`, `ONNXRuntime-ThirdPartyNotices.txt`).
-- DirectML 1.15.4 (`Microsoft.AI.DirectML`), Microsoft Software License Terms, with its third-party notices
-  (`DirectML-LICENSE.txt`, `DirectML-ThirdPartyNotices.txt`).
+- ONNX Runtime 1.32.0 (`Microsoft.ML.OnnxRuntime`), MIT License, with its upstream third-party notices
+  (`ONNXRuntime-LICENSE.txt`, `ONNXRuntime-ThirdPartyNotices.txt`).
+- `System.Numerics.Tensors`, which ONNX Runtime's managed API depends on, by the .NET Foundation and contributors,
+  MIT License, with its upstream third-party notices (`DotNet-LICENSE.txt`, `DotNet-ThirdPartyNotices.txt`).
 - The OpenMDW License Agreement 1.1 of the model (`OpenMDW-1.1.txt`).
 
 The Microsoft Visual C++ runtime files next to ONNX Runtime (`msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`,

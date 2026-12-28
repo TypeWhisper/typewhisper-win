@@ -8,8 +8,7 @@ public sealed class NemotronStreamingDiarizerTests
     private const int Speakers = NemotronStreamingDiarizer.Speakers;
     private static readonly NemotronProfile Small = new("small", 4, 1, 6, 16, 4);
 
-    // A stand-in for the graph that depends only on the valid inputs: cached frames speak through their embeddings,
-    // new frames through their features. Padded positions therefore cannot change the valid outputs.
+    // A stand-in for the graph: cached frames speak through their embeddings, new frames through their features.
     private sealed class FakeStep : INemotronStep
     {
         internal readonly List<(int MelFrames, int CachedFrames, int MaskLength)> Calls = [];
@@ -59,7 +58,7 @@ public sealed class NemotronStreamingDiarizerTests
     public void ReturnsOneProbabilityRowPerTenMillisecondFrame(double seconds)
     {
         var audio = Conversation(seconds);
-        var probabilities = new NemotronStreamingDiarizer(new FakeStep(), NemotronProfile.Fast32).Run(audio, null, default);
+        var probabilities = new NemotronStreamingDiarizer(new FakeStep(), NemotronProfile.Offline).Run(audio, null, default);
 
         Assert.Equal(MelFrontend.FrameCount(audio.Length) * Speakers, probabilities.Length);
         Assert.All(probabilities, p => Assert.InRange(p, 0f, 1f));
@@ -95,45 +94,22 @@ public sealed class NemotronStreamingDiarizerTests
         Assert.All(step.Calls, call => Assert.InRange(call.CachedFrames, 0, 16 + 6));
     }
 
-    [Theory]
-    [InlineData("fast32")]
-    [InlineData("small")]
-    public void FixedShapesGiveTheSameProbabilitiesAsFreeShapes(string profileId)
-    {
-        var profile = NemotronProfile.Find(profileId) ?? Small;
-        var audio = Conversation(profile == Small ? 9.3 : 41.3);
-        var free = new NemotronStreamingDiarizer(new FakeStep(), profile).Run(audio, null, default);
-        var fixedStep = new FakeStep();
-        var padded = new NemotronStreamingDiarizer(fixedStep, profile, fixedShapes: true).Run(audio, null, default);
-
-        Assert.Equal(free, padded);
-        // Every padded step has the same shape.
-        Assert.Single(fixedStep.Calls.Distinct());
-        Assert.Equal(((profile.ChunkLength + profile.RightContext) * 8, profile.SpeakerCacheLength + profile.FifoLength),
-            (fixedStep.Calls[0].MelFrames, fixedStep.Calls[0].CachedFrames));
-    }
-
     [Fact]
     public void ReportsProgressUpToOneAndStopsWhenCancelled()
     {
         var reports = new List<double>();
-        new NemotronStreamingDiarizer(new FakeStep(), NemotronProfile.Fast32).Run(Conversation(10), new Recorder(reports), default);
+        new NemotronStreamingDiarizer(new FakeStep(), Small).Run(Conversation(10), new Recorder(reports), default);
         Assert.Equal(1, reports[^1]);
         Assert.Equal(reports.Order(), reports);
 
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         Assert.Throws<OperationCanceledException>(() =>
-            new NemotronStreamingDiarizer(new FakeStep(), NemotronProfile.Fast32).Run(Conversation(10), null, cancelled.Token));
+            new NemotronStreamingDiarizer(new FakeStep(), Small).Run(Conversation(10), null, cancelled.Token));
     }
 
     [Fact]
-    public void ProfilesMatchTheModelCardAndFluidAudio()
-    {
-        Assert.Equal(new NemotronProfile("fast32", 32, 4, 40, 264, 40), NemotronProfile.Fast32);
-        Assert.Equal(new NemotronProfile("offline", 340, 40, 40, 264, 300), NemotronProfile.Offline);
-        Assert.Null(NemotronProfile.Find("other"));
-    }
+    public void TheProfileMatchesTheModelCard() => Assert.Equal(new NemotronProfile("offline", 340, 40, 40, 264, 300), NemotronProfile.Offline);
 
     private sealed class Recorder(List<double> reports) : IProgress<double>
     {
