@@ -3731,7 +3731,6 @@
   "Stop telling speakers apart": "Erkennen der Sprecher anhalten",
   "The speakers were not recognized. The text is complete.": "Die Sprecher wurden nicht erkannt. Der Text ist vollständig.",
   "{0} speakers were recognized, but this model gives no times. Nobody knows which words are whose.": "{0} Sprecher wurden erkannt, aber dieses Modell liefert keine Zeiten. Welche Worte von wem sind, lässt sich nicht sagen.",
-  "{0}, {1}. Give a name": "{0}, {1}. Namen vergeben",
   "Who is this?": "Wer ist das?",
   "Name of the speaker": "Name des Sprechers",
   "Only for this recording.": "Nur für diese Aufnahme.",
@@ -3811,5 +3810,8 @@
   "Send this recording to {0}?": "Diese Aufnahme an {0} senden?",
   "{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.": "{0} erhält den Ton von „{1}“ mit den Stimmen aller Beteiligten. Das gilt nur dieses eine Mal.",
   "This model is not ready. Choose another one, or set it up under All models.": "Dieses Modell ist nicht bereit. Wähle ein anderes oder richte es unter „Alle Modelle“ ein.",
-  "Your selected transcription model could not be restored. Select it again under All models.": "Dein ausgewähltes Modell konnte nicht wiederhergestellt werden. Wähle es unter „Alle Modelle“ erneut aus."
+  "Your selected transcription model could not be restored. Select it again under All models.": "Dein ausgewähltes Modell konnte nicht wiederhergestellt werden. Wähle es unter „Alle Modelle“ erneut aus.",
+  "{0}, {1}. Play from here": "{0}, {1}. Ab hier abspielen",
+  "Play from here": "Ab hier abspielen",
+  "Give {0} a name": "{0} benennen"
 }

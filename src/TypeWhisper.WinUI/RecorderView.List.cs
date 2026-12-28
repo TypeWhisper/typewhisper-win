@@ -310,9 +310,7 @@ public sealed partial class RecorderView
             {
                 cut = !_wholeText && item.Text.Length > LongText + 2_000;
                 var words = cut ? item.Text[..(item.Text.LastIndexOf(' ', LongText) is > 0 and var end ? end : LongText)] + " …" : item.Text;
-                var text = Look.Text(words, 15); text.IsTextSelectionEnabled = true; text.LineHeight = 24;
-                text.ContextFlyout = null;
-                body.Children.Add(text);
+                body.Children.Add(SpokenWords(item, words));
             }
             if (cut)
             {

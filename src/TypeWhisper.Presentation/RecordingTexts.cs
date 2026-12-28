@@ -139,7 +139,7 @@ public sealed class RecordingTexts(RecordingTextStore store,
                 catch (Exception ex) when (ex is not OutOfMemoryException) { warning = Loc.T("Result usage could not be saved. Your transcript is unchanged."); }
                 after = new()
                 {
-                    Status = RecordingTextStatus.Ready, Text = result.Text, Segments = result.Segments, Language = result.Language, Provider = result.Provider,
+                    Status = RecordingTextStatus.Ready, Text = result.Text, Segments = result.Segments, Times = result.Words.Count > 0 ? SpokenTimes.Of(result.Text, result.Words).Saved : [], Language = result.Language, Provider = result.Provider,
                     Model = result.Model, DisplayName = result.DisplayName, RecordId = result.RecordId, Duration = result.Duration, AllowedService = text.AllowedService,
                     Warning = string.Join(" · ", new[] { result.Warning, warning }.Where(item => !string.IsNullOrWhiteSpace(item))) is { Length: > 0 } both ? both : null
                 };

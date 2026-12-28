@@ -42,6 +42,8 @@ public sealed record RecordingText
     public string Text { get; init; } = "";
     /// <summary>The timed segments, if the engine returned any.</summary>
     public IReadOnlyList<TranscriptionSegment> Segments { get; init; } = [];
+    /// <summary>When its words were said, as <see cref="SpokenTimes.Saved"/> gives it. Empty when the engine gave no times of words.</summary>
+    public IReadOnlyList<int> Times { get; init; } = [];
     /// <summary>The language of the text, when known.</summary>
     public string? Language { get; init; }
     /// <summary>The engine that was used.</summary>
@@ -96,7 +98,7 @@ public sealed class RecordingTextStore(string directory)
 
     private static RecordingText? ReadFile(string path)
     {
-        try { return JsonSerializer.Deserialize<RecordingText>(File.ReadAllText(path), Json) is { Text: not null, Segments: not null } text ? text : null; }
+        try { return JsonSerializer.Deserialize<RecordingText>(File.ReadAllText(path), Json) is { Text: not null, Segments: not null, Times: not null } text ? text : null; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 }
