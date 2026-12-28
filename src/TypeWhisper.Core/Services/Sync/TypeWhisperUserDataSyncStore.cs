@@ -138,9 +138,6 @@ public sealed class TypeWhisperUserDataSyncStore : IUserDataSyncStore
         var existing = _dictionary.Entries.FirstOrDefault(entry =>
             entry.EntryType == targetType &&
             UserDataSyncIdentity.DictionaryItemId(entry.EntryType, entry.Original, entry.IsRegex) == targetId);
-        if (existing is null && targetType == DictionaryEntryType.Correction && !synced.IsRegexFieldPresent)
-            existing = _dictionary.Entries.FirstOrDefault(entry => entry.EntryType == DictionaryEntryType.Correction && entry.IsRegex &&
-                string.Equals(entry.Original, synced.Original, StringComparison.Ordinal));
         var replacement = targetType == DictionaryEntryType.Correction ? synced.Replacement ?? string.Empty : null;
 
         if (existing is not null)
@@ -150,7 +147,7 @@ public sealed class TypeWhisperUserDataSyncStore : IUserDataSyncStore
                 Original = synced.Original,
                 Replacement = replacement,
                 CaseSensitive = synced.CaseSensitive,
-                IsRegex = targetType == DictionaryEntryType.Correction && (synced.IsRegexFieldPresent ? synced.IsRegex : existing.IsRegex),
+                IsRegex = targetType == DictionaryEntryType.Correction && synced.IsRegex,
                 CtcMinSimilarity = synced.StoredCtcMinSimilarity(existing.CtcMinSimilarity),
                 IsEnabled = synced.IsEnabled,
                 Source = synced.Source,

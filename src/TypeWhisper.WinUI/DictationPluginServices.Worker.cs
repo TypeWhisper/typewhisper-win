@@ -17,13 +17,16 @@ internal sealed partial class DictationPluginServices
         new(IsolatedTranscriptionPlugins, WinUIProfile.DataPath("PluginPackages", "packages"));
 
     // The worker is this executable in worker mode. TYPEWHISPER_TRANSCRIPTION_WORKER=0 keeps the
-    // engines in the app process for diagnosis.
+    // engines in the app process for diagnosis, unless the organization refuses downloads: an engine in the app
+    // process may download files while it loads.
     private TranscriptionIsolation? CreateTranscriptionIsolation()
     {
         var executable = Path.Combine(AppContext.BaseDirectory, "TypeWhisper.exe");
-        if (Environment.GetEnvironmentVariable("TYPEWHISPER_TRANSCRIPTION_WORKER") == "0" || !File.Exists(executable)) return null;
+        if (Environment.GetEnvironmentVariable("TYPEWHISPER_TRANSCRIPTION_WORKER") == "0" && LocalDictationSession.ModelDownloadRefusal() is null
+            || !File.Exists(executable)) return null;
         var isolation = new TranscriptionIsolation(executable, [TranscriptionWorkerServer.Argument], IsolatedTranscriptionPlugins, LocalCtcVocabulary.HostVersion)
-            { IdleUnloadPolicy = IdlePolicy, RequestTimeout = WorkerRequestTimeout() };
+            { IdleUnloadPolicy = IdlePolicy, RequestTimeout = WorkerRequestTimeout(),
+                ModelDownloadRefusal = LocalDictationSession.ModelDownloadRefusal };
         isolation.Notice += (_, message) => EngineNotice?.Invoke(message);
         return isolation;
     }

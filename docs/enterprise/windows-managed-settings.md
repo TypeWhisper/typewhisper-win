@@ -47,12 +47,75 @@ any problems; the support report contains the same section.
 | `AllowedTranscriptionProviders` | list | enforced | Stable transcription selection IDs (plugin IDs, or profile IDs such as `openai-compatible-<id>`) that may receive audio. Applies to every entry point including workflow and API overrides. The local Parakeet engine is `com.typewhisper.sherpa-onnx`. |
 | `AllowedLlmProviders` | list | enforced | Stable LLM selection IDs that may receive text, including workflows, translation and alias suggestions. |
 | `AllowedPlugins` | list | enforced | Package IDs that may be installed, loaded, enabled and executed. Packages outside the list are never loaded; their plugin page shows the reason. A package that is running when the list changes is unloaded, and it loads again once the list allows it. The upgrade from a 1.0 profile also skips packages outside the list. |
-| `AllowPluginDownloads` | `REG_DWORD` 0/1 | enforced | 0 blocks plugin installation and updates from the catalog, including automatic updates and setup-time installs. Installed packages keep running. |
-| `AllowModelDownloads` | `REG_DWORD` 0/1 | enforced | 0 blocks model downloads started by the app: local transcription models, registry plugin models, local text models and local speech models. Existing downloaded models keep working. |
+| `AllowPluginDownloads` | `REG_DWORD` 0/1 | enforced | 0 blocks plugin installation and updates from the catalog, including automatic updates and setup-time installs. Installed packages keep running. An update that was downloaded before stays unused, also after a restart, as long as the key is 0. The plugin catalog is not loaded at all, also not with a button. |
+| `AllowModelDownloads` | `REG_DWORD` 0/1 | enforced | 0 blocks every model and runtime download of the app and its local plugins: transcription models, local text and speech models, graphics card runtimes and the dictionary boosting files, also while a model loads. A download that is running when the policy arrives ends. Files that are already installed keep working. Cohere Transcribe follows the key completely from plugin version 1.3.3; see the known limits below. |
+| `AllowAutomaticOnlineChecks` | `REG_DWORD` 0/1 | enforced | 0 stops TypeWhisper from going online on its own to check or load information. Users can still start each check themselves. The default is 1. Available from TypeWhisper 1.4; earlier versions report the key as unknown. See [automatic online checks](#automatic-online-checks). |
 | `AllowHistoryAsk` | `REG_DWORD` 0/1 | enforced | 0 turns off Ask History, a Premium feature of the official builds from 1.3 on, and deletes its History search index and saved conversations; History then offers no questions about its entries. 1 or no value leaves the choice to the user. Builds without Ask History report the key as unknown. |
 
 Restriction keys placed under `Recommended` are reported as problems and ignored.
 Unknown keys are reported and ignored.
+
+## Automatic online checks
+
+With `AllowAutomaticOnlineChecks` set to 0, TypeWhisper does not contact a server on
+its own to check or load information, neither at launch, on a schedule nor when a
+page opens. The key takes effect without a restart. It is available as an enforced
+value only; under `Recommended` it is reported and ignored.
+
+An invalid enforced value counts as 0 until it is corrected. Without the key, or with
+1, everything works as before. Switching back to 1 does not start all checks at once;
+each one follows its normal schedule. Model lists are checked again after the next
+start of TypeWhisper.
+
+**Turned off by 0:**
+
+- the automatic check for app updates
+- loading the plugin catalog, including the first opening of the settings and the
+  upgrade from a 1.0 profile, which then leaves its plugins for the user to install
+- automatic plugin updates
+- model lists that a plugin loads by itself
+- recurring license checks
+
+The app shows what it loaded last. Users can load it again with a button, unless
+another key refuses it. After a start, Discover is empty until a user chooses **Load
+plugins**. Plugins keep their installed version until a user updates them.
+
+**Not affected:**
+
+- services a user or your organization turned on: cloud transcription and text
+  processing, sync, watch folders, webhooks and the Premium account
+- files of a selected local model, its graphics card runtime or dictionary boosting that
+  are missing when they are needed; set `AllowModelDownloads` to 0 to stop these
+- anything a user starts, such as a download, a sign-in or an API key test
+- connections Windows makes for its own features
+
+**License:** a key from `ManagedLicenseKey` still activates itself at `api.polar.sh`. If
+the activation fails, TypeWhisper tries again at the next start, when the key changes or
+when a user chooses **Retry activation**. After the activation, the license is checked
+only when a user chooses **Refresh status**. When the key is replaced, TypeWhisper
+releases the activation of the previous key after the new one is active.
+
+A failed check, for example without a network, does not end the license while
+`AllowAutomaticOnlineChecks` is 0. Only an answer from the licensing service changes its
+status. A subscription that was canceled, has expired or was refunded stays active on
+the device until someone checks it or the license key changes. The same applies to
+licenses that users activated themselves.
+
+**Plugins:** three plugins do not know the key yet. Groq (up to 1.2.0) and GitHub
+Copilot (up to 1.1.8) still load their model lists at launch. Provider CLIs (up to
+1.3.5) still checks the status of the command-line tools it connects by starting them;
+whether a tool then goes online is up to the tool. For these and for plugins from
+other vendors, use `AllowedPlugins` to decide which ones may run.
+
+**With other keys**, the stricter one applies:
+
+- `UpdateMode` 0 also refuses the manual update check. With `UpdateMode` 1, new
+  versions appear only after a manual check.
+- `AllowPluginDownloads` set to 0 stops the plugin catalog completely, including the
+  button, whatever `AllowAutomaticOnlineChecks` is set to.
+
+The key applies in the Microsoft Store edition and in machine-wide installations as
+well. It is not a firewall. To block connections reliably, use your network controls.
 
 ## Provider and model pairs
 
@@ -60,7 +123,7 @@ A pair names a provider by its stable selection ID and a model by the ID the
 provider lists:
 
 - The local Parakeet engine is `com.typewhisper.sherpa-onnx`; its model IDs are the
-  ones shown in Dictation and by `GET /v1/models` (`provider_id` and `id`), for
+  ones shown in Speech recognition and by `GET /v1/models` (`provider_id` and `id`), for
   example `parakeet-tdt-0.6b`.
 - Cloud plugins use their package ID (`com.typewhisper.groq`, `com.typewhisper.openai`,
   …) and the model IDs their settings page lists, for example `whisper-large-v3`.
@@ -116,13 +179,17 @@ page name the reason.
 
 Known limits of this release:
 
-- A plugin that fetches runtime files while loading a model (for example GPU
-  runtimes inside the transcription worker, or the vocabulary assets of the local
-  Parakeet plugin) is not stopped by `AllowModelDownloads`; the key covers the
-  downloads the app itself starts. Provision those assets with the deployment.
-  Granite Speech installs its Python and PyTorch runtime as part of its model
-  download instead, so `AllowModelDownloads` blocks the runtime together with the
-  model.
+- Cohere Transcribe before plugin version 1.3.3 can still fetch files while it loads
+  a model: it replaces missing or damaged model files and downloads a missing
+  runtime. From 1.3.3 on it downloads nothing while `AllowModelDownloads` is 0.
+- With `AllowModelDownloads` 0, a user who chose the graphics card without its files
+  keeps that choice, but Parakeet, whisper.cpp and Cohere Transcribe run on the CPU
+  or another installed runtime, and the app says why. The choice counts again once
+  downloads are allowed. If the files for the CPU are missing too, loading the model
+  fails with a message that names the organization. Provision the model and runtime
+  files with the deployment.
+- Dictionary boosting stays off while its files are missing and `AllowModelDownloads`
+  is 0. Dictation works without it.
 - Configuration actions such as validating an API key still run under
   `AllowCloudTextProcessing`; they carry credentials, not transcripts.
 - The pickers for dictation providers, models, workflow text models, memory
@@ -221,13 +288,13 @@ configuration, including WPAD and PAC scripts.
 
 | Host | Used for |
 | --- | --- |
-| `api.polar.sh` | Activation and validation of commercial license keys, including `ManagedLicenseKey`. |
+| `api.polar.sh` | Activation and validation of commercial license keys, including `ManagedLicenseKey`. While `AllowAutomaticOnlineChecks` is 0, validated only when a user asks for it. |
 | `app.typewhisper.com` | Premium account sign-in and account status. |
-| `api.github.com`, `github.com`, `release-assets.githubusercontent.com` | App update checks and downloads (unless `UpdateMode` is 0), plugin package downloads, and the transcribe.cpp runtime that Parakeet on the graphics card and Voxtral (Local) download. |
-| `typewhisper.github.io` | The plugin catalog (`plugins-v3.json` from TypeWhisper 1.3, `plugins-v2.json` before). |
+| `api.github.com`, `github.com`, `release-assets.githubusercontent.com` | App update checks and downloads (unless `UpdateMode` is 0), plugin package downloads, and files of the local plugins: the transcribe.cpp runtime that Parakeet on the graphics card and Voxtral (Local) download, the CrispASR runtime of Cohere Transcribe, some Parakeet models and the dictionary boosting model. |
+| `typewhisper.github.io` | The plugin catalog (`plugins-v3.json` from TypeWhisper 1.3, `plugins-v2.json` before). Not loaded while `AllowPluginDownloads` is 0, and only when a user asks for it while `AllowAutomaticOnlineChecks` is 0. |
 | `huggingface.co` and the `*.hf.co` content hosts it redirects to (the wildcard must cover several subdomain levels, such as `us.aws.cdn.hf.co` and `cas-server.xethub.hf.co`) | Model downloads of the local plugins: Parakeet (sherpa-onnx), dictionary boosting assets, whisper.cpp, GigaAM, Voxtral (Local), local text models, local speech output. |
 | `www.python.org`, `raw.githubusercontent.com`, `pypi.org`, `files.pythonhosted.org`, `download.pytorch.org`, `download-r2.pytorch.org` | The Python and PyTorch runtime Granite Speech installs as part of its model download: embedded Python, the pinned pip bootstrap script and the Python packages. The PyTorch package index on `download.pytorch.org` currently points to `download-r2.pytorch.org` for its wheel files. Covered by `AllowModelDownloads`. |
-| `developer.download.nvidia.com`, `api.nuget.org` | Runtime files some local plugins fetch while loading a model (whisper.cpp with CUDA, ONNX runtimes). Not covered by `AllowModelDownloads`; see the known limits above. |
+| `developer.download.nvidia.com` | The CUDA runtime files whisper.cpp fetches when the graphics card is chosen. Covered by `AllowModelDownloads`. |
 | `graph.microsoft.com`, `www.googleapis.com` | Calendar access for the meeting feature, only when a user connects a calendar. |
 | `www.typewhisper.com` | Documentation links opened in the browser. |
 
@@ -237,7 +304,7 @@ whatever endpoint the user enters.
 
 | Plugin | Hosts |
 | --- | --- |
-| AssemblyAI | `api.assemblyai.com`, `sync.assemblyai.com`, `streaming.assemblyai.com`, `cdn.assemblyai.com` |
+| AssemblyAI | `api.assemblyai.com`, `sync.assemblyai.com`, `dictation.assemblyai.com`, `streaming.assemblyai.com`, `cdn.assemblyai.com` |
 | Cerebras | `api.cerebras.ai` |
 | Claude | `api.anthropic.com` |
 | Cloudflare ASR | `api.cloudflare.com` |
@@ -247,8 +314,10 @@ whatever endpoint the user enters.
 | Fireworks | `api.fireworks.ai` |
 | Fish Audio | `api.fish.audio` |
 | Gemini | `generativelanguage.googleapis.com` |
+| GitHub Copilot | chosen by the Copilot runtime from GitHub that the plugin contains, among them `github.com`, `api.github.com` and `*.githubcopilot.com`; GitHub keeps the [complete list](https://docs.github.com/en/copilot/reference/copilot-allowlist-reference) |
 | Gladia | `api.gladia.io`, `files.gladia.io` |
 | Groq | `api.groq.com` |
+| Linear | `api.linear.app` |
 | Meta | `api.meta.ai` |
 | Microsoft AI | the configured Azure Speech endpoint, such as `<region>.api.cognitive.microsoft.com` or `<resource>.cognitiveservices.azure.com`, and the backup endpoint if one is set |
 | OpenAI | `api.openai.com`; `auth.openai.com` for ChatGPT sign-in, which also opens `auth.openai.com` and `chatgpt.com` in the browser |
@@ -258,7 +327,7 @@ whatever endpoint the user enters.
 | Smallest.ai | `api.smallest.ai` |
 | Speechify | `api.speechify.ai` |
 | Soniox | `api.soniox.com`, `api.eu.soniox.com`, `api.jp.soniox.com`; `stt-rt.soniox.com`, `stt-rt.eu.soniox.com`, `stt-rt.jp.soniox.com` for live transcription; `tts-rt.soniox.com`, `tts-rt.eu.soniox.com`, `tts-rt.jp.soniox.com` for speech |
-| Speechmatics | `eu1.asr.api.speechmatics.com`, `us1.asr.api.speechmatics.com` |
+| Speechmatics | `eu1.asr.api.speechmatics.com`, `us1.asr.api.speechmatics.com`; `eu.rt.speechmatics.com`, `us.rt.speechmatics.com` for live transcription |
 | Voxtral (Mistral) | `api.mistral.ai` |
 | xAI | `api.x.ai` |
 | Zoom Scribe | `api.zoom.us` |

@@ -349,7 +349,12 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             try
             {
                 // Each activation reads only its own package's capabilities; subscribers hear of the whole pass once below.
-                if (slot.Services.GetSetting<bool?>("Enabled") == true) await SetEnabledAsync(slot.Id, true, new(directory, package));
+                if (slot.Services.GetSetting<bool?>("Enabled") == true)
+                {
+                    var activation = System.Diagnostics.Stopwatch.StartNew();
+                    await SetEnabledAsync(slot.Id, true, new(directory, package));
+                    PluginHostDiagnostics.Write($"startup.plugin plugin={slot.Id} delayMs={activation.ElapsedMilliseconds}");
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             { lock (_sync) slot.Error = "Plugin enablement could not be loaded: " + ex.GetType().Name; }
@@ -560,6 +565,14 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             }).ToList();
             CancelRefusedRoles();
         }
+        // A worker may be downloading files for its device while it loads a model; that load starts again without them.
+        // A graphics card that had to wait for a refusal is set up once it ends, unless its package is refused now.
+        foreach (var (slot, refused, _) in slots)
+        {
+            IsolatedTranscriptionEngine[] isolated;
+            lock (slot.Isolated) isolated = slot.Isolated.Values.ToArray();
+            foreach (var engine in isolated) engine.ApplyDownloadRule(refused is not null);
+        }
         var changed = new List<string>();
         foreach (var (slot, refused, marked) in slots)
         {
@@ -595,6 +608,24 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         }
         NotifyChanged();
         return changed;
+    }
+
+    /// <summary>
+    /// Ends the model list refresh of every loaded package that runs one on its own (<see cref="AutomaticModelRefresh"/>).
+    /// Waits for an activation in progress, which may have read the switch before it changed.
+    /// </summary>
+    public async Task StopAutomaticModelRefreshAsync()
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            ITypeWhisperPlugin[] plugins;
+            lock (_sync) plugins = [.. _slots.Values.Select(slot => slot.Package?.Plugin).OfType<ITypeWhisperPlugin>()];
+            foreach (var plugin in plugins)
+                try { AutomaticModelRefresh.Stop(plugin); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { PluginHostDiagnostics.Write("plugin.model-refresh.stop-failed", ex); }
+        }
+        finally { _gate.Release(); }
     }
 
     // Cancels the running request of a package whose active role the policy now refuses. A package that serves
@@ -690,7 +721,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             try
             {
                 DenyTranscriptionIfRefused(selectionId, owner, model);
-                return await use(current.Engine, token).ConfigureAwait(false);
+                return await NamingDownloadRefusalAsync(() => use(current.Engine, token)).ConfigureAwait(false);
             }
             finally
             {
@@ -913,6 +944,15 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         lock (slot.Isolated) return slot.Isolated.Values.Select(engine => engine.ReportedAccelerationStatus).FirstOrDefault(status => status is not null);
     }
 
+    /// <summary>The device a plugin's loaded model runs on and why it is not the graphics card the user chose; null when it is.</summary>
+    public string? DeviceInsteadOfChosen(string pluginId)
+    {
+        Slot? slot;
+        lock (_sync) _slots.TryGetValue(pluginId, out slot);
+        if (slot is null) return null;
+        lock (slot.Isolated) return slot.Isolated.Values.Select(engine => engine.DeviceInsteadOfChosen).FirstOrDefault(text => text is not null);
+    }
+
     /// <summary>Ends the plugin's transcription workers, which release their models and model files.</summary>
     public async Task StopTranscriptionWorkersAsync(string pluginId)
     {
@@ -1086,6 +1126,8 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         lock (slot.Isolated) if (slot.Isolated.TryGetValue(engine, out var existing)) return existing;
         if (TranscriptionIsolation is not { } isolation || slot.Directory is null
             || isolation.TryIsolate(engine, slot.Directory, slot.Services) is not { } isolated) return engine;
+        // The engine raises this while it, and perhaps this registry, holds its gate.
+        isolated.DeviceChanged += () => _ = Task.Run(NotifyChanged);
         lock (slot.Isolated) slot.Isolated.Add(engine, isolated);
         return isolated;
     }

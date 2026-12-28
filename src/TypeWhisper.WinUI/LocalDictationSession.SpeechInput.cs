@@ -33,7 +33,7 @@ internal sealed partial class LocalDictationSession
         {
             var timer = owner._fileDispatcher.CreateTimer();
             timer.Interval = interval;
-            timer.Tick += (_, _) => tick();
+            timer.OnTick(() => tick());
             timer.Start();
             return new Ticks(timer);
         }
@@ -42,7 +42,7 @@ internal sealed partial class LocalDictationSession
         {
             var dispatcher = owner._fileDispatcher;
             if (dispatcher.HasThreadAccess) action();
-            else if (!dispatcher.TryEnqueue(() => action())) AppDiagnostics.Write("modules.speech-input.dispatch-unavailable");
+            else if (!dispatcher.Enqueue(() => action())) AppDiagnostics.Write("modules.speech-input.dispatch-unavailable");
         }
 
         private sealed class Ticks(Microsoft.UI.Dispatching.DispatcherQueueTimer timer) : IDisposable
@@ -61,7 +61,7 @@ internal sealed partial class LocalDictationSession
         if (TranscriptionPolicyRefusal() is { } refused) throw new ModuleSpeechInputException(ModuleSpeechInputErrorKind.Refused, refused);
         if (!IsReady)
             throw new ModuleSpeechInputException(ModuleSpeechInputErrorKind.NotSetUp,
-                Loc.T("No model is ready. Download a model or configure a cloud provider in plugin settings, then select it in Dictation."));
+                Loc.T("No model is ready. Download a model or configure a cloud provider in plugin settings, then select it under All models."));
         IDisposable reservation;
         try { reservation = ReserveRecorder(); }
         catch (InvalidOperationException busy) { throw new ModuleSpeechInputException(ModuleSpeechInputErrorKind.Busy, ModuleSpeechInput.BusyMessage, busy); }
@@ -148,7 +148,9 @@ internal sealed partial class LocalDictationSession
             Unsubscribe();
             var peak = _owner._audio.PreGainPeakRmsLevel;
             var samples = _owner._audio.IsRecording ? await _owner._audio.StopRecordingAsync() : null;
-            return new(samples, peak);
+            var speech = samples is not null && ShortClipCapturePolicy.NeedsSpeechCheck(samples.Length / 16000.0, false, RecognizeQuietClips)
+                ? await Task.Run(() => SpeechCheck.Check(samples)) : SpeechVerdict.Unknown;
+            return new(samples, peak, speech);
         }
 
         public async Task<SpeechInputTranscript> TranscribeAsync(float[] samples, CancellationToken cancellationToken)

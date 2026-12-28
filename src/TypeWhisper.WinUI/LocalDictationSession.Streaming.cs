@@ -27,16 +27,16 @@ internal sealed partial class LocalDictationSession
         var languages = _languageAtStart != "auto" ? [_languageAtStart] : _hintsAtStart;
         StreamingDictation? stream = null;
         stream = new StreamingDictation((use, ct) => PluginRuntime.UseTranscriptionAsync(selection, use, ct),
-            languages, text => _fileDispatcher.TryEnqueue(() =>
+            languages, text => _fileDispatcher.Enqueue(() =>
             {
                 if (_disposed || !ReferenceEquals(_cloudStream, stream) || !_audio.IsRecording) return;
                 _hasConfirmedPreviewText |= !string.IsNullOrWhiteSpace(text);
                 LivePreviewText = text;
                 LivePreviewChanged?.Invoke();
-            }), () => _fileDispatcher.TryEnqueue(() =>
+            }), () => _fileDispatcher.Enqueue(() =>
             {
                 if (_disposed || !ReferenceEquals(_cloudStream, stream) || !_audio.IsRecording) return;
-                LivePreviewText = Loc.T("Live connection interrupted. The full recording will be transcribed after stopping.");
+                LivePreviewText = TranscriptionPolicyRefusal() ?? Loc.T("Live connection interrupted. The full recording will be transcribed after stopping.");
                 LivePreviewChanged?.Invoke();
             }), _operationCancellation.Token, terms, promptAllowed: () => PluginRuntime.TranscriptionPromptRefusal(selection) is null,
             dictationField: () => DictationFieldFor(selection));
@@ -59,14 +59,14 @@ internal sealed partial class LocalDictationSession
 
     /// <summary>
     /// The field the dictation started in, offered to an engine that may receive text. A workflow that sends the text to
-    /// another app or to an action, a plugin that delivers into its app and the setup test window offer none. Asked under the lease, right
+    /// another app or to an action, a plugin that delivers into its app and TypeWhisper's own windows offer none. Asked under the lease, right
     /// before the stream opens, so a text-policy change during the wait for the gate applies.
     /// </summary>
     private IDictationFieldReader? DictationFieldFor(string selection)
     {
         if (PluginRuntime.TranscriptionPromptRefusal(selection) is not null || TargetAppAtStart is not null
             || !string.IsNullOrWhiteSpace(_workflowAtStart?.TargetActionPluginId) || _targetPlugin is not null
-            || _setupOutputAtStart is not null || _target == IntPtr.Zero) return null;
+            || StaysInTypeWhisper || _target == IntPtr.Zero) return null;
         return new DictationFieldReader(_target, _targetProcessId);
     }
 

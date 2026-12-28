@@ -117,7 +117,7 @@ internal sealed class LivePortablePluginSettings : UserControl
             () => { session.Changed -= OnChanged; _key.Password = ""; });
         Refresh();
     }
-    private void OnChanged() => DispatcherQueue.TryEnqueue(() => { if (IsLoaded) Refresh(); });
+    private void OnChanged() => DispatcherQueue.Enqueue(() => { if (IsLoaded) Refresh(); });
     private void Refresh()
     {
         var state = _session.PluginRuntime.Snapshot().FirstOrDefault(item => item.PluginId == _id);
@@ -178,7 +178,7 @@ internal sealed class LivePortablePluginSettings : UserControl
             finally
             {
                 _working = false;
-                DispatcherQueue.TryEnqueue(() =>
+                DispatcherQueue.Enqueue(() =>
                 {
                     if (!IsLoaded) return;
                     Refresh(); _models.RequestRefresh();

@@ -18,7 +18,7 @@ internal static class MissingVisualCppRuntime
     private static readonly Lazy<string> SystemMessage = new(() => new Win32Exception(ModuleNotFound).Message.Trim());
 
     /// <summary>The explanation shown instead of the plugin's message.</summary>
-    internal static string Message => Loc.T("Windows could not load a file this plugin needs, and the Microsoft Visual C++ runtime is missing on this PC. Update the plugin in Integrations, or install the Microsoft Visual C++ Redistributable (x64) and restart TypeWhisper.");
+    internal static string Message => Loc.T("Windows could not load a file this plugin needs, and the Microsoft Visual C++ runtime is missing on this PC. Update the plugin under Plugins, or install the Microsoft Visual C++ Redistributable (x64) and restart TypeWhisper.");
 
     /// <summary>Returns the exception in <paramref name="error"/>'s chain that reports the failed load.</summary>
     internal static Exception? Find(Exception error) =>

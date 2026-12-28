@@ -224,7 +224,8 @@ internal sealed partial class LivePluginTextSettings
             previousSection = field.Section;
             var group = new StackPanel { Spacing = 5 };
             fieldGroups.Add(field.Id, group);
-            group.Children.Add(SettingsHelp.Label(field.Title, field.Description));
+            var help = Help(field);
+            group.Children.Add(SettingsHelp.Label(field.Title, help));
             Control input;
             if (_id == "com.typewhisper.webhook" && field.Id.EndsWith(":workflows", StringComparison.Ordinal))
             {
@@ -304,7 +305,15 @@ internal sealed partial class LivePluginTextSettings
                 input = text;
             }
             AutomationProperties.SetName(input, Loc.T("{0} for “{1}”", field.Title, name));
-            AutomationProperties.SetHelpText(input, field.Description);
+            AutomationProperties.SetHelpText(input, help);
+            if (field.Id == "acceleration")
+                _showDevice = () =>
+                {
+                    if (Help(field) is var current && current == help) return;
+                    help = current;
+                    group.Children[0] = SettingsHelp.Label(field.Title, help);
+                    AutomationProperties.SetHelpText(input, help);
+                };
             var border = new Border { Child = input is TextBox { AcceptsReturn: false } hinted && !string.IsNullOrEmpty(field.Placeholder)
                     ? WithPlaceholder(hinted, field.Placeholder) : input, CornerRadius = new(8), BorderThickness = new(1),
                 Background = (Brush)Application.Current.Resources["SurfaceBrush"],

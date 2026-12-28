@@ -112,7 +112,16 @@ public sealed class VocabularyHostTests
             { GC.Collect(); GC.WaitForPendingFinalizers(); }
             Assert.False(context.IsAlive);
         }
-        finally { Directory.Delete(directory, true); }
+        finally { DeleteUnloaded(directory); }
+    }
+
+    // Windows can hold an unloaded assembly for a moment longer. A folder that stays in the temp folder is no failure.
+    private static void DeleteUnloaded(string directory)
+    {
+        for (var attempt = 0; attempt < 10; attempt++)
+            try { Directory.Delete(directory, true); return; }
+            catch (DirectoryNotFoundException) { return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]

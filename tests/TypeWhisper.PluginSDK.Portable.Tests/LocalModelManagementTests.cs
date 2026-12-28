@@ -333,7 +333,7 @@ public sealed class LocalModelManagementTests : IDisposable
         _engine.SetupSequence(e => e.DownloadModelAsync("canary", It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("offline")).Returns(Task.CompletedTask);
         await using var runtime = Create(); await runtime.InitializeAsync(); await runtime.DownloadAsync("canary");
-        Assert.Contains("offline", runtime.Error); Assert.True(runtime.Ready);
+        Assert.Contains(TypeWhisper.Presentation.DownloadFailure.Text(new HttpRequestException("offline")), runtime.Error); Assert.True(runtime.Ready);
         _downloaded.Add("canary"); await runtime.DownloadAsync("canary"); Assert.Null(runtime.Error);
     }
     [Theory]

@@ -6,7 +6,6 @@ namespace TypeWhisper.WinUI;
 
 internal static class LiveModelMemorySettings
 {
-    // Fills the Advanced page's Recording row.
     internal static void Configure(StackPanel content, List<ChoicePicker> pickers, LocalDictationSession session)
     {
         var row = SettingsRow.Require(content, "ModelAutoUnloadSeconds").Reset(pickers);
