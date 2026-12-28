@@ -33,18 +33,22 @@ internal sealed class PasteLandingObserver : IDisposable
     private readonly string? _before;
     private readonly IntPtr _target;
     private readonly bool _followRedirect, _takesText;
+    private readonly (uint Process, int Control, string Class) _kind;
+    // The kinds of fields that showed a pasted text since TypeWhisper started.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(uint, int, string), bool> ShowsPastes = new();
+    private static readonly TimeSpan TimeToShow = TimeSpan.FromMilliseconds(300);
     private Task? _pending;
     private int _disposed;
 
     private PasteLandingObserver(IUIAutomation2 automation, IUIAutomationElement field, string? before, IntPtr target, bool followRedirect,
-        bool takesText, uint process)
+        bool takesText, (uint Process, int Control, string Class) kind)
     {
         _automation = automation; _field = field; _before = before; _target = target; _followRedirect = followRedirect;
-        _takesText = takesText; ProcessId = process;
+        _takesText = takesText; _kind = kind;
     }
 
     /// <summary>The process of the field, which reads the clipboard and can differ from the one of its window.</summary>
-    internal uint ProcessId { get; }
+    internal uint ProcessId => _kind.Process;
 
     /// <summary>Records the focused field of the target window, or returns null when it cannot be identified. With
     /// <paramref name="followRedirect"/>, Enter may also follow a paste that the app moved into another text field of
@@ -63,16 +67,21 @@ internal sealed class PasteLandingObserver : IDisposable
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var limit = _before is null ? UnreadableLimit : LandingLimit;
+        TimeSpan? readAt = null;
         while (true)
         {
             var state = await ReadAsync();
             var last = clock.Elapsed >= limit;
+            var taken = targetRead();
+            if (taken) readAt ??= clock.Elapsed;
             var moved = state.FocusText is not null && PasteEvidence.Shows(null, state.FocusText, pasted);
             var look = new PasteEvidence.Look(_before is not null, _takesText, moved || _before is not null && PasteEvidence.Shows(_before, state.Text, pasted),
-                state.Text is not null && state.Text != _before, targetRead(), state.Known, state.SameField);
+                state.Text is not null && state.Text != _before, taken,
+                ShowsPastes.ContainsKey(_kind), clock.Elapsed - readAt >= TimeToShow, state.Known, state.SameField);
             if (PasteEvidence.Decide(look, submit, last) is { } arrival)
             {
-                AppDiagnostics.Write(!arrival.Arrived ? look.TargetRead ? "paste.landing.read-without-field" : "paste.landing.unconfirmed"
+                if (look.Shown && !moved) ShowsPastes.TryAdd(_kind, true);
+                AppDiagnostics.Write(!arrival.Arrived ? look.TargetRead ? "paste.landing.read-without-text" : "paste.landing.unconfirmed"
                     : !look.Shown ? "paste.landing.taken" : moved ? "paste.landing.redirected" : "paste.landing.shown");
                 // An app that moves a paste on a button into its message field keeps the focus there, so Enter reaches it.
                 return moved && _followRedirect ? arrival with { SameField = true } : arrival;
@@ -132,7 +141,7 @@ internal sealed class PasteLandingObserver : IDisposable
             element = automation.GetFocusedElement();
             if (element is null || element.CurrentIsPassword != 0 || !AutomationElementWindow.Contains(automation, element, target)) return null;
             var observer = new PasteLandingObserver(automation, element, BeforeCaret(element), target, followRedirect, TakesText(element),
-                (uint)element.CurrentProcessId);
+                ((uint)element.CurrentProcessId, element.CurrentControlType, element.CurrentClassName ?? ""));
             automation = null; element = null;
             return observer;
         }

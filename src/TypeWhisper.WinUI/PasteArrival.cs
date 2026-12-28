@@ -31,17 +31,22 @@ internal static class PasteEvidence
     /// them without inserting anything.</param>
     /// <param name="Shown">The pasted text shows in the field, or in the field the app moved the focus to.</param>
     /// <param name="Changed">The text before the caret differs from before the paste.</param>
-    /// <param name="TargetRead">The target app opened the clipboard after Ctrl+V.</param>
+    /// <param name="TargetRead">The target app opened the clipboard after Ctrl+V. It can still fail to get the text when it
+    /// opens the clipboard a second time.</param>
+    /// <param name="ShowsPastes">A paste into this kind of field showed its text before, so one that arrives shows.</param>
+    /// <param name="TimeToShow">Long enough since the read for a field to show the text.</param>
     /// <param name="FocusKnown">The focused element could be read.</param>
     /// <param name="SameField">The focus is still in the field the paste went to.</param>
-    internal readonly record struct Look(bool Readable, bool TakesText, bool Shown, bool Changed, bool TargetRead, bool FocusKnown, bool SameField);
+    internal readonly record struct Look(bool Readable, bool TakesText, bool Shown, bool Changed, bool TargetRead,
+        bool ShowsPastes, bool TimeToShow, bool FocusKnown, bool SameField);
 
-    /// <summary>The verdict, or null to look again. Without <paramref name="submit"/> a read by the target is enough, since
-    /// editors such as VS Code never show their text. Enter waits for the text itself where the field can show it.</summary>
+    /// <summary>The verdict, or null to look again. A read by the target counts where the field cannot show the
+    /// text. Editors such as VS Code look like a field that can and never do, so a field has to have shown a paste before
+    /// its silence means that the text is missing. Enter waits for the text itself where the field can show it.</summary>
     internal static PasteArrival? Decide(Look look, bool submit, bool last)
     {
         if (look.Shown) return new(true, look.SameField);
-        var read = look.TargetRead && look.TakesText;
+        var read = look.TargetRead && look.TakesText && (!look.Readable || look.Changed || !look.ShowsPastes && look.TimeToShow);
         if (read && (!submit || look.FocusKnown && (!look.SameField || !look.Readable || look.Changed))) return new(true, look.SameField);
         // A field that shows its text and did not change never gets Enter. One that cannot be read keeps the rule it had.
         return last ? new(read, look.SameField && !look.Readable) : null;

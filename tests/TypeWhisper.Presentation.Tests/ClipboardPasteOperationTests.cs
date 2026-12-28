@@ -32,6 +32,7 @@ public class ClipboardPasteOperationTests
         public Task<PasteArrival>? Arrival;
         public bool Unrecorded;
         public Task<bool> PrepareAsync(bool submit) { Calls.Add("prepare"); return Task.FromResult(!Unrecorded); }
+        public Task SettleAsync() { Calls.Add("settle"); return Task.CompletedTask; }
         public void Discard() => Calls.Add("discard");
         public Task<PasteArrival> WaitForArrivalAsync(string text, bool submit)
         {
@@ -51,7 +52,7 @@ public class ClipboardPasteOperationTests
         Assert.True(result.Inserted);
         await result.Restored;
         Assert.Equal(text, platform.Text);
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "wait", "restore", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "wait", "restore", "dispose" }, platform.Calls);
     }
     [Fact]
     public async Task WithoutPreservingTheClipboardKeepsTheTextAfterThePaste()
@@ -61,7 +62,7 @@ public class ClipboardPasteOperationTests
         Assert.True(result.Inserted);
         await result.Restored;
         Assert.Equal("text", platform.Kept);
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "enter", "wait", "keep", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "enter", "wait", "keep", "dispose" }, platform.Calls);
     }
 
     [Fact]
@@ -99,10 +100,10 @@ public class ClipboardPasteOperationTests
         var result = await ClipboardPasteOperation.RunAsync(platform, "text");
         Assert.True(result.Inserted);
         Assert.False(result.Restored.IsCompleted);
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "wait" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "wait" }, platform.Calls);
         consumed.SetResult();
         await result.Restored;
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "wait", "restore", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "wait", "restore", "dispose" }, platform.Calls);
     }
     [Fact]
     public async Task SubmitPressesEnterAfterPasteBeforeRestore()
@@ -112,7 +113,7 @@ public class ClipboardPasteOperationTests
         var result = await ClipboardPasteOperation.RunAsync(platform, "text", submit: true);
         Assert.True(result.Inserted);
         Assert.True(result.Submitted);
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "enter", "wait" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "enter", "wait" }, platform.Calls);
         consumed.SetResult();
         await result.Restored;
         Assert.Equal("restore", platform.Calls[^2]);
@@ -137,7 +138,7 @@ public class ClipboardPasteOperationTests
         var platform = new Fake { Unrecorded = true };
         var result = await ClipboardPasteOperation.RunAsync(platform, "text", submit: true, submitUnconfirmed: true);
         Assert.True(result.Submitted);
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "enter", "wait" }, platform.Calls.Take(6));
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "enter", "wait" }, platform.Calls.Take(7));
     }
 
     [Theory]
@@ -159,7 +160,7 @@ public class ClipboardPasteOperationTests
         Assert.False(result.Submitted);
         await result.Restored;
         // Sent once, never repeated, and the clipboard is not touched again.
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "dispose" }, platform.Calls);
     }
 
     [Fact]
@@ -168,7 +169,7 @@ public class ClipboardPasteOperationTests
         var platform = new Fake { Arrival = Task.FromResult(default(PasteArrival)) };
         var result = await ClipboardPasteOperation.RunAsync(platform, "text", preserveClipboard: () => false);
         Assert.True(result.TextOnClipboard);
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "keep", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "keep", "dispose" }, platform.Calls);
     }
 
     [Fact]
@@ -182,7 +183,7 @@ public class ClipboardPasteOperationTests
         var result = await paste;
         Assert.True(result.Sent);
         Assert.False(result.TextOnClipboard);
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "dispose" }, platform.Calls);
     }
 
     [Fact]
@@ -206,7 +207,7 @@ public class ClipboardPasteOperationTests
         Assert.DoesNotContain("restore", platform.Calls);
         arrival.SetResult(default);
         await result.Restored;
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "wait", "restore", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "wait", "restore", "dispose" }, platform.Calls);
     }
 
     [Fact]
@@ -230,7 +231,7 @@ public class ClipboardPasteOperationTests
         Assert.DoesNotContain("restore", platform.Calls);
         arrival.SetResult(new(true, SameField: true));
         await (await paste).Restored;
-        Assert.Equal(new[] { "capture", "prepare", "paste", "arrive", "enter", "wait", "restore", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "enter", "wait", "restore", "dispose" }, platform.Calls);
     }
 
     [Fact]
@@ -292,7 +293,7 @@ public class ClipboardPasteOperationTests
         Assert.False(result.Inserted);
         Assert.False(result.Submitted);
         Assert.DoesNotContain("arrive", platform.Calls);
-        Assert.Equal(new[] { "capture", "prepare", "discard", "restore", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "discard", "restore", "dispose" }, platform.Calls);
     }
 
     [Fact]
@@ -308,7 +309,7 @@ public class ClipboardPasteOperationTests
     {
         var platform = new Fake { FailCapture = true };
         await Assert.ThrowsAsync<InvalidOperationException>(() => ClipboardPasteOperation.RunAsync(platform, "text"));
-        Assert.Equal(new[] { "capture" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "discard" }, platform.Calls);
     }
     [Theory]
     [InlineData(true)]
@@ -319,7 +320,7 @@ public class ClipboardPasteOperationTests
         var result = await ClipboardPasteOperation.RunAsync(platform, "text");
         Assert.False(result.Inserted);
         Assert.True(result.Restored.IsCompleted);
-        Assert.Equal(new[] { "capture", "prepare", "discard", "restore", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "discard", "restore", "dispose" }, platform.Calls);
     }
     [Theory]
     [InlineData(0)]
@@ -352,7 +353,7 @@ public class ClipboardPasteOperationTests
         verified.SetResult(true);
 
         Assert.False((await paste).Inserted);
-        Assert.Equal(new[] { "capture", "prepare", "discard", "restore", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "discard", "restore", "dispose" }, platform.Calls);
     }
 
     [Fact]
@@ -361,7 +362,7 @@ public class ClipboardPasteOperationTests
         var checks = 0;
         var platform = new Fake { VerifyField = () => Task.FromResult(++checks == 1) };
         Assert.False((await ClipboardPasteOperation.RunAsync(platform, "text")).Inserted);
-        Assert.Equal(new[] { "capture", "prepare", "discard", "restore", "dispose" }, platform.Calls);
+        Assert.Equal(new[] { "prepare", "capture", "settle", "discard", "restore", "dispose" }, platform.Calls);
     }
 
     [Fact]

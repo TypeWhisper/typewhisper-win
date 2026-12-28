@@ -19,7 +19,8 @@ public class PasteEvidenceTests
     [InlineData("Hallo", null, "Guten Morgen")]
     public void UnchangedOrOtherTextDoesNot(string before, string? after, string pasted) => Assert.False(PasteEvidence.Shows(before, after, pasted));
 
-    private static readonly PasteEvidence.Look Field = new(Readable: true, TakesText: true, Shown: false, Changed: false, TargetRead: false, FocusKnown: true, SameField: true);
+    private static readonly PasteEvidence.Look Field = new(Readable: true, TakesText: true, Shown: false, Changed: false, TargetRead: false,
+        ShowsPastes: false, TimeToShow: true, FocusKnown: true, SameField: true);
 
     [Fact]
     public void LostPasteIsNeverASuccess()
@@ -30,6 +31,10 @@ public class PasteEvidenceTests
             Assert.Equal(new PasteArrival(false, false), PasteEvidence.Decide(Field, submit, last: true));
             // Text the user typed meanwhile is no evidence either.
             Assert.Equal(new PasteArrival(false, false), PasteEvidence.Decide(Field with { Changed = true }, submit, last: true));
+            // The target opened the clipboard, but got nothing the second time: a field that shows pastes stays without the text.
+            var silent = Field with { TargetRead = true, ShowsPastes = true };
+            Assert.Null(PasteEvidence.Decide(silent, submit, last: false));
+            Assert.Equal(new PasteArrival(false, false), PasteEvidence.Decide(silent, submit, last: true));
         }
     }
 
@@ -45,6 +50,7 @@ public class PasteEvidenceTests
     {
         var read = Field with { TargetRead = true };
         Assert.Equal(new PasteArrival(true, true), PasteEvidence.Decide(read, submit: false, last: false));
+        Assert.Null(PasteEvidence.Decide(read with { TimeToShow = false }, submit: false, last: false));
         Assert.Null(PasteEvidence.Decide(read, submit: true, last: false));
         Assert.Equal(new PasteArrival(true, false), PasteEvidence.Decide(read, submit: true, last: true));
         Assert.Equal(new PasteArrival(true, true), PasteEvidence.Decide(read with { Changed = true }, submit: true, last: false));

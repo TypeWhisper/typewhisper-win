@@ -84,9 +84,9 @@ internal sealed class ClipboardTextInserter(IntPtr owner) : IDisposable
         {
             _landing = await PasteLandingObserver.CaptureAsync(target, followPasteRedirect, submit);
             if (_landing is null) AppDiagnostics.Write("paste.landing.unavailable");
-            if (_watch is { } watch) await watch.SettleAsync();
             return _landing is not null;
         }
+        public Task SettleAsync() => _watch?.SettleAsync() ?? Task.CompletedTask;
         public void Discard()
         {
             _landing?.Dispose(); _landing = null;

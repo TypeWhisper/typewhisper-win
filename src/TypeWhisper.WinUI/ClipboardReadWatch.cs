@@ -11,9 +11,10 @@ namespace TypeWhisper.WinUI;
 /// </summary>
 internal sealed class ClipboardReadWatch : IDisposable
 {
-    // Remote desktop tools read every new clipboard content within this time. An app that pastes meanwhile finds the
-    // clipboard in use and gives up without a word.
-    private static readonly TimeSpan ListenerTime = TimeSpan.FromMilliseconds(40);
+    // Remote desktop tools read every new clipboard content within this time, most of them twice. An app that pastes
+    // meanwhile finds the clipboard in use and gives up without a word. Windows Explorer reads it too, about 55 ms after
+    // the change, so waiting longer than needed is no better.
+    private static readonly TimeSpan ListenerTime = TimeSpan.FromMilliseconds(20);
     private static readonly TimeSpan SettleLimit = TimeSpan.FromMilliseconds(120);
     // Most apps read within a few milliseconds. After that a short sleep keeps the processor free.
     private static readonly TimeSpan CloseWatch = TimeSpan.FromMilliseconds(250);
@@ -35,13 +36,13 @@ internal sealed class ClipboardReadWatch : IDisposable
     /// <summary>The target app opened the clipboard after the paste was sent.</summary>
     internal bool TargetRead => _targetRead;
 
-    /// <summary>Waits until other apps are done with the new content: at once on most PCs, about 40 ms where an app reads
+    /// <summary>Waits until other apps are done with the new content: at once on most PCs, about 20 ms where an app reads
     /// every new content.</summary>
     internal Task SettleAsync() => !_foreignOpen && (!_listenerSeen || Stopwatch.GetElapsedTime(_started) >= ListenerTime)
         ? Task.CompletedTask : Task.Run(() =>
         {
             while (Stopwatch.GetElapsedTime(_started) is var elapsed && elapsed < SettleLimit
-                && (_foreignOpen || _listenerSeen && elapsed < ListenerTime)) Thread.Sleep(1);
+                && (_foreignOpen || _listenerSeen && elapsed < ListenerTime)) Thread.SpinWait(200);
         });
 
     /// <summary>Counts reads from now on. The focused field can belong to another process than its window.</summary>

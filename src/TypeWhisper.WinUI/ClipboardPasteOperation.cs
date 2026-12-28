@@ -11,9 +11,11 @@ internal interface IClipboardPastePlatform
     uint SendPaste();
     /// <summary>Gives the target time after its first read, since an app may open the clipboard more than once.</summary>
     Task WaitForPasteAsync();
-    /// <summary>Records the focused field before Ctrl+V and waits until other apps are done with the new clipboard content.
-    /// Never throws; returns false when no field could be recorded.</summary>
+    /// <summary>Records the focused field, before the clipboard changes. Never throws; returns false when no field could be
+    /// recorded.</summary>
     Task<bool> PrepareAsync(bool submit);
+    /// <summary>Waits until other apps are done with the new clipboard content.</summary>
+    Task SettleAsync();
     /// <summary>Waits for evidence that the paste arrived, or until none can be expected any more.</summary>
     Task<PasteArrival> WaitForArrivalAsync(string text, bool submit);
     /// <summary>Releases what <see cref="PrepareAsync"/> recorded for a paste that was not sent.</summary>
@@ -54,12 +56,16 @@ internal static class ClipboardPasteOperation
     {
         if (!await platform.VerifyFieldAsync() || !platform.CanPaste)
             return new(false, Task.CompletedTask);
-        var lease = await platform.BeginAsync(text);
+        // Reading the field takes tens of milliseconds, and once the text is on the clipboard every one counts: Windows
+        // Explorer and remote desktop tools read it soon after and keep it from the target meanwhile.
+        var recorded = await platform.PrepareAsync(submit);
+        IDisposable lease;
+        try { lease = await platform.BeginAsync(text); }
+        catch { platform.Discard(); throw; }
         uint sent = 0;
-        var recorded = false;
         try
         {
-            recorded = await platform.PrepareAsync(submit);
+            await platform.SettleAsync();
             if (await platform.VerifyFieldAsync() && platform.CanPaste && platform.ClipboardIsOwned)
                 sent = platform.SendPaste();
         }
