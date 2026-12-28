@@ -19,59 +19,173 @@ public sealed partial class RecorderView
     // Where the sound was before the last jump, for a second click that comes late.
     private (long At, bool Loaded, bool Playing, TimeSpan Position)? _beforeJump;
 
-    private static Brush SpokenBrush() => Look.Brush("SelectionFillBrush") is SolidColorBrush { Color: var color } && !Look.HighContrast ? new SolidColorBrush(global::Windows.UI.Color.FromArgb(46, color.R, color.G, color.B)) : Look.Brush("SelectionFillBrush");
+    private static Brush SpokenBrush() => Look.HighContrast ? Look.Brush("SelectionFillBrush") : Faint(46);
+
+    private static Brush Faint(byte alpha) => Look.Brush("SelectionFillBrush") is SolidColorBrush { Color: var color } ? new SolidColorBrush(global::Windows.UI.Color.FromArgb(alpha, color.R, color.G, color.B)) : Look.Brush("SelectionFillBrush");
 
     private void ShowSpoken(TimeSpan? time) => _showSpoken?.Invoke(time);
 
     // The text without speakers.
     private TextBlock SpokenWords(RecordingItem item, string shown)
     {
-        var text = Look.Text(shown, 15); text.IsTextSelectionEnabled = true; text.LineHeight = 24;
-        text.ContextFlyout = null;
         var times = new Lazy<SpokenTimes>(() => item.SpokenTimes);
-        JumpOnClick(text, item.Path, offset => times.Value.At(offset));
-        (int Start, int Length) marked = default;
+        var block = new SpokenBlock(this, item.Path, shown, times, 0, null);
         _showSpoken = time =>
         {
             var place = time is { } now ? times.Value.PlaceAt(now) : null;
-            var sentence = place is { } at && at < shown.Length ? SpokenTimes.Sentence(shown, at) : default;
-            if (sentence == marked) return;
-            marked = sentence;
-            text.TextHighlighters.Clear();
-            if (sentence.Length == 0) return;
-            var mark = new TextHighlighter { Background = SpokenBrush(), Foreground = Look.Brush(Look.HighContrast ? "OnSelectionBrush" : "TextBrush") };
-            mark.Ranges.Add(new TextRange(sentence.Start, sentence.Length));
-            text.TextHighlighters.Add(mark);
+            block.Mark(place, time is { } moment ? times.Value.WordAt(moment) : null);
         };
-        return text;
+        return block.Text;
     }
 
-    // Selecting stays as it is: only a click that selects nothing, and takes back no selection either, goes to the sound.
-    private void JumpOnClick(TextBlock text, string path, Func<int, TimeSpan?> timeAt)
-    {
-        var (selected, cleared) = (false, 0L);
-        text.SelectionChanged += (_, _) =>
-        {
-            var now = text.SelectedText.Length > 0;
-            if (selected && !now) cleared = Environment.TickCount64;
-            selected = now;
-        };
-        text.AddHandler(TappedEvent, new TappedEventHandler((_, e) =>
-        {
-            _beforeJump = null;
-            if (selected || Environment.TickCount64 - cleared < 400 || LetterAt(text, e.GetPosition(text)) is not { } letter) return;
-            _ = JumpAsync(++_jumpAsked, letter);
-        }), true);
-        text.AddHandler(DoubleTappedEvent, new DoubleTappedEventHandler((_, _) => { _jumpAsked++; JumpBack(path); }), true);
+    // Following ---------------------------------------------------------------------------
 
-        async Task JumpAsync(int asked, int letter)
+    // Whether what is heard was last seen on the page. Only then the page goes along with it.
+    private bool _spokenSeen, _follows;
+    private (TextBlock Text, int Letter)? _spokenAt;
+
+    private void FollowScrolling()
+    {
+        // The hand of the user comes first, also in the middle of going along.
+        _listScroll.AddHandler(PointerWheelChangedEvent, new PointerEventHandler((_, _) => _follows = false), true);
+        _listScroll.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _follows = false), true);
+        _listScroll.AddHandler(KeyDownEvent, new KeyEventHandler((_, _) => _follows = false), true);
+        _listScroll.ViewChanged += (_, e) =>
+        {
+            if (!_follows) _spokenSeen = _spokenAt is { } at && IsSeen(at.Text, at.Letter) is { Seen: true };
+            else if (!e.IsIntermediate) _follows = false;
+        };
+    }
+
+    private (bool Seen, double Top)? IsSeen(TextBlock text, int letter)
+    {
+        if (!text.IsLoaded || PlaceOf(text, letter) is not { } place) return null;
+        var top = text.TransformToVisual(_listScroll).TransformPoint(new Point(0, place.Y)).Y;
+        return (top >= 0 && top + place.Height <= _listScroll.ViewportHeight, top);
+    }
+
+    private void Follow(TextBlock text, int letter)
+    {
+        _spokenAt = (text, letter);
+        if (_follows || IsSeen(text, letter) is not { } now) return;
+        if (now.Seen || !_spokenSeen || text.SelectedText.Length > 0 || _player?.PlaybackSession.PlaybackState != MediaPlaybackState.Playing) { _spokenSeen = now.Seen; return; }
+        _follows = _listScroll.ChangeView(null, Math.Max(0, _listScroll.VerticalOffset + now.Top - _listScroll.ViewportHeight / 4), null);
+    }
+
+    // The words ---------------------------------------------------------------------------
+
+    /// <summary>Words that were said. A click goes to their sound, and what is heard is marked in them.</summary>
+    private sealed class SpokenBlock
+    {
+        // Hands are not still while they click.
+        private const double Steady = 8;
+        private readonly RecorderView _view;
+        private readonly string _path, _shown;
+        private readonly Lazy<SpokenTimes> _times;
+        private readonly int _from;
+        private readonly TimeSpan? _start;
+        private (int Start, int Length) _sentence, _word, _over;
+        private (uint Pointer, Point At, long Time)? _pressed;
+        private long _looked;
+
+        internal TextBlock Text { get; }
+
+        /// <param name="from">Where these words begin in the text the times belong to.</param>
+        /// <param name="start">When they begin, for words without times of their own.</param>
+        internal SpokenBlock(RecorderView view, string path, string shown, Lazy<SpokenTimes> times, int from, TimeSpan? start)
+        {
+            (_view, _path, _shown, _times, _from, _start) = (view, path, shown, times, from, start);
+            Text = Look.Text(shown, 15); Text.IsTextSelectionEnabled = true; Text.LineHeight = 24; Text.ContextFlyout = null;
+            Text.AddHandler(PointerPressedEvent, new PointerEventHandler((_, e) =>
+            {
+                var point = e.GetCurrentPoint(Text);
+                // With Shift a selection is made longer.
+                _pressed = point.Properties.IsLeftButtonPressed && !e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Shift) ? (e.Pointer.PointerId, point.Position, Environment.TickCount64) : null;
+            }), true);
+            Text.AddHandler(PointerReleasedEvent, new PointerEventHandler(Released), true);
+            Text.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => _pressed = null), true);
+            Text.AddHandler(DoubleTappedEvent, new DoubleTappedEventHandler((_, _) => { _view._jumpAsked++; _view.JumpBack(_path); }), true);
+            Text.PointerMoved += (_, e) => { if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch) Over(e.GetCurrentPoint(Text)); };
+            Text.PointerExited += (_, _) => Show(ref _over, default);
+        }
+
+        /// <summary>Marks the sentence and the word at these places, or nothing.</summary>
+        internal void Mark(int? sentence, (int First, int Last)? word)
+        {
+            var spoken = default((int Start, int Length));
+            if (word is { } place && place.First >= 0 && place.Last < _shown.Length)
+            {
+                var (from, to) = (SpokenTimes.Word(_shown, place.First), SpokenTimes.Word(_shown, place.Last));
+                spoken = (from.Start, to.Start + to.Length - from.Start);
+            }
+            var around = sentence is { } at && at < _shown.Length ? SpokenTimes.Sentence(_shown, at) : default;
+            if (around == _sentence && spoken == _word) return;
+            (_sentence, _word) = (around, spoken);
+            Draw();
+            if ((word?.Last ?? sentence) is { } heard && heard < _shown.Length) _view.Follow(Text, heard);
+        }
+
+        // Selecting stays as it is. A hand that moves a little while it clicks has not selected anything.
+        private void Released(object sender, PointerRoutedEventArgs e)
+        {
+            if (_pressed is not { } pressed || pressed.Pointer != e.Pointer.PointerId) return;
+            _pressed = null;
+            _view._beforeJump = null;
+            var at = e.GetCurrentPoint(Text).Position;
+            if (Math.Abs(at.X - pressed.At.X) > Steady || Math.Abs(at.Y - pressed.At.Y) > Steady) return;
+            // A finger that rests selects a word.
+            if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch && Environment.TickCount64 - pressed.Time > 500) return;
+            if (LetterAt(Text, pressed.At) is { } letter) _ = JumpAsync(++_view._jumpAsked, letter);
+        }
+
+        private async Task JumpAsync(int asked, int letter)
         {
             // Two clicks select a word. Windows allows more time between them than somebody wants to wait for the sound.
             await Task.Delay(250);
-            if (asked != _jumpAsked || selected || !text.IsLoaded || timeAt(letter) is not { } time) return;
-            var session = Same(_playingPath, path) ? _player?.PlaybackSession : null;
-            _beforeJump = (Environment.TickCount64, session is not null, session?.PlaybackState == MediaPlaybackState.Playing, session?.Position ?? default);
-            JumpTo(path, time);
+            if (asked != _view._jumpAsked || !Same(_view._openedPath, _path)) return;
+            if (Text.SelectedText.Length > 0) Text.Select(Text.ContentStart, Text.ContentStart);
+            if ((_times.Value.IsEmpty ? _start : _times.Value.At(_from + letter)) is not { } time)
+            {
+                _view.Notify(Loc.T("This text has no times. Transcribe it again to play it from a word."));
+                return;
+            }
+            var session = Same(_view._playingPath, _path) ? _view._player?.PlaybackSession : null;
+            _view._beforeJump = (Environment.TickCount64, session is not null, session?.PlaybackState == MediaPlaybackState.Playing, session?.Position ?? default);
+            _view.JumpTo(_path, time);
+        }
+
+        // The word under the pointer looks like something to click.
+        private void Over(Microsoft.UI.Input.PointerPoint point)
+        {
+            if (point.Properties.IsLeftButtonPressed || _times.Value.IsEmpty) { Show(ref _over, default); return; }
+            if (Environment.TickCount64 - _looked < 30) return;
+            _looked = Environment.TickCount64;
+            var letter = LetterAt(Text, point.Position);
+            Show(ref _over, letter is { } at ? SpokenTimes.Word(_shown, at) : default);
+        }
+
+        private void Show(ref (int, int) place, (int, int) now)
+        {
+            if (place == now) return;
+            place = now;
+            Draw();
+        }
+
+        private void Draw()
+        {
+            Text.TextHighlighters.Clear();
+            if (Look.HighContrast) { Add(_word.Length > 0 ? _word : _sentence, Look.Brush("SelectionFillBrush"), "OnSelectionBrush"); Add(_over, null, "AccentBrush"); return; }
+            Add(_sentence, Faint(46), "TextBrush");
+            Add(_over, null, "AccentBrush");
+            Add(_word, Look.Brush("SelectionFillBrush"), "OnSelectionBrush");
+        }
+
+        private void Add((int Start, int Length) place, Brush? ground, string letters)
+        {
+            if (place.Length == 0) return;
+            var mark = new TextHighlighter { Background = ground ?? new SolidColorBrush(Microsoft.UI.Colors.Transparent), Foreground = Look.Brush(letters) };
+            mark.Ranges.Add(new TextRange(place.Start, place.Length));
+            Text.TextHighlighters.Add(mark);
         }
     }
 
@@ -97,15 +211,16 @@ public sealed partial class RecorderView
         while (low < high)
         {
             var middle = (low + high) / 2;
-            if (PlaceOf(middle) is not { } place) return null;
+            if (PlaceOf(text, middle) is not { } place) return null;
             if (place.Bottom <= point.Y) low = middle + 1; else high = middle;
         }
-        if (PlaceOf(low) is not { } line) return null;
+        if (PlaceOf(text, low) is not { } line) return null;
         var (nearest, distance) = (low, Math.Abs(line.X - point.X));
-        for (var letter = low + 1; letter < run.Text.Length && PlaceOf(letter) is { } place && place.Top < line.Bottom; letter++)
+        for (var letter = low + 1; letter < run.Text.Length && PlaceOf(text, letter) is { } place && place.Top < line.Bottom; letter++)
             if (Math.Abs(place.X - point.X) < distance) (nearest, distance) = (letter, Math.Abs(place.X - point.X));
         return nearest;
-
-        Rect? PlaceOf(int letter) => run.ContentStart.GetPositionAtOffset(letter, LogicalDirection.Forward)?.GetCharacterRect(LogicalDirection.Forward);
     }
+
+    private static Rect? PlaceOf(TextBlock text, int letter) => text.Inlines is [Run run] && letter < run.Text.Length
+        ? run.ContentStart.GetPositionAtOffset(letter, LogicalDirection.Forward)?.GetCharacterRect(LogicalDirection.Forward) : null;
 }

@@ -456,7 +456,7 @@ public sealed partial class MainWindow : Window
         };
         // Also for a sync started from Sync & backup while the app starts.
         WinUICloudSync.DataChanged += () => _lexicon?.RefreshApiData();
-        _dictation.StopHistoryPlayback = () => { _history?.StopAudioPlayback(); RecorderView.StopAudioPlayback(); };
+        _dictation.StopHistoryPlayback = () => { _history?.StopAudioPlayback(); RecorderView.InterruptAudioPlayback(); };
         RecorderView.CanPlayAudio = CanPlayHistoryAudio;
         RecorderView.PrepareAudioPlayback = async () =>
         {

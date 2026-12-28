@@ -3823,5 +3823,6 @@
   "With {0}, the model for dictation": "音声入力用のモデル {0} を使用",
   "Model for recordings": "録音用のモデル",
   "Send sound to {0}?": "音声を {0} に送信しますか？",
-  "Your model for dictation belongs to {0}. It receives the files you add and, if the text is shown while recording, the sound of that recording. This applies to future recordings and files too.": "音声入力用のモデルは {0} のものです。追加したファイルと、録音中にテキストを表示する場合はその録音の音声が送信されます。今後の録音とファイルにも適用されます。"
+  "Your model for dictation belongs to {0}. It receives the files you add and, if the text is shown while recording, the sound of that recording. This applies to future recordings and files too.": "音声入力用のモデルは {0} のものです。追加したファイルと、録音中にテキストを表示する場合はその録音の音声が送信されます。今後の録音とファイルにも適用されます。",
+  "This text has no times. Transcribe it again to play it from a word.": "このテキストには時刻情報がありません。単語から再生するには、もう一度文字起こししてください。"
 }

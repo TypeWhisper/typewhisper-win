@@ -3823,5 +3823,6 @@
   "With {0}, the model for dictation": "С {0}, моделью для диктовки",
   "Model for recordings": "Модель для записей",
   "Send sound to {0}?": "Отправлять звук в {0}?",
-  "Your model for dictation belongs to {0}. It receives the files you add and, if the text is shown while recording, the sound of that recording. This applies to future recordings and files too.": "Ваша модель для диктовки принадлежит {0}. Туда отправляются добавленные файлы и, если текст показывается во время записи, звук этой записи. Это касается и будущих записей и файлов."
+  "Your model for dictation belongs to {0}. It receives the files you add and, if the text is shown while recording, the sound of that recording. This applies to future recordings and files too.": "Ваша модель для диктовки принадлежит {0}. Туда отправляются добавленные файлы и, если текст показывается во время записи, звук этой записи. Это касается и будущих записей и файлов.",
+  "This text has no times. Transcribe it again to play it from a word.": "У этого текста нет меток времени. Расшифруйте его заново, чтобы воспроизводить с выбранного слова."
 }

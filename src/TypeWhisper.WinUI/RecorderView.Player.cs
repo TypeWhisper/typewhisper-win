@@ -23,6 +23,8 @@ public sealed partial class RecorderView
     private WaveTimeline? _timeline;
     private TextBlock? _position;
     private TimeSpan? _playerLength;
+    // Where a dictation interrupted the sound, so that it goes on from there.
+    private (string Path, TimeSpan At)? _interrupted;
     // The course of the entry that is open, so that drawing its row again does not read hours of sound again.
     private (string Path, float[] Peaks)? _course;
 
@@ -45,6 +47,7 @@ public sealed partial class RecorderView
         row.Children.Add(_playButton); row.Children.Add(timeline); row.Children.Add(_position);
         ShowPlaying(false);
         if (Same(_playingPath, item.Path)) UpdatePosition();
+        else ShowInterrupted(item.Path);
         if (_course is { } course && Same(course.Path, item.Path)) timeline.Show(course.Peaks);
         else _ = DrawCourseAsync(timeline, item.Path);
         return row;
@@ -81,8 +84,9 @@ public sealed partial class RecorderView
             catch (Exception ex) when (ex is not OutOfMemoryException) { StopAudioPlayback(); Notify(Loc.T("Playback failed: {0}", ex.Message)); }
             return;
         }
+        TimeSpan? start = _interrupted is { } interrupted && Same(interrupted.Path, path) ? interrupted.At : null;
         if (!Same(_openedPath, path)) Open(path);
-        _ = PlayAsync(path);
+        _ = PlayAsync(path, start);
     }
 
     // A sample of a voice ends by itself, and whoever asked for it follows its share.
@@ -125,7 +129,8 @@ public sealed partial class RecorderView
             if (_playerTimer is null)
             {
                 _playerTimer = DispatcherQueue.CreateTimer();
-                _playerTimer.Interval = TimeSpan.FromMilliseconds(250);
+                // Words follow each other several times a second.
+                _playerTimer.Interval = TimeSpan.FromMilliseconds(100);
                 _playerTimer.OnTick(UpdatePosition);
             }
             _playerTimer.Start();
@@ -186,9 +191,29 @@ public sealed partial class RecorderView
         AutomationProperties.SetName(button, playing ? Loc.T("Pause audio") : Loc.T("Play audio"));
     }
 
+    /// <summary>Makes room for a dictation. Playing goes on from the same place when the user wants it to.</summary>
+    internal void InterruptAudioPlayback()
+    {
+        if (_player is not { } player || _playingPath is not { } path) { ++_playbackGeneration; return; }
+        var at = _sampleMoved is null ? player.PlaybackSession.Position : TimeSpan.Zero;
+        StopAudioPlayback();
+        if (at <= TimeSpan.Zero) return;
+        _interrupted = (path, at);
+        ShowInterrupted(path);
+    }
+
+    private void ShowInterrupted(string path)
+    {
+        if (_interrupted is not { } interrupted || !Same(interrupted.Path, path) || !Same(_openedPath, path) || _playerLength is not { } length || length <= TimeSpan.Zero) return;
+        _timeline?.Move(interrupted.At / length, length);
+        if (_position is not null) _position.Text = $"{RecordingList.Clock(interrupted.At)} / {RecordingList.Clock(length)}";
+        ShowSpoken(interrupted.At + LeadIn);
+    }
+
     internal void StopAudioPlayback()
     {
         ++_playbackGeneration;
+        _interrupted = null;
         _playerTimer?.Stop();
         var (player, source) = (_player, _playerSource);
         (_player, _playerSource, _playingPath) = (null, null, null);

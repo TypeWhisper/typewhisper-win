@@ -21,6 +21,7 @@ internal sealed partial class RowList : UserControl
     {
         internal Border Frame { get; } = new() { Height = row.Height };
         internal bool Filled { get; private set; }
+        internal object? Key => row.Key;
         internal double Tall => Filled && Frame.ActualHeight > 0 ? Frame.ActualHeight : row.Height;
         internal bool Shows(LongListRow other, bool isFirst, bool isLast) => first == isFirst && last == isLast && row.Shows.SequenceEqual(other.Shows);
         internal void Fill()
@@ -61,6 +62,9 @@ internal sealed partial class RowList : UserControl
         while (after < rows.Count - same && after < _places.Count - same && Stays(_places.Count - 1 - after, rows.Count - 1 - after)) after++;
         var (removed, added) = (_places.Count - same - after, rows.Count - same - after);
         var kept = _places.Count > 0 && removed + added <= MostChanges;
+        // A row that is drawn again is built at once when the one before it was. While its height is only guessed, the page
+        // could be shorter than where the user is reading, and would jump up.
+        var built = _places.GetRange(same, removed).Where(place => place.Filled).Select(place => place.Key).OfType<object>().ToHashSet();
         foreach (var place in _places.GetRange(same, removed)) Remove(place.Frame);
         _places.RemoveRange(same, removed);
         var at = same < _places.Count ? _panel.Children.IndexOf(_places[same].Frame) : _panel.Children.Count;
@@ -69,6 +73,7 @@ internal sealed partial class RowList : UserControl
             var place = new Place(rows[index], index == 0, index == rows.Count - 1);
             _places.Insert(index, place);
             _panel.Children.Insert(at, place.Frame);
+            if (place.Key is { } key && built.Contains(key)) place.Fill();
         }
         Fill();
         return kept;

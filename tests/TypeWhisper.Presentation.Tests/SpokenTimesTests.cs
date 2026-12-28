@@ -80,4 +80,46 @@ public sealed class SpokenTimesTests
         _ = SpokenTimes.Of(Text(10_000), Heard(Text(10_000), 0.3)).IsEmpty;
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), $"{watch.Elapsed}");
     }
+
+    [Theory]
+    [InlineData("We don’t need 3.50 euros, right?", "don", "don’t")]
+    [InlineData("We don’t need 3.50 euros, right?", "50", "3.50")]
+    [InlineData("We don’t need 3.50 euros, right?", "euros", "euros")]
+    [InlineData("We don’t need 3.50 euros, right?", ", right", "")]
+    [InlineData("Schick die E-Mail.", "Mail", "E-Mail")]
+    [InlineData("明日の会議", "会", "会")]
+    [InlineData("शुभ नमस्ते दोस्त", "स्ते", "नमस्ते")]
+    public void AWordIsMarkedWhole(string text, string at, string word)
+    {
+        var (start, length) = SpokenTimes.Word(text, text.IndexOf(at, StringComparison.Ordinal));
+        Assert.Equal(word, text.Substring(start, length));
+    }
+
+    [Theory]
+    [InlineData("नमस्ते दोस्त", new[] { "नमस्ते", "दोस्त" }, "नमस्ते")]
+    [InlineData("明日の会議は東京です", new[] { "明日", "の", "会議", "は", "東京", "です" }, "明日")]
+    public void AWordOfSeveralPiecesHasATimeOfItsOwn(string text, string[] words, string first)
+    {
+        var times = SpokenTimes.Of(text, [.. words.Select((word, index) => new TranscriptionSegment(word, index, index + 1))]);
+        Assert.True(times.KnowsWords);
+        var said = times.WordAt(TimeSpan.FromSeconds(0.5))!.Value;
+        var (from, to) = (SpokenTimes.Word(text, said.First), SpokenTimes.Word(text, said.Last));
+        Assert.Equal(first, text[from.Start..(to.Start + to.Length)]);
+        Assert.True(SpokenTimes.Read(times.Saved).KnowsWords);
+    }
+
+    [Fact]
+    public void ASentenceWithoutSpacesIsNoWord() =>
+        Assert.False(SpokenTimes.Of("明日の会議は東京で行われます。では始めましょう。", [new("明日の会議は東京で行われます。", 0, 3), new("では始めましょう。", 3, 5)]).KnowsWords);
+
+    [Fact]
+    public void ItIsKnownWhetherTheWordsHaveTimesOfTheirOwn()
+    {
+        const string text = "Good morning everybody. Shall we start with the garden?";
+        Assert.False(SpokenTimes.Of(text, [new("Good morning everybody.", 0, 2), new("Shall we start with the garden?", 2, 4)]).KnowsWords);
+        Assert.True(SpokenTimes.Of(text, Heard(text)).KnowsWords);
+        Assert.False(SpokenTimes.Of("", []).KnowsWords);
+        Assert.Null(SpokenTimes.Of(text, [new("Good morning everybody.", 0, 2), new("Shall we start with the garden?", 2, 4)]).WordAt(TimeSpan.FromSeconds(1)));
+        Assert.Equal((text.Length, 0), SpokenTimes.Word(text, 500));
+    }
 }

@@ -3823,5 +3823,6 @@
   "With {0}, the model for dictation": "使用听写模型 {0}",
   "Model for recordings": "录音使用的模型",
   "Send sound to {0}?": "要将声音发送到 {0} 吗？",
-  "Your model for dictation belongs to {0}. It receives the files you add and, if the text is shown while recording, the sound of that recording. This applies to future recordings and files too.": "你的听写模型属于 {0}。它会接收你添加的文件，以及在录音时显示文本的情况下该录音的声音。这也适用于今后的录音和文件。"
+  "Your model for dictation belongs to {0}. It receives the files you add and, if the text is shown while recording, the sound of that recording. This applies to future recordings and files too.": "你的听写模型属于 {0}。它会接收你添加的文件，以及在录音时显示文本的情况下该录音的声音。这也适用于今后的录音和文件。",
+  "This text has no times. Transcribe it again to play it from a word.": "此文本没有时间信息。请重新转写，以便从某个词开始播放。"
 }
