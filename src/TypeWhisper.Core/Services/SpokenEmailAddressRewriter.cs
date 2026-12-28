@@ -31,7 +31,7 @@ public sealed partial class SpokenEmailAddressRewriter
     /// <summary>Shorter local parts are usually common names that engines spell right, and a changed vowel in them more likely means a different person.</summary>
     private const int MinimumSoundAlikeLength = 6;
 
-    private const int TimeoutMilliseconds = 250;
+    private const int TimeoutMilliseconds = 1000;
     private const RegexOptions Spoken = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     private static readonly TimeSpan Timeout = TimeSpan.FromMilliseconds(TimeoutMilliseconds);
 
