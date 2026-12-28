@@ -3802,7 +3802,7 @@
   "Possible again once the plugins are done with their current work.": "Wieder möglich, sobald die Plugins mit ihrer aktuellen Arbeit fertig sind.",
   "Possible again once the recording has ended.": "Wieder möglich, sobald die Aufnahme beendet ist.",
   "Possible again once the transcription is finished.": "Wieder möglich, sobald die Transkription fertig ist.",
-  "Shows who said what, once the text is there. On this PC. Also turns on the plugin for it.": "Zeigt, wer was gesagt hat, sobald der Text da ist. Auf diesem PC. Schaltet auch das Plugin dafür ein.",
+  "Shows who said what, once the text is there. On this PC. Also turns on the plugin for it and gets its model ({0}) if it is missing.": "Zeigt, wer was gesagt hat, sobald der Text da ist. Auf diesem PC. Schaltet auch das Plugin dafür ein und holt sein Modell ({0}), falls es fehlt.",
   "The chosen model sends the sound to a service, so the times of the words were not looked up.": "Das gewählte Modell schickt den Ton an einen Dienst, deshalb wurden die Zeiten der Wörter nicht ermittelt.",
   "The download was stopped. It goes on from there the next time.": "Der Download wurde angehalten. Beim nächsten Mal geht er dort weiter.",
   "The plugin could not be turned on.": "Das Plugin ließ sich nicht einschalten.",

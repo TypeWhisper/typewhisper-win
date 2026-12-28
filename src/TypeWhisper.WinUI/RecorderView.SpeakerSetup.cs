@@ -90,7 +90,7 @@ public sealed partial class RecorderView
                 : need switch
                 {
                     FeaturePluginNeed.Plugin => Loc.T("Shows who said what, once the text is there. On this PC. Downloads {0} the first time.", LocalDictationSession.SpeakerPluginSize),
-                    FeaturePluginNeed.TurnedOn => Loc.T("Shows who said what, once the text is there. On this PC. Also turns on the plugin for it."),
+                    FeaturePluginNeed.TurnedOn => Loc.T("Shows who said what, once the text is there. On this PC. Also turns on the plugin for it and gets its model ({0}) if it is missing.", LocalDictationSession.SpeakerModelSize),
                     FeaturePluginNeed.Model => Loc.T("Shows who said what, once the text is there. On this PC. Downloads {0} the first time.", option.DownloadSize ?? LocalDictationSession.SpeakerPluginSize),
                     _ => Loc.T("Shows who said what, once the text is there. On this PC.")
                 };
@@ -99,7 +99,8 @@ public sealed partial class RecorderView
             if (option.NeedsAccess) return;
             if (running)
             {
-                progress = new SetupProgress(() => { _speakersWanted = false; setup.Cancel(); }) { Margin = new Thickness(28, 0, 0, 6) };
+                progress = // Left on, the next recording would start the download again.
+                    new SetupProgress(() => { _speakersWanted = false; setup.Cancel(); TurnSpeakersOn(false); }) { Margin = new Thickness(28, 0, 0, 6) };
                 progress.Show(session);
                 host.Children.Add(progress);
             }

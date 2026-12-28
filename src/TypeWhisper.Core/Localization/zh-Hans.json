@@ -3802,7 +3802,7 @@
   "Possible again once the plugins are done with their current work.": "插件完成当前工作后即可使用。",
   "Possible again once the recording has ended.": "录音结束后即可使用。",
   "Possible again once the transcription is finished.": "转录完成后即可使用。",
-  "Shows who said what, once the text is there. On this PC. Also turns on the plugin for it.": "文本完成后显示谁说了什么。在此电脑上处理。同时会启用所需的插件。",
+  "Shows who said what, once the text is there. On this PC. Also turns on the plugin for it and gets its model ({0}) if it is missing.": "文本完成后显示谁说了什么。在此电脑上处理。同时会启用所需的插件，如缺少模型（{0}）则会获取。",
   "The chosen model sends the sound to a service, so the times of the words were not looked up.": "所选模型会将声音发送到服务，因此未查找单词的时间。",
   "The download was stopped. It goes on from there the next time.": "下载已停止。下次会从此处继续。",
   "The plugin could not be turned on.": "无法启用插件。",

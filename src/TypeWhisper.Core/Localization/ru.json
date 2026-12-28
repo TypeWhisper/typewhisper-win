@@ -3802,7 +3802,7 @@
   "Possible again once the plugins are done with their current work.": "Снова доступно, когда плагины закончат текущую работу.",
   "Possible again once the recording has ended.": "Снова доступно после окончания записи.",
   "Possible again once the transcription is finished.": "Снова доступно после завершения транскрипции.",
-  "Shows who said what, once the text is there. On this PC. Also turns on the plugin for it.": "Показывает, кто что сказал, когда текст готов. На этом ПК. Также включает нужный для этого плагин.",
+  "Shows who said what, once the text is there. On this PC. Also turns on the plugin for it and gets its model ({0}) if it is missing.": "Показывает, кто что сказал, когда текст готов. На этом ПК. Также включает нужный для этого плагин и загружает его модель ({0}), если её нет.",
   "The chosen model sends the sound to a service, so the times of the words were not looked up.": "Выбранная модель отправляет звук в сервис, поэтому время слов не определялось.",
   "The download was stopped. It goes on from there the next time.": "Загрузка остановлена. В следующий раз она продолжится с этого места.",
   "The plugin could not be turned on.": "Не удалось включить плагин.",

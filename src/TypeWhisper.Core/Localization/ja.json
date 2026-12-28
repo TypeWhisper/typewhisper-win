@@ -3802,7 +3802,7 @@
   "Possible again once the plugins are done with their current work.": "プラグインが現在の処理を終えると使えます。",
   "Possible again once the recording has ended.": "録音が終わると使えます。",
   "Possible again once the transcription is finished.": "文字起こしが終わると使えます。",
-  "Shows who said what, once the text is there. On this PC. Also turns on the plugin for it.": "テキストができると、誰が何を話したかを表示します。このPC上で処理します。必要なプラグインも有効にします。",
+  "Shows who said what, once the text is there. On this PC. Also turns on the plugin for it and gets its model ({0}) if it is missing.": "テキストができると、誰が何を話したかを表示します。このPC上で処理します。必要なプラグインも有効にし、モデル（{0}）がなければ取得します。",
   "The chosen model sends the sound to a service, so the times of the words were not looked up.": "選択中のモデルは音声をサービスに送信するため、単語の時刻は調べませんでした。",
   "The download was stopped. It goes on from there the next time.": "ダウンロードを停止しました。次回は続きから再開します。",
   "The plugin could not be turned on.": "プラグインを有効にできませんでした。",

@@ -12,6 +12,8 @@ internal sealed partial class LocalDictationSession
     internal const string SpeakerPluginId = "com.typewhisper.nemotron-diarization";
     /// <summary>What the plugin and its model take together. Without the plugin nobody else can say it.</summary>
     internal const string SpeakerPluginSize = "~410 MB";
+    /// <summary>What the model takes. The plugin says it itself as soon as it runs.</summary>
+    internal const string SpeakerModelSize = "~380 MB";
 
     /// <summary>Gets what telling speakers apart needs. It goes on when the user leaves the page.</summary>
     internal FeaturePluginSetup SpeakerSetup => field ??= new(new(SpeakerNeed, InstallSpeakerPluginAsync, TurnOnSpeakerPluginAsync, DownloadSpeakersAsync, DescribeSpeakerSetup));
