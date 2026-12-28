@@ -193,11 +193,21 @@ public class SpeakerChannelsTests
     }
 
     [Fact]
+    public void UserWhoMostlyListensIsHeard()
+    {
+        // Three seconds in two minutes.
+        var speech = Measure(Track(120, At((50, 53)), 0.2f), Track(120, [.. Speech(1, 100, 1), .. Speech(60, 100, 2)], 0.3f), null);
+        Near(speech.Own, (49.9, 53.1));
+        // A few sounds of the computer are not other people.
+        Assert.Empty(Measure(Track(120, Speech(1, 200, 1), 0.2f), Track(120, At((30, 31.5)), 0.3f), null).Others);
+    }
+
+    [Fact]
     public void BriefReplyOfAnotherSpeakerIsKeptAndSpeakersAreNumberedInOrder()
     {
-        var turns = SpeakerChannels.Combine([new("S1", 0, 0.1), new("S2", 1, 3), new("S1", 2.9, 5)], new([new(1, 3)], []));
-        Assert.Equal([new("S1", 0, 0.1), new(Own, 1, 3), new("S1", 3, 5)], turns);
-        Assert.Equal([(new("S1", 1, 3), true), (new("S2", 3, 5), false)], SpeakerChannels.Numbered([.. turns.Skip(1)]));
+        var turns = SpeakerChannels.Combine([new("S1", 0, 0.1), new("S2", 1, 3), new("S1", 2.9, 5) { Confidence = 0.7 }], new([new(1, 3)], []));
+        Assert.Equal([new("S1", 0, 0.1), new(Own, 1, 3), new("S1", 3, 5) { Confidence = 0.7 }], turns);
+        Assert.Equal([(new("S1", 1, 3), true), (new("S2", 3, 5) { Confidence = 0.7 }, false)], SpeakerChannels.Numbered([.. turns.Skip(1)]));
     }
 
     [Theory]

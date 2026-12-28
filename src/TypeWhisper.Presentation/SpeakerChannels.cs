@@ -11,7 +11,11 @@ public readonly record struct SpeechRange(double Start, double End)
 }
 
 /// <summary>A stretch that one speaker speaks in, as the detection labels the speaker.</summary>
-public readonly record struct SpeakerStretch(string Speaker, double Start, double End);
+public readonly record struct SpeakerStretch(string Speaker, double Start, double End)
+{
+    /// <summary>How sure the detection is, or null when it does not say or the microphone tells who speaks.</summary>
+    public double? Confidence { get; init; }
+}
 
 /// <summary>Where the microphone carried the user's own speech, and where the sound of the computer carried the others'.</summary>
 public sealed record ChannelSpeech(IReadOnlyList<SpeechRange> Own, IReadOnlyList<SpeechRange> Others)
@@ -140,8 +144,9 @@ public static class SpeakerChannels
         IReadOnlyList<SpeechRange>? echoSource = null, Func<IReadOnlyList<SpeechRange>, IReadOnlyList<SpeechRange>>? speechOnly = null)
     {
         if (microphone.Length == 0) return [];
-        var reference = Percentile(microphone, 0.95);
-        var threshold = ActivityThreshold(microphone);
+        // Only for the user: a few sounds of the computer do not make a call out of people around one microphone.
+        var reference = echoSource is null ? SpeechReference(microphone) : Percentile(microphone, 0.95);
+        var threshold = ActivityThreshold(microphone, reference);
         if (reference <= threshold) return [];
         var echo = Echo(microphone, echoSource is null ? system : Silenced(system, echoSource), earliestEcho) is { Kind: EchoKind.Measured } measured ? measured : null;
         var systemReference = Math.Max(Percentile(system, 0.95), MinimumLevel);
@@ -295,11 +300,11 @@ public static class SpeakerChannels
             foreach (var range in own)
             {
                 if (range.End <= start || range.Start >= turn.End) continue;
-                if (range.Start - start >= MinimumRemainder) combined.Add(new(label, start, range.Start));
+                if (range.Start - start >= MinimumRemainder) combined.Add(turn with { Speaker = label, Start = start, End = range.Start });
                 start = Math.Max(start, range.End);
             }
             // Only what is left after cutting can be too short to count, not a brief reply that nothing was cut from.
-            if (start == turn.Start || turn.End - start >= MinimumRemainder) combined.Add(new(label, start, turn.End));
+            if (start == turn.Start || turn.End - start >= MinimumRemainder) combined.Add(turn with { Speaker = label, Start = start });
         }
         return [.. combined.OrderBy(turn => turn.Start).ThenBy(turn => turn.End)];
     }
@@ -411,7 +416,20 @@ public static class SpeakerChannels
     }
 
     // From here on a frame counts as sound, relative to the noise and the loudness of its own source.
-    private static float ActivityThreshold(float[] levels) => Math.Max(MinimumLevel, Math.Max(Percentile(levels, 0.10) * 3, Percentile(levels, 0.95) * 0.12f));
+    private static float ActivityThreshold(float[] levels) => ActivityThreshold(levels, Percentile(levels, 0.95));
+
+    private static float ActivityThreshold(float[] levels, float reference) => Math.Max(MinimumLevel, Math.Max(Percentile(levels, 0.10) * 3, reference * 0.12f));
+
+    /// <summary>How loud the user talks. Somebody who mostly listens is heard in less than a twentieth of a recording; then only
+    /// the frames that stand out from the noise count.</summary>
+    internal static float SpeechReference(float[] levels)
+    {
+        var reference = Percentile(levels, 0.95);
+        if (reference > ActivityThreshold(levels, reference)) return reference;
+        var noise = ActivityThreshold(levels, 0);
+        var active = levels.Where(level => level > noise).ToArray();
+        return active.Length * FrameDuration < 1 ? reference : Percentile(active, 0.95);
+    }
 
     private static float Percentile(float[] values, double fraction)
     {

@@ -78,9 +78,7 @@ internal static class SpeakerChannelMeter
         var echo = echoDelay is { } delay
             ? EchoSuppression.Create(microphone, system, delay * Frame, LoudestFrames(systemLevels)) : null;
         // The network expects a voice at a normal level.
-        var sorted = (float[])microphoneLevels.Clone();
-        Array.Sort(sorted);
-        var gain = Math.Clamp(0.1f / Math.Max(sorted[(int)((sorted.Length - 1) * 0.95)], 1e-4f), 1, 20);
+        var gain = Math.Clamp(0.1f / Math.Max(SpeakerChannels.SpeechReference(microphoneLevels), 1e-4f), 1, 20);
 
         var parts = new List<float>[(microphone.Length + Part - 1) / Part];
         Parallel.For(0, parts.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 4) }, part =>
