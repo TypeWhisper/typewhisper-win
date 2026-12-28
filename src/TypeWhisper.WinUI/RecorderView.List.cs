@@ -303,7 +303,7 @@ public sealed partial class RecorderView
         var body = new StackPanel { Spacing = 14, Padding = new Thickness(0, 2, 0, 14) };
         if (item.State == RecordingState.Ready)
         {
-            if (SpeakerNotice(item) is { } notice) body.Children.Add(notice);
+            if ((SpeakerNotice(item) ?? SpeakerAction(item)) is { } above) body.Children.Add(above);
             bool cut;
             if (SpokenBy(item) is { Parts.Count: > 0 } spoken) body.Children.Add(SpokenParts(item, spoken, out cut));
             else
@@ -328,7 +328,6 @@ public sealed partial class RecorderView
         {
             actions.Children.Add(Marked("copy", Loc.T("Copy text"), "PrimaryButtonStyle", () => CopyText(item.Path)));
             actions.Children.Add(Marked("export", Loc.T("Export…"), "SecondaryButtonStyle", () => _ = ExportAsync(item.Path)));
-            if (SpokenBy(item) is { Parts.Count: > 0 } && item.RecordId is { } id) actions.Children.Add(Marked("people", Loc.T("Correct speakers…"), "SecondaryButtonStyle", () => CorrectSpeakers(id)));
         }
         var delete = Marked("delete", item.IsRecording ? Loc.T("Delete") : Loc.T("Remove"), "SecondaryButtonStyle", () => Remove(item.Path));
         delete.IsEnabled = item.State != RecordingState.Transcribing || item.IsRecording;
@@ -364,7 +363,7 @@ public sealed partial class RecorderView
             if (item.RecordId is { } id && SpeakersOf(id) is var speakers)
             {
                 if (speakers.IsKnown) yield return new(Loc.T("Correct speakers…"), () => CorrectSpeakers(id));
-                else if (speakers.CanDetect || !speakers.IsRunning && speakers.Problem is null && SpeakersCanBeSetUp && System.IO.File.Exists(path)) yield return new(Loc.T("Tell speakers apart"), () => { TellApart(id, path); if (!Same(_openedPath, path)) Open(path); });
+                else if (CanTellApart(speakers, path)) yield return new(Loc.T("Tell speakers apart"), () => { TellApart(id, path); if (!Same(_openedPath, path)) Open(path); });
             }
         }
         if (item.State is RecordingState.Waiting or RecordingState.Transcribing) yield return new(Loc.T("Cancel"), () => Cancel(item));
