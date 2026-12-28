@@ -20,8 +20,19 @@ internal sealed partial class LocalDictationSession
     /// <summary>Whether the download rests because of a dictation, a recording or a transcription. It goes on by itself.</summary>
     internal bool SpeakerModelRests { get; private set; }
 
+    // The part of the download that holds the plugin runtime now.
+    private volatile CancellationTokenSource? _speakerModelAttempt;
+    // The download keeps nobody waiting. Whatever takes the session gate stops it, and the runtime is free right after.
+    private bool RuntimeIsTaken => PluginRuntime.IsBusy && _speakerModelAttempt is null;
+
+    private void StopSpeakerModelAttempt()
+    {
+        try { _speakerModelAttempt?.Cancel(); }
+        catch (ObjectDisposedException) { }
+    }
+
     /// <summary>
-    /// Downloads the model of a provider unless it is there, or joins the download that runs. A dictation goes first:
+    /// Downloads the model of a provider unless it is there, or joins the download that runs. Everything else goes first:
     /// the download rests until it is over and then goes on where it was.
     /// </summary>
     /// <exception cref="ManagedPolicyDeniedException">The policy turns model downloads off.</exception>
@@ -93,9 +104,9 @@ internal sealed partial class LocalDictationSession
         while (true)
         {
             using var attempt = CancellationTokenSource.CreateLinkedTokenSource(token);
-            void GiveWay() { try { attempt.Cancel(); } catch (ObjectDisposedException) { } }
             // Before the look at the session, so that no start in between is missed.
-            RecordingStarting += GiveWay;
+            _speakerModelAttempt = attempt;
+            RecordingStarting += StopSpeakerModelAttempt;
             // A policy that turns downloads off ends it inside the runtime.
             try
             {
@@ -112,7 +123,7 @@ internal sealed partial class LocalDictationSession
                 Rest(true);
                 AppDiagnostics.Write("speaker-model.gave-way");
             }
-            finally { RecordingStarting -= GiveWay; }
+            finally { RecordingStarting -= StopSpeakerModelAttempt; _speakerModelAttempt = null; }
             await Task.Delay(500, token).ConfigureAwait(false);
         }
 

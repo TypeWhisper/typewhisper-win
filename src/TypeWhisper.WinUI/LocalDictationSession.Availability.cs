@@ -13,6 +13,7 @@ internal sealed partial class LocalDictationSession
 
     private void FollowAvailability()
     {
+        _gate.Entered += StopSpeakerModelAttempt;
         _gate.Released += QueueAvailability;
         PluginRuntime.OperationEnded += QueueAvailability;
     }

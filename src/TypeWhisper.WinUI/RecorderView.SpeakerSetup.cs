@@ -99,8 +99,8 @@ public sealed partial class RecorderView
             if (option.NeedsAccess) return;
             if (running)
             {
-                progress = // Left on, the next recording would start the download again.
-                    new SetupProgress(() => { _speakersWanted = false; setup.Cancel(); TurnSpeakersOn(false); }) { Margin = new Thickness(28, 0, 0, 6) };
+                // Left on, the next recording would start the download again.
+                progress = new SetupProgress(() => { _speakersWanted = false; setup.Cancel(); TurnSpeakersOn(false); }) { Margin = new Thickness(28, 0, 0, 6) };
                 progress.Show(session);
                 host.Children.Add(progress);
             }
@@ -168,17 +168,17 @@ public sealed partial class RecorderView
     private sealed partial class SetupProgress : Grid
     {
         private readonly TextBlock _words = Look.Text("", 13, "MutedBrush");
-        private readonly ProgressBar _bar = new() { Maximum = 1, VerticalAlignment = VerticalAlignment.Center };
+        private readonly ProgressBar _bar = new() { Maximum = 1, MaxWidth = 220, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center };
 
         internal SetupProgress(Action stop)
         {
             ColumnSpacing = 12;
-            ColumnDefinitions.Add(new() { Width = GridLength.Auto }); ColumnDefinitions.Add(new() { MaxWidth = 220 }); ColumnDefinitions.Add(new()); ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            ColumnDefinitions.Add(new() { Width = GridLength.Auto }); ColumnDefinitions.Add(new()); ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             _words.TextWrapping = TextWrapping.NoWrap; _words.VerticalAlignment = VerticalAlignment.Center;
             var cancel = Look.Button(Loc.T("Cancel"), "QuietButtonStyle", stop);
             cancel.MinHeight = 28; cancel.Padding = new Thickness(10, 2, 10, 3);
             AutomationProperties.SetName(cancel, Loc.T("Cancel the download for telling speakers apart"));
-            SetColumn(_bar, 1); SetColumn(cancel, 3);
+            SetColumn(_bar, 1); SetColumn(cancel, 2);
             Children.Add(_words); Children.Add(_bar); Children.Add(cancel);
         }
 

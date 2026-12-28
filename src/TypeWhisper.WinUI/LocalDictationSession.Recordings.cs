@@ -164,7 +164,7 @@ internal sealed partial class LocalDictationSession
 
     // A long recording keeps nobody waiting: a dictation, a file or a rescued dictation goes in between two of its parts.
     // The part itself can keep the plugin runtime busy.
-    private bool CanStartBesideRecordingText => (_transcribingRecording || LivePartRuns) && (_recordingPart || !PluginRuntime.IsBusy)
+    private bool CanStartBesideRecordingText => (_transcribingRecording || LivePartRuns) && (_recordingPart || !RuntimeIsTaken)
         && SessionOperationRefusal(besideRecordingText: true) is null;
 
     // Ends what holds the engine for a recording, as far as it can be done again.
@@ -184,7 +184,7 @@ internal sealed partial class LocalDictationSession
     // Whoever talks or records goes first, and so does everything the user waits for.
     private bool RecordingPartMayRun => !_fileBusy && !_recorderReserved && !_workflowReserved && !_earlyCapture && !_audio.IsRecording
         && _phase is not (DictationPhase.Recording or DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel)
-        && !Models.Busy && !PluginRuntime.IsBusy;
+        && !Models.Busy && !RuntimeIsTaken;
 
     private async Task EnterRecordingPartAsync(CancellationToken ct)
     {

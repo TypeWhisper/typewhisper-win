@@ -206,8 +206,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     /// <summary>The single language a transcription asks for, or "auto", also when several are selected.</summary>
     internal string Language => LanguageRequest.Language;
     private bool CanStartSessionOperation => SessionOperationRefusal() is null;
-    internal bool CanChangeProvider => CanStartSessionOperation && !PluginRuntime.IsBusy;
-    internal bool CanStartPluginSettingsAction => CanChangeProvider && _gate.CurrentCount > 0;
+    internal bool CanChangeProvider => CanStartSessionOperation && !RuntimeIsTaken;
+    // Settings use the plugins without the session gate, so nothing gives way to them.
+    internal bool CanStartPluginSettingsAction => CanChangeProvider && !PluginRuntime.IsBusy && _gate.CurrentCount > 0;
     internal bool HasActiveUserWork => _fileBusy || _transcribingRecording || RecorderRuns || _recorderReserved || _workflowReserved || IsRecording || _phase == DictationPhase.Processing;
     internal event Action? DictationRequested;
     internal event Action? RecordingStarting;
