@@ -147,6 +147,28 @@ a choice that only applies to another choice hides with it.
 Plugins that read the purpose or set `FormerIds` declare `minHostVersion` `1.3.1`; older hosts
 lack these members.
 
+## Downloads the organization refuses
+
+Managed devices can turn off model and runtime downloads (`AllowModelDownloads`). The host then
+refuses `DownloadModelAsync` itself. A plugin that also downloads while it loads, repairs or
+switches something asks the host before each download:
+
+```csharp
+if (host.GetSetting<string>(PluginHostSettings.ModelDownloadRefusal) is { } refusal)
+    throw new InvalidOperationException(refusal);
+```
+
+- The value is the reason to show, or null when downloads are allowed. The host answers this
+  reserved name itself; a value saved under it is ignored, and `SetSetting` with it throws.
+- Hosts that do not know the name answer null. The constant is compiled into the plugin, so a
+  newer SDK does not raise `minHostVersion`.
+- Use the text unchanged as the exception's message. The host then reports the organization's
+  rule instead of a failed plugin.
+- Ask again before every request of a longer download, because the rule can change at any time.
+  Delete nothing that cannot be downloaded again, and use files that are already there.
+- Engines in the transcription worker get the same answer. There the host also checks
+  `IsModelDownloaded` and does not load a model with missing files.
+
 ## Get API key button
 
 The host renders **Get API key** beside its API key field and opens

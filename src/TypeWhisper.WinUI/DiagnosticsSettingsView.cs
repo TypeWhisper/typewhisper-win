@@ -9,7 +9,7 @@ namespace TypeWhisper.WinUI;
 
 internal sealed class DiagnosticsSettingsView : UserControl
 {
-    internal const string SettingKey = "Diagnostics";
+    internal const string SettingKey = SettingsCatalog.DiagnosticsKey;
 
     internal DiagnosticsSettingsView(LocalDictationSession session, WinUIHttpApi api)
     {

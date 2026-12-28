@@ -63,7 +63,7 @@ internal sealed class LiveDiarizationModelSettings : UserControl
     // Reads the published snapshot only; it never runs the plugin.
     private void Update()
     {
-        if (!DispatcherQueue.HasThreadAccess) { DispatcherQueue.TryEnqueue(Update); return; }
+        if (!DispatcherQueue.HasThreadAccess) { DispatcherQueue.Enqueue(Update); return; }
         if (!IsLoaded) return;
         _provider = _session.PluginRuntime.DiarizationProviders.FirstOrDefault(provider => provider.PluginId == _pluginId);
         if (_provider is not { } provider) { Visibility = Visibility.Collapsed; return; }
@@ -101,7 +101,7 @@ internal sealed class LiveDiarizationModelSettings : UserControl
         {
             if (download)
             {
-                var progress = new CallbackProgress(value => DispatcherQueue.TryEnqueue(() =>
+                var progress = new CallbackProgress(value => DispatcherQueue.Enqueue(() =>
                 {
                     if (!IsLoaded || !ReferenceEquals(_operation, operation) || operation.IsCancellationRequested) return;
                     var percent = Math.Clamp(double.IsFinite(value) ? value * 100 : 0, 0, 100);
@@ -119,7 +119,7 @@ internal sealed class LiveDiarizationModelSettings : UserControl
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppDiagnostics.WriteFailure(AppDiagnostics.PluginStage("plugin.diarization.models-failed", _pluginId), ex);
-            if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = (download ? ModelDownloadFailure.DescribeStall(ex) : null)
+            if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = (download ? ModelDownloadFailure.Describe(ex) : null)
                 ?? Loc.T("The model operation failed. Check the connection and available disk space, then retry.");
         }
         finally

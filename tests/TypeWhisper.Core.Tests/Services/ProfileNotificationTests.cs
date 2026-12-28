@@ -22,15 +22,12 @@ public sealed class ProfileNotificationTests : IDisposable
         var completedInHandler = false;
         Action handler = () =>
         {
-            // A dedicated thread starts even when the thread pool is busy. The limit only runs out when the lock is held.
-            write = Task.Factory.StartNew(
-                () => nested.AddEntry(new() { Id = "nested", EntryType = DictionaryEntryType.Term, Original = "nested" }),
-                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-            completedInHandler = write.Wait(TimeSpan.FromSeconds(30));
+            write = Task.Run(() => nested.AddEntry(new() { Id = "nested", EntryType = DictionaryEntryType.Term, Original = "nested" }));
+            completedInHandler = write.Wait(TimeSpan.FromSeconds(3));
         };
         Publish(kind, handler);
         Assert.NotNull(write);
-        await write.WaitAsync(TimeSpan.FromSeconds(30));
+        await write.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(completedInHandler, "The notification held the profile mutation lock.");
         Assert.Single(nested.Entries);
     }

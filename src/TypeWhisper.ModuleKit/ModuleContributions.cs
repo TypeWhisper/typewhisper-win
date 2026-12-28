@@ -49,4 +49,7 @@ public sealed class ModuleContributions
     /// <see cref="IModuleTranscriptionEngine.Id"/>.
     /// </remarks>
     public IList<IModuleTranscriptionEngine> TranscriptionEngines { get; } = new List<IModuleTranscriptionEngine>();
+
+    /// <summary>Who said what in transcribed recordings and files. The host uses the first one. Since ModuleKit 1.4.</summary>
+    public IList<IModuleSpeakerTexts> SpeakerTexts { get; } = new List<IModuleSpeakerTexts>();
 }

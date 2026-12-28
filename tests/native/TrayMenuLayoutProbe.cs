@@ -23,8 +23,11 @@ internal static class TrayMenuLayoutProbe
         try
         {
             static void Noop() { }
-            using var tray = new TrayIconService(Noop, Noop, Noop, Noop, Noop, Noop, Noop, Noop,
-                Noop, Noop, Noop, Noop, Noop, Noop, Noop);
+            using var tray = new TrayIconService(new()
+            {
+                Open = Noop, Pressed = Noop, Settings = Noop, History = Noop, FinishDictation = Noop, CancelProcessing = Noop, ToggleRecorder = Noop, Files = Noop,
+                TogglePause = Noop, PasteLast = Noop, CopyLast = Noop, ReadLast = Noop, Updates = Noop, Exit = Noop
+            });
             var menu = (TrayMenuWindow)typeof(TrayIconService).GetField("_menuWindow", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
             var presenter = (MenuFlyoutPresenter)menu.Content;
             tray.UpdateHotkeyPause(false, true, null);

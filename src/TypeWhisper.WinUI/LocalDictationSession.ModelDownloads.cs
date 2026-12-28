@@ -18,7 +18,7 @@ internal sealed partial class LocalDictationSession
 
     internal async Task<string?> DownloadRegistryModelAsync(PortableDownloadableModel model)
     {
-        if (!IsPluginPresent(model.PluginId)) return Loc.T("Install this plugin in Integrations first.");
+        if (!IsPluginPresent(model.PluginId)) return Loc.T("Install this plugin under Plugins first.");
         if (!CanChangeProvider || Models.Busy || RegistryModelDownload.State.IsClosing || !_gate.Wait(0))
             return Loc.T("Finish dictation and model operations before downloading a model.");
         ActiveRegistryModelDownload = model;
@@ -44,7 +44,7 @@ internal sealed partial class LocalDictationSession
             ActiveRegistryModelDownload = null;
             _gate.Release();
             if (!_disposed)
-                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider in Dictation."), DictationPhase.Idle);
+                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under All models."), DictationPhase.Idle);
         }
     }
 
@@ -68,7 +68,7 @@ internal sealed partial class LocalDictationSession
         finally
         {
             _gate.Release();
-            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model in Dictation."), DictationPhase.Idle);
+            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model under All models."), DictationPhase.Idle);
         }
     }
 
@@ -100,11 +100,11 @@ internal sealed partial class LocalDictationSession
             ActiveRegistryModelDownload = null;
             _gate.Release();
             if (!_disposed)
-                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider in Dictation."), DictationPhase.Idle);
+                SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under All models."), DictationPhase.Idle);
         }
     }
 
-    internal async Task<string?> UseRegistryModelAsync(PortableDownloadableModel model)
+    internal async Task<string?> UseRegistryModelAsync(PortableDownloadableModel model, CancellationToken cancellation = default)
     {
         if (SelectionRefusal(SessionProviderId(model.SelectionId), model.ModelId) is { } refused) return refused;
         string? saveError = null;
@@ -113,8 +113,12 @@ internal sealed partial class LocalDictationSession
             // A provider the policy refuses for transcription is not selected, even while its package stays loaded;
             // judged again after the load, before the selection is saved.
             DenyRegistrySelectionIfRefused(model.SelectionId);
-            var ct = _operationCancellation.Begin();
-            await PluginRuntime.SelectModelAsync(model, ct);
+            var ct = _operationCancellation.Begin(cancellation);
+            // A cloud service has nothing to load.
+            var ended = !model.SupportsDownload ? null : Prepare(model.PluginId, model.ModelId, SpeechName(provider => provider.PluginId == model.PluginId, model.ModelId, model.DisplayName), SessionProviderId(model.SelectionId));
+            try { await PluginRuntime.SelectModelAsync(model, ct); }
+            catch (Exception ex) { ended?.Invoke(ex); throw; }
+            ended?.Invoke(null);
             await PluginRuntime.RefreshCapabilitiesAsync();
             if (_disposed) return;
             DenyRegistrySelectionIfRefused(model.SelectionId);
@@ -127,9 +131,9 @@ internal sealed partial class LocalDictationSession
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                saveError = Loc.T("The plugin selected the model, but saving the dictation provider failed. Check the active provider in Dictation before recording.");
+                saveError = Loc.T("The plugin selected the model, but saving the dictation provider failed. Check the active provider under All models before recording.");
             }
-        }, loadingModel: true);
+        }, loadingModel: ModelTexts.Name(model.DisplayName, model.SupportsDownload));
         return error ?? saveError;
     }
 }

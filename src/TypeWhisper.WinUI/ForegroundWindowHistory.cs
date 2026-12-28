@@ -39,19 +39,25 @@ internal sealed class ForegroundWindowHistory : IDisposable
     internal PasteTarget? LastTarget => _last is { IsCurrent: true } last && IsWindowVisible(last.Window) ? last : null;
 
     // The shortcut pastes where it is pressed, but never into TypeWhisper or shell windows.
-    internal static PasteTarget? CurrentTarget => Eligible(NativeMethods.GetForegroundWindow());
+    internal static PasteTarget? TargetOf(IntPtr window) => Eligible(window);
 
     internal static uint ProcessOf(IntPtr window) =>
         NativeMethods.IsWindow(window) && NativeMethods.GetWindowThreadProcessId(window, out var processId) != 0 ? processId : 0;
+
+    internal static bool IsTaskbar(IntPtr window) => PasteTargetFilter.IsTaskbar(ClassName(window));
 
     private static PasteTarget? Eligible(IntPtr window)
     {
         if (window == IntPtr.Zero) return null;
         var processId = ProcessOf(window);
-        var name = new StringBuilder(256);
-        var length = GetClassName(window, name, name.Capacity);
-        return PasteTargetFilter.IsEligible(length > 0 ? name.ToString() : null, ProcessName(processId), processId, OwnProcessId)
+        return PasteTargetFilter.IsEligible(ClassName(window), ProcessName(processId), processId, OwnProcessId)
             ? new(window, processId) : null;
+    }
+
+    private static string? ClassName(IntPtr window)
+    {
+        var name = new StringBuilder(256);
+        return GetClassName(window, name, name.Capacity) > 0 ? name.ToString() : null;
     }
 
     private static string? ProcessName(uint processId)

@@ -51,7 +51,7 @@ internal sealed class WinUIModuleHost : IModuleHost
         var plugins = dictation.PluginRuntime;
         void Post(Action action)
         {
-            if (!dispatcher.TryEnqueue(() => action())) AppDiagnostics.Write("modules.dispatch-unavailable");
+            if (!dispatcher.Enqueue(() => action())) AppDiagnostics.Write("modules.dispatch-unavailable");
         }
         _post = Post;
         HistoryReading = new ModuleHistoryReading(history, history.ResolveAudioPath, (id, atSeconds) => ShowHistoryRecord?.Invoke(id, atSeconds), Post,
@@ -65,8 +65,8 @@ internal sealed class WinUIModuleHost : IModuleHost
             () => plugins.DiarizationProviders.Select(ToModuleProvider).ToArray(),
             listener => plugins.Changed += listener, listener => plugins.Changed -= listener,
             (id, progress, ct) => plugins.PrepareDiarizationModelsAsync(id, progress, ct),
-            (id, request, progress, ct) => plugins.DiarizeAsync(id, request, progress, ct),
-            MediaFoundationFileDecoder.LoadAsync), Post, AppDiagnostics.WriteFailure);
+            dictation.DiarizeAsync,
+            MediaFoundationFileDecoder.LoadAsync, MicrophoneTurns), Post, AppDiagnostics.WriteFailure);
         HistorySearching = new ModuleHistorySearching(searchIndexer, searchIndex, history);
         LanguageModelAnswering = new ModuleLanguageModelAnswering(new(
             () => dictation.WorkflowDefaults.Enforced,
@@ -91,6 +91,24 @@ internal sealed class WinUIModuleHost : IModuleHost
             // Opens a window, so it runs on the UI thread whichever thread the module calls from.
             () => Post(() => ShowLanguageModelSettings?.Invoke())), AppDiagnostics.WriteFailure);
         SpeechInput = new ModuleSpeechInput(dictation.CreateSpeechInputRuntime(), stage => AppDiagnostics.Write(stage));
+    }
+
+    // Which turns the microphone heard, in a recording that keeps its sources apart.
+    private static IReadOnlyList<ModuleSpeakerTurn> MicrophoneTurns(string path, IReadOnlyList<ModuleSpeakerTurn> turns)
+    {
+        try
+        {
+            using var audio = TypeWhisper.Presentation.RecordingAudio.TryOpen(path);
+            if (audio?.Speech() is not { Own.Count: > 0 } speech) return turns;
+            var attributed = TypeWhisper.Presentation.SpeakerChannels.Attribute([.. turns.Select(turn => new TypeWhisper.Presentation.SpeakerStretch(turn.Speaker, turn.StartSeconds, turn.EndSeconds) { Confidence = turn.Confidence })], speech);
+            return [.. TypeWhisper.Presentation.SpeakerChannels.Numbered(attributed).Select(item => new ModuleSpeakerTurn(item.Turn.Speaker, item.Turn.Start, item.Turn.End, item.Turn.Confidence) { FromMicrophone = item.Own })];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The speakers are right without it.
+            AppDiagnostics.WriteFailure("modules.diarization.microphone-failed", ex);
+            return turns;
+        }
     }
 
     private static ModuleDiarizationProvider ToModuleProvider(PortableDiarizationProvider provider) =>

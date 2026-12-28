@@ -65,7 +65,7 @@ internal sealed partial class LocalDictationSession
     private async Task<string> DecodeRecoveryAudioAsync(string path, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (!CanTranscribeFile || !await _gate.WaitAsync(0, ct))
+        if (!CanTranscribeFile || !await EnterBesideRecordingTextAsync(ct))
             throw new InvalidOperationException(Loc.T("Select a ready model and finish the current operation first."));
         _fileBusy = true;
         try

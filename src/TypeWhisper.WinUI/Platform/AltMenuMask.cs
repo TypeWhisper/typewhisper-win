@@ -23,7 +23,7 @@ internal static class AltMenuMask
     internal static void Send()
     {
         var keys = new SyntheticKeys(0);
-        NativeMethods.Input[] inputs = [keys.Down(UnassignedKey), keys.Up(UnassignedKey)];
+        NativeMethods.Input[] inputs = keys.Press(UnassignedKey);
         NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.Input>());
     }
 }

@@ -35,7 +35,7 @@ internal sealed class CloudSyncView : UserControl
         body.Children.Add(_historyRow);
         _history.Toggled += (_, _) => { if (!_refreshing) WinUICloudSync.SetHistoryEnabled(_history.IsOn); Refresh(); };
         AppToggleSwitch.Configure(_audio); AutomationProperties.SetName(_audio, Loc.T("Sync audio for new entries"));
-        _audioRow.Set(Loc.T("Sync Audio for New Entries"), "", Loc.T("Copies the audio of entries created from now on, so you can listen to them on your other devices. Existing audio stays on the device that recorded it. Keep dictation audio must be on in History & Sync for this PC to save audio."), _audio);
+        _audioRow.Set(Loc.T("Sync Audio for New Entries"), "", Loc.T("Copies the audio of entries created from now on, so you can listen to them on your other devices. Existing audio stays on the device that recorded it. For this PC to save audio, turn on Keep dictation audio under Privacy."), _audio);
         body.Children.Add(_audioRow);
         _audio.Toggled += (_, _) => { if (!_refreshing) WinUICloudSync.SetHistoryAudioEnabled(_audio.IsOn); Refresh(); };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -48,7 +48,7 @@ internal sealed class CloudSyncView : UserControl
         {
             if (_refreshing) return;
             if (_enabled.IsOn && WinUICloudSync.Preferences.Folder is null) await ChooseAsync(enable: true);
-            else WinUICloudSync.Configure(WinUICloudSync.Preferences.Folder, _enabled.IsOn);
+            else await WinUICloudSync.ConfigureAsync(WinUICloudSync.Preferences.Folder, _enabled.IsOn);
             Refresh();
         };
         _choose.Click += async (_, _) => await ChooseAsync(enable: true);
@@ -65,11 +65,7 @@ internal sealed class CloudSyncView : UserControl
         {
             var picker = new FolderPicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { Title = Loc.T("Choose the shared TypeWhisper sync folder") };
             var folder = await picker.PickSingleFolderAsync();
-            if (folder is not null)
-            {
-                await WinUICloudSync.WaitForIdleAsync();
-                WinUICloudSync.Configure(CloudFolderSyncEngine.SyncFolder(folder.Path), enable);
-            }
+            if (folder is not null) await WinUICloudSync.ConfigureAsync(CloudFolderSyncEngine.SyncFolder(folder.Path), enable);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { _pickError = Loc.T("Could not select folder: {0}", ex.Message); }
         finally { _picking = false; WinUICloudSync.ChoosingFolder = false; Refresh(); }
@@ -89,7 +85,9 @@ internal sealed class CloudSyncView : UserControl
         _syncRow.Description = WinUICloudSync.CanUse ? "" : Loc.T("Requires a commercial license.");
         _syncRow.Status = _pickError ?? WinUICloudSync.Status;
         _folderRow.Description = preferences.Folder is { } folder ? $"{CloudFolderSyncProviderDetector.Detect(folder)} · {folder}" : Loc.T("No folder selected");
-        _choose.IsEnabled = _sync.IsEnabled = !_picking && !WinUICloudSync.Busy && WinUICloudSync.CanUse;
+        // Usable while a pass runs: another folder is the way out when this one does not answer.
+        _choose.IsEnabled = !_picking && WinUICloudSync.CanUse;
+        _sync.IsEnabled = _choose.IsEnabled && !WinUICloudSync.Busy;
         _refreshing = false;
     }
 }

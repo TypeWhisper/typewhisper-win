@@ -105,6 +105,20 @@ public sealed class DiagnosticLogTests : IDisposable
     }
 
     [Fact]
+    public void AdmitsStepDurationsButNoTextInTheirPlace()
+    {
+        var steps = new Dictionary<string, string>
+        {
+            ["queueMs"] = "0", ["focusMs"] = "12", ["windowMs"] = "3", ["fieldMs"] = "4", ["textMs"] = "250", ["recheckMs"] = "1",
+        };
+        Assert.Equal(steps, DiagnosticLogFile.Admit(new(_now, "insertion.context.read", Data: steps)).Data);
+        Assert.Equal("2100", DiagnosticLogFile.Admit(new(_now, "app.start",
+            Data: new Dictionary<string, string> { ["processMs"] = "2100" })).Data!["processMs"]);
+        Assert.Null(DiagnosticLogFile.Admit(new(_now, "insertion.context.read",
+            Data: new Dictionary<string, string> { ["textMs"] = "Dear Ms Miller", ["text"] = "12" })).Data);
+    }
+
+    [Fact]
     public void AdmitsPluginActionFailureCodes()
     {
         var line = DiagnosticLogFile.Admit(new(_now, "plugin.action.failed", Data: new Dictionary<string, string>

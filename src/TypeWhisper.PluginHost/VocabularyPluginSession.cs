@@ -81,25 +81,34 @@ public sealed class VocabularyPluginSession : IAsyncDisposable
     /// <summary>
     /// Loads a model released after inactivity before it is needed, for example when a recording begins.
     /// A loaded or disabled session is left unchanged. A failed load is reported through <see cref="LoadFailed"/>
-    /// instead of thrown; the next rescoring tries again.
+    /// instead of thrown; the next rescoring tries again. Returns why this load failed, or null: one that ran before it
+    /// is not its concern.
     /// </summary>
-    public async Task PrepareAsync(CancellationToken cancellationToken = default)
+    public async Task<Exception?> PrepareAsync(CancellationToken cancellationToken = default)
     {
         long generation;
         lock (_sync)
         {
-            if (_disposed || !_enabled || _lease is not null) return;
+            if (_disposed || !_enabled || _lease is not null) return null;
             generation = _generation;
         }
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            lock (_sync) { if (_disposed || !_enabled || generation != _generation || _lease is not null) return; }
+            lock (_sync) { if (_disposed || !_enabled || generation != _generation || _lease is not null) return null; }
             try { await LoadUnsafeAsync(generation, cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { RaiseLoadFailed(ex); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { RaiseLoadFailed(ex); return ex; }
+            return null;
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>Waits until the load or rescoring that runs now has ended. It stops neither.</summary>
+    public async Task WaitForRunningAsync()
+    {
+        await _gate.WaitAsync();
+        _gate.Release();
     }
 
     public async Task<VocabularyOutcome> RefineAsync(Guid recordingId, string text, float[] audio, int sampleRate,

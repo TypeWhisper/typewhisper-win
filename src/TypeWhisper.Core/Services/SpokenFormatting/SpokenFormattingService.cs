@@ -36,6 +36,12 @@ public sealed class SpokenFormattingService
         if (string.IsNullOrEmpty(text) || _rulesLoader.RuleSetFor(language) is not { } ruleSet)
             return text;
 
+        // A written email address is a value, not dictation: anna@my-hashtag.com keeps its "hashtag", while commands around it apply.
+        return SpokenEmailAddressRewriter.PreservingWrittenAddresses(text, dictated => Normalize(dictated, ruleSet, mode));
+    }
+
+    private string Normalize(string text, SpokenFormattingRuleSet ruleSet, SpokenFormattingApplicationMode mode)
+    {
         var result = text;
         var replacementApplied = false;
         foreach (var rule in OrderedRules(ruleSet))

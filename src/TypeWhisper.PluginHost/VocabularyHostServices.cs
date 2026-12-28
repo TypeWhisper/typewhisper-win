@@ -8,7 +8,7 @@ namespace TypeWhisper.PluginHost;
 // Restricted host for the first local vocabulary capability. Unconnected SDK
 // services fail explicitly; this is not yet a general-purpose plugin host.
 public sealed class VocabularyHostServices(string dataDirectory, Action<string>? diagnosticSink = null, string? assetDirectory = null, IPluginSecretStore? secrets = null,
-    Func<PluginLlmStatus?>? defaultLlm = null, IPluginPremiumAccess? premiumAccess = null) : IPluginHostServices
+    Func<PluginLlmStatus?>? defaultLlm = null, IPluginPremiumAccess? premiumAccess = null, Func<string?>? modelDownloadRefusal = null) : IPluginHostServices
 {
     public PluginLlmStatus? DefaultLlm => defaultLlm?.Invoke();
     public bool HasPremiumAccess => premiumAccess?.HasPremiumAccess == true;
@@ -60,10 +60,13 @@ public sealed class VocabularyHostServices(string dataDirectory, Action<string>?
     }
     public T? GetSetting<T>(string key)
     {
+        // The host's own answer: a value saved under this name never replaces it.
+        if (key == PluginHostSettings.ModelDownloadRefusal) return modelDownloadRefusal?.Invoke() is T refusal ? refusal : default;
         lock (_settings) return ReadSettings().TryGetValue(key, out var value) ? value.Deserialize<T>() : default;
     }
     public void SetSetting<T>(string key, T value)
     {
+        if (key == PluginHostSettings.ModelDownloadRefusal) throw new ArgumentException("This setting name is reserved for the host.", nameof(key));
         lock (_settings)
         {
             var current = ReadSettings();

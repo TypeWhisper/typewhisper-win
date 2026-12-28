@@ -32,6 +32,9 @@ public sealed class TranscriptionIsolation(string executablePath, IReadOnlyList<
     /// </summary>
     public TimeSpan? RequestTimeout { get; init; }
 
+    /// <summary>Why the organization refuses downloads of models and runtime files, or null; asked before every load.</summary>
+    public Func<string?>? ModelDownloadRefusal { get; init; }
+
     /// <summary>Returns an isolated adapter, or null when the engine stays in process.</summary>
     public IsolatedTranscriptionEngine? TryIsolate(ITranscriptionEnginePlugin engine, string packageDirectory, IPluginHostServices services)
     {
@@ -48,7 +51,7 @@ public sealed class TranscriptionIsolation(string executablePath, IReadOnlyList<
         }
         var isolated = new IsolatedTranscriptionEngine(engine,
             async (acceleration, ct) => await TranscriptionWorkerProcess.StartAsync(launch, acceleration, Log, ct).ConfigureAwait(false), Log,
-            idlePolicy: IdleUnloadPolicy);
+            idlePolicy: IdleUnloadPolicy, modelDownloadRefusal: ModelDownloadRefusal);
         isolated.Notice += message => Notice?.Invoke(engine.PluginId, message);
         return isolated;
     }

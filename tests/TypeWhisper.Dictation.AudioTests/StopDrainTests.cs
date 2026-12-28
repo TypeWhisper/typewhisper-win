@@ -57,10 +57,76 @@ public sealed class StopDrainTests
     [Fact]
     public async Task TheDrainEndsAtItsLimitWithoutAQuietEnd()
     {
-        using var capture = new Capture(limit: TimeSpan.FromMilliseconds(50));
+        using var capture = new Capture(limit: Capture.ShortDrain);
         capture.Speak(10);
 
         Assert.Equal(10 * Block, (await capture.Stop().WaitAsync(Capture.Timeout))!.Length);
+    }
+
+    [Fact]
+    public async Task SomeoneStillSpeakingFinishesTheWord()
+    {
+        using var capture = new Capture(limit: Capture.ShortDrain);
+        capture.Pause(4);
+        capture.Speak(10);
+
+        var stop = capture.Stop();
+        capture.Speak(4);
+        await capture.AssertStillDrainingAsync(stop);
+        capture.Speak(3);
+        capture.Pause(4);
+        await capture.AssertStillDrainingAsync(stop); // A sound inside the word can be this short of silence.
+        capture.Pause(1);
+
+        Assert.Equal(26 * Block, (await stop.WaitAsync(Capture.Timeout))!.Length);
+    }
+
+    [Fact]
+    public async Task TheWordEndsAboveTheNoiseOfALoudRoom()
+    {
+        using var capture = new Capture(limit: Capture.ShortDrain);
+        capture.Feed(300, 4);
+        capture.Speak(10);
+
+        var stop = capture.Stop();
+        capture.Speak(4);
+        await capture.AssertStillDrainingAsync(stop);
+        capture.Feed(320, 5);
+
+        Assert.Equal(23 * Block, (await stop.WaitAsync(Capture.Timeout))!.Length);
+    }
+
+    [Theory]
+    // Nothing after the release that is clearly speech: a loud room, a breath, a room too loud to tell, and no audio at all.
+    [InlineData(3000, 300, 300, 4)]
+    [InlineData(3000, 20, 140, 4)]
+    [InlineData(3000, 1200, 2000, 4)]
+    [InlineData(3000, 20, 20, 0)]
+    // Not a recording of speech.
+    [InlineData(300, 20, 300, 4)]
+    public async Task ASilentSpeakerWaitsNoLongerThanTheShortDrain(short speech, short room, short afterRelease, int blocks)
+    {
+        using var capture = new Capture(limit: Capture.ShortDrain);
+        capture.Feed(room, 4);
+        capture.Feed(speech, 10);
+
+        var stop = capture.Stop();
+        capture.Feed(afterRelease, blocks);
+
+        Assert.Equal((14 + blocks) * Block, (await stop.WaitAsync(Capture.Timeout))!.Length);
+    }
+
+    [Fact]
+    public async Task TheLongestDrainEndsWhileSpeechGoesOn()
+    {
+        using var capture = new Capture(limit: Capture.ShortDrain, speechLimit: 2 * Capture.ShortDrain);
+        capture.Pause(4);
+        capture.Speak(10);
+
+        var stop = capture.Stop();
+        capture.Speak(4);
+
+        Assert.Equal(18 * Block, (await stop.WaitAsync(Capture.Timeout))!.Length);
     }
 
     [Fact]
@@ -136,17 +202,20 @@ public sealed class StopDrainTests
     {
         // Only a drain that never ends reaches this.
         internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(30);
+        // Long enough to feed audio on a busy runner before it is over; a stop that is still draining is checked later.
+        internal static readonly TimeSpan ShortDrain = TimeSpan.FromMilliseconds(150);
         private readonly ImmediateAudioTests.ReplayInput _input = new();
         private readonly CancellationTokenSource _cancel = new();
         internal AudioRecordingService Audio { get; }
 
         // Without a limit of its own, only a quiet end or a cancellation finishes a stop.
-        internal Capture(TimeSpan? limit = null)
+        internal Capture(TimeSpan? limit = null, TimeSpan? speechLimit = null)
         {
             Audio = new(new ImmediateAudioTests.ReplayDevice(), _input, System.Threading.Timeout.InfiniteTimeSpan)
             {
                 NormalizationEnabled = false,
-                StopDrainLimit = limit ?? System.Threading.Timeout.InfiniteTimeSpan
+                StopDrainLimit = limit ?? System.Threading.Timeout.InfiniteTimeSpan,
+                SpeechDrainLimit = speechLimit ?? System.Threading.Timeout.InfiniteTimeSpan
             };
             Assert.True(Audio.WarmUp());
             Audio.StartRecording(enableRecovery: false);
@@ -156,7 +225,7 @@ public sealed class StopDrainTests
         internal Task CancelAsync() => _cancel.CancelAsync();
         internal async Task AssertStillDrainingAsync(Task stop)
         {
-            await Task.WhenAny(stop, Task.Delay(100));
+            await Task.WhenAny(stop, Task.Delay(2 * ShortDrain));
             Assert.False(stop.IsCompleted);
         }
 

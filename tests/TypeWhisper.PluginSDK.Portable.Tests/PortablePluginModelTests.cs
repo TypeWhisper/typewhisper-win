@@ -12,6 +12,23 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         return registry;
     }
 
+    // Setup reads the models and downloads one right away. The refresh that follows the reading refused the download.
+    [Fact]
+    public async Task TheRuntimeIsFreeOnceTheRefreshAfterAReadingIsOver()
+    {
+        await using var registry = await LocalModelRegistry();
+        await registry.WaitForRefreshAsync();
+        using var published = new ManualResetEventSlim();
+        registry.Changed += () => published.Wait(TimeSpan.FromSeconds(20));
+        await registry.GetModelStatesAsync(Id);
+        var waiting = registry.WaitForRefreshAsync();
+        await Task.Delay(50);
+        Assert.False(waiting.IsCompleted);
+        published.Set();
+        await waiting.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.False(registry.IsBusy);
+    }
+
     [Fact]
     public async Task CredentialClearCannotReportSuccessWhileProviderStillHasIt()
     {

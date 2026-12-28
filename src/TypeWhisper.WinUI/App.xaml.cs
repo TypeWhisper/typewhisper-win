@@ -97,7 +97,7 @@ public partial class App : Application
                 Interlocked.Exchange(ref _redirectedActivationReceived, 1);
                 _window?.SuppressStartupWhatsNew();
                 var operation = new WindowsSharedFileOperation(shared.ShareOperation);
-                if (!dispatcher.TryEnqueue(async () =>
+                if (!dispatcher.Enqueue(async () =>
                 {
                     await TypeWhisper.Presentation.SharedFileActivation.ReceiveAsync(operation, _activations, CanReceiveSharedActivation, _shareStartupReady.Task);
                     DrainActivations();
@@ -120,7 +120,7 @@ public partial class App : Application
             }
             if (!incoming.ShowWindow) return;
             _activations.Add(incoming);
-            dispatcher.TryEnqueue(DrainActivations);
+            dispatcher.Enqueue(DrainActivations);
         };
         // Report reception promptly, but do not retrieve or acknowledge files until the
         // profile and host have initialized. Redirected shares use the same readiness task.
@@ -171,18 +171,19 @@ public partial class App : Application
             : Loc.T("Upgrading your TypeWhisper profile. Your previous data will be preserved…");
         if (_profileOperation is null)
         {
-            _profileOperation = new ProfileOperationWindow(message, true, Exit, Loc.T("Profile upgrade"));
+            _profileOperation = new ProfileOperationWindow(message, true, LeaveApp, Loc.T("Profile upgrade"));
             _profileOperation.Activate();
         }
         else { _profileOperation.SetMessage(message, true); _profileOperation.SetDetails(null); }
         try
         {
-            if (skip) TypeWhisper.Core.Services.LegacyDailyProfileMigration.SkipImport(WinUIProfile.Root);
+            if (skip) await TypeWhisper.Core.Services.LegacyDailyProfileMigration.SkipImportAsync(WinUIProfile.Root);
             else await TypeWhisper.Core.Services.LegacyDailyProfileMigration.ImportAsync(legacy, WinUIProfile.Root,
                 prepareProfile: (source, stage, ct) => Task.Run(() => LegacyWindowsProfileMigration.PrepareAsync(
                     source, stage, LocalCtcVocabulary.HostVersion,
-                    update => dispatcher.TryEnqueue(() => _profileOperation?.SetMessage(update, true)), ct,
-                    policy: () => TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current))));
+                    update => dispatcher.Enqueue(() => _profileOperation?.SetMessage(update, true)), ct,
+                    policy: () => TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current),
+                    automaticChecksAllowed: () => WinUIManagedPolicy.AutomaticOnlineChecksAllowed)));
             return true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -214,7 +215,7 @@ public partial class App : Application
         // Machine policy is read before setup, stores and plugins so none of them decide without it.
         WinUIManagedPolicy.Initialize();
         var setup = new TypeWhisper.Presentation.SetupPreferencesStore(WinUIProfile.DataPath("setup.json"));
-        var presentation = TypeWhisper.Presentation.StartupPresentationPolicy.Resolve(request, setup.Current.Completed);
+        var presentation = TypeWhisper.Presentation.StartupPresentationPolicy.Resolve(request, setup.Current.Completed, WindowsApplicationUpdates.RestartedAfterUpdate);
         if (presentation == TypeWhisper.Presentation.StartupPresentation.RequestedDestination) _activations.Add(request);
         var news = new TypeWhisper.Presentation.WhatsNewPreferencesStore(WinUIProfile.DataPath("whats-new.json"));
         var newsSession = new TypeWhisper.Presentation.WhatsNewSession(news, request, setup.Current.Completed, WhatsNewWindow.ContentVersion,
@@ -231,23 +232,26 @@ public partial class App : Application
         _window.RestoreProfile = (store, preview) => RestoreProfileAsync(store, preview);
         _window.RestoreApiProfile = (store, preview) => RestoreProfileAsync(store, preview, true);
         _window.DeleteAllData = DeleteAllDataAsync;
-        _tray = new TrayIconService(
-            () => _window.DispatcherQueue.TryEnqueue(_window.ToggleRecorderFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ShowRecentTranscriptionsFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.OpenSettings),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ShowHistoryFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.OpenFilesFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(ExitFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.FinishDictationFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(async () => await _window.CancelProcessingAsync()),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ToggleDictationHotkeyPause),
-            () => _window.DispatcherQueue.TryEnqueue(_window.OpenRecoveryFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ShowApplicationUpdates),
-            () => _window.DispatcherQueue.TryEnqueue(_window.PasteLastTranscriptionFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.CopyLastTranscriptionFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ReadLastTranscriptionFromTray),
-            () => _window.DispatcherQueue.TryEnqueue(_window.ShowDiagnosticsFromTray),
-            _window.ModuleTrayItems());
+        Action OnWindow(Action run) => () => _window.DispatcherQueue.Enqueue(() => run());
+        _tray = new TrayIconService(new()
+        {
+            Open = OnWindow(_window.ToggleFlyoutFromTray),
+            Pressed = OnWindow(_window.TrayIconPressed),
+            Settings = OnWindow(_window.OpenSettings),
+            History = OnWindow(_window.ShowHistoryFromTray),
+            FinishDictation = OnWindow(_window.FinishDictationFromTray),
+            CancelProcessing = OnWindow(async () => await _window.CancelProcessingAsync()),
+            ToggleRecorder = OnWindow(_window.ToggleRecorderFromTray),
+            Files = OnWindow(_window.OpenFilesFromTray),
+            TogglePause = OnWindow(_window.ToggleDictationHotkeyPause),
+            PasteLast = OnWindow(_window.PasteLastTranscriptionFromTray),
+            CopyLast = OnWindow(_window.CopyLastTranscriptionFromTray),
+            ReadLast = OnWindow(_window.ReadLastTranscriptionFromTray),
+            Updates = OnWindow(_window.ShowApplicationUpdates),
+            Exit = OnWindow(ExitFromTray)
+        }, _window.ModuleTrayItems());
+        _window.TrayIconBounds = () => _tray?.Bounds();
+        _window.ExitRequested = ExitFromTray;
         _window.TrayMenuHandle = _tray.WindowHandle;
         _window.ShowTrayNotification = (title, message, clicked) => _tray?.ShowNotification(title, message, clicked);
         void UpdateTrayActions() => _tray?.UpdateHotkeyPause(_window.DictationHotkeysPaused,
@@ -257,9 +261,11 @@ public partial class App : Application
             _window.RecorderSources.Microphone, _window.RecorderSources.SystemAudio);
         _window.RecorderChanged += UpdateTrayRecorder;
         _window.ApiRecorderStarted += (microphone, systemAudio) => _tray?.ShowNotification(RecorderIndicator.ApiStartedTitle,
-            RecorderIndicator.ApiStartedMessage(microphone, systemAudio), () => _window.DispatcherQueue.TryEnqueue(_window.ShowRecorderFromTray));
+            RecorderIndicator.ApiStartedMessage(microphone, systemAudio), () => _window.DispatcherQueue.Enqueue(_window.ShowRecorderFromTray));
         _window.RecorderLimitReached += message => _tray?.ShowNotification(RecorderIndicator.LimitReachedTitle, message,
-            () => _window.DispatcherQueue.TryEnqueue(_window.ShowRecorderFromTray));
+            () => _window.DispatcherQueue.Enqueue(_window.ShowRecorderFromTray));
+        _window.RecorderSourceMissing += message => _tray?.ShowNotification(RecorderIndicator.SourceMissingTitle, message,
+            () => _window.DispatcherQueue.Enqueue(_window.ShowRecorderFromTray));
         UpdateTrayRecorder();
         UpdateTrayActions();
         _window.DictationChanged += (status, recording) =>
@@ -277,6 +283,7 @@ public partial class App : Application
         // A destination such as Settings or History opens now, while models and plugins load. Files, shares,
         // account callbacks and errors wait for the initialized session, and so does any request queued behind them.
         _navigationReady = true;
+        if (presentation == TypeWhisper.Presentation.StartupPresentation.SmallWindow) _window.OpenFlyoutAtStart();
         DrainActivations();
         // Modules can now show windows and read the policy keys they declared; dictation may still be loading.
         _window.CompleteModuleStartup();
@@ -298,12 +305,12 @@ public partial class App : Application
         _window.ShowMigrationNotice();
 #if DEBUG
         if (Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_UPDATE_NOTICE_FIXTURE") == "1")
-            _window.DispatcherQueue.TryEnqueue(_window.ShowApplicationUpdateFixture);
+            _window.DispatcherQueue.Enqueue(_window.ShowApplicationUpdateFixture);
         if (Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_HISTORY_FIXTURE") == "1")
-            _window.DispatcherQueue.TryEnqueue(_window.ShowHistoryFromTray);
+            _window.DispatcherQueue.Enqueue(_window.ShowHistoryFromTray);
         // Opt-in visual fixture: no capture, provider request, clipboard write or history entry.
         if (WinUIProfile.IsTestProfile && Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_REVIEW_FIXTURE") == "1")
-            _window.DispatcherQueue.TryEnqueue(() => _window.ShowOutputReview(new(
+            _window.DispatcherQueue.Enqueue(() => _window.ShowOutputReview(new(
                 new TypeWhisper.Core.Models.TranscriptionRecord
                 {
                     Id = "review-fixture", Timestamp = DateTime.UtcNow,
@@ -339,6 +346,15 @@ public partial class App : Application
     private void ExitAfterProfileOperation()
     {
         _mainInstance?.UnregisterKey();
+        LeaveApp();
+    }
+
+    // Up to WinUI 2.7.2 (seen with 2.6.5), Exit walks the list of windows while each one it closes leaves that list, so
+    // it can skip one. The app ends with its last window and would then run on forever. No window may be left for Exit
+    // until WinUI walks a copy, as its main branch does.
+    private void LeaveApp()
+    {
+        WindowEvents.CloseAll();
         AppDiagnostics.Flush(TimeSpan.FromSeconds(2));
         Exit();
     }
@@ -394,7 +410,8 @@ public partial class App : Application
             if (_restartAfterProfileRestore)
             {
                 _mainInstance?.UnregisterKey();
-                var reason = AppInstance.Restart("");
+                // The app starts itself again, so no window opens as for a start by hand.
+                var reason = AppInstance.Restart("--minimized");
                 ShowProfileFailure(Loc.T("Settings were restored. Reopen TypeWhisper to use them."), reason.ToString());
                 return;
             }
@@ -447,9 +464,9 @@ public partial class App : Application
             var report = modulesSettled ? await Task.Run(UserDataDeletion.FinishPending) : new ProfileErasureReport(0, 1, false);
             if (startupError is not null || cliError is not null)
             {
-                var leftovers = cliError is null ? Loc.T("turn off Start with Windows under General")
-                    : startupError is null ? Loc.T("remove the command line tool under Advanced")
-                    : Loc.T("turn off Start with Windows under General and remove the command line tool under Advanced");
+                var leftovers = cliError is null ? Loc.T("turn off Start with Windows under Settings")
+                    : startupError is null ? Loc.T("remove the command line tool under For developers")
+                    : Loc.T("turn off Start with Windows under Settings and remove the command line tool under For developers");
                 ShowProfileFailure(report.Complete
                     ? Loc.T("Your data was deleted, but not everything outside it could be undone. Reopen TypeWhisper and {0}.", leftovers)
                     : Loc.T("Not all data could be deleted yet, and not everything outside it could be undone. Reopen TypeWhisper to finish deleting your data, then {0}.", leftovers),
@@ -513,7 +530,7 @@ public partial class App : Application
         Task initialShare, bool skipLegacyImport)
     {
         if (!ProfileDataEraser.IsErasurePending(WinUIProfile.Root)) return true;
-        _profileOperation ??= new(Loc.T("Finishing the deletion of your TypeWhisper data…"), true, Exit, DataDeletionHeading);
+        _profileOperation ??= new(Loc.T("Finishing the deletion of your TypeWhisper data…"), true, LeaveApp, DataDeletionHeading);
         _profileOperation.SetMessage(Loc.T("Finishing the deletion of your TypeWhisper data…"), true);
         _profileOperation.Activate();
         var report = await Task.Run(UserDataDeletion.FinishPending);
@@ -585,15 +602,15 @@ public partial class App : Application
                     AppDiagnostics.Write("app.update.apply-declined");
                 }
                 // Restart the same host only after all profile writers and native owners have drained.
-                // On success this API terminates the process; returning means restart failed.
-                var reason = AppInstance.Restart("");
+                // On success this API terminates the process; returning means restart failed. No window opens as for
+                // a start by hand.
+                var reason = AppInstance.Restart("--minimized");
                 var message = Loc.T("Automatic restart failed. Close and reopen TypeWhisper to apply the plugin update.");
                 ShowProfileFailure(message, reason.ToString());
                 return message;
             }
             _mainInstance?.UnregisterKey();
-            AppDiagnostics.Flush(TimeSpan.FromSeconds(2));
-            Exit();
+            LeaveApp();
             return null;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

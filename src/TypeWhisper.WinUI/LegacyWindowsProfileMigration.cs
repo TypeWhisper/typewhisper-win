@@ -19,7 +19,7 @@ internal static class LegacyWindowsProfileMigration
     internal static async Task PrepareAsync(string source, string stage, Version hostVersion,
         Action<string>? progress, CancellationToken ct,
         Func<string, string, CancellationToken, Task<bool>>? install = null, HttpMessageHandler? handler = null,
-        Func<TypeWhisper.Core.Models.ManagedProviderPolicy>? policy = null)
+        Func<TypeWhisper.Core.Models.ManagedProviderPolicy>? policy = null, Func<bool>? automaticChecksAllowed = null)
     {
         var notes = new List<string>();
         var settingsPath = Path.Combine(source, "settings.json");
@@ -30,18 +30,16 @@ internal static class LegacyWindowsProfileMigration
             settings = SettingsService.ParseForMigration(Encoding.UTF8.GetString(Read(settingsPath, source)));
             LegacyApplicationSettings.Write(stage, settings);
             // Match widget names rather than numeric values: Timer and Waveform changed enum positions.
-            OverlayPreferencesStore.Save(Path.Combine(stage, "overlay.json"), new(
-                settings.IndicatorStyle switch
-                {
-                    IndicatorStyle.CompactBadge => OverlayMode.Compact,
-                    IndicatorStyle.EdgeDock => OverlayMode.Minimal,
-                    _ => OverlayMode.Standard
-                }, settings.LiveTranscriptionEnabled, false,
+            var overlay = new OverlayPreferences(
+                settings.IndicatorStyle == IndicatorStyle.EdgeDock ? OverlayMode.Minimal : OverlayMode.Overlay, settings.LiveTranscriptionEnabled, false,
                 settings.OverlayPosition == OverlayPosition.Top ? OverlayAnchor.TopCenter : OverlayAnchor.BottomCenter,
                 Enum.Parse<OverlayWidget>(settings.OverlayLeftWidget.ToString()),
                 Enum.Parse<OverlayWidget>(settings.OverlayRightWidget.ToString()),
                 AppSettings.NormalizeLiveTranscriptionFontSize(settings.LiveTranscriptionFontSize),
-                AppSettings.NormalizePreviewBubbleAutoHideMilliseconds(settings.PreviewBubbleAutoHideMilliseconds)));
+                AppSettings.NormalizePreviewBubbleAutoHideMilliseconds(settings.PreviewBubbleAutoHideMilliseconds));
+            // Someone who never changed the old indicator gets the same overlay as a new user.
+            OverlayPreferencesStore.Save(Path.Combine(stage, "overlay.json"),
+                overlay == new OverlayPreferences(OverlayMode.Overlay, true, false) ? OverlayPreferences.Default : overlay);
         }
         // The license format and user-scoped DPAPI entropy are unchanged. Activation IDs are preserved.
         foreach (var name in new[] { "licenses.dat", "license.json" })
@@ -82,11 +80,15 @@ internal static class LegacyWindowsProfileMigration
         // Machine policy that turns plugin downloads off keeps the import off the network entirely; packages it
         // refuses are deferred like an unreachable catalog, with their settings and models preserved.
         var downloadsRefused = install is null && policy?.Invoke().PluginDownloadRefusal() is not null;
+        // The import runs on its own at the first start. Without automatic online checks it defers the plugins too, and
+        // the user installs them with a click.
+        var checksRefused = install is null && !downloadsRefused && automaticChecksAllowed?.Invoke() == false;
         List<string> refusedByPolicy = [];
-        if (ids.Count > 0 && install is null && !downloadsRefused)
+        if (checksRefused) offline = true;
+        else if (ids.Count > 0 && install is null && !downloadsRefused)
         {
             progress?.Invoke(Loc.T("Finding compatible plugins…"));
-            // Downloads are best-effort: plugins can be installed later in Integrations. Only cancellation aborts.
+            // Downloads are best-effort: plugins can be installed later in Plugins. Only cancellation aborts.
             try
             {
                 catalog = await new PortablePluginCatalog(http).FetchAsync(ct);
@@ -151,7 +153,7 @@ internal static class LegacyWindowsProfileMigration
             if (available == false)
             {
                 unavailable.Add(id);
-                notes.Add(Loc.T("{0}: no compatible plugin is available. Its saved configuration was preserved; install a replacement in Integrations.", id));
+                notes.Add(Loc.T("{0}: no compatible plugin is available. Its saved configuration was preserved; install a replacement in Plugins.", id));
                 continue;
             }
             (available == true ? installed : deferred).Add(id);
@@ -174,15 +176,17 @@ internal static class LegacyWindowsProfileMigration
             notes.Add(Loc.T("Your organization's policy does not allow installing these plugins: {0}. Their settings and models were preserved.", string.Join(", ", refusedByPolicy)));
         deferred.RemoveAll(refusedByPolicy.Contains);
         if (deferred.Count > 0)
-            notes.Add(offline
-                ? Loc.T("The plugin catalog could not be reached, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Integrations.", string.Join(", ", deferred))
-                : Loc.T("These plugins could not be downloaded or verified: {0}. Their settings and models were preserved; install them in Integrations.", string.Join(", ", deferred)));
+            notes.Add(checksRefused
+                ? Loc.T("Automatic online checks are turned off by your organization, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.", string.Join(", ", deferred))
+                : offline
+                ? Loc.T("The plugin catalog could not be reached, so these plugins were not installed: {0}. Their settings and models were preserved; install them in Plugins.", string.Join(", ", deferred))
+                : Loc.T("These plugins could not be downloaded or verified: {0}. Their settings and models were preserved; install them in Plugins.", string.Join(", ", deferred)));
         if (keys.Count > 0)
-            notes.Add(Loc.T("Saved API keys for {0} could not be decrypted for this Windows user. Enter them again in Integrations.", string.Join(", ", keys)));
+            notes.Add(Loc.T("Saved API keys for {0} could not be decrypted for this Windows user. Enter them again in Plugins.", string.Join(", ", keys)));
         if (unreadable.Count > 0)
             notes.Add(Loc.T("Saved settings for {0} could not be read and were reset.", string.Join(", ", unreadable)));
         if (settings is not null && selected is null && settings.SelectedModelId is not null)
-            notes.Add(Loc.T("The previous model selection could not be mapped. Select a model in Dictation."));
+            notes.Add(Loc.T("The previous model selection could not be mapped. Select a model under All models."));
         notes.Add(Loc.T("History was imported as text. Archived audio, recordings, recovery audio and account sign-ins remain in the previous profile."));
         // Plugin identifiers and fixed notes only: never keys, exception text or transcript content.
         await File.WriteAllTextAsync(Path.Combine(stage, ReportName), JsonSerializer.Serialize(new

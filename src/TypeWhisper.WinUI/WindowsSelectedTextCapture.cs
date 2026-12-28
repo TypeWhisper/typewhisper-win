@@ -10,19 +10,48 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
 {
     private readonly int _ownerThread = Environment.CurrentManagedThreadId;
 
-    internal async Task<string> CaptureAsync(IntPtr originalWindow, uint originalProcessId, CancellationToken ct = default)
+    /// <summary>Whether the app marked its last copied selection as private.</summary>
+    internal bool SelectionIsPrivate { get; private set; }
+
+    /// <summary>How long the workflow palette waits for the clipboard, once for its turn and once for the text.</summary>
+    internal static readonly TimeSpan ClipboardTimeout = TimeSpan.FromSeconds(3);
+
+    /// <param name="turn">How long to wait for the clipboard while a paste or another read uses it, or null for as long as it takes.</param>
+    /// <exception cref="TimeoutException">The clipboard was still in use.</exception>
+    internal async Task<string> CaptureAsync(IntPtr originalWindow, uint originalProcessId, CancellationToken ct = default, TimeSpan? turn = null)
     {
         if (Environment.CurrentManagedThreadId != _ownerThread)
             throw new InvalidOperationException("Selected-text capture must run on the owning UI thread.");
         if (originalWindow == IntPtr.Zero || originalProcessId == 0 || originalProcessId == (uint)Environment.ProcessId)
             throw new InvalidOperationException(Loc.T("Select text in another application before running this workflow."));
-        await ClipboardTextInserter.TransactionGate.WaitAsync(ct);
+        await WaitForTurnAsync(turn ?? Timeout.InfiniteTimeSpan, ct);
         try
         {
             using var clipboard = new WindowsClipboardTransaction(ownerHandle);
-            return await SelectedTextCaptureOperation.RunAsync(new Platform(clipboard, originalWindow, originalProcessId), ct);
+            return await SelectedTextCaptureOperation.RunAsync(new Platform(clipboard, originalWindow, originalProcessId, isPrivate => SelectionIsPrivate = isPrivate), ct);
         }
         finally { ClipboardTextInserter.TransactionGate.Release(); }
+    }
+
+    // A read whose app hangs keeps its turn, so the next one must not wait for it without end.
+    private static async Task WaitForTurnAsync(TimeSpan timeout, CancellationToken ct)
+    {
+        if (!await ClipboardTextInserter.TransactionGate.WaitAsync(timeout, ct)) throw new TimeoutException("The clipboard is still in use.");
+    }
+
+    /// <summary>Reads the text that is already in the clipboard, without copying anything. The app that copied it can hang,
+    /// so the caller waits only for a while. The clipboard stays reserved until the read has ended.</summary>
+    /// <exception cref="TimeoutException">The clipboard was still in use, or the app did not hand over its text in time.</exception>
+    internal static async Task<ClipboardTextState> ReadClipboardAsync(CancellationToken ct = default)
+    {
+        await WaitForTurnAsync(ClipboardTimeout, ct);
+        return await ReadAsync().WaitAsync(ClipboardTimeout, ct);
+
+        static async Task<ClipboardTextState> ReadAsync()
+        {
+            try { return await WindowsClipboardTransaction.ReadTextStateInBackgroundAsync().ConfigureAwait(false); }
+            finally { ClipboardTextInserter.TransactionGate.Release(); }
+        }
     }
 
     private sealed class Lease(IClipboardLease inner, uint markerSequence) : ISelectedTextCaptureLease
@@ -32,7 +61,7 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
         public void Dispose() => Inner.Dispose();
     }
 
-    private sealed class Platform(WindowsClipboardTransaction clipboard, IntPtr target, uint processId) : ISelectedTextCapturePlatform
+    private sealed class Platform(WindowsClipboardTransaction clipboard, IntPtr target, uint processId, Action<bool> reportPrivate) : ISelectedTextCapturePlatform
     {
         private static bool ModifiersReleased => !new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }
             .Any(key => (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0);
@@ -68,7 +97,7 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
         {
             if (!TargetStillCurrent) return 0;
             var keys = new SyntheticKeys(NativeMethods.GetWindowThreadProcessId(target, out _));
-            NativeMethods.Input[] inputs = [keys.Down(0x11), keys.Down(0x43), keys.Up(0x43), keys.Up(0x11)];
+            NativeMethods.Input[] inputs = keys.Press(0x11, 0x43);
             var sent = NativeMethods.SendInput(4, inputs, Marshal.SizeOf<NativeMethods.Input>());
             if (sent is > 0 and < 4)
             {
@@ -77,6 +106,7 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
             }
             return sent;
         }
+        public uint ClipboardSequenceNumber => NativeMethods.GetClipboardSequenceNumber();
         private bool VerifyOwner(IntPtr window)
         {
             if (!TargetStillCurrent || window == IntPtr.Zero) return false;
@@ -89,6 +119,7 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
         public async Task<SelectedClipboardState> ReadClipboardAsync(CancellationToken ct)
         {
             var state = await clipboard.ReadTextStateAsync(ct, SelectedTextCaptureOperation.MaxInputCharacters + 1);
+            reportPrivate(state.IsPrivate);
             return new(state.Text, state.SequenceNumber, VerifyOwner(state.OwnerWindow));
         }
         public bool AcceptCopiedSequence(ISelectedTextCaptureLease lease, SelectedClipboardState state) =>

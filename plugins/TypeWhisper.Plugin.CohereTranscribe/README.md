@@ -2,7 +2,7 @@
 
 Local CrispASR transcription with managed runtime and model downloads.
 
-Version `1.3.2`; plugin ID `com.typewhisper.cohere-transcribe`; minimum host `1.3.2`.
+Version `1.3.3`; plugin ID `com.typewhisper.cohere-transcribe`; minimum host `1.3.2`.
 
 ## Setup
 
@@ -28,6 +28,8 @@ Transcribe 2 runs on the CrispASR `cohere_v2` backend in clean transcript mode, 
 Cohere Transcribe 03-2026 keeps its pipeline: VAD, the ECAPA language-ID model for Automatic, and verbatim transcripts.
 
 Each model generation uses its own CrispASR release, installed into its own folder under `Runtimes/CrispASR/<version>/<backend>`: Transcribe 2 runs on CrispASR 0.8.57, 03-2026 keeps CrispASR 0.8.24. Installing Transcribe 2 never replaces the runtime that 03-2026 uses.
+
+While the host refuses model downloads (managed setting `AllowModelDownloads`), the plugin downloads nothing and deletes nothing, also while it loads or repairs a model. It asks the host before every request, so a running download ends too and keeps its partial file. Verified files keep working. If the runtime of the chosen graphics card is missing or damaged, another installed runtime takes its place, and the processing device setting says so. If none is left, loading fails with the host's reason. This needs a host with the reserved setting `$host.modelDownloadRefusal`; with an older host the plugin behaves like 1.3.2.
 
 Before each download the plugin checks that the drive has room for the files still missing plus a 256 MB reserve. Partial model downloads are kept and count toward that amount, so an interrupted download still resumes. Abandoned runtime staging folders are removed first, and the runtime archive's extracted size is checked again before unpacking. A full drive stops the download immediately with the required and available space, and is not retried.
 

@@ -12,7 +12,7 @@ internal static class ModuleFileTranscriptions
         result.Text,
         string.IsNullOrWhiteSpace(result.Language) ? null : result.Language,
         result.Duration,
-        result.Segments.Select(segment => new ModuleTimedText(segment.Text, segment.Start, segment.End)).ToArray());
+        (result.Words.Count > 0 ? result.Words : result.Segments).Select(segment => new ModuleTimedText(segment.Text, segment.Start, segment.End)).ToArray());
 
     // Every hook runs, also after one of them failed.
     internal static void Notify(IReadOnlyList<ModuleFileTranscriptionHook> hooks, ModuleFileTranscription transcription, Action<string, Exception> report)

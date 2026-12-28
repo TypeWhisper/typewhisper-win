@@ -18,7 +18,7 @@ internal sealed partial class LocalDictationSession
                 var entry = entries.SingleOrDefault(item => item.Id == LocalTranscriptionPlugin.PluginId
                     && item.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture));
                 if (entry is null) return Loc.T("No compatible NVIDIA Parakeet plugin is available. Please try again later.");
-                if (await Packages.Store.InstallAsync(entry, progress, ct))
+                if (await Packages.Store.InstallInBackgroundAsync(entry, progress, ct))
                     return Loc.T("Restart TypeWhisper to finish installing the plugin.");
             }
             ct.ThrowIfCancellationRequested();
@@ -30,8 +30,9 @@ internal sealed partial class LocalDictationSession
             return LocalPluginError;
         }
         catch (OperationCanceledException) { return Loc.T("Plugin installation cancelled. You can retry at any time."); }
+        catch (DownloadStalledException) { return Loc.T("The download stopped because no more data arrived. Check your internet connection and try again."); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { return Loc.T("Could not install the plugin: {0}", ex.Message); }
+        { return Loc.T("Could not install the plugin: {0}", TypeWhisper.Presentation.DownloadFailure.PluginText(ex)); }
         finally
         {
             SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and download a model to start dictating."), DictationPhase.Idle);

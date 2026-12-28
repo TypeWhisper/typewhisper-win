@@ -12,9 +12,9 @@ internal static class ModuleActionMenu
     // Null when no module offers an action for these records now. The button stays while the view shows them, so its
     // items are asked again each time the menu opens: an action whose visibility changed meanwhile is added or left
     // out then, and a menu left without actions says so.
-    internal static Button? For(IReadOnlyList<ModuleRecordInfo> records)
+    internal static Button? For(IReadOnlyList<ModuleRecordInfo> records, string? without = null)
     {
-        var actions = HostModules.ActiveCatalog.RecordActions;
+        IReadOnlyList<ModuleRecordAction> actions = [.. HostModules.ActiveCatalog.RecordActions.Where(action => without is null || !action.Id.Equals(without, StringComparison.OrdinalIgnoreCase))];
         if (ModuleRecordActionState.Offered(actions, records, AppDiagnostics.WriteFailure).Count == 0) return null;
         var menu = new MenuFlyout();
         menu.Opening += (_, _) => Fill(menu, actions, records);

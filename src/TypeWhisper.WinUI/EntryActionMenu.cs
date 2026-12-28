@@ -34,7 +34,7 @@ internal static class EntryActionMenu
                 {
                     if (list.SelectionMode == ListViewSelectionMode.Single)
                         list.SelectedItem = list.ItemFromContainer(row);
-                    else
+                    else if (list.SelectionMode != ListViewSelectionMode.None)
                     {
                         list.SelectedItems.Clear();
                         list.SelectedItems.Add(list.ItemFromContainer(row));
@@ -87,6 +87,27 @@ internal static class EntryActionMenu
         presenterStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(6)));
         presenterStyle.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 280d));
         var menu = new MenuFlyout { MenuFlyoutPresenterStyle = presenterStyle };
+        Fill(menu, actions);
+        return menu;
+    }
+
+    /// <summary>
+    /// One menu for all rows of a list. It asks for the actions of the row it opens on, so a long list does not carry
+    /// a menu per row.
+    /// </summary>
+    internal static MenuFlyout Shared(Func<FrameworkElement, IEnumerable<Action>> actions)
+    {
+        // A menu without any item never opens and would not ask.
+        var menu = Create([new("", () => { })]);
+        menu.Opening += (_, _) => { if (menu.Target is { } row) { menu.Items.Clear(); Fill(menu, actions(row)); } };
+        return menu;
+    }
+
+    /// <summary>Gives a menu that is about to open the actions of this moment.</summary>
+    internal static void Refill(MenuFlyout menu, IEnumerable<Action> actions) { menu.Items.Clear(); Fill(menu, actions); }
+
+    private static void Fill(MenuFlyout menu, IEnumerable<Action> actions)
+    {
         foreach (var action in actions)
         {
             var parts = action.Label.Split(" · ", 2, StringSplitOptions.TrimEntries);
@@ -104,6 +125,9 @@ internal static class EntryActionMenu
                 var text when text.StartsWith("Delete", StringComparison.Ordinal) || text.StartsWith("Remove", StringComparison.Ordinal) => "\uE74D",
                 var text when text.StartsWith("Export", StringComparison.Ordinal) => "\uE74E",
                 var text when text.StartsWith("Run", StringComparison.Ordinal) || text.StartsWith("Play", StringComparison.Ordinal) => "\uE768",
+                "Cancel" => "\uE711",
+                "Show in folder" => "\uE8B7",
+                var text when text.StartsWith("Transcribe", StringComparison.Ordinal) => "\uE8E4",
                 _ => "\uE8A7"
             };
             var item = new MenuFlyoutItem
@@ -115,7 +139,6 @@ internal static class EntryActionMenu
             item.Click += (_, _) => action.Invoke();
             menu.Items.Add(item);
         }
-        return menu;
     }
 
     internal static IEnumerable<Action> FromButtons(DependencyObject root)

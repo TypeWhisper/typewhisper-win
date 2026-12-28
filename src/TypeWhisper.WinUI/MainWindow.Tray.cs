@@ -39,6 +39,11 @@ public sealed partial class MainWindow
         add => RecorderView.RecordingLimitReached += value;
         remove => RecorderView.RecordingLimitReached -= value;
     }
+    internal event Action<string>? RecorderSourceMissing
+    {
+        add => RecorderView.RecordingSourceMissing += value;
+        remove => RecorderView.RecordingSourceMissing -= value;
+    }
 
     // Clicking the notice about a recording another app started shows the Recorder, where it can be stopped.
     internal void ShowRecorderFromTray()
@@ -59,9 +64,6 @@ public sealed partial class MainWindow
         // A refused start or failed save is explained on the Recorder page.
         if (!await RecorderView.ToggleRecordingAsync() && !_closing) OpenRecorder(() => RecorderView.FocusEntry());
     }
-
-    // The tray menu took the foreground, so insert into the app used before it opened.
-    internal void ShowRecentTranscriptionsFromTray() => OpenRecentTranscriptions(_foregroundHistory?.LastTarget);
 
     internal void ShowDiagnosticsFromTray()
     {

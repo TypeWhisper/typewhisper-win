@@ -46,7 +46,8 @@ internal sealed class DictationLexiconSnapshot(DictationDictionarySnapshot? dict
             },
             boostVocabulary: boostVocabulary && dictionary is not null ? dictionary.ApplyBoosting : null,
             correctDictionary: dictionary is not null ? dictionary.ApplyCorrections : null,
-            ct: ct, task: task, targetProcessName: targetProcessName, engineId: engineId, modelId: modelId, workflow: workflow, textProcessors: textProcessors);
+            ct: ct, task: task, targetProcessName: targetProcessName, engineId: engineId, modelId: modelId, workflow: workflow, textProcessors: textProcessors,
+            writeEmailAddresses: dictionary is not null ? dictionary.WriteEmailAddresses : null);
         warnings.AddRange(processed.Warnings);
         return new(processed.Text, warnings, appliedIds, processed.WorkflowError, processed.TextProcessors);
     }
@@ -55,6 +56,16 @@ internal sealed class DictationLexiconSnapshot(DictationDictionarySnapshot? dict
     {
         try { SnippetUsageRecorder.Record(path, appliedIds); return null; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or OverflowException)
-        { return Loc.T("Snippet usage could not be saved. Your transcript is unchanged."); }
+        { return UsageNotSaved; }
     }
+
+    /// <summary>Counts on a worker while the text is delivered. A failure is only ever a warning: the text may already be inserted.</summary>
+    internal static Task<string?> RecordUsageAsync(string path, IReadOnlyCollection<string> appliedIds) =>
+        appliedIds.Count == 0 ? Task.FromResult<string?>(null) : Task.Run(() =>
+        {
+            try { return RecordUsage(path, appliedIds); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return UsageNotSaved; }
+        });
+
+    private static string UsageNotSaved => Loc.T("Snippet usage could not be saved. Your transcript is unchanged.");
 }
