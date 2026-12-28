@@ -15,15 +15,17 @@ internal static class PasteEvidence
     private const int TailLength = 24;
 
     /// <summary>Whether the text before the caret now shows the pasted text. Text that merely changed can come from the
-    /// user or from the app, so it does not count. The same text pasted twice looks the same before and after; there
-    /// <paramref name="caretMoved"/> tells that it was added.</summary>
-    internal static bool Shows(string? before, string? after, string pasted, bool caretMoved = false)
+    /// user or from the app, so it does not count. Where the same text stood there already, only
+    /// <paramref name="added"/> counts, the text between the caret before the paste and the caret now.</summary>
+    internal static bool Shows(string? before, string? after, string pasted, string? added = null)
     {
-        if (after is null || after == before && !caretMoved) return false;
+        if (after is null) return false;
         var tail = Letters(pasted);
-        if (tail.Length == 0) return true;
+        if (tail.Length == 0) return after != before || !string.IsNullOrEmpty(added);
         if (tail.Length > TailLength) tail = tail[^TailLength..];
-        return Letters(after).Contains(tail, StringComparison.OrdinalIgnoreCase);
+        return Holds(after) && (!Holds(before) || Holds(added));
+
+        bool Holds(string? text) => text is not null && Letters(text).Contains(tail, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>One look at the field after a paste.</summary>

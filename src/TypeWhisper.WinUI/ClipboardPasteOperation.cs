@@ -23,9 +23,9 @@ internal interface IClipboardPastePlatform
     /// <summary>Sends Enter down and up, releasing it after a partial send; returns the number of events sent.</summary>
     uint SendSubmit();
     Task RestoreAsync(IDisposable lease);
-    /// <summary>Leaves <paramref name="text"/> on the clipboard as ordinary text instead of restoring it. Does nothing when
-    /// the clipboard changed since the paste.</summary>
-    Task KeepAsync(IDisposable lease, string text);
+    /// <summary>Leaves <paramref name="text"/> on the clipboard as ordinary text instead of restoring it. Returns false and
+    /// does nothing when the clipboard changed since the paste.</summary>
+    Task<bool> KeepAsync(IDisposable lease, string text);
 }
 
 /// <summary>Result of a paste. <paramref name="Inserted"/> means that the text arrived, <paramref name="Sent"/> only that
@@ -104,9 +104,8 @@ internal static class ClipboardPasteOperation
         using (lease)
         {
             if (!platform.ClipboardIsOwned) return false;
-            try { if (preserve is not null && !Preserves(preserve)) await platform.KeepAsync(lease, text); }
+            try { return preserve is null || Preserves(preserve) || await platform.KeepAsync(lease, text); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
-            return true;
         }
     }
 

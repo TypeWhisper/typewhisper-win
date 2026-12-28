@@ -26,7 +26,8 @@ public class ClipboardPasteOperationTests
         public Task WaitForPasteAsync() { Calls.Add("wait"); return PendingWait?.Task ?? Task.CompletedTask; }
         public Task RestoreAsync(IDisposable lease) { Calls.Add("restore"); return Task.CompletedTask; }
         public string? Kept;
-        public Task KeepAsync(IDisposable lease, string text) { Calls.Add("keep"); Kept = text; return Task.CompletedTask; }
+        public bool ReplacedWhileKeeping;
+        public Task<bool> KeepAsync(IDisposable lease, string text) { Calls.Add("keep"); Kept = text; return Task.FromResult(!ReplacedWhileKeeping); }
         public bool LoseFocusBeforeSubmit;
         public uint SubmitSent = 2;
         public Task<PasteArrival>? Arrival;
@@ -184,6 +185,14 @@ public class ClipboardPasteOperationTests
         Assert.True(result.Sent);
         Assert.False(result.TextOnClipboard);
         Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "dispose" }, platform.Calls);
+    }
+
+    [Fact]
+    public async Task ClipboardReplacedWhileTheTextIsLeftOnItIsNotCalledACopy()
+    {
+        var platform = new Fake { Arrival = Task.FromResult(default(PasteArrival)), ReplacedWhileKeeping = true };
+        var result = await ClipboardPasteOperation.RunAsync(platform, "text", preserveClipboard: () => false);
+        Assert.False(result.TextOnClipboard);
     }
 
     [Fact]

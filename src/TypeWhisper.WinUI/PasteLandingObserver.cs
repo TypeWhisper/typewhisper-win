@@ -77,8 +77,8 @@ internal sealed class PasteLandingObserver : IDisposable
             var taken = targetRead();
             if (taken) readAt ??= clock.Elapsed;
             var moved = state.FocusText is not null && PasteEvidence.Shows(null, state.FocusText, pasted);
-            var look = new PasteEvidence.Look(_before is not null, _takesText, moved || _before is not null && PasteEvidence.Shows(_before, state.Text, pasted, state.CaretMoved),
-                state.CaretMoved || state.Text is not null && state.Text != _before, taken,
+            var look = new PasteEvidence.Look(_before is not null, _takesText, moved || _before is not null && PasteEvidence.Shows(_before, state.Text, pasted, state.Added),
+                !string.IsNullOrEmpty(state.Added) || state.Text is not null && state.Text != _before, taken,
                 !repeats && ShowsPastes.ContainsKey(_kind), clock.Elapsed - readAt >= TimeToShow, state.Known, state.SameField);
             if (PasteEvidence.Decide(look, submit, last) is { } arrival)
             {
@@ -92,7 +92,7 @@ internal sealed class PasteLandingObserver : IDisposable
         }
     }
 
-    private readonly record struct FieldState(bool Known, bool SameField, string? Text, string? FocusText, bool CaretMoved);
+    private readonly record struct FieldState(bool Known, bool SameField, string? Text, string? FocusText, string? Added);
 
     // A read past its limit still holds a worker; the next poll waits for it instead of starting another, so Dispose
     // releases the COM objects only after the last one ended.
@@ -111,18 +111,33 @@ internal sealed class PasteLandingObserver : IDisposable
         try
         {
             // The recorded field shows the text even when the focus has moved on.
-            var caretMoved = false;
-            var text = _before is null ? null : BeforeCaret(_field, selection => caretMoved = _caret is not null
-                && selection.CompareEndpoints(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, _caret, TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start) > 0);
+            string? added = null;
+            var text = _before is null ? null : BeforeCaret(_field, selection => added = Added(selection));
             focused = _automation.GetFocusedElement();
-            if (focused is null) return new(false, false, text, null, caretMoved);
-            if (_automation.CompareElements(_field, focused) != 0) return new(true, true, text, null, caretMoved);
+            if (focused is null) return new(false, false, text, null, added);
+            if (_automation.CompareElements(_field, focused) != 0) return new(true, true, text, null, added);
             // Web apps can replace their field for a paste, and chat apps move the focus into their message field.
             return new(true, false, text, focused.CurrentIsPassword == 0 && AutomationElementWindow.Contains(_automation, focused, _target)
-                ? BeforeCaret(focused) : null, caretMoved);
+                ? BeforeCaret(focused) : null, added);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return default; }
         finally { Release(focused); }
+    }
+
+    // The end of what stands between the caret before the paste and the caret now.
+    private string? Added(IUIAutomationTextRange selection)
+    {
+        const TextPatternRangeEndpoint start = TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start;
+        if (_caret is null || selection.CompareEndpoints(start, _caret, start) <= 0) return null;
+        var range = selection.Clone();
+        try
+        {
+            range.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, selection, start);
+            range.MoveEndpointByUnit(start, TextUnit.TextUnit_Character, -ContextLength);
+            if (range.CompareEndpoints(start, _caret, start) < 0) range.MoveEndpointByRange(start, _caret, start);
+            return range.GetText(-1);
+        }
+        finally { Release(range); }
     }
 
     // A page that is only read has a document with the focus. It gets Ctrl+V too, and nothing is inserted.

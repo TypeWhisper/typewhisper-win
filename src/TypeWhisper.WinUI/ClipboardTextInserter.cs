@@ -73,7 +73,7 @@ internal sealed class ClipboardTextInserter(IntPtr owner) : IDisposable
         }
         public Task RestoreAsync(IDisposable lease) => clipboard.RestoreAsync((IClipboardLease)lease, CancellationToken.None);
         // Replaces the temporary text, which clipboard history skips, with ordinary text, so it also appears in Win+V.
-        public Task KeepAsync(IDisposable lease, string text) => clipboard.CommitTemporaryTextAsync((IClipboardLease)lease, text, CancellationToken.None);
+        public Task<bool> KeepAsync(IDisposable lease, string text) => clipboard.CommitTemporaryTextAsync((IClipboardLease)lease, text, CancellationToken.None);
         // The old clipboard comes back half a second after Ctrl+V at the earliest, and a moment after a late read.
         public Task WaitForPasteAsync()
         {

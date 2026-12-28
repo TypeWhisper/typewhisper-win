@@ -23,8 +23,11 @@ public class PasteEvidenceTests
     public void SameTextPastedAgainShowsByItsCaret()
     {
         Assert.False(PasteEvidence.Shows("Guten Morgen ", "Guten Morgen ", "Guten Morgen "));
-        Assert.True(PasteEvidence.Shows("Guten Morgen ", "Guten Morgen ", "Guten Morgen ", caretMoved: true));
-        Assert.False(PasteEvidence.Shows("Hallo", "Hallo", "Guten Morgen", caretMoved: true));
+        Assert.True(PasteEvidence.Shows("Guten Morgen ", "Guten Morgen ", "Guten Morgen ", added: "Guten Morgen "));
+        Assert.False(PasteEvidence.Shows("Hallo", "Hallo", "Guten Morgen", added: "Hallo"));
+        // Somebody types behind the text that stood there while the paste got lost.
+        Assert.False(PasteEvidence.Shows("hello", "hello x", "hello"));
+        Assert.False(PasteEvidence.Shows("hello", "hello x", "hello", added: " x"));
     }
 
     private static readonly PasteEvidence.Look Field = new(Readable: true, TakesText: true, Shown: false, Changed: false, TargetRead: false,
