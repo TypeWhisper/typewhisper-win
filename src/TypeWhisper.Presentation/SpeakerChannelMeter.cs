@@ -40,13 +40,19 @@ internal static class SpeakerChannelMeter
     private const int LevelBlock = Frame * 2000, Part = Rate * 60;
 
     /// <summary>Null when a source is missing or empty.</summary>
-    internal static ChannelSpeech? Measure(RecordedSource? microphone, RecordedSource? system)
+    /// <param name="microphone">What the microphone recorded.</param>
+    /// <param name="system">What the computer played.</param>
+    /// <param name="echo">Whether the microphone picked up the computer from loudspeakers.</param>
+    internal static ChannelSpeech? Measure(RecordedSource? microphone, RecordedSource? system, out bool echo)
     {
+        echo = false;
         if (microphone is not { Length: > 0 } || system is not { Length: > 0 }) return null;
         var microphoneLevels = Levels(microphone);
         var systemLevels = Levels(system);
+        var delay = SpeakerChannels.AudibleEchoDelay(microphoneLevels, systemLevels);
+        echo = delay is not null;
         return SpeakerChannels.Speech(microphoneLevels, systemLevels, (double)microphone.Length / Rate,
-            ranges => Speech(microphone, system, microphoneLevels, systemLevels, ranges));
+            ranges => Speech(microphone, system, microphoneLevels, systemLevels, delay, ranges));
     }
 
     private static float[] Levels(RecordedSource source)
@@ -67,9 +73,9 @@ internal static class SpeakerChannelMeter
 
     /// <summary>The stretches around <paramref name="ranges"/> in which the microphone holds speech. When it picks up the call
     /// from loudspeakers, that echo is taken out first, because the others' speech is speech too.</summary>
-    private static IReadOnlyList<SpeechRange> Speech(RecordedSource microphone, RecordedSource system, float[] microphoneLevels, float[] systemLevels, IReadOnlyList<SpeechRange> ranges)
+    private static IReadOnlyList<SpeechRange> Speech(RecordedSource microphone, RecordedSource system, float[] microphoneLevels, float[] systemLevels, int? echoDelay, IReadOnlyList<SpeechRange> ranges)
     {
-        var echo = SpeakerChannels.AudibleEchoDelay(microphoneLevels, systemLevels) is { } delay
+        var echo = echoDelay is { } delay
             ? EchoSuppression.Create(microphone, system, delay * Frame, LoudestFrames(systemLevels)) : null;
         // The network expects a voice at a normal level.
         var sorted = (float[])microphoneLevels.Clone();

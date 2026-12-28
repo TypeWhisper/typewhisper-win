@@ -192,6 +192,38 @@ public class SpeakerChannelsTests
         Assert.Equal(room, SpeakerChannels.Attribute(room, null));
     }
 
+    [Theory]
+    [InlineData(0.3f)]
+    [InlineData(0f)]
+    public void TheSavedMixHoldsTheOthersOnlyOnce(float echo)
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "echo-" + Guid.NewGuid());
+        try
+        {
+            // The computer plays one tone at 1 to 9 s, the user speaks another at 10 to 11 s.
+            var system = new float[12 * Rate];
+            foreach (var (start, end, loudness) in Speech(1, 21, 1))
+                for (var index = (int)(start * Rate); index < end * Rate && index < 9 * Rate; index++) system[index] = loudness * 0.3f * MathF.Sin(index * 0.2f);
+            var microphone = new float[system.Length];
+            for (var index = 0; index < system.Length; index++)
+                microphone[index] = (index >= 3840 ? echo * system[index - 3840] : 0) + (index is >= 10 * Rate and < 11 * Rate ? 0.8f * MathF.Sin(index * 0.9f) : 0);
+            using var spool = new RecorderSpool(directory);
+            spool.Append(RecorderTrack.Microphone, microphone);
+            spool.Append(RecorderTrack.System, system);
+            spool.EndSegment(TimeSpan.FromSeconds(12));
+            var mix = TypeWhisper.Presentation.Tests.TestRecorder.Read(spool);
+
+            static double Loudness(IEnumerable<float> samples) => Math.Sqrt(samples.Average(sample => (double)sample * sample));
+            static float[] Part(float[] samples, double from, double to) => samples[(int)(from * Rate)..(int)(to * Rate)];
+            var late = Loudness(Part([.. mix.Zip(system, (whole, others) => whole - others)], 2, 8));
+            if (echo > 0) Assert.InRange(late, 0.001, 0.35 * Loudness(Part(microphone, 2, 8)));
+            // Nothing is changed on headphones, and the user alone is as loud as before.
+            else Assert.InRange(late, 0, 0.0001);
+            Assert.Equal(Loudness(Part(microphone, 10.4, 11)), Loudness(Part(mix, 10.4, 11)), 0.01);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
+
     [Fact]
     public void EchoComesOutOfTheSoundAndTheUserStays()
     {

@@ -130,7 +130,7 @@ public sealed class RecordingAudio : IDisposable
         if (_file is null) return null;
         if (Find(_file, _start + Length * 2 * _channels, ChannelSpeech.ChunkId) is { } size) return ChannelSpeech.Read(_file, size);
         return !KeepsSourcesApart ? null
-            : SpeakerChannelMeter.Measure(new(_file.SafeFileHandle, _start, Length, 2), new(_file.SafeFileHandle, _start + 2, Length, 2));
+            : SpeakerChannelMeter.Measure(new(_file.SafeFileHandle, _start, Length, 2), new(_file.SafeFileHandle, _start + 2, Length, 2), out _);
     }
 
     /// <summary>Closes the file.</summary>
