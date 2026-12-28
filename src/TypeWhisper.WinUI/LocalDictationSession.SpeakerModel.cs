@@ -89,6 +89,8 @@ internal sealed partial class LocalDictationSession
         await Task.Yield();
         await SpeakerModelDownload.RunAsync(async (progress, token) =>
         {
+            // Whoever asked can have left before the controller could be stopped.
+            lock (_speakerModelSync) if (_speakerModelWaiting == 0) throw new OperationCanceledException();
             try { await DownloadBetweenDictationsAsync(providerId, progress, token).ConfigureAwait(false); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { failure = ex; throw; }
         }).ConfigureAwait(false);
