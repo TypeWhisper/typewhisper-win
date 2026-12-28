@@ -154,6 +154,8 @@ internal sealed partial class LocalDictationSession
                 _providerId = PolicyProviderId(pair.ProviderId);
                 if (!UsesRegistryProvider)
                 {
+                    await WaitForLocalStartLoadAsync();
+                    if (_disposed) return;
                     // Activated under the catalog's own spelling of the required model.
                     if (Models.Enabled && !Models.Busy
                         && Models.Models.FirstOrDefault(item => pair.IsModel(item.Model.Id) && item.Downloaded) is { } required
@@ -203,6 +205,8 @@ internal sealed partial class LocalDictationSession
                 await PluginRuntime.SelectModelAsync(initial, CancellationToken.None);
                 await PluginRuntime.RefreshCapabilitiesAsync();
             }
+            if (!UsesRegistryProvider) await WaitForLocalStartLoadAsync();
+            if (_disposed) return;
             if (!UsesRegistryProvider && Models.Enabled && !Models.Busy && Models.SavedModelId is { } selected && Models.ActiveModelId != selected
                 && Models.Models.Any(item => item.Model.Id == selected && item.Downloaded))
                 await Models.ActivateAsync(selected, CancellationToken.None, persistSelection: false);

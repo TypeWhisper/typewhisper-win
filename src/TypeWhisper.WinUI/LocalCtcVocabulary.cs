@@ -113,6 +113,28 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
         }
     }
 
+    // Loads the model of an add-on enabled with load: false. A rescoring that comes first waits for this load. As with
+    // SetEnabledAsync, a failure turns the add-on off and keeps the reason, so the settings offer Retry setup.
+    internal async Task LoadReleasedAsync()
+    {
+        if (!Enabled || Loaded || !await _settingsGate.WaitAsync(0)) return;
+        Exception? failure = null;
+        void Failed(Exception ex) => failure = ex;
+        _session.LoadFailed += Failed;
+        Busy = true; Error = null; Status = Loc.T("Preparing NVIDIA dictionary boosting…"); Changed?.Invoke();
+        try
+        {
+            await Task.Run(() => _session.PrepareAsync());
+            if (failure is not null)
+            {
+                await _session.SetEnabledAsync(false);
+                Error = Loc.T("Dictionary boosting unavailable: {0} Choose Retry setup to try again.", failure.Message);
+            }
+            else if (!Enabled) Error = Loc.T("Dictionary boosting setup was canceled. Choose Retry setup in plugin settings.");
+        }
+        finally { _session.LoadFailed -= Failed; _settingsGate.Release(); Busy = false; Status = null; Changed?.Invoke(); }
+    }
+
     internal async Task<VocabularyOutcome> RefineAsync(Guid recording, string text, float[] audio,
         IReadOnlyList<VocabularyTokenTiming> timings, IReadOnlyList<TypeWhisper.Core.Models.DictionaryEntry> terms, CancellationToken ct = default)
     {

@@ -36,6 +36,76 @@ public sealed class LocalCtcStateTests : IDisposable
         Assert.Equal(2, loads);
     }
 
+    // The start enables the add-on without its model, so the first dictation does not wait for it.
+    [Fact]
+    public async Task ADictationThatEndsWhileTheReleasedModelLoadsIsStillRescored()
+    {
+        var load = new TaskCompletionSource<IVocabularyPluginLease>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loads = 0;
+        await using var runtime = new LocalCtcVocabulary(_root, _ => { Interlocked.Increment(ref loads); return load.Task; });
+        Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
+        Assert.Equal(0, loads);
+        var plugin = new Mock<IVocabularyRescorerPlugin>();
+        var loading = runtime.LoadReleasedAsync();
+        Task rescored;
+        try
+        {
+            // A dictation asks at its start whether it will be rescored.
+            Assert.True(runtime.Enabled);
+            Assert.True(runtime.Busy);
+            rescored = runtime.RefineAsync(Guid.NewGuid(), "type whisper", new float[16000], [new("type whisper", 0.1, 0.8)],
+                [new() { Id = "term", EntryType = TypeWhisper.Core.Models.DictionaryEntryType.Term, Original = "TypeWhisper" }]);
+            Assert.False(rescored.IsCompleted);
+        }
+        finally { load.SetResult(Mock.Of<IVocabularyPluginLease>(lease => lease.Plugin == plugin.Object)); }
+        await loading.WaitAsync(TimeSpan.FromSeconds(20));
+        await rescored.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.NotEmpty(plugin.Invocations);
+        Assert.Equal(1, loads);
+        Assert.True(runtime.Loaded);
+        Assert.False(runtime.Busy);
+        Assert.Null(runtime.Error);
+    }
+
+    [Fact]
+    public async Task AReleasedModelThatCannotLoadTurnsTheAddOnOffAndOffersARetry()
+    {
+        var fail = true;
+        await using var runtime = new LocalCtcVocabulary(_root, _ => fail
+            ? throw new IOException("missing model") : Task.FromResult<IVocabularyPluginLease>(new Lease()));
+        Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
+        await runtime.LoadReleasedAsync();
+        Assert.False(runtime.Enabled);
+        Assert.False(runtime.Busy);
+        Assert.Contains("missing model", runtime.Error);
+        fail = false;
+        Assert.Null(await runtime.SetEnabledAsync(true));
+        Assert.True(runtime.Loaded);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReleasedModelLoadEndsWhenItIsCanceledOrTheAddOnIsTurnedOff(bool turnedOff)
+    {
+        var load = new TaskCompletionSource<IVocabularyPluginLease>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var runtime = new LocalCtcVocabulary(_root, _ => { entered.SetResult(); return load.Task; });
+        Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
+        var loading = runtime.LoadReleasedAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Task off = Task.CompletedTask;
+        if (turnedOff) off = runtime.SetEnabledAsync(false);
+        else runtime.RequestCancelActivation();
+        load.SetResult(new Lease());
+        await Task.WhenAll(loading, off).WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.False(runtime.Enabled);
+        Assert.False(runtime.Loaded);
+        Assert.False(runtime.Busy);
+        // Turned off is a choice; a canceled setup keeps the reason and the way back.
+        if (turnedOff) Assert.Null(runtime.Error); else Assert.Contains("canceled", runtime.Error);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

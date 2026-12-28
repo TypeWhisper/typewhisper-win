@@ -21,8 +21,8 @@ internal sealed partial class LocalDictationSession
     }
 
     // Parakeet TDT dictations are rescored against the dictionary right after the decode (#577).
-    private bool RescoresWithCtc => _taskAtStart == TranscriptionTask.Transcribe && !UsesRegistryProvider
-        && ParakeetModels.IsParakeetTdt(Models.ActiveModelId);
+    private bool RescoresWithCtc => _taskAtStart == TranscriptionTask.Transcribe && LocalModelIsRescored;
+    private bool LocalModelIsRescored => !UsesRegistryProvider && ParakeetModels.IsParakeetTdt(Models.ActiveModelId);
 
     // A model released after inactivity loads while the user speaks instead of at the final transcription.
     // The rescoring model follows the same policy and is needed right after the decode.
