@@ -45,9 +45,10 @@ public sealed partial class RecorderView
         if (_libraryClosing) return;
         if (recordId is null)
         {
-            _spoken = null;
             ShowOptions();
             if (_presented) ShowTexts();
+            // What is shown stays until it is known whether it is still right. Most of these changes are about something else.
+            if (Speakers is not null && OpenedRecord is { } opened) _ = ReadSpeakersAsync(opened); else { _speakerReading++; _spoken = null; }
             QueueList();
             return;
         }
@@ -68,8 +69,11 @@ public sealed partial class RecorderView
         var reading = ++_speakerReading;
         var text = await ReadAsync(recordId);
         if (reading != _speakerReading || _libraryClosing) return;
-        _spoken = (recordId, text);
+        // The same speakers with the same words need no new drawing. Whether they are being told apart can have changed all the same.
+        if (text is null || _spoken is not { Text: { } shown } known || known.RecordId != recordId || !Same(shown, text)) _spoken = (recordId, text);
         QueueList();
+
+        static bool Same(ModuleSpeakerText one, ModuleSpeakerText other) => one.Speakers.SequenceEqual(other.Speakers) && one.Parts.SequenceEqual(other.Parts) && one.Heard.SequenceEqual(other.Heard);
     }
 
     private static async Task<ModuleSpeakerText?> ReadAsync(string recordId)
@@ -201,6 +205,8 @@ public sealed partial class RecorderView
         // The parts one after the other are the text the times belong to.
         var times = new Lazy<SpokenTimes>(() => SpokenTimes.Of(string.Join('\n', text.Parts.Select(part => part.Text)), [.. text.Heard.Select(word => new TranscriptionSegment(word.Text, word.StartSeconds, word.EndSeconds))]));
         var before = 0;
+        var blocks = new List<(int From, SpokenBlock Words)>();
+        SpokenBlock? speaks = null;
         var named = new HashSet<string>();
         foreach (var part in text.Parts)
         {
@@ -219,16 +225,29 @@ public sealed partial class RecorderView
                 Grid.SetRow(who, row);
                 grid.Children.Add(who);
             }
-            var words = Look.Text(said, 15); words.IsTextSelectionEnabled = true; words.LineHeight = 24; words.ContextFlyout = null;
             var from = before;
             before += part.Text.Length + 1;
-            JumpOnClick(words, item.Path, offset => times.Value.IsEmpty ? TimeSpan.FromSeconds(part.StartSeconds) : times.Value.At(from + offset));
-            Grid.SetRow(words, row); Grid.SetColumn(words, 1);
-            grid.Children.Add(words);
+            var words = new SpokenBlock(this, item.Path, said, times, from, TimeSpan.FromSeconds(part.StartSeconds));
+            blocks.Add((from, words));
+            Grid.SetRow(words.Text, row); Grid.SetColumn(words.Text, 1);
+            grid.Children.Add(words.Text);
             if (cut) break;
         }
         _showSpoken = time =>
         {
+            // The word says best whose turn it is.
+            var said = time is { } heard ? times.Value.WordAt(heard) : null;
+            var place = said?.Last;
+            var word = place is { } at ? blocks.FindLastIndex(block => block.From <= at) : -1;
+            if (word >= 0 && (word < blocks.Count - 1 || place < blocks[word].From + text.Parts[word].Text.Length))
+            {
+                if (speaks != blocks[word].Words) { speaks?.Mark(null, null); speaks = blocks[word].Words; }
+                speaks.Mark(null, (Math.Max(0, said!.Value.First - blocks[word].From), said.Value.Last - blocks[word].From));
+                Grid.SetRow(marked, word);
+                marked.Visibility = Visibility.Visible;
+                return;
+            }
+            speaks?.Mark(null, null); speaks = null;
             // Somebody can begin before the one who spoke before has ended.
             var now = -1;
             for (var index = 0; index < starts.Count; index++) if (starts[index] <= time?.TotalSeconds && (now < 0 || starts[index] >= starts[now])) now = index;

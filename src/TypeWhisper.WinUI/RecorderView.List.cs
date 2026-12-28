@@ -52,6 +52,7 @@ public sealed partial class RecorderView
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
         };
         _listScroll.Content = _list = new RowList(_listScroll);
+        FollowScrolling();
         _emptyTitle = Look.Text("", 16); _emptyTitle.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; _emptyTitle.TextAlignment = TextAlignment.Center;
         _emptyText = Look.Text("", 13, "MutedBrush"); _emptyText.TextAlignment = TextAlignment.Center;
         _empty = new StackPanel { Spacing = 8, MaxWidth = 420, Margin = new Thickness(0, 56, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed, Children = { _emptyTitle, _emptyText } };
@@ -164,6 +165,9 @@ public sealed partial class RecorderView
         var rows = new List<LongListRow>();
         var focused = _rows.FirstOrDefault(row => Look.HasFocus(row.Value)).Key;
         var at = focused is not null ? _index.GetValueOrDefault(focused, -1) : -1;
+        // Whoever reads an entry stays where they are, whatever is drawn again.
+        var reading = show is null && _openedPath is { } read && Same(read, _drawnOpen) && TopOf(read) is { } top1 && top1 < _listScroll.ViewportHeight ? top1 : (double?)null;
+        _drawnOpen = _openedPath;
         _index.Clear();
         foreach (var day in days)
         {
@@ -178,10 +182,12 @@ public sealed partial class RecorderView
                 var first = open || index == 0 || Same(day.Items[index - 1].Path, _openedPath);
                 var last = open || index == day.Items.Count - 1 || Same(day.Items[index + 1].Path, _openedPath);
                 _index[item.Path] = rows.Count;
-                rows.Add(new([item, first, last, open, open && _wholeText, open && _savedRecords.ContainsKey(item.Path), open ? SpeakerLook(item) : null], (_, _) => RowFor(item, first, last, open, index > 0)));
+                rows.Add(new([item, first, last, open, open && _wholeText, open && _savedRecords.ContainsKey(item.Path), open ? SpeakerLook(item) : null], (_, _) => RowFor(item, first, last, open, index > 0)) { Key = item.Path.ToUpperInvariant() });
             }
         }
-        if (!_list.Show(rows)) _listScroll.ChangeView(null, 0, null, true);
+        var kept = _list.Show(rows);
+        if (reading is { } before) StayAt(_openedPath!, before);
+        else if (!kept) _listScroll.ChangeView(null, 0, null, true);
         ShowEmpty(days.Count == 0);
         // The head shows the search and where a step back leads, and an entry can open or vanish without a click on it.
         if (searchable != Search is not null || opened != ShowsText) SearchChanged?.Invoke();
@@ -191,10 +197,47 @@ public sealed partial class RecorderView
         {
             if (_rows.TryGetValue(focused!, out var kept) && Look.HasFocus(kept)) return;
             if (FocusManager.GetFocusedElement(XamlRoot) is Control { IsLoaded: true } elsewhere && Look.HasFocus(this) && !Look.HasFocus(_listScroll) && elsewhere != _record) return;
-            if (_index.TryGetValue(focused!, out var now)) FocusRow(now, exact: true);
+            // It was drawn again where the user is, so nothing has to scroll.
+            if (reading is not null && Same(focused, _openedPath) && _rows.GetValueOrDefault(focused!) is { } again) FocusInPlace(again);
+            else if (_index.TryGetValue(focused!, out var now)) FocusRow(now, exact: true);
             else if (rows.Count > 0) FocusRow(Math.Min(at, rows.Count - 1));
         });
         ShowProgress();
+    }
+
+    // The entry that was open when the list was drawn the last time.
+    private string? _drawnOpen;
+
+    // Where an entry begins, from the top of what is visible, or null when it is out of sight.
+    private double? TopOf(string path)
+    {
+        if (_rows.GetValueOrDefault(path) is not { IsLoaded: true } row) return null;
+        var top = row.TransformToVisual(_listScroll).TransformPoint(default).Y;
+        return top + row.ActualHeight > 0 ? top : null;
+    }
+
+    private void StayAt(string path, double top)
+    {
+        _listScroll.UpdateLayout();
+        if (_rows.GetValueOrDefault(path) is not { } row || !row.IsLoaded && row.ActualHeight == 0) return;
+        var moved = row.TransformToVisual(_listScroll).TransformPoint(default).Y - top;
+        if (Math.Abs(moved) > 0.5) _listScroll.ChangeView(null, Math.Max(0, _listScroll.VerticalOffset + moved), null, true);
+    }
+
+    // The page follows the focus. Here the focus follows what was drawn, and the page stays.
+    private void FocusInPlace(RecordingRow row)
+    {
+        if (!row.IsLoaded) { row.Loaded += Loaded; return; }
+        _listScroll.BringIntoViewOnFocusChange = false;
+        row.Face.Focus(FocusState.Programmatic);
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => _listScroll.BringIntoViewOnFocusChange = true);
+
+        void Loaded(object sender, RoutedEventArgs e)
+        {
+            row.Loaded -= Loaded;
+            // The user can have gone on in the meantime.
+            if (!Look.HasFocus(this) || Look.HasFocus(_list)) FocusInPlace(row);
+        }
     }
 
     private void ShowEmpty(bool empty)

@@ -12,6 +12,8 @@ internal sealed record LongListRow(object[] Shows, Func<bool, bool, UIElement> C
 {
     /// <summary>About how tall it is, for the time before it is built. Only a <see cref="RowList"/> needs it.</summary>
     public double Height { get; init; } = 69;
+    /// <summary>What it is about, to find it again when it shows something else, or null. Only a <see cref="RowList"/> needs it.</summary>
+    public object? Key { get; init; }
 }
 
 /// <summary>

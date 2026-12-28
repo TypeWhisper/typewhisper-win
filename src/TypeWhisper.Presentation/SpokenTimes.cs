@@ -14,10 +14,23 @@ public sealed class SpokenTimes
     private const int Near = 20, Far = 60, Farthest = 2_000;
     private readonly (int At, int Milliseconds)[] _places;
 
-    private SpokenTimes((int, int)[] places) => _places = places;
+    private SpokenTimes((int At, int Milliseconds)[] places)
+    {
+        _places = places;
+        // A word can be several places: letters that stand alone, and pieces between combining marks. They are close together,
+        // the words of a sentence with only one time are not.
+        var (pieces, letters) = (0, 0L);
+        for (var index = 0; index < places.Length; index++)
+            if (index == 0 || places[index].Milliseconds != places[index - 1].Milliseconds) pieces++;
+            else letters += places[index].At - places[index - 1].At;
+        KnowsWords = pieces * 2 > places.Length || letters < pieces * 6L;
+    }
 
     /// <summary>Whether nobody knows when any of the words was said.</summary>
     public bool IsEmpty => _places.Length == 0;
+
+    /// <summary>Whether the words have times of their own. Otherwise only the beginning of a sentence or a longer piece is known.</summary>
+    public bool KnowsWords { get; }
 
     /// <summary>Matches a text with what was heard.</summary>
     /// <param name="text">The text as it is shown.</param>
@@ -132,6 +145,34 @@ public sealed class SpokenTimes
         foreach (var place in _places)
             if (place.Milliseconds <= time.TotalMilliseconds && (latest is not { } known || place.Milliseconds >= known.Milliseconds)) latest = place;
         return latest?.At;
+    }
+
+    /// <summary>The first and the last place of the word that is said at this time, or null when the words have no times.</summary>
+    /// <param name="time">A time in the sound.</param>
+    public (int First, int Last)? WordAt(TimeSpan time)
+    {
+        if (!KnowsWords || PlaceAt(time) is not { } last) return null;
+        var first = Array.FindIndex(_places, place => place.At == last);
+        while (first > 0 && _places[first - 1].Milliseconds == _places[first].Milliseconds) first--;
+        return (_places[first].At, last);
+    }
+
+    /// <summary>The word around a place of the text, or the one that begins there. It has no length between two words.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="offset">A place in it.</param>
+    public static (int Start, int Length) Word(string text, int offset)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        if (offset < 0 || offset >= text.Length || !Belongs(offset)) return (Math.Clamp(offset, 0, text.Length), 0);
+        if (StandsAlone(text[offset])) return (offset, 1);
+        var (start, end) = (offset, offset + 1);
+        while (start > 0 && Belongs(start - 1) && !StandsAlone(text[start - 1])) start--;
+        while (end < text.Length && Belongs(end) && !StandsAlone(text[end])) end++;
+        return (start, end - start);
+
+        // What stands between two letters or digits belongs to them: don’t, 3.50, e-mail.
+        bool Belongs(int at) => char.IsLetterOrDigit(text[at]) || char.IsSurrogate(text[at]) || char.GetUnicodeCategory(text[at]) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
+            || text[at] is '\'' or '’' or '-' or '.' or ',' && at > 0 && at + 1 < text.Length && char.IsLetterOrDigit(text[at - 1]) && char.IsLetterOrDigit(text[at + 1]);
     }
 
     /// <summary>The sentence around a place of the text.</summary>
