@@ -4,6 +4,7 @@
   "Incomplete downloads removed.": "Incomplete downloads removed.",
   "Processing device": "Processing device",
   "Transcription and live preview run locally. Choose the processor used when the model next loads.": "Transcription and live preview run locally. Choose the processor used when the model next loads.",
+  "Runs on {0}, because the files for the chosen device are missing and are not downloaded. {1}": "Runs on {0}, because the files for the chosen device are missing and are not downloaded. {1}",
   "Automatic": "Automatic",
   "Remove Hugging Face token": "Remove Hugging Face token",
   "Model downloads continue without a token.": "Model downloads continue without a token.",

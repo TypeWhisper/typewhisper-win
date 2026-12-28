@@ -46,6 +46,20 @@ public sealed class LocalModelManagementTests : IDisposable
         Assert.Equal(2, _loads.Count);
     }
 
+    // Setup cancels a load that is no longer wanted. That is no failure of the plugin.
+    [Fact]
+    public async Task ACanceledLoadReturnsToTheModelBeforeWithoutAnError()
+    {
+        _downloaded.Add("canary");
+        await using var runtime = Create(); await runtime.InitializeAsync();
+        using var cancellation = new CancellationTokenSource();
+        _engine.Setup(e => e.LoadModelAsync("canary", It.IsAny<CancellationToken>())).Returns((string _, CancellationToken ct) => Task.Delay(Timeout.Infinite, ct));
+        var loading = runtime.ActivateAsync("canary", cancellation.Token, persistSelection: false);
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => loading);
+        Assert.Equal((LocalTranscriptionPlugin.ModelId, null, false), (runtime.ActiveModelId, runtime.Error, runtime.Busy));
+    }
+
     [Fact]
     public async Task FailedUnloadDoesNotPublishAnUnloadedModel()
     {
@@ -333,7 +347,7 @@ public sealed class LocalModelManagementTests : IDisposable
         _engine.SetupSequence(e => e.DownloadModelAsync("canary", It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("offline")).Returns(Task.CompletedTask);
         await using var runtime = Create(); await runtime.InitializeAsync(); await runtime.DownloadAsync("canary");
-        Assert.Contains("offline", runtime.Error); Assert.True(runtime.Ready);
+        Assert.Contains(TypeWhisper.Presentation.DownloadFailure.Text(new HttpRequestException("offline")), runtime.Error); Assert.True(runtime.Ready);
         _downloaded.Add("canary"); await runtime.DownloadAsync("canary"); Assert.Null(runtime.Error);
     }
     [Theory]

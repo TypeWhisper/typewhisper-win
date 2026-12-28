@@ -46,6 +46,35 @@ public sealed class RecorderSpoolTests : IDisposable
     }
 
     [Fact]
+    public void ASourceThatWasMissingContinuesAtItsPlaceInTheRunningSegment()
+    {
+        using var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.System, [0.1f, 0.1f]);
+        spool.EndSegment(Samples(2));
+        spool.Append(RecorderTrack.System, [0.1f, 0.1f, 0.1f, 0.1f, 0.1f]);
+        spool.Append(RecorderTrack.Microphone, [0.8f]);
+        // Away from the second to the fourth sample of this segment.
+        spool.AlignTrack(RecorderTrack.Microphone, Samples(4));
+        // Already there: nothing is cut or added.
+        spool.AlignTrack(RecorderTrack.Microphone, Samples(3));
+        spool.Append(RecorderTrack.Microphone, [0.8f]);
+        spool.EndSegment(Samples(5));
+        Assert.Equal(new[] { Level(0.1f), Level(0.1f), Level(0.8f, 0.1f), Level(0.1f), Level(0.1f), Level(0.1f), Level(0.8f, 0.1f) }, TestRecorder.Read(spool));
+    }
+
+    [Fact]
+    public void ASourceThatJoinsHoursLaterCostsNoMemoryForTheSilenceBefore()
+    {
+        using var spool = new RecorderSpool(_directory);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        spool.AlignTrack(RecorderTrack.System, TimeSpan.FromHours(4));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1 << 20);
+        // Silence alone is no recording.
+        Assert.Equal(0, spool.EndSegment(TimeSpan.FromHours(4)));
+        spool.Delete();
+    }
+
+    [Fact]
     public void SegmentWithoutAudioAddsNothingAndAnEmptyRecordingCannotBePublished()
     {
         using var spool = new RecorderSpool(_directory);
@@ -140,6 +169,31 @@ public sealed class RecorderSpoolTests : IDisposable
         Assert.True(RecorderWavStore.IsPublished(recordings, leftover));
         spool.Delete();
         Assert.Empty(RecorderSpool.FindUnpublished(_directory));
+    }
+
+    // Somebody spoke before and says nothing now. The noise of the microphone must not become as loud as the voice was.
+    [Fact]
+    public void APauseIsReadAsQuietAsInTheSavedRecording()
+    {
+        using var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.Microphone, [.. Enumerable.Repeat(0.5f, 100), .. Enumerable.Repeat(0.02f, 100)]);
+        spool.Flush();
+        Assert.InRange(spool.Read(0, 100).Max(), 0.70f, 0.71f);
+        Assert.InRange(spool.Read(100, 100).Max(), 0.02f, 0.03f);
+    }
+
+    [Fact]
+    public async Task ALongTitleKeepsWhatTheRecordingSaysAboutItself()
+    {
+        var recordings = Path.Combine(_directory, "published");
+        var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.Microphone, [0.5f]);
+        spool.EndSegment(Samples(1));
+        var path = await RecorderWavStore.SaveAsync(recordings, spool, new string('a', 511) + string.Concat(Enumerable.Repeat("\U0001F399", 3000)));
+        spool.Delete();
+        var saved = Assert.Single(await new RecorderLibraryStore(recordings).ReadAsync());
+        Assert.Equal(path, saved.FilePath);
+        Assert.Equal((new string('a', 511), true, false), (saved.Info!.Title, saved.Info.Microphone, saved.Info.ComputerSound));
     }
 
     public void Dispose()

@@ -21,25 +21,28 @@ public sealed partial class PluginsView : UserControl
     // The modules' engine names the page lists (see ModuleEngineNames).
     private string? _listedEngineNames;
 
+    /// <summary>The plugins that are installed, by identifier, and what the user calls them.</summary>
+    internal IEnumerable<(string Id, string Title)> Installed => _plugins.Select(plugin => (Path.GetFileName(plugin.Id), plugin.Title));
+
     internal void ConfigureRuntime(LocalDictationSession runtime)
     {
         _runtime = runtime;
-        runtime.Packages.Updates.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        Loaded += async (_, _) => await runtime.Packages.Updates.RefreshAsync();
+        runtime.Packages.Updates.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        Loaded += async (_, _) => await runtime.Packages.Updates.RefreshAutomaticallyAsync();
         var root = runtime.Packages.Store.InventoryRoot;
         _management = new(root, runtime.GetPluginBinding,
             () => !runtime.IsRecording && runtime.OverlayState.Phase is not (DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel),
             () => Task.Run(runtime.PluginInventory));
-        runtime.CtcVocabulary.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        runtime.Models.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        runtime.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        runtime.ModuleEnginesChanged += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        runtime.CtcVocabulary.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        runtime.Models.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        runtime.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        runtime.ModuleEnginesChanged += () => DispatcherQueue.Enqueue(RefreshWhenShown);
         Loaded += (_, _) => RefreshWhenShown();
         _ = RefreshRuntimeAsync();
     }
 
     // A change refreshes the page while it is shown; a hidden page catches up when it opens again. A changed
-    // installation index refreshes a hidden page too, since its package list also fills the Settings sidebar, and so
+    // installation index refreshes a hidden page too, since its package list decides which plugin pages exist, and so
     // does a module's engine that renamed itself, which reuses the last scan.
     private void RefreshWhenShown()
     {
@@ -99,12 +102,12 @@ public sealed partial class PluginsView : UserControl
             var locality = TypeWhisper.PluginHost.PluginLocalityMap.ToContentLocality(manifest?.ResolvedLocality ?? TypeWhisper.PluginSDK.Models.PluginLocality.Unknown);
             var refusal = manifest is null ? null
                 : TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current).PackageRefusal(manifest.Id, locality, manifest.ResolvedCategories);
-            _plugins.Add(new(package.Directory, manifest?.Name ?? Path.GetFileName(package.Directory), manifest?.Description ?? Loc.T("An installed plugin package could not be read."),
+            _plugins.Add(new(package.Directory, manifest is null ? Path.GetFileName(package.Directory) : PluginTexts.Name(manifest.Id, manifest.Name), manifest is null ? Loc.T("An installed plugin package could not be read.") : PluginTexts.Description(manifest.Id, manifest.Description),
                 "plugin", "", "", manifest?.Version ?? "Unknown", manifest?.MinHostVersion ?? "0.0.0")
             {
-                Enabled = enabled, RuntimeCanToggle = state.CanToggle && (enabled || refusal is null), Author = manifest?.Author, IsLocal = manifest?.ResolvedLocality == TypeWhisper.PluginSDK.Models.PluginLocality.Local,
-                Refusal = refusal, Locality = locality,
-                Status = RuntimeUpdateStatus(manifest?.Id) ?? (state.Busy ? Loc.T("Updating…") : refusal is not null && !enabled ? Loc.T("Not allowed") : error is not null ? Loc.T("Needs attention") : setupRequired ? Loc.T("Setup required") : enabled ? Loc.T("Ready") : Loc.T("Disabled"))
+                OwnName = manifest?.Name ?? "", Enabled = enabled, RuntimeCanToggle = state.CanToggle && (enabled || refusal is null), Author = manifest?.Author, IsLocal = manifest?.ResolvedLocality == TypeWhisper.PluginSDK.Models.PluginLocality.Local,
+                Refusal = refusal, Locality = locality, NeedsAttention = enabled && (error is not null || setupRequired),
+                Status = RuntimeUpdateStatus(manifest?.Id) ?? (state.Busy ? Loc.T("Getting ready…") : refusal is not null && !enabled ? Loc.T("Not allowed") : error is not null ? Loc.T("Needs attention") : setupRequired ? Loc.T("Setup required") : enabled ? Loc.T("Ready") : Loc.T("Disabled"))
             });
         }
         _pageRefresh.OnRefreshed();
@@ -119,7 +122,7 @@ public sealed partial class PluginsView : UserControl
         // earlier would report it unavailable and drop the selection.
         var listed = _plugins.Any(plugin => Path.GetFileName(plugin.Id) == pluginId);
         if (listed) SelectSettingsPlugin(pluginId);
-        else _selectedSettingsPlugin = Path.GetFileName(pluginId);
+        else { _selectedSettingsPlugin = Path.GetFileName(pluginId); ListPlugins(false); }
         await RefreshRuntimeAsync();
         if (!listed) PluginContentScroll.ChangeView(null, 0, null, true);
     }
@@ -127,11 +130,13 @@ public sealed partial class PluginsView : UserControl
     public PluginsView()
     {
         InitializeComponent();
+        OngoingWorkBar.KeepClear(ContextActionsFooter);
         // A policy change re-judges every package without waiting for a runtime event.
-        WinUIManagedPolicy.Changed += _ => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        PluginPageTitle.Text = Loc.T("Integrations");
+        WinUIManagedPolicy.Changed += _ => DispatcherQueue.Enqueue(RefreshWhenShown);
+        PluginPageTitle.Text = Loc.T("Plugins");
         PluginSummary.Text = Loc.T("Loading installed plugins…");
         InstalledUpdateButton.Content = Loc.T("Update all");
+        Look.CollapseWhenEmpty(ContextActionsFooter, InstalledUpdateButton, UpdateNotice);
         EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(ContextActionsFooter));
     }
 }

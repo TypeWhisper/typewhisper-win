@@ -4,6 +4,7 @@
   "Incomplete downloads removed.": "Unvollständige Downloads entfernt.",
   "Processing device": "Verarbeitungsgerät",
   "Transcription and live preview run locally. Choose the processor used when the model next loads.": "Transkription und Live-Vorschau laufen lokal. Wähle den Prozessor für das nächste Laden des Modells.",
+  "Runs on {0}, because the files for the chosen device are missing and are not downloaded. {1}": "Läuft auf {0}, weil die Dateien für das gewählte Gerät fehlen und nicht heruntergeladen werden. {1}",
   "Automatic": "Automatisch",
   "Remove Hugging Face token": "Hugging-Face-Token entfernen",
   "Model downloads continue without a token.": "Modelldownloads laufen danach ohne Token weiter.",

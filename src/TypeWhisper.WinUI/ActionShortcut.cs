@@ -13,6 +13,8 @@ internal sealed class ActionShortcut : IDisposable
     private bool _disposed;
     internal string Key { get; }
     internal string Value => _settings.Value;
+    internal string Saved => _settings.Saved;
+    internal IReadOnlyList<RefusedShortcut> Refused => _settings.Refused;
     internal string? Error => _settings.Error;
 
     // name completes "Assign the … shortcut again"; conflict checks a value against every other global shortcut.

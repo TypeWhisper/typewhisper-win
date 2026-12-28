@@ -29,6 +29,8 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
     private bool _mouseHooked;
 
     public string Value => string.Join(",", _bindings.Keys);
+    /// <summary>The shortcut Windows refused in the last change, because another app has it, or null.</summary>
+    public string? Taken { get; private set; }
 
     internal HotkeyRegistration(Microsoft.UI.Xaml.Window window, Action callback, int idBase)
         : this(window, (_, stale) => { if (!stale) callback(); }, idBase) { }
@@ -50,6 +52,7 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
 
     public string? TryChange(string value)
     {
+        Taken = null;
         var requested = ShortcutRules.Split(value).Select(ShortcutRules.Normalize).Distinct().ToArray();
         var added = new Dictionary<string, int>();
         foreach (var chord in requested.Where(chord => !_bindings.ContainsKey(chord)))
@@ -62,13 +65,12 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
                 return error ?? Loc.T("Choose another key with modifiers. F12 is reserved.");
             }
             if (ShortcutKeys.IsMouseButton(vk)) { added.Add(chord, MouseBinding); continue; }
-            uint mods = ModNoRepeat;
-            foreach (var modifier in parts[..^1]) mods |= modifier switch { "ALT" => ModAlt, "CTRL" => ModControl, "SHIFT" => 4u, "WIN" => 8u, _ => 0u };
             var newId = ++_nextId;
-            if (!RegisterHotKey(_hwnd, newId, mods, (uint)vk))
+            if (!RegisterHotKey(_hwnd, newId, Modifiers(parts) | ModNoRepeat, (uint)vk))
             {
                 Unregister(added.Values);
-                return Loc.T("{0} is unavailable or already used by another app. Your previous shortcuts are unchanged.", chord);
+                Taken = chord;
+                return Loc.T("{0} is unavailable or already used by another app. Your previous shortcuts are unchanged.", ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter));
             }
             added.Add(chord, newId);
         }
@@ -87,6 +89,23 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
         lock (_mouseLock) _mouseChords = mouseChords;
         if (mouseChords.Count == 0) StopMouse();
         return null;
+    }
+
+    internal static uint Modifiers(string[] parts) => parts[..^1].Aggregate(0u, (all, modifier) =>
+        all | modifier switch { "ALT" => ModAlt, "CTRL" => ModControl, "SHIFT" => 4u, "WIN" => 8u, _ => 0u });
+
+    /// <summary>Reports a registered shortcut again with every key repeat while it is held, or only once per press.</summary>
+    internal bool ReportRepeats(string chord, bool repeats)
+    {
+        var parts = chord.Split('+');
+        if (!_registered || !_bindings.TryGetValue(chord, out var id) || id == MouseBinding || !ShortcutKeys.TryParse(parts[^1], out var vk)) return false;
+        // Windows keeps the options of an existing registration, so it is replaced.
+        UnregisterHotKey(_hwnd, id);
+        if (RegisterHotKey(_hwnd, id, Modifiers(parts) | (repeats ? 0 : ModNoRepeat), (uint)vk)) return true;
+        // Another app took it in between. Forgotten here, the next save asks Windows for it again instead of skipping it.
+        _bindings.Remove(chord);
+        AppDiagnostics.Write("shortcut.repeat-registration.failed");
+        return false;
     }
 
     private void Unregister(IEnumerable<int> ids)
@@ -117,7 +136,7 @@ internal sealed class HotkeyRegistration : IShortcutRegistrationBackend, IMouseS
         {
             // On the hook thread, while the Alt of this click is still the one that is held.
             AltMenuMask.SendIfHeld(pressed);
-            _queue.TryEnqueue(() =>
+            _queue.Enqueue(() =>
             {
                 if (_registered && _mouseChords.Contains(pressed))
                     _dispatch.Invoke(pressed, time, InputEventTiming.Now, ShortcutRecorder.CaptureRegisteredShortcut);

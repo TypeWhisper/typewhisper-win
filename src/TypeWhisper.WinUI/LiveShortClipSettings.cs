@@ -6,7 +6,6 @@ namespace TypeWhisper.WinUI;
 
 internal static class LiveShortClipSettings
 {
-    // Fills the Advanced page's Recording row.
     internal static void Configure(StackPanel content, LocalDictationSession session)
     {
         var row = SettingsRow.Require(content, "TranscribeShortQuietClipsAggressively");

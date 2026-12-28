@@ -375,10 +375,10 @@ public static partial class CloudFolderSyncEngine
             CloudFolderSyncFiles.EnsureNotLinked(directory);
         Directory.CreateDirectory(packagePath);
         // Nothing is written to the package of a newer format.
-        EnsureManifest(packagePath, syncNow);
+        EnsureManifest(packagePath, syncNow, cancellationToken);
         Directory.CreateDirectory(deviceOperationsPath);
         Directory.CreateDirectory(devicesPath);
-        WriteDevice(devicesPath, deviceId, syncNow);
+        WriteDevice(devicesPath, deviceId, syncNow, cancellationToken);
 
         var initialSnapshot = store.Snapshot();
         var initialRecords = RecordsFrom(initialSnapshot);
@@ -448,7 +448,7 @@ public static partial class CloudFolderSyncEngine
                     .Concat(added.Select(id => KeyValuePair.Create(id, UnsentVersion))));
                 saveProgress?.Invoke();
             }
-            Write(unsent, deviceOperationsPath, syncNow);
+            Write(unsent, deviceOperationsPath, syncNow, cancellationToken);
             written = unsent.Count;
             // From here on the folder holds every local entry and deletion, whatever happens to the rest of the pass.
             Remember(initialRecords.Keys, initialRecords.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Version)));
@@ -459,6 +459,7 @@ public static partial class CloudFolderSyncEngine
         // Changes dated implausibly far ahead would win every later conflict; they wait until their time comes.
         var folder = ReadOperations(operationsPath, cancellationToken);
         var readable = folder.Operations.Where(operation => IsPlausible(operation, syncNow)).ToArray();
+        readable = [.. readable, .. CarriedOutDeletions(folder.Operations, readable, initialRecords, state, syncNow)];
         var operations = NormalizeIdentities(readable, initialRecords, out var observedOperationIds, out var upserts);
         var winners = WinningOperations(operations);
         var localCounts = new Dictionary<UserDataSyncCollection, int>
@@ -469,7 +470,8 @@ public static partial class CloudFolderSyncEngine
         // Entries whose latest change was made here while this device's clock was wrong.
         var editedHere = folder.Operations.Where(operation => operation.DeviceId == state.DeviceId && !IsPlausible(operation, syncNow))
             .Select(operation => operation.ItemId).ToHashSet(StringComparer.Ordinal);
-        var plan = MakeMutations(winners, readable, initialRecords, state.DeviceId, state.AppliedOperationIds, editedHere, localCounts, syncNow);
+        var datedRecords = WithSentDates(initialRecords, folder.Operations, state.DeviceId, syncNow);
+        var plan = MakeMutations(winners, readable, datedRecords, state.DeviceId, state.AppliedOperationIds, editedHere, localCounts, syncNow);
         var mutations = plan.Mutations;
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -487,7 +489,7 @@ public static partial class CloudFolderSyncEngine
         Remember(synchronizedRecords.Keys, synchronizedRecords.Select(pair => KeyValuePair.Create(pair.Key, pair.Value.Version)));
         // Written before the entry leaves the catalog here. If the pass ends in between, it is a later deletion for the next.
         var raised = RaiseDeletions(winners, upserts, folder.Operations, initialRecords, synchronizedRecords, state);
-        Write(raised, deviceOperationsPath, syncNow);
+        Write(raised, deviceOperationsPath, syncNow, cancellationToken);
         written += raised.Count;
         // Publish metadata the sender left out and migrated v1 regex entries once.
         foreach (var mutation in mutations.OfType<UserDataSyncMutation.UpsertDictionary>())
@@ -509,7 +511,7 @@ public static partial class CloudFolderSyncEngine
         state.AppliedOperationIds.UnionWith(observedOperationIds.Where(id => !plan.DeferredOperationIds.Contains(id)));
         state.AppliedOperationIds.UnionWith(raised.Select(operation => operation.OperationId));
         state.LastSyncAt = syncNow;
-        PruneOwnOperations(folder, deviceOperationsPath, state.DeviceId, operations, winners, observedOperationIds, syncNow);
+        PruneOwnOperations(folder, deviceOperationsPath, state.DeviceId, operations, winners, observedOperationIds, syncNow, cancellationToken);
 
         return Task.FromResult(new CloudFolderSyncResult(
             operations.Count,
@@ -760,6 +762,14 @@ public static partial class CloudFolderSyncEngine
             foreach (var id in windowsIds) legacyIds.AddWindowsAlias(id, target);
         }
         foreach (var record in local.Values) Remember(record);
+        // Only Windows before 1.2.0 sent regex corrections as version 1. Devices without regex support stored those as
+        // literals and keep the creation date when the entry is edited there. Without such a file, a correction that
+        // omits its mode is a literal of its own, such as one created on an iPhone.
+        var legacyRegexes = operations
+            .Where(operation => operation.SchemaVersion == 1 && operation.Kind == CloudFolderSyncOperationKind.Upsert &&
+                operation.Collection == UserDataSyncCollection.Dictionary &&
+                operation.Dictionary is { EntryType: UserDataSyncDictionaryEntryType.Correction, IsRegex: true })
+            .ToLookup(operation => operation.Dictionary!.Original, operation => operation.Dictionary!.CreatedAt, StringComparer.Ordinal);
         CloudFolderSyncOperation PreserveLegacyRegexMode(CloudFolderSyncOperation operation)
         {
             // Resolve omitted mode before validation: a space-only pattern is valid
@@ -768,6 +778,7 @@ public static partial class CloudFolderSyncEngine
                 operation.Collection == UserDataSyncCollection.Dictionary &&
                 operation.Dictionary is { EntryType: UserDataSyncDictionaryEntryType.Correction, IsRegexFieldPresent: false } legacy &&
                 !string.IsNullOrEmpty(legacy.Original) &&
+                legacyRegexes[legacy.Original].Any(createdAt => IsSameCreationDate(createdAt, legacy.CreatedAt)) &&
                 !local.ContainsKey(UserDataSyncIdentity.DictionaryItemId(legacy.EntryType, legacy.Original)) && local.Values.Any(record =>
                     record.Dictionary is { EntryType: UserDataSyncDictionaryEntryType.Correction, IsRegex: true } known &&
                     string.Equals(known.Original, legacy.Original, StringComparison.Ordinal)))
@@ -816,6 +827,10 @@ public static partial class CloudFolderSyncEngine
             else if (!entries.Contains((operation.DeviceId, operation.UpdatedAt, id))) yield return operation with { ItemId = id };
         }
     }
+
+    // Devices can round the creation date of an entry they send back, by up to a second.
+    private static bool IsSameCreationDate(DateTime first, DateTime second) =>
+        (CloudFolderSyncTime.Round(first) - CloudFolderSyncTime.Round(second)).Duration() <= TimeSpan.FromSeconds(1);
 
     // The items that the IDs of schema 1 deletions stand for.
     private sealed class LegacyItemIds
@@ -1106,6 +1121,47 @@ public static partial class CloudFolderSyncEngine
         return raised.Values.ToArray();
     }
 
+    /// <summary>
+    /// Deletions that wait for their date although this device made or applied them already, because its clock was ahead
+    /// then. They count at once, or an older change that arrives now would bring the entry back on this device alone. One
+    /// whose entry was added again here keeps waiting.
+    /// </summary>
+    private static IEnumerable<CloudFolderSyncOperation> CarriedOutDeletions(
+        IReadOnlyList<CloudFolderSyncOperation> folder,
+        IReadOnlyList<CloudFolderSyncOperation> readable,
+        IReadOnlyDictionary<string, CloudFolderSyncRecord> records,
+        CloudFolderSyncState state,
+        DateTime now)
+    {
+        var deletions = folder.Where(operation => operation.Kind == CloudFolderSyncOperationKind.Delete &&
+            !IsPlausible(operation, now) && !ChangeDate.IsFarAhead(operation.UpdatedAt, now) &&
+            (operation.DeviceId == state.DeviceId || state.AppliedOperationIds.Contains(operation.OperationId))).ToArray();
+        if (deletions.Length == 0) return [];
+        // Which entry an old ID stands for shows only together with the other operations.
+        var ids = deletions.Select(deletion => deletion.OperationId).ToHashSet(StringComparer.Ordinal);
+        var addedAgain = NormalizeIdentities([.. readable, .. deletions], records, out _, out _)
+            .Where(operation => ids.Contains(operation.OperationId) && records.ContainsKey(operation.ItemId))
+            .Select(operation => operation.OperationId).ToHashSet(StringComparer.Ordinal);
+        return deletions.Where(deletion => !addedAgain.Contains(deletion.OperationId));
+    }
+
+    /// <summary>
+    /// The entries here with the date they were sent with. One added again after a deletion dated ahead was sent with a
+    /// later date than it has here, see <see cref="DateAfterKnownChanges"/>. Until that date is reached, an older change
+    /// from another device must not replace it.
+    /// </summary>
+    private static IReadOnlyDictionary<string, CloudFolderSyncRecord> WithSentDates(
+        IReadOnlyDictionary<string, CloudFolderSyncRecord> records, IReadOnlyList<CloudFolderSyncOperation> folder, string deviceId, DateTime now)
+    {
+        var sent = folder.Where(operation => operation.DeviceId == deviceId && operation.Kind == CloudFolderSyncOperationKind.Upsert &&
+                !IsPlausible(operation, now) && !ChangeDate.IsFarAhead(operation.UpdatedAt, now) &&
+                records.TryGetValue(operation.ItemId, out var record) && operation.UpdatedAt > record.UpdatedAt &&
+                HasContentOf(operation, record, ignoreEnabled: false))
+            .ToLookup(operation => operation.ItemId, operation => operation.UpdatedAt, StringComparer.Ordinal);
+        return sent.Count == 0 ? records : records.ToDictionary(pair => pair.Key,
+            pair => sent.Contains(pair.Key) ? pair.Value with { UpdatedAt = sent[pair.Key].Max() } : pair.Value, StringComparer.Ordinal);
+    }
+
     private static CloudFolderSyncOperation WithDate(CloudFolderSyncOperation operation, DateTime updatedAt) => operation with
     {
         UpdatedAt = updatedAt,
@@ -1308,7 +1364,7 @@ public static partial class CloudFolderSyncEngine
     private enum ManifestFormat { Missing, Outdated, Current }
 
     // The manifest identifies the package format. Device records carry sync liveness on both platforms.
-    private static void EnsureManifest(string packagePath, DateTime now)
+    private static void EnsureManifest(string packagePath, DateTime now, CancellationToken cancellationToken)
     {
         var manifestPath = Path.Combine(packagePath, EnsureRelativePathSegment(ManifestFileName, nameof(ManifestFileName)));
         var format = ReadManifestFormat(manifestPath);
@@ -1316,8 +1372,7 @@ public static partial class CloudFolderSyncEngine
         var manifest = CloudFolderSyncJson.Serialize(new CloudFolderSyncManifest(1, "TypeWhisper", now));
         try
         {
-            if (format == ManifestFormat.Missing) AtomicFileWriter.CreateAllText(manifestPath, manifest);
-            else AtomicFileWriter.WriteAllText(manifestPath, manifest);
+            CloudFolderSyncFiles.Write(manifestPath, manifest, cancellationToken, overwrite: format != ManifestFormat.Missing);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1347,7 +1402,7 @@ public static partial class CloudFolderSyncEngine
         }
     }
 
-    private static void WriteDevice(string devicesPath, string deviceId, DateTime now)
+    private static void WriteDevice(string devicesPath, string deviceId, DateTime now, CancellationToken cancellationToken)
     {
         var devicePath = Path.Combine(devicesPath, $"{EnsureRelativePathSegment(deviceId, nameof(deviceId))}.json");
         var existing = ReadDevice(devicePath);
@@ -1358,7 +1413,7 @@ public static partial class CloudFolderSyncEngine
         if (existing is not null)
             foreach (var (key, value) in existing)
                 if (!device.ContainsKey(key)) device[key] = value?.DeepClone();
-        WriteJson(device, devicePath);
+        CloudFolderSyncFiles.Write(devicePath, CloudFolderSyncJson.Serialize(device), cancellationToken);
     }
 
     private static JsonObject? ReadDevice(string path)
@@ -1367,12 +1422,12 @@ public static partial class CloudFolderSyncEngine
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
-    private static void Write(IReadOnlyList<CloudFolderSyncOperation> operations, string directory, DateTime now)
+    private static void Write(IReadOnlyList<CloudFolderSyncOperation> operations, string directory, DateTime now, CancellationToken cancellationToken)
     {
         foreach (var operation in operations)
         {
             var fileName = $"{OperationTimestamp(now)}-{operation.OperationId}.json";
-            WriteJson(operation, Path.Combine(directory, fileName));
+            CloudFolderSyncFiles.Write(Path.Combine(directory, fileName), CloudFolderSyncJson.Serialize(operation), cancellationToken);
         }
     }
 
@@ -1481,9 +1536,6 @@ public static partial class CloudFolderSyncEngine
     // A uniquely named temporary file avoids colliding with other writers, and the flushed move shows
     // readers a whole file. Shared immutable metadata uses create-once publication above.
     // macOS skips hidden files and reads only the .json extension, so the temporary file is invisible to it.
-    private static void WriteJson<T>(T value, string path) =>
-        AtomicFileWriter.WriteAllText(path, CloudFolderSyncJson.Serialize(value));
-
     private static string OperationTimestamp(DateTime date) =>
         new DateTimeOffset(NormalizeUtc(date)).ToUnixTimeMilliseconds().ToString();
 

@@ -13,6 +13,20 @@ public sealed class TabBar : UserControl
     private readonly StackPanel _panel = new() { Orientation = Orientation.Horizontal, Spacing = 4 };
     private readonly List<HandCursorButton> _buttons = [];
     internal event Action<string>? SelectionChanged;
+    /// <summary>Whether the tabs are parts of one frame, for a few that show the same thing in another way.</summary>
+    public bool Segmented
+    {
+        get;
+        set
+        {
+            if (!value || field) return;
+            field = true;
+            _panel.Spacing = 2;
+            var scroll = Content;
+            Content = null;
+            Content = new Border { Child = scroll, Padding = new Thickness(3), CornerRadius = Look.ControlRadius, Background = Look.Brush("SurfaceBrush"), BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(1) };
+        }
+    }
     internal string SelectedId { get; private set; } = "";
     internal Control SelectedControl => _buttons.FirstOrDefault(b => (string)b.Tag == SelectedId) ?? (Control)this;
 
@@ -58,7 +72,14 @@ public sealed class TabBar : UserControl
         {
             var selected = (string)button.Tag == id;
             button.IsTabStop = selected;
-            button.Style = (Style)Application.Current.Resources[selected ? "PrimaryButtonStyle" : "IconButtonStyle"];
+            if (Segmented)
+            {
+                button.Style = Look.Style("IconButtonStyle");
+                button.MinHeight = 28; button.Padding = new Thickness(13, 4, 13, 5); button.FontSize = 13; button.CornerRadius = new CornerRadius(6);
+                button.Background = selected ? Look.Brush("NavigationSelectedBrush") : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+                button.Foreground = Look.Brush(selected ? "OnNavigationSelectedBrush" : "MutedBrush");
+            }
+            else button.Style = (Style)Application.Current.Resources[selected ? "PrimaryButtonStyle" : "IconButtonStyle"];
             AutomationProperties.SetName(button, selected ? Loc.T("{0}, selected", button.Content) : (string)button.Content);
             AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
         }

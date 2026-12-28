@@ -21,4 +21,20 @@ internal sealed record DictationProviderOption(string Id, string PluginId, strin
     internal string? PreferredModelId => !Ready ? null
         : Models.FirstOrDefault(model => model.Id == SelectedModelId && model.Ready)?.Id
             ?? Models.First(model => model.Ready).Id;
+
+    /// <summary>
+    /// The models that can be used right away. A plugin on this PC can count as set up only once one of its models was
+    /// chosen; a downloaded one works before that. A service needs its key first.
+    /// </summary>
+    /// <param name="local">Whether the provider runs on this PC.</param>
+    internal IEnumerable<DictationModelOption> Usable(bool local) => Enabled && Refusal is null && (local || Configured) ? Models.Where(model => model.Ready) : [];
+
+    /// <summary>The model to use in a place when the user only chose the place, or null while none is ready there.</summary>
+    /// <param name="there">The providers of that place.</param>
+    internal static (string Provider, string Model)? First(IEnumerable<DictationProviderOption> there, bool local)
+    {
+        // One that was used before comes first, with the model it used.
+        var best = there.Where(provider => provider.Usable(local).Any()).OrderByDescending(provider => !provider.Ready ? 0 : provider.SelectedModelId is null ? 1 : 2).FirstOrDefault();
+        return best is null ? null : (best.Id, best.PreferredModelId ?? best.Usable(local).First().Id);
+    }
 }

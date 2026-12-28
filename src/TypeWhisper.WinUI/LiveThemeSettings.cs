@@ -10,7 +10,7 @@ internal static class LiveThemeSettings
     {
         if (category != "General") return;
         var row = SettingsRow.Require(content, "InterfaceTheme").Reset(pickers);
-        var picker = new ChoicePicker(); picker.Configure(Loc.T("Theme"), "desktop", "App theme");
+        var picker = new ChoicePicker(); picker.Configure(Loc.T("Theme"), "desktop", Loc.T("Theme"));
         row.Set(Loc.T("Theme"), control: picker);
         var restartNow = new HandCursorButton { Content = Loc.T("Restart Now"), HorizontalAlignment = HorizontalAlignment.Left,
             Visibility = Visibility.Collapsed, Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };

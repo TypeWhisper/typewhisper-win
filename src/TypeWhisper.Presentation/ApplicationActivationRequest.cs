@@ -25,10 +25,10 @@ public sealed record ApplicationActivationRequest(string? Route, IReadOnlyList<s
     // Page names stay English and stable; the categories are the settings window's own.
     private static readonly Dictionary<string, string> SettingsPages = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["home"] = "Home", ["general"] = "General", ["appearance"] = "Appearance", ["dictation"] = "Dictation", ["audio"] = "Audio",
-        ["recovery"] = "Files & recovery", ["shortcuts"] = "Shortcuts", ["file-transcription"] = "File transcription",
+        ["start"] = "Start", ["more"] = "More", ["memory"] = "Memory", ["home"] = "Home", ["general"] = "General", ["appearance"] = "Appearance", ["dictation"] = "Dictation", ["audio"] = "Audio",
+        ["recovery"] = "Files & recovery", ["shortcuts"] = "Shortcuts", ["file-transcription"] = "File transcription", ["watch-folder"] = "Watch folder",
         ["recorder"] = "Recorder", ["history"] = "Privacy", ["statistics"] = "Statistics", ["dictionary"] = "Dictionary",
-        ["snippets"] = "Snippets", ["workflows"] = "Workflows", ["premium"] = "Premium", ["plugins"] = "Integrations",
+        ["snippets"] = "Snippets", ["workflows"] = "Workflows", ["models"] = "Models", ["premium"] = "Premium", ["plugins"] = "Integrations",
         ["sync-backup"] = "Sync & backup", ["advanced"] = "Advanced", ["about"] = "Account & about"
     };
 

@@ -4,24 +4,24 @@ namespace TypeWhisper.WinUI;
 
 public sealed partial class MainWindow
 {
-    private ForegroundWindowHistory? _foregroundHistory;
+    // Watches from the first moment: the small window opens long before the shortcuts exist and needs the app in front.
+    private readonly ForegroundWindowHistory _foregroundHistory = new();
 
     private void InitializePasteLastShortcut()
     {
         if (_closing || _profileRestoreClosing) return;
-        _foregroundHistory = new();
         // A plugin's app shows the dictation only while it is in front, so switching windows can hand the indicator back.
         _foregroundHistory.Changed += () => { if (_dictation.ShowsTargetIndicator != _targetIndicatorShown) UpdateLiveDictation(); };
         // The shortcut pastes into the app window it was pressed in.
         _pasteLastShortcut = InitializeActionShortcut(GlobalShortcuts.PasteLastTranscription,
-            () => _ = PasteLastTranscriptionAsync(ForegroundWindowHistory.CurrentTarget, activate: false), 0x8A00,
+            () => _ = PasteLastTranscriptionAsync(ForegroundWindowHistory.TargetOf(ShortcutWindow), activate: false), 0x8A00,
             "paste-last-transcription-hotkeys.txt", Loc.T("Paste last transcription shortcuts"), Loc.T("paste-last"));
     }
 
     private string? ChangePasteLastShortcut(string value) => ChangeActionShortcut(_pasteLastShortcut, Loc.T("Paste-last"), value);
 
     // The tray menu takes the foreground, so it pastes into the last app window used before.
-    internal void PasteLastTranscriptionFromTray() => _ = PasteLastTranscriptionAsync(_foregroundHistory?.LastTarget, activate: true);
+    internal void PasteLastTranscriptionFromTray() => _ = PasteLastTranscriptionAsync(_foregroundHistory.LastTarget, activate: true);
     internal void CopyLastTranscriptionFromTray() => CopyLastTranscription();
     internal void ReadLastTranscriptionFromTray() => ReadLastTranscription();
 
@@ -47,6 +47,7 @@ public sealed partial class MainWindow
             LastDictationPasteResult.Busy => Loc.T("Finish the current operation before pasting the last dictation."),
             LastDictationPasteResult.Empty => Loc.T("No completed dictation in this session yet. Dictate once, then use this shortcut."),
             LastDictationPasteResult.NoTarget => Loc.T("Click into the app you want to paste into, then try again."),
+            LastDictationPasteResult.Unconfirmed => Loc.T("Check whether the text arrived. It is also on the clipboard."),
             _ => Loc.T("Could not paste the last dictation. Release all keys, click into a text field and try again, or use Copy last transcription.")
         };
         ShowActivationNotice(message);

@@ -11,7 +11,7 @@ public sealed partial class MainWindow
         LoadUpdatePreferences(),
         new WindowsApplicationUpdates(), action =>
         {
-            if (_closing || _profileRestoreClosing || !_dictation.CanChangeProvider || _dictation.Packages.Updates.Busy || _dictation.Models.Busy)
+            if (_closing || _profileRestoreClosing || !_dictation.CanRestart || _dictation.Packages.Updates.Busy || _dictation.Models.Busy)
                 return Task.FromResult<string?>(Loc.T("Finish recording, processing and plugin updates before restarting TypeWhisper."));
             return InstallApplicationUpdateAsync?.Invoke(action) ?? Task.FromResult<string?>(Loc.T("Restart is currently unavailable."));
         }, () => ManagedUpdatePolicy.From(WinUIManagedPolicy.Current, WindowsMachineWideInstallation.Current));
@@ -46,22 +46,26 @@ public sealed partial class MainWindow
         var updates = _dictation.Packages.Updates;
         var wait = TimeSpan.FromMinutes(1);
         // An app update check or download keeps plugins unchanged, so its restart is not refused.
-        bool CanUpdate() => PluginAutoUpdates.Enabled && _dictation.CanChangeProvider && !_dictation.IsRecording && !_dictation.Models.Busy && !updates.Busy
+        bool CanUpdate() => PluginAutoUpdates.Enabled && _dictation.CanRestart && !_dictation.IsRecording && !_dictation.Models.Busy && !updates.Busy
             && !ApplicationUpdates.Busy;
         while (true)
         {
             await Task.Delay(wait);
             if (_closing || _profileRestoreClosing) return;
+            // A day the organization turned off counts as checked: allowed again, the checks keep their daily rhythm
+            // instead of all running at once.
+            wait = TimeSpan.FromHours(24);
+            if (updates.AutomaticChecksOff) continue;
             // Turned off or busy: look again soon. A failed check or download waits for the next day.
             wait = TimeSpan.FromMinutes(15);
             if (!CanUpdate()) continue;
-            var refreshed = await updates.RefreshAsync();
+            var refreshed = await updates.RefreshAutomaticallyAsync();
             if (_closing || _profileRestoreClosing) return;
             // A recording may have started during the request.
             if (!CanUpdate()) continue;
             wait = TimeSpan.FromHours(24);
             // Never install from an earlier catalog after a failed or skipped check.
-            if (refreshed && updates.Available.Count > 0) await updates.UpdateAsync();
+            if (refreshed && updates.Available.Count > 0) await updates.UpdateAutomaticallyAsync();
         }
     }
 
@@ -77,6 +81,9 @@ public sealed partial class MainWindow
         {
             await Task.Delay(wait);
             if (_closing || _profileRestoreClosing) return;
+            // As above: a day without automatic checks counts as checked.
+            wait = AppUpdateReminder.Interval;
+            if (!WinUIManagedPolicy.AutomaticOnlineChecksAllowed) continue;
             // Busy, recording, a plugin update or an installation without updates: look again soon.
             wait = TimeSpan.FromMinutes(15);
             if (!updates.CanCheck || _dictation.IsRecording || plugins.Checking || plugins.Busy) continue;
@@ -94,7 +101,7 @@ public sealed partial class MainWindow
         // Under a check-only policy the notice informs; installation stays with the organization's deployment.
         ShowTrayNotification?.Invoke(Loc.T("TypeWhisper {0} is available", offer.Version),
             ApplicationUpdates.CanInstall ? Loc.T("Click to install it now, later or skip this version.") : Loc.T("Installation is managed by your organization."),
-            () => DispatcherQueue.TryEnqueue(() => ShowApplicationUpdateNotice(offer)));
+            () => DispatcherQueue.Enqueue(() => ShowApplicationUpdateNotice(offer)));
     }
 
 #if DEBUG

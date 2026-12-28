@@ -37,7 +37,8 @@ internal static class TestRecorder
 
     internal static float[] Samples(byte[] wave)
     {
-        var data = wave.AsSpan(44);
+        // What the recording says about itself follows the sound.
+        var data = wave.AsSpan(44, BinaryPrimitives.ReadInt32LittleEndian(wave.AsSpan(40)));
         var samples = new float[data.Length / 2];
         for (var index = 0; index < samples.Length; index++)
             samples[index] = BinaryPrimitives.ReadInt16LittleEndian(data[(index * 2)..]) / 32767f;

@@ -1,3 +1,6 @@
+using System.Globalization;
+using TypeWhisper.Core;
+using TypeWhisper.Presentation;
 using TypeWhisper.WinUI;
 using Xunit;
 
@@ -182,13 +185,27 @@ public class ShortcutKeysTests
         // German layout: OEM_102 types "<", OEM_5 the dead key "^", OEM_1 "ü".
         var german = new Dictionary<int, char> { [0xE2] = '<', [0xDC] = '^', [0xBA] = 'ü', ['Z'] = 'z' };
         char? Layout(int key) => german.TryGetValue(key, out var character) ? character : null;
-        Assert.Equal("CTRL + <", ShortcutKeys.Display("CTRL+OEM102", Layout));
+        Assert.Equal("Ctrl + <", ShortcutKeys.Display("CTRL+OEM102", Layout));
         Assert.Equal("Ctrl + ^", ShortcutKeys.Display("Ctrl+220", Layout));
         Assert.Equal("Ü", ShortcutKeys.Label(";", Layout));
         Assert.Equal("Z", ShortcutKeys.Label("Z", Layout));
         Assert.Equal("Space", ShortcutKeys.Label("SPACE", Layout));
         Assert.Equal("Oem102", ShortcutKeys.Label("OEM102"));
     }
+
+    [Theory]
+    [InlineData("Home", "Home")]
+    [InlineData("Pause", "Pause")]
+    [InlineData("PageUp", "Page Up")]
+    [InlineData("Delete", "Del")]
+    [InlineData("Left", "←")]
+    [InlineData("Num7", "Num 7")]
+    [InlineData("NumMultiply", "Num *")]
+    [InlineData("VolumeMute", "Mute")]
+    [InlineData("Comma", ",")]
+    [InlineData("F5", "F5")]
+    [InlineData("Enter", "Enter")]
+    public void NamedKeysShowTheNameOnTheKey(string token, string label) => Assert.Equal(label, ShortcutKeys.Label(token));
 
     [Theory]
     [InlineData("Ctrl+Alt+S", "ś")]
@@ -233,4 +250,29 @@ public class ShortcutKeysTests
     [InlineData(0xAF, "vk-AF")]
     [InlineData(0x7C, "vk-7C")]
     public void DiagnosticKindNeverNamesTextKeys(int key, string kind) => Assert.Equal(kind, ShortcutKeys.DiagnosticKind(key));
+}
+
+// Changes the language of the whole process, so it runs alone.
+[Collection(TypeWhisper.Presentation.Tests.ModelDownloadRequirementLanguageCollection.Name)]
+public class ShortcutKeyLanguageTests
+{
+    [Fact]
+    public void KeyNamesFollowTheLanguageAndTheStoredShortcutDoesNot()
+    {
+        var (language, culture, usual) = (Loc.Language, CultureInfo.CurrentUICulture, CultureInfo.DefaultThreadCurrentUICulture);
+        try
+        {
+            foreach (var (code, shown) in new[] { ("de", "Strg + Umschalt + Leertaste"), ("ja", "Ctrl + Shift + スペース"), ("ru", "Ctrl + Shift + Пробел"), ("zh-Hans", "Ctrl + Shift + 空格") })
+            {
+                Loc.Use(code);
+                Assert.Equal(shown, ShortcutKeys.Display("Ctrl+Shift+Space"));
+                Assert.Equal("Space", ShortcutKeys.Token(0x20));
+                Assert.Equal("CTRL+SHIFT+SPACE", ShortcutRules.Normalize("Ctrl+Shift+Space"));
+            }
+            Loc.Use("de");
+            Assert.Equal(["Pos1", "Ende", "Entf", "Einfg", "Bild auf", "Pause", "Druck", "Num ,"],
+                new[] { "Home", "End", "Delete", "Insert", "PageUp", "Pause", "PrintScreen", "NumDecimal" }.Select(token => ShortcutKeys.Label(token)));
+        }
+        finally { Loc.Use(language); CultureInfo.CurrentUICulture = culture; CultureInfo.DefaultThreadCurrentUICulture = usual; }
+    }
 }

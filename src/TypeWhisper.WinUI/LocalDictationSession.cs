@@ -183,11 +183,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             return providers;
         }
     }
-    internal Task<string?> SelectProviderModelAsync(string providerId, string modelId) => providerId switch
+    internal async Task<string?> SelectProviderModelAsync(string providerId, string modelId)
     {
-        "local" => SelectModelAsync(modelId),
-        _ => SelectRegistryModelAsync(providerId, modelId)
-    };
+        await YieldLivePartAsync();
+        return await (providerId == "local" ? SelectModelAsync(modelId) : SelectRegistryModelAsync(providerId, modelId));
+    }
     internal IReadOnlyList<string> SupportedLanguages => UsesRegistryProvider ? ActiveRegistryProvider?.SupportedLanguages ?? [] : Models.SupportedLanguages;
     /// <summary>Whether the spoken-language picker offers automatic detection for the active model.</summary>
     internal bool DetectsLanguage => UsesRegistryProvider || SupportedLanguages.Count == 0;
@@ -208,12 +208,14 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private bool CanStartSessionOperation => SessionOperationRefusal() is null;
     internal bool CanChangeProvider => CanStartSessionOperation && !PluginRuntime.IsBusy;
     internal bool CanStartPluginSettingsAction => CanChangeProvider && _gate.CurrentCount > 0;
-    internal bool HasActiveUserWork => _fileBusy || _recorderReserved || _workflowReserved || IsRecording || _phase == DictationPhase.Processing;
+    internal bool HasActiveUserWork => _fileBusy || _transcribingRecording || RecorderRuns || _recorderReserved || _workflowReserved || IsRecording || _phase == DictationPhase.Processing;
     internal event Action? DictationRequested;
     internal event Action? RecordingStarting;
+    /// <summary>Raised with what to do when the user asks for a dictation and no other app is in front to get the text.</summary>
+    internal event Action<string>? TargetMissing;
     /// <summary>Raised when the model download policy turned downloads off; running downloads stop.</summary>
     internal event Action? ModelDownloadsRefused;
-    internal bool CanSelectModel => !_disposed && !_fileBusy && !_recorderReserved && !_workflowReserved && !IsRecording && _phase is not (DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel) && !Models.Busy && Models.Enabled && !PluginRuntime.IsBusy;
+    internal bool CanSelectModel => !_disposed && !_fileBusy && !_transcribingRecording && !_recorderReserved && !_workflowReserved && !IsRecording && _phase is not (DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel) && !Models.Busy && Models.Enabled && !PluginRuntime.IsBusy;
     private IntPtr _target;
     private OriginalDictationField? _originalField;
     // Setup alone can accept dictation inside this process, while its test field has focus.
@@ -224,6 +226,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private DictationPhase _phase;
     private TimeSpan _lastDuration;
     private bool _hasConfirmedPreviewText;
+    private bool _previewHeardSpeech;
     private string _targetApp = "";
     private uint _targetProcessId;
     private bool _showModelLoadingForDictation;
@@ -238,19 +241,22 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private bool _copyChosen;
     internal DictationOverlayState OverlayState => new(
         DictationOverlayState.VisiblePhase(_phase, _showModelLoadingForDictation, _earlyCapture, _earlyStopSamples is not null),
-        _audio.IsRecording ? _audio.RecordingDuration : _lastDuration, Status, _targetApp, _targetProcessId, RecordingModePreferences.Current, CancelWarning, Cancelled, _copyChosen);
+        _audio.IsRecording ? _audio.RecordingDuration : _lastDuration, Status, _targetApp, _targetProcessId, RecordingModePreferences.Current, CancelWarning, Cancelled, _copyChosen, WorkflowNameAtStart ?? "");
     internal string Status { get; private set; } = Loc.T("Loading local transcription plugin…");
     internal const string DefaultShortcut = "Ctrl+Shift";
     internal string Shortcut { get; set; } = DefaultShortcut;
+    // As printed on the keys, for the messages. There can be more than one shortcut.
+    private string ShownShortcut => string.Join(", ", ShortcutRules.Split(Shortcut).Select(chord => ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter)));
     internal bool IsRecording => !_recorderReserved && _audio.IsRecording;
     // A provider the policy refuses is not ready even while its package stays loaded: file transcription, the API
     // status and the model snapshot report it like a missing model instead of admitting work that the policy rejects.
     internal bool IsReady => TranscriptionPolicyRefusal() is null && (UsesRegistryProvider ? ActiveRegistryProvider?.Ready == true : _transcriptionPlugin.Ready);
+    internal bool LoadsModel => _phase == DictationPhase.LoadingModel;
     internal string? LocalPluginError { get; private set; }
 
     internal async Task<string?> SetLocalPluginEnabledAsync(bool enabled)
     {
-        if (enabled && !Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)) return Loc.T("Install NVIDIA Parakeet under Integrations first.");
+        if (enabled && !Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)) return Loc.T("Install NVIDIA Parakeet under Plugins first.");
         if (_disposed || !await _gate.WaitAsync(0)) return Loc.T("Wait until dictation is ready before changing the plugin.");
         try
         {
@@ -261,7 +267,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             if (_disposed) return Loc.T("The application is shutting down.");
             var vocabularyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed);
             LocalPluginError = Models.Error ?? vocabularyError;
-            SetStatus(enabled ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it in Dictation.") : Loc.T("Local transcription plugin disabled"), DictationPhase.Idle);
+            SetStatus(enabled ? IsReady ? ModelReadyStatus() : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under All models.") : Loc.T("Local transcription plugin disabled"), DictationPhase.Idle);
             return LocalPluginError;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -272,7 +278,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         }
         finally { _gate.Release(); }
     }
-    internal async Task<string?> SelectModelAsync(string modelId)
+    internal async Task<string?> SelectModelAsync(string modelId, CancellationToken ct = default)
     {
         if (SelectionRefusal("local", modelId) is { } refused) return refused;
         if (!CanSelectModel || !await _gate.WaitAsync(0)) return Loc.T("Finish recording or the current model operation before changing models.");
@@ -283,7 +289,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // before the selection is saved.
             DenyLocalTranscriptionIfRefused();
             await _livePreview.StopAsync();
-            await Models.ActivateAsync(modelId, persistSelection: false);
+            await Models.ActivateAsync(modelId, ct, persistSelection: false);
             DenyLocalTranscriptionIfRefused();
             DenySelectionIfRefused("local", modelId);
             Models.SaveSelectedModel(modelId);
@@ -294,16 +300,27 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             SetStatus(ModelReadyStatus(), DictationPhase.Idle);
             return null;
         }
+        // Stopped on purpose: the model before it is in use again, and the plugin needs no attention.
+        catch (OperationCanceledException ex) when (ct.IsCancellationRequested)
+        {
+            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under All models."), DictationPhase.Idle);
+            return ModelTexts.NotStarted(ex, modelId);
+        }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
+            AppDiagnostics.WriteFailure("model.select.failed", ex);
             LocalPluginError = Loc.T("Could not select model: {0}", ex.Message);
-            SetStatus(LocalPluginError, DictationPhase.Idle);
-            return LocalPluginError;
+            // The plugin's page and the support report keep what the engine said.
+            var message = ReferenceEquals(ex, Models.LoadFailure)
+                ? ModelTexts.NotStarted(ex, Models.Models.FirstOrDefault(item => item.Model.Id == modelId)?.Model.DisplayName ?? modelId) : LocalPluginError;
+            SetStatus(message, DictationPhase.Idle);
+            return message;
         }
         finally { _gate.Release(); }
     }
     internal async Task<string?> SetLocalAccelerationAsync(TypeWhisper.PluginSDK.Models.TranscriptionAccelerationPreference preference)
     {
+        await YieldLivePartAsync();
         if (!CanSelectModel || !await _gate.WaitAsync(0)) return Loc.T("Finish recording or the current model operation before changing the processing device.");
         try
         {
@@ -318,7 +335,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         finally
         {
             _gate.Release();
-            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model in Dictation."), DictationPhase.Idle);
+            if (!_disposed) SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose a downloaded model under All models."), DictationPhase.Idle);
         }
     }
     internal Task<string?> SelectDictationModelAsync(string id)
@@ -326,7 +343,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         foreach (var provider in DictationProviders)
             foreach (var model in provider.Models)
                 if (id == provider.Id + ":" + model.Id) return SelectProviderModelAsync(provider.Id, model.Id);
-        return SelectModelAsync(id);
+        return SelectProviderModelAsync("local", id);
     }
     internal async Task<string?> UninstallPluginAsync(string id, IProgress<PluginInstallationProgress>? progress = null)
     {
@@ -355,7 +372,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException) { return Loc.T("Could not uninstall plugin: {0}", ex.Message); }
         finally
         {
-            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose an installed provider in Dictation."), DictationPhase.Idle);
+            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose an installed provider under All models."), DictationPhase.Idle);
             _gate.Release(); Changed?.Invoke();
         }
     }
@@ -421,16 +438,16 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         return model is null ? Task.FromResult<string?>(Loc.T("This model is no longer available. Refresh its provider settings."))
             : UseRegistryModelAsync(model);
     }
-    private async Task<string?> ChangeRegistryPluginAsync(string id, Func<Task> action, bool loadingModel = false)
+    private async Task<string?> ChangeRegistryPluginAsync(string id, Func<Task> action, string? loadingModel = null)
     {
-        if (!IsPluginPresent(id)) return Loc.T("Install this plugin in Integrations first.");
+        if (!IsPluginPresent(id)) return Loc.T("Install this plugin under Plugins first.");
         if (!CanChangeProvider || Models.Busy || !await _gate.WaitAsync(0)) return Loc.T("Finish dictation and model operations before changing plugins.");
         try
         {
-            SetStatus(loadingModel ? Loc.T("Loading model…") : Loc.T("Updating plugin…"), loadingModel ? DictationPhase.LoadingModel : DictationPhase.Configuring);
+            SetStatus(loadingModel is not null ? Loc.T("Loading model…") : Loc.T("Updating plugin…"), loadingModel is not null ? DictationPhase.LoadingModel : DictationPhase.Configuring);
             await _livePreview.StopAsync();
             await action();
-            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider in Dictation."), DictationPhase.Idle);
+            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under All models."), DictationPhase.Idle);
             return null;
         }
         // A policy refusal carries its own safe message; it is the status and the result.
@@ -439,7 +456,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         {
             AppDiagnostics.WriteFailure(AppDiagnostics.PluginStage("plugin.change.failed", id), ex);
             // A plugin's own error text may hold private data; the app's explanation of a file Windows did not load does not.
-            var message = ex is PluginFileNotLoadedException ? ex.Message
+            var message = loadingModel is not null ? ModelTexts.NotStarted(ex, loadingModel)
+                : ex is PluginFileNotLoadedException ? ex.Message
                 : Loc.T("Plugin operation could not be completed ({0}). Check the plugin's configuration and try again.", ex.GetType().Name);
             SetStatus(message, DictationPhase.Idle); return message;
         }
@@ -507,9 +525,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private string ReadyStatus(bool prepared)
     {
         _microphoneNotice = MicrophoneNotice();
-        return _microphoneStatus = !IsReady ? SelectionLockReason() ?? (UsesRegistryProvider ? Loc.T("The selected provider is unavailable or not configured. Open Integrations, then select a ready model in Dictation.") : !Models.Enabled ? Loc.T("Local transcription plugin disabled") : Models.Error ?? Loc.T("Download a model in plugin settings, then select it in Dictation."))
+        return _microphoneStatus = !IsReady ? SelectionLockReason() ?? (UsesRegistryProvider ? Loc.T("The selected provider is unavailable or not configured. Open Plugins, then select a ready model under All models.") : !Models.Enabled ? Loc.T("Local transcription plugin disabled") : Models.Error ?? Loc.T("Download a model in plugin settings, then select it under All models."))
             : _microphoneNotice is { } notice ? Loc.T("{0} ready · {1}", ActiveModelName, notice)
-            : prepared ? Loc.T("{0} ready · {1} to dictate", ActiveModelName, Loc.T(Shortcut)) : Loc.T("{0} ready · microphone preparation failed; check the device", ActiveModelName);
+            : prepared ? Loc.T("{0} ready · {1} to dictate", ActiveModelName, ShownShortcut) : Loc.T("{0} ready · microphone preparation failed; check the device", ActiveModelName);
     }
 
     // Every idle "ready" status keeps a current microphone warning visible.
@@ -517,7 +535,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
 
     // Resume may recreate the capture without a device-list change, so publish its result explicitly.
     internal void RefreshMicrophoneAfterResume() =>
-        Task.Run(_audio.RefreshAfterDisplayOrPowerChange).ContinueWith(_ => _fileDispatcher.TryEnqueue(OnMicrophonesChanged), TaskScheduler.Default);
+        Task.Run(_audio.RefreshAfterDisplayOrPowerChange).ContinueWith(_ => _fileDispatcher.Enqueue(OnMicrophonesChanged), TaskScheduler.Default);
 
     private void OnMicrophonesChanged()
     {
@@ -563,7 +581,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     internal string? SelectMicrophone(string id)
     {
         var device = GetMicrophones().FirstOrDefault(item => item.Id == id);
-        if (id != "default" && device is null) return Loc.T("This microphone is no longer available. Reopen Audio to refresh.");
+        if (id != "default" && device is null) return Loc.T("This microphone is no longer available. Choose another one.");
         return SetMicrophonePriority(device is null ? [] :
             new[] { new MicrophonePriorityItem(device.Id, device.Name) }.Concat(_microphones.Where(item => item.Id != id)).ToArray());
     }
@@ -598,11 +616,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         _inserter = new(owner);
         _effects = new(_ducking, new MediaPauseService());
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        _recoveryAudio.Changed += () => dispatcher.TryEnqueue(ReportRecoveryStorageError);
+        _recoveryAudio.Changed += () => dispatcher.Enqueue(ReportRecoveryStorageError);
         _fileDispatcher = dispatcher;
         _retentionTimer = dispatcher.CreateTimer();
         _retentionTimer.Interval = TimeSpan.FromMinutes(1);
-        _retentionTimer.Tick += async (_, _) => await ApplyHistoryRetentionAsync();
+        _retentionTimer.OnTick(async () => await ApplyHistoryRetentionAsync());
         CreateTargetIndicatorTimer(dispatcher);
         // Plugins may ask for the shared workflow LLM from their own threads; its store is created here, once.
         _ = WorkflowDefaults;
@@ -613,18 +631,18 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         PremiumView.Access.Changed += Packages.Updates.Reevaluate;
         _silenceTimer = dispatcher.CreateTimer();
         _silenceTimer.Interval = TimeSpan.FromMilliseconds(100);
-        _silenceTimer.Tick += async (_, _) =>
+        _silenceTimer.OnTick(async () =>
         {
             if (_disposed || !_audio.IsRecording) { StopSilenceMonitoring(); return; }
             if (_silence?.ShouldStop(_silenceClock.Elapsed, ModifiersHeld()) == true)
                 await StopAsync();
-        };
+        });
         _audio.SamplesAvailable += (_, args) => _streamAudio.Append(args.Samples);
         _audio.AudioLevelChanged += (_, level) => _silence?.Observe(_silenceClock.Elapsed, level.RmsLevel);
-        _audio.DevicesChanged += (_, _) => dispatcher.TryEnqueue(OnMicrophonesChanged);
-        _audio.DeviceAvailable += (_, _) => dispatcher.TryEnqueue(OnMicrophonesChanged);
-        _audio.DeviceLost += (_, _) => dispatcher.TryEnqueue(OnMicrophonesChanged);
-        _audio.DeviceLost += (_, _) => dispatcher.TryEnqueue(() =>
+        _audio.DevicesChanged += (_, _) => dispatcher.Enqueue(OnMicrophonesChanged);
+        _audio.DeviceAvailable += (_, _) => dispatcher.Enqueue(OnMicrophonesChanged);
+        _audio.DeviceLost += (_, _) => dispatcher.Enqueue(OnMicrophonesChanged);
+        _audio.DeviceLost += (_, _) => dispatcher.Enqueue(() =>
         {
             if (_disposed || _audio.IsRecording) return;
             StopSilenceMonitoring();
@@ -643,11 +661,14 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         { AudioPreferencesError = Loc.T("Audio preferences could not be loaded. Defaults are in use: {0}", ex.Message); }
         _audio.SuspendMicrophonePreroll(!PrerollDesktop.IsInteractive());
         _audio.MicrophonePrerollEnabled = AudioPreferences.MicrophonePrerollEnabled;
+        FollowDownloads();
     }
 
     internal async Task InitializeAsync()
     {
         if (_disposed) return;
+        // The windows and the tray exist; the steps below are marked so a slow start shows which one took the time.
+        AppDiagnostics.Write("startup.windows-created");
         // Retention loads the whole history; the model load need not wait for it.
         _ = ApplyHistoryRetentionAsync();
         _retentionTimer.Start();
@@ -660,8 +681,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             await Task.WhenAll(_recoveryAudio.InitializeAsync(), recoveryRetention);
             if (_disposed) return;
             ReportRecoveryStorageError();
+            AppDiagnostics.Write("startup.recovery-ready");
             await Packages.InitializeAsync();
             if (_disposed) return;
+            AppDiagnostics.Write("startup.packages-read");
             if (File.Exists(MicrophonePath))
             {
                 var json = File.ReadAllText(MicrophonePath);
@@ -683,19 +706,28 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // thread, which also serves the keyboard hooks; the steps below still follow it here, in order.
             await Task.Run(PluginRuntime.InitializeAsync);
             if (_disposed) return;
-            try { if (Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)) await _transcriptionPlugin.InitializeAsync(); }
+            AppDiagnostics.Write("startup.plugins-active");
+            // With another engine selected, dictation does not need the local model: only its list of models is awaited,
+            // and the model loads beside the first dictations, so workflows and a later switch find it ready.
+            try { if (Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)) await _transcriptionPlugin.InitializeAsync(loadInBackground: UsesRegistryProvider); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { LocalPluginError = ex.Message; }
             if (_disposed) return;
+            // While the model still loads beside the start, its own event follows when it is done.
+            AppDiagnostics.Write(Models.StartLoad.IsCompleted ? "startup.model-loaded" : "startup.models-listed");
+            _ = FollowLocalStartLoadAsync();
             var prepared = await warmUp;
-            // Without dictionary terms nothing is rescored, so the model stays released until terms exist; the next
-            // dictation with terms loads it while the user speaks (PrepareTranscriptionModel), as after an idle release.
-            await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed, CancellationToken.None, load: await HasCtcTermsAsync());
+            AppDiagnostics.Write("startup.microphone-prepared");
+            // The rescoring model starts released, as after an idle release. The first dictation can start and even
+            // finish without it: its rescoring waits for the load below, or for the one a later recording starts.
+            await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed, CancellationToken.None, load: false);
             if (_disposed) return;
             // An enforced pair for a registry provider selects its model here; the local engine applied its own above.
             _moduleFallbackLive = true;
             await ApplySelectionPolicyCoreAsync();
             LocalPluginError ??= Models.Error;
             SetStatus(ReadyStatus(prepared));
+            AppDiagnostics.Write("startup.dictation-ready");
+            _ = LoadCtcAtStartAsync();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -714,7 +746,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private string? ShortcutRefusal(bool ready)
     {
         if (CanCaptureWhileModelLoads) return null;
-        if (SessionOperationRefusal() is { } busy) return busy;
+        if (SessionOperationRefusal(besideRecordingText: true) is { } busy) return busy;
         // Interactive settings actions and spoken feedback are cancellable at recording startup. Admit the hotkey while
         // one is active so it can reach that cancellation before using a provider. An LLM request, such as a module's
         // answer, ends on its own, so a dictation that needs a plugin only waits for it. A streaming provider is the
@@ -730,13 +762,15 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         return ready ? null : "not-ready";
     }
     // Why no recording, transcription or model operation can start now, or null.
-    private string? SessionOperationRefusal() =>
+    // A dictation and a recording can start beside a recording that is being transcribed, between two of its parts.
+    private string? SessionOperationRefusal(bool besideRecordingText = false) =>
         _disposed ? "closing"
         : _fileBusy ? "file-transcription"
         : _recorderReserved ? "recorder"
         : _workflowReserved ? "workflow"
         : IsRecording ? "recording"
         : _phase is DictationPhase.Processing or DictationPhase.Configuring or DictationPhase.LoadingModel ? "phase-" + _phase.ToString().ToLowerInvariant()
+        : _transcribingRecording && !besideRecordingText ? "recording-text"
         : null;
 #if DEBUG
     internal static bool CorrectionProbeEnabled => WinUIProfile.IsTestProfile && Environment.GetEnvironmentVariable("TYPEWHISPER_WINUI_CORRECTION_PROBE") == "1";
@@ -789,7 +823,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             _cloudStream?.Cancel();
             if (_audio.IsRecording)
             {
-                await _audio.StopRecordingAsync();
+                // Nothing of a canceled dictation is kept, so its last word is not waited for either.
+                await _audio.StopRecordingAsync(new CancellationToken(canceled: true));
                 AppDiagnostics.Write("dictation.canceled");
             }
             if (!_audio.IsRecording) _submit.Reset();
@@ -823,6 +858,12 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         {
             await _gate.WaitAsync();
             if (_disposed) { _gate.Release(); return; }
+        }
+        // An API start reports to its caller, so it waits for the part of a recording that is being transcribed.
+        else if (_recordingPart && captureStarted is not null)
+        {
+            // A recording can have been started meanwhile. It keeps the microphone.
+            if (!await EnterBesideRecordingTextAsync(CancellationToken.None)) return;
         }
         else if (!await _gate.WaitAsync(0))
         {
@@ -876,8 +917,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             }
             else if (recording.HasValue && recording.Value == _audio.IsRecording) return;
             // A recording stops also when the provider it started with became unavailable meanwhile: it keeps that
-            // provider until the dictation ends (see ApplySelectionDeferredByRecording). A policy refusal still applies.
-            var stopping = _audio.IsRecording && !adoptEarlyCapture && TranscriptionPolicyRefusal() is null;
+            // provider until the dictation ends (see ApplySelectionDeferredByRecording). A provider the policy refuses
+            // meanwhile gets nothing: the recording ends all the same and is judged below.
+            var stopping = _audio.IsRecording && !adoptEarlyCapture;
             if (!stopping && !IsReady && !SwitchesWorkflowModel(WorkflowTranscriptionModel(workflow)))
             {
                 // A provider the policy refuses is not ready; the attempt reports the policy reason, not a missing model.
@@ -889,7 +931,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     return;
                 }
                 AppDiagnostics.Write("dictation.not-ready");
-                SetStatus(Loc.T("No model is ready. Download a model or configure a cloud provider in plugin settings, then select it in Dictation."));
+                SetStatus(Loc.T("No model is ready. Download a model or configure a cloud provider in plugin settings, then select it under All models."));
                 return;
             }
             if (!_audio.IsRecording || adoptEarlyCapture)
@@ -933,10 +975,15 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _target = adoptEarlyCapture ? _earlyTarget : NativeMethods.GetForegroundWindow();
                 NativeMethods.GetWindowThreadProcessId(_target, out var processId);
                 _setupOutputAtStart = processId == Environment.ProcessId ? SetupTestTarget?.Invoke(_target) : null;
-                if (_target == IntPtr.Zero || (processId == Environment.ProcessId && _setupOutputAtStart is null))
+                _pageOutputAtStart = adoptEarlyCapture ? _earlyPageOutput : PageOutputFor(_target);
+                if (_target == IntPtr.Zero || (processId == Environment.ProcessId && !StaysInTypeWhisper))
                 {
                     AppDiagnostics.Write("dictation.no-target");
-                    SetStatus(Loc.T("Focus a text field in another app, then press {0}.", Shortcut));
+                    // A workflow can have been started with keys of its own.
+                    var hint = NoTargetHint.Text(workflow is null && Shortcut != "No shortcut assigned" ? ShownShortcut : "");
+                    SetStatus(hint);
+                    // A start through the API tells its caller.
+                    if (captureStarted is null) TargetMissing?.Invoke(hint);
                     return;
                 }
                 // Capture the microphone before field inspection, workflow lookup or provider setup.
@@ -978,6 +1025,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _recoveryAtStart = RecoveryPreferences.Current;
                 LivePreviewText = "";
                 _hasConfirmedPreviewText = false;
+                _previewHeardSpeech = false;
                 preparingRecording = true;
                 // Buffer locally while context matching is pending, even if the global task
                 // is Translate: the matched workflow may explicitly request Transcribe.
@@ -1016,7 +1064,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _started = DateTime.UtcNow - _audio.RecordingDuration;
                 _lastDuration = TimeSpan.Zero;
                 if (!adoptEarlyCapture) BeginRecordingFeedback(preferences);
-                SetStatus(Loc.T("Recording · {0} to finish", Shortcut));
+                SetStatus(Loc.T("Recording · {0} to finish", ShownShortcut));
                 await previousRecordingWork;
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;
@@ -1024,7 +1072,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 // A plugin that delivers the dictation itself has no field to lock: a game's chat field only exists once
                 // the chat is open, and UI Automation queries against games only fail slowly.
                 // Neither does a workflow known by now that sends the text to another app.
-                if (OutputPreferences.Current is { AutoPaste: true, LockPasteToFocusedField: true } && _setupOutputAtStart is null
+                if (OutputPreferences.Current is { AutoPaste: true, LockPasteToFocusedField: true } && !StaysInTypeWhisper
                     && (workflow ?? (ruleMatched ? _workflowAtStart : null))?.TargetApp is null
                     && await DictationTargetPlanAsync() is null)
                     _originalField = await OriginalDictationField.CaptureAsync(_target, processId, _operationCancellation.Token);
@@ -1066,7 +1114,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;
                 NativeMethods.GetWindowThreadProcessId(_target, out var currentTargetProcessId);
-                if (!DictationStartupTarget.IsValid(_target, NativeMethods.GetForegroundWindow(), TrayMenuHandle, processId, currentTargetProcessId)
+                if (!DictationStartupTarget.IsValid(_target, FrontDuringStart(), TrayMenuHandle, processId, currentTargetProcessId)
                     && !KeepForReviewAfterTargetChange(adoptEarlyCapture))
                 {
                     AppDiagnostics.Write("dictation.target-changed");
@@ -1080,7 +1128,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;
                 NativeMethods.GetWindowThreadProcessId(_target, out currentTargetProcessId);
-                if (!DictationStartupTarget.IsValid(_target, NativeMethods.GetForegroundWindow(), TrayMenuHandle, processId, currentTargetProcessId)
+                if (!DictationStartupTarget.IsValid(_target, FrontDuringStart(), TrayMenuHandle, processId, currentTargetProcessId)
                     && !KeepForReviewAfterTargetChange(adoptEarlyCapture))
                 {
                     await StopCloudStreamAsync();
@@ -1096,7 +1144,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     _livePreview.Start(() => _audio.HasSpeechEnergy ? _audio.GetCurrentBuffer(LocalLivePreview.MaximumPreviewSamples) : null,
                         DecodePreviewAsync,
                         text => { _hasConfirmedPreviewText |= !string.IsNullOrWhiteSpace(text); LivePreviewText = text; LivePreviewChanged?.Invoke(); },
-                        _ => { LivePreviewText = Loc.T("Live preview unavailable · final transcription will continue."); LivePreviewChanged?.Invoke(); AppDiagnostics.Write("dictation.live-preview.failed"); });
+                        _ => { LivePreviewText = TranscriptionPolicyRefusal() ?? Loc.T("Live preview unavailable · final transcription will continue."); LivePreviewChanged?.Invoke(); AppDiagnostics.Write("dictation.live-preview.failed"); });
+                OfferWorkflows();
                 AppDiagnostics.Write("dictation.startup.complete");
                 preparingRecording = false;
                 return;
@@ -1112,6 +1161,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             _lastDuration = _audio.RecordingDuration;
             var preGainPeakRms = _audio.PreGainPeakRmsLevel;
             SetStatus(Loc.T("Finishing recording…"), DictationPhase.Processing);
+            if (TranscriptionPolicyRefusal() is not null) _cloudStream?.Cancel();
             var captured = await _audio.StopRecordingWithRecoveryAsync();
             recoveryLease = captured.RecoveryLease;
             var samples = captured.Samples;
@@ -1132,16 +1182,23 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // Cancel and drain the preview before the final decode uses the same recognizer.
             // Isolated native engines have a bounded cancellation grace period.
             await _livePreview.StopAsync();
+            // The policy decides now, not when the recording began. A refusal is the reason shown even for a recording too
+            // short to keep; any other one ends as a failed dictation, which keeps the audio where recovery is on.
+            _operationCancellation.Judge(TranscriptionPolicyRefusal());
+            if (_operationCancellation.Refusal is null) _operationCancellation.Token.ThrowIfCancellationRequested();
             // Use captured samples for the policy and history, never decoder padding or elapsed stop time.
-            _operationCancellation.Token.ThrowIfCancellationRequested();
             var rawDuration = (samples?.Length ?? 0) / 16000.0;
+            var recognizeQuietClips = _textAtStart.TranscribeShortQuietClipsAggressively;
+            var speech = samples is not null && ShortClipCapturePolicy.NeedsSpeechCheck(rawDuration, _hasConfirmedPreviewText, recognizeQuietClips)
+                ? await Task.Run(() => SpeechCheck.Check(samples, _operationCancellation.Token), _operationCancellation.Token) : SpeechVerdict.Unknown;
             var captureDecision = ShortClipCapturePolicy.Classify(rawDuration, preGainPeakRms,
-                _hasConfirmedPreviewText, _textAtStart.TranscribeShortQuietClipsAggressively);
-            AppDiagnostics.Write($"dictation.captured decision={captureDecision} streaming={_cloudStream is not null} previewOnly={_cloudStream?.IsPreviewOnly == true}");
+                _hasConfirmedPreviewText, recognizeQuietClips, speech);
+            AppDiagnostics.Write($"dictation.captured {ShortClipCapturePolicy.Describe(captureDecision, rawDuration, preGainPeakRms, speech)} streaming={_cloudStream is not null} previewOnly={_cloudStream?.IsPreviewOnly == true}");
             if (samples is null || captureDecision == ShortClipCaptureDecision.TooShort)
-            { SetStatus(Loc.T("Recording was too short. Hold the shortcut a little longer.")); return; }
+            { SetStatus(KeepDictationRefusal() ?? Loc.T("Recording was too short. Hold the shortcut a little longer.")); return; }
             if (captureDecision == ShortClipCaptureDecision.NoSpeech)
-            { SetStatus(Loc.T("No speech energy detected. Speak closer to the microphone or enable Recognize short, quiet clips.")); return; }
+            { SetStatus(KeepDictationRefusal() ?? Loc.T("No speech energy detected. Speak closer to the microphone or enable Recognize short, quiet clips.")); return; }
+            _operationCancellation.Token.ThrowIfCancellationRequested();
             SetStatus(Loc.T("Transcribing with {0}…", ActiveModelName), DictationPhase.Processing);
             var transcriptionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             var streamedText = _cloudStream is null ? null : await _cloudStream.FinishAsync(samples.Length);
@@ -1196,9 +1253,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             var text = processed.Text;
             _operationCancellation.Token.ThrowIfCancellationRequested();
             if (_disposed) return;
-            if (DictationLexiconSnapshot.RecordUsage(DictationSnippetSnapshot.StoragePath, processed.AppliedSnippetIds) is { } usageError)
-                notices.Add(usageError);
-            var snippetError = notices.Count == 0 ? null : string.Join(" · ", notices);
+            // Rewrites and flushes the snippet file, so the count is saved while the text is delivered.
+            var usageSave = DictationLexiconSnapshot.RecordUsageAsync(DictationSnippetSnapshot.StoragePath, processed.AppliedSnippetIds);
             var record = new TranscriptionRecord
             {
                 Id = recordingId.ToString(), Timestamp = _started, CreatedAt = DateTime.UtcNow,
@@ -1218,17 +1274,26 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 AppUrl = _targetHostAtStart
             };
             var submitSkipped = false;
+            ClipboardInsertion? unconfirmed = null;
+            var uncheckedPaste = false;
             var delivery = new DictationOutputDelivery(_history);
             _targetAppMissing = null;
             AppDiagnostics.Write("delivery.begin");
-            var outcome = await delivery.DeliverAsync(record, processed.WorkflowError is null && !_reviewAfterTargetChange ? _outputAtStart : _outputAtStart with { AutoPaste = false },
+            var outcome = PageOutput is { } page ? await DeliverToPageAsync(page, delivery, record, samples)
+                : await delivery.DeliverAsync(record, processed.WorkflowError is null && !_reviewAfterTargetChange ? _outputAtStart : _outputAtStart with { AutoPaste = false },
                 () => OutputPreferences.Current, async () =>
                 {
                     // Recheck after waiting: settings can change while modifiers are held.
-                    for (var attempt = 0; attempt < 40 && ModifiersHeld(); attempt++) await Task.Delay(25, _operationCancellation.Token);
+                    var keysHeld = System.Diagnostics.Stopwatch.StartNew();
+                    var waitedForKeys = false;
+                    for (var attempt = 0; attempt < 40 && ModifiersHeld(); attempt++) { waitedForKeys = true; await Task.Delay(25, _operationCancellation.Token); }
+                    if (waitedForKeys) AppDiagnostics.Write($"delivery.waited-for-keys delayMs={keysHeld.ElapsedMilliseconds}");
                     _operationCancellation.Token.ThrowIfCancellationRequested();
                     if (_disposed || !_outputAtStart.RestrictedBy(OutputPreferences.Current).AutoPaste ||
                         ModifiersHeld()) { AppDiagnostics.Write("delivery.blocked-settings-modifiers-or-disposed"); return false; }
+                    // Restoring the field or opening another app would also bring a window to the front.
+                    if (!await ReturnToTargetAsync()) { AppDiagnostics.Write("delivery.blocked-key-held"); return false; }
+                    _operationCancellation.Token.ThrowIfCancellationRequested();
                     // A workflow can send the text to another app; the window the dictation started in and its field
                     // lock then play no part, and neither does a plugin that handles that window.
                     var targetApp = TargetAppAtStart;
@@ -1284,7 +1349,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                             submitUnconfirmed: ClipboardPasteOperation.SubmitsUnconfirmed(autoEnterMode)
                                 || autoEnterMode == AutoEnterModeAtStart && _workflowAtStart?.SubmitWithoutFieldCheck == true);
                         var inserted = insertion.Inserted;
-                        submitSkipped = inserted && submit && !insertion.Submitted;
+                        if (insertion.Sent && !inserted) unconfirmed = insertion;
+                        uncheckedPaste = insertion.Unchecked;
+                        submitSkipped = insertion.Sent && submit && !insertion.Submitted;
                         // Corrections are learned in the field the user keeps working in, which the target app is not.
                         if (sent is null && inserted && !_disposed && !_operationCancellation.Token.IsCancellationRequested && record.Status == TranscriptionRecordStatus.Succeeded)
                             _ = ObserveCorrectionsAfterPasteAsync(pasted, _target, _operationCancellation.Token);
@@ -1295,11 +1362,22 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _reviewAfterTargetChange || string.IsNullOrWhiteSpace(_workflowAtStart?.TargetActionPluginId) ? null : ct => ExecuteWorkflowActionAsync(
                     _workflowActionAtStart, text, new TypeWhisper.PluginSDK.Models.ActionContext(record.AppName, record.AppProcessName,
                         record.AppUrl, record.Language, rawText), ct),
-                () => ClipboardText.TrySet(record.FinalText));
+                () => ClipboardText.TrySet(record.FinalText), () => unconfirmed is not null);
             if (_reviewAfterTargetChange && outcome.ReviewReason == DictationReviewReason.AutomaticPasteDisabled)
                 outcome = outcome with { Message = Loc.T("The window changed while the model was loading, so nothing was inserted. Copy the text, then paste it where you want it.") };
+            // Ctrl+V was sent, but nothing shows that the text arrived. It may be there, so this neither claims success nor
+            // failure, and no window comes to the front while the text is at hand on the clipboard or in the history.
+            var arrivalUnknown = outcome.ArrivalUnknown;
+            if (arrivalUnknown) outcome = outcome with
+            {
+                CopiedToClipboard = unconfirmed!.Value.TextOnClipboard, NeedsReview = !unconfirmed.Value.TextOnClipboard && !outcome.Saved,
+                Failed = outcome.StorageWarning is not null || !unconfirmed.Value.TextOnClipboard && !outcome.Saved
+            };
             preserveRecovery = outcome.Failed || record.Status != TranscriptionRecordStatus.Succeeded;
-            AppDiagnostics.Write(outcome.NeedsReview ? "delivery.review" : "delivery.completed");
+            AppDiagnostics.Write(arrivalUnknown ? "delivery.unconfirmed" : outcome.NeedsReview ? "delivery.review"
+                : uncheckedPaste ? "delivery.unchecked" : "delivery.completed");
+            if (await usageSave is { } usageError) notices.Add(usageError);
+            var snippetError = notices.Count == 0 ? null : string.Join(" · ", notices);
             if (_disposed) return;
             if (!outcome.Committed) _operationCancellation.Token.ThrowIfCancellationRequested();
             if (_lastCompletedDictation.TryPublish(outcome, outcome.Committed ? CancellationToken.None : _operationCancellation.Token)) PublishApiDictationRecord(outcome.Record);
@@ -1308,11 +1386,14 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // A blocked or failed paste leaves the text on the clipboard, as on macOS, and says so where the
             // user looks while dictating. The overlay only claims a copy that succeeded.
             var pasteFailed = outcome.ReviewReason == DictationReviewReason.PasteFailed;
-            if (pasteFailed) outcome = outcome with { CopiedToClipboard = ClipboardText.TrySet(outcome.Record.FinalText, excludeFromHistory: true) };
+            if (pasteFailed && !arrivalUnknown) outcome = outcome with { CopiedToClipboard = ClipboardText.TrySet(outcome.Record.FinalText, excludeFromHistory: true) };
             // The review names the workflow's target app that was not open, instead of a field to check.
             if (pasteFailed && _targetAppMissing is { } closedApp)
                 outcome = outcome with { Message = Loc.T("{0} is not open, so nothing was inserted. Open {0}, then paste the text there.", closedApp) };
             var message = !pasteFailed ? outcome.Message
+                : arrivalUnknown ? outcome.CopiedToClipboard ? Loc.T("Check whether the text arrived. It is also on the clipboard.")
+                    : outcome.Saved ? Loc.T("Check whether the text arrived. It is also in the history.")
+                    : Loc.T("Check whether the text arrived. You can copy it from the review window.")
                 : _targetAppMissing is { } missingApp ? outcome.CopiedToClipboard
                     ? Loc.T("{0} is not open, so nothing was inserted. The text is on the clipboard.", missingApp)
                     : Loc.T("{0} is not open, so nothing was inserted. Copy the text from the review window.", missingApp)
@@ -1332,7 +1413,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             ReadCompletedDictation(record, outcome, processed.Warnings.Count == 0);
 
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException && _operationCancellation.Token.IsCancellationRequested)
+        catch (Exception ex) when (ex is not OutOfMemoryException && _operationCancellation.Token.IsCancellationRequested && _operationCancellation.Refusal is null)
         {
             AppDiagnostics.Write("dictation.canceled");
             preserveRecovery = _disposed && !preparingRecording;
@@ -1344,7 +1425,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            AppDiagnostics.Write("dictation.failed", ex);
+            var refusal = KeepDictationRefusal() ?? (_dictationRefusal = (ex as ManagedPolicyDeniedException)?.Message);
+            if (refusal is not null) AppDiagnostics.Write("dictation.policy-refused");
+            else AppDiagnostics.Write("dictation.failed", ex);
             preserveRecovery = !preparingRecording;
             StopSilenceMonitoring();
             _livePreview.Cancel();
@@ -1353,7 +1436,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             { AppDiagnostics.Write("dictation.recovery-stop.failed", stopError); }
             finally { _effects.End(); await _livePreview.StopAsync(); }
             _sounds.PlayErrorSound();
-            SetStatus(Loc.T("Dictation failed: {0}", ex.Message), DictationPhase.Error);
+            SetStatus(Loc.T("Dictation failed: {0}", refusal ?? ex.Message), DictationPhase.Error);
         }
         finally
         {
@@ -1372,12 +1455,19 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     if (!_disposed) Changed?.Invoke();
                 }
                 await FinishRecoveryLeaseAsync(recoveryLease, preserveRecovery || _disposed);
-                if (!_audio.IsRecording) { _submit.Reset(); if (_originalField is not null) await _originalField.DisposeAsync(); _originalField = null; _setupOutputAtStart = null; _effects.End(); await StopCloudStreamAsync(); await RestoreWorkflowModelAsync(); }
+                if (!_audio.IsRecording) { _submit.Reset(); _workflowChoice.End(); if (_originalField is not null) await _originalField.DisposeAsync(); _originalField = null; _setupOutputAtStart = null; _effects.End(); await StopCloudStreamAsync(); await RestoreWorkflowModelAsync(); }
                 if (finishingRecording) PublishMicrophoneNoticeAfterDictation();
                 if (!_audio.IsRecording) AppDiagnostics.EndDictation();
             }
             finally { _gate.Release(); ApplySelectionDeferredByRecording(); }
         }
+    }
+
+    // The reason outlives the operation it ended, for the caller of the API that asks about this dictation later.
+    private string? KeepDictationRefusal()
+    {
+        if (_operationCancellation.Refusal is { } refused) _dictationRefusal = refused;
+        return _operationCancellation.Refusal;
     }
 
     internal string? LastUnsavedText { get; private set; }
@@ -1396,6 +1486,12 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         using var dictation = TranscriptionRequestContext.Begin(TranscriptionPurpose.Dictation);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellation, _operationCancellation.Token);
         if (!UsesRegistryProvider) DenyLocalTranscriptionIfRefused();
+        // An engine writes text for a noise in the preview too, and preview text counts as proof of speech at the stop.
+        if (!_previewHeardSpeech && !_textAtStart.TranscribeShortQuietClipsAggressively)
+        {
+            if (await Task.Run(() => SpeechCheck.Check(samples, linked.Token), linked.Token) == SpeechVerdict.NoSpeech) return "";
+            _previewHeardSpeech = true;
+        }
         return (UsesRegistryProvider ? await DecodeRegistryAsync(samples, linked.Token)
             : await _transcriptionPlugin.DecodeAsync(samples, false, _taskAtStart == TranscriptionTask.Translate, linked.Token, new(_languageAtStart, _hintsAtStart))).Text;
     }

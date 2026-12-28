@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SherpaOnnx;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Helpers;
@@ -20,10 +21,14 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
 {
     internal const int SampleRate = 16000;
     // The exported encoder fails near 400 seconds; use a lower bound to leave room for feature padding.
+    internal const int ParakeetMaximumChunkSeconds = 300;
+    internal const int ParakeetChunkOverlapSeconds = 5;
     // Matches the macOS Canary plugin: 20-second chunks cut at the quietest 100 ms within 5 seconds.
     internal const int CanaryChunkSeconds = 20;
     internal const int CanaryChunkSearchSeconds = 5;
     internal const int CanarySilenceWindowMilliseconds = 100;
+    private const int MinimumTranscriptOverlapWords = 2;
+    private const int MaximumTranscriptOverlapWords = 40;
     // The NVIDIA models are csukuangfj's sherpa-onnx exports on Hugging Face. The URLs name a commit
     // instead of the main branch because the files are parsed by native code and main can serve
     // different bytes under the same address; each file is pinned to the SHA-256 it had in that
@@ -49,6 +54,10 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     // NVIDIA model card: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3
     private static readonly IReadOnlyList<string> ParakeetSupportedLanguages =
         ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"];
+    private static readonly Regex TranscriptWordRegex = new(
+        @"[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     internal static readonly IReadOnlyList<ModelDefinition> DefaultModels =
     [
         new("parakeet-ultra-0.6b", "Parakeet Ultra 0.6B", "Moondream", "~900 MB", 900, 25, true, false,
@@ -149,7 +158,7 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.4.4";
+    public string PluginVersion => "1.4.3";
 
     // ITranscriptionEnginePlugin
     /// <summary>
@@ -530,33 +539,41 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
                     return new PluginTranscriptionResult(canaryText, detectedLanguage, audioDuration, NoSpeechProbability: null);
                 }
 
-                var recognizer = _recognizer;
-                return TranscribeParakeet(audioSamples, chunk =>
+                // Long recordings need bounded chunks; single-chunk recordings retain token timings.
+                if (audioSamples.Length > ParakeetMaximumChunkSeconds * SampleRate)
                 {
-                    using var stream = recognizer.CreateStream();
-                    stream.AcceptWaveform(SampleRate, chunk);
-                    recognizer.Decode(stream);
-                    var result = stream.Result;
-                    return new(result.Text.Trim(), result.Tokens is not null && result.Timestamps is not null
-                        ? TranscriptionTokenTimings.Create(result.Tokens, result.Timestamps, result.Durations, chunk.Length / (double)SampleRate) : []);
-                }, cancellationToken);
+                    var recognizer = _recognizer;
+                    return new PluginTranscriptionResult(TranscribeParakeetSamples(chunk => UnknownTokens.Remove(RecognizeSamples(recognizer, chunk)), audioSamples,
+                        cancellationToken), null, audioDuration, NoSpeechProbability: null);
+                }
+
+                using var stream = _recognizer.CreateStream();
+                stream.AcceptWaveform(SampleRate, audioSamples);
+                _recognizer.Decode(stream);
+                var result = stream.Result;
+
+                return new PluginTranscriptionResult(UnknownTokens.Remove(result.Text.Trim()), null, audioDuration, NoSpeechProbability: null)
+                {
+                    TokenTimings = result.Tokens is not null && result.Timestamps is not null
+                        ? UnknownTokens.Remove(TranscriptionTokenTimings.Create(result.Tokens, result.Timestamps, result.Durations, audioDuration)) : []
+                };
             }
         }, cancellationToken);
     }
 
-    private static PluginTranscriptionResult TranscribeOnGpu(IGpuRecognizer gpu, float[] audioSamples, CancellationToken ct) =>
-        audioSamples.Length == 0 ? new(string.Empty, null, 0, NoSpeechProbability: null) : TranscribeParakeet(audioSamples, chunk =>
-        {
-            var result = gpu.Transcribe(chunk, tokens: true, ct);
-            return new(result.Text, TokenTimings(result.Tokens, chunk.Length / (double)SampleRate));
-        }, ct);
-
-    private static PluginTranscriptionResult TranscribeParakeet(float[] samples, Func<float[], CompleteDecoding.Decoded> decode, CancellationToken ct)
+    // The GPU uses the same chunks as the CPU: one pass over a long recording would hold its whole attention on the
+    // graphics card. Token timings, which dictionary boosting needs, come from single-chunk recordings.
+    private PluginTranscriptionResult TranscribeOnGpu(IGpuRecognizer gpu, float[] audioSamples, CancellationToken ct)
     {
-        var (text, tokens) = CompleteDecoding.Transcribe(samples, decode, AppendTranscript, ct);
-        return new(UnknownTokens.Remove(text), null, samples.Length / (double)SampleRate, NoSpeechProbability: null)
+        var duration = audioSamples.Length / (double)SampleRate;
+        if (audioSamples.Length == 0) return new(string.Empty, null, 0, NoSpeechProbability: null);
+        if (audioSamples.Length > ParakeetMaximumChunkSeconds * SampleRate)
+            return new(TranscribeParakeetSamples(chunk => UnknownTokens.Remove(gpu.Transcribe(chunk, tokens: false, ct).Text), audioSamples, ct),
+                null, duration, NoSpeechProbability: null);
+        var result = gpu.Transcribe(audioSamples, tokens: true, ct);
+        return new(UnknownTokens.Remove(result.Text), null, duration, NoSpeechProbability: null)
         {
-            TokenTimings = UnknownTokens.Remove(tokens)
+            TokenTimings = UnknownTokens.Remove(TokenTimings(result.Tokens, duration))
         };
     }
 
@@ -564,6 +581,31 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
         TranscriptionTokenTimings.Create(tokens.Select(token => token.Text).ToArray(),
             tokens.Select(token => (float)token.StartSeconds).ToArray(),
             tokens.Select(token => (float)(token.EndSeconds - token.StartSeconds)).ToArray(), duration);
+
+    private string TranscribeParakeetSamples(
+        Func<float[], string> recognize,
+        float[] audioSamples,
+        CancellationToken ct)
+    {
+        var chunks = CreateParakeetChunks(audioSamples.Length);
+        if (chunks.Count == 1)
+            return recognize(audioSamples);
+
+        _host?.Log(
+            PluginLogLevel.Info,
+            $"Splitting {audioSamples.Length / (double)SampleRate:F1}s of Parakeet audio into {chunks.Count} chunks.");
+
+        var transcript = string.Empty;
+        foreach (var chunk in chunks)
+        {
+            ct.ThrowIfCancellationRequested();
+            var samples = new float[chunk.Count];
+            Array.Copy(audioSamples, chunk.Offset, samples, 0, chunk.Count);
+            transcript = MergeChunkTranscripts(transcript, recognize(samples));
+        }
+
+        return transcript;
+    }
 
     private (string Text, string? DetectedLanguage) TranscribeCanarySamples(
         OfflineRecognizer recognizer,
@@ -642,7 +684,80 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
         return stream.Result.Text.Trim();
     }
 
-    internal static string AppendTranscript(string transcript, string tail)
+    internal static IReadOnlyList<(int Offset, int Count)> CreateParakeetChunks(int sampleCount)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(sampleCount);
+
+        var maximumChunkSamples = ParakeetMaximumChunkSeconds * SampleRate;
+        if (sampleCount <= maximumChunkSamples)
+            return [(0, sampleCount)];
+
+        var overlapSamples = ParakeetChunkOverlapSeconds * SampleRate;
+        var strideSamples = maximumChunkSamples - overlapSamples;
+        var chunkCount = (int)Math.Ceiling(
+            (sampleCount - overlapSamples) / (double)strideSamples);
+        var processedSampleCount = sampleCount + ((chunkCount - 1) * overlapSamples);
+        var baseChunkSize = processedSampleCount / chunkCount;
+        var longerChunkCount = processedSampleCount % chunkCount;
+        var chunks = new List<(int Offset, int Count)>(chunkCount);
+        var offset = 0;
+
+        for (var index = 0; index < chunkCount; index++)
+        {
+            var count = baseChunkSize + (index < longerChunkCount ? 1 : 0);
+            chunks.Add((offset, count));
+            offset += count - overlapSamples;
+        }
+
+        return chunks;
+    }
+
+    internal static string MergeChunkTranscripts(string transcript, string nextChunk)
+    {
+        transcript = transcript.Trim();
+        nextChunk = nextChunk.Trim();
+        if (string.IsNullOrEmpty(transcript))
+            return nextChunk;
+        if (string.IsNullOrEmpty(nextChunk))
+            return transcript;
+
+        var transcriptWords = TokenizeTranscriptWords(transcript);
+        var nextWords = TokenizeTranscriptWords(nextChunk);
+        var maximumOverlap = Math.Min(
+            MaximumTranscriptOverlapWords,
+            Math.Min(transcriptWords.Count, nextWords.Count));
+
+        for (var overlap = maximumOverlap; overlap >= MinimumTranscriptOverlapWords; overlap--)
+        {
+            var transcriptStart = transcriptWords.Count - overlap;
+            var matches = true;
+            for (var index = 0; index < overlap; index++)
+            {
+                if (!string.Equals(
+                        transcriptWords[transcriptStart + index].Normalized,
+                        nextWords[index].Normalized,
+                        StringComparison.Ordinal))
+                {
+                    matches = false;
+                    break;
+                }
+            }
+
+            if (matches)
+                return AppendTranscript(transcript, nextChunk[nextWords[overlap - 1].End..]);
+        }
+
+        return AppendTranscript(transcript, nextChunk);
+    }
+
+    private static List<TranscriptWord> TokenizeTranscriptWords(string text) =>
+        TranscriptWordRegex.Matches(text)
+            .Select(match => new TranscriptWord(
+                match.Value.Replace('’', '\'').ToUpperInvariant(),
+                match.Index + match.Length))
+            .ToList();
+
+    private static string AppendTranscript(string transcript, string tail)
     {
         tail = tail.TrimStart();
         if (string.IsNullOrEmpty(tail))
@@ -667,6 +782,8 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
 
         return transcript + " " + tail;
     }
+
+    private sealed record TranscriptWord(string Normalized, int End);
 
     /// <summary>
     /// Releases resources held by the instance.

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text.Json;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Services;
@@ -23,9 +24,14 @@ public sealed class LocalApiWorkflowsTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         Directory.CreateDirectory(_directory);
-        _server = await LocalApiTestServer.StartAsync(port => new(port, Token, (request, ct) => Task.FromResult(
-            new LocalApiDataHandler(Path.Combine(_directory, "dictionary.json"), WorkflowPath, _shortcuts).Handle(request, ct)
-            ?? LocalApiResponse.Json(404, new { }))));
+        using (var listener = new TcpListener(IPAddress.Loopback, 0))
+        {
+            listener.Start();
+            _server = new(((IPEndPoint)listener.LocalEndpoint).Port, Token, (request, ct) => Task.FromResult(
+                new LocalApiDataHandler(Path.Combine(_directory, "dictionary.json"), WorkflowPath, _shortcuts).Handle(request, ct)
+                ?? LocalApiResponse.Json(404, new { })));
+        }
+        await _server.StartAsync();
         _client = new() { BaseAddress = new Uri($"http://127.0.0.1:{_server.Port}/"), Timeout = TimeSpan.FromSeconds(10) };
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
     }

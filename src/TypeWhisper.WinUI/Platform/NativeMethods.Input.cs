@@ -24,6 +24,9 @@ internal static partial class NativeMethods
     public static partial uint SendInput(uint count, Input[] inputs, int size);
 
     [LibraryImport("user32.dll")]
+    public static partial short GetAsyncKeyState(int virtualKey);
+
+    [LibraryImport("user32.dll")]
     public static partial IntPtr GetKeyboardLayout(uint threadId);
 
     [LibraryImport("user32.dll", EntryPoint = "MapVirtualKeyExW")]

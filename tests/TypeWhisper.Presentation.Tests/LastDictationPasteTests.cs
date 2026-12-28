@@ -70,4 +70,15 @@ public sealed class LastDictationPasteTests
     {
         Assert.Equal(eligible, PasteTargetFilter.IsEligible(className, processName, processId, ownProcessId: 7));
     }
+
+    [Theory]
+    [InlineData("Shell_TrayWnd", true)]
+    [InlineData("Shell_SecondaryTrayWnd", true)]
+    [InlineData("NotifyIconOverflowWindow", true)]
+    [InlineData("TopLevelWindowForOverflowXamlIsland", true)]
+    [InlineData("Progman", false)]
+    [InlineData("Notepad", false)]
+    [InlineData(null, false)]
+    public void AClickOnATrayIconBringsOnlyTheTaskbarToTheFront(string? className, bool taskbar) =>
+        Assert.Equal(taskbar, PasteTargetFilter.IsTaskbar(className));
 }

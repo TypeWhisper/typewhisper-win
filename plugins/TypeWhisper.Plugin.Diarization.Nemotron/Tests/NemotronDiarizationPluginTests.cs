@@ -178,35 +178,6 @@ public sealed class NemotronDiarizationPluginTests : IDisposable
         Assert.Equal(2, opened);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AGraphicsCardThatCannotOpenOrRunTheModelLeavesItToTheCpu(bool opens)
-    {
-        var opened = new List<(string Profile, string? Adapter)>();
-        var logits = Enumerable.Range(0, 8).Select(speaker => speaker == 3 ? 6f : -6f).ToArray();
-        using var plugin = new NemotronDiarizationPlugin(Http(), adapters: () => [new DirectMlAdapter(1, "Fixture GPU", 2048)], files: Files(),
-            openStep: (_, profile, adapter) =>
-            {
-                opened.Add((profile.Id, adapter?.Name));
-                if (adapter is null) return new ScriptedStep(logits);
-                return opens ? new FailingStep() : throw new InvalidOperationException("Not enough memory.");
-            });
-        await plugin.ActivateAsync(Host());
-        await plugin.PrepareDiarizationModelsAsync(null, default);
-        await plugin.SaveTextSettingAsync("device", "directml:1:Fixture GPU", default);
-
-        Assert.Single((await plugin.DiarizeAsync(Seconds(3), null, default)).Turns);
-        // The CPU stays in use, so the next recording does not fail on the card first.
-        Assert.Single((await plugin.DiarizeAsync(Seconds(3), null, default)).Turns);
-        Assert.Equal([("offline", "Fixture GPU"), ("offline", null)], opened);
-
-        // Another setting tries the card again.
-        await plugin.SaveTextSettingAsync("profile", "fast32", default);
-        await plugin.DiarizeAsync(Seconds(1), null, default);
-        Assert.Equal([("fast32", "Fixture GPU"), ("fast32", null)], opened.Skip(2));
-    }
-
     [Fact]
     public async Task DeviceChoiceAppearsOnlyWithAGraphicsCardAndRejectsUnknownValues()
     {

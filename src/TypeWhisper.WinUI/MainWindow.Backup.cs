@@ -32,7 +32,8 @@ public sealed partial class MainWindow
             DrainReviewWindowsAsync(),
             _lexicon?.ShutdownAsync() ?? Task.CompletedTask,
             ShutdownSettingsImportsAsync(),
-            _fileTranscription?.ShutdownAsync() ?? Task.CompletedTask,
+            SetupInstallation.ShutdownAsync(),
+            RecorderView.ShutdownFilesAsync(),
             _dictation.HistoryRetention.CloseAndDrainAsync(),
             // The search index file closes before a restore replaces History or the deletion removes the profile.
             _services.HistorySearch.StopAsync(),
