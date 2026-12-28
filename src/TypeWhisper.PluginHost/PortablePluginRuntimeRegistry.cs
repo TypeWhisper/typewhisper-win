@@ -349,7 +349,12 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             try
             {
                 // Each activation reads only its own package's capabilities; subscribers hear of the whole pass once below.
-                if (slot.Services.GetSetting<bool?>("Enabled") == true) await SetEnabledAsync(slot.Id, true, new(directory, package));
+                if (slot.Services.GetSetting<bool?>("Enabled") == true)
+                {
+                    var activation = System.Diagnostics.Stopwatch.StartNew();
+                    await SetEnabledAsync(slot.Id, true, new(directory, package));
+                    PluginHostDiagnostics.Write($"startup.plugin plugin={slot.Id} delayMs={activation.ElapsedMilliseconds}");
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             { lock (_sync) slot.Error = "Plugin enablement could not be loaded: " + ex.GetType().Name; }

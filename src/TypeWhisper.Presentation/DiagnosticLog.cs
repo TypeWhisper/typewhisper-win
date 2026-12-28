@@ -118,6 +118,9 @@ public sealed partial class DiagnosticLogFile
         // Text around the cursor offered to a plugin (plugin API 1.4.0): whether the field's text was readable and
         // whether it is a search field, never the text.
         ["fieldText"] = Flag, ["search"] = Flag,
+        // How long the steps of reading the focused field took, and how long the process ran before the log started.
+        ["queueMs"] = Number, ["focusMs"] = Number, ["windowMs"] = Number, ["fieldMs"] = Number, ["textMs"] = Number,
+        ["recheckMs"] = Number, ["processMs"] = Number,
     }.ToFrozenDictionary(StringComparer.Ordinal);
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly JsonSerializerOptions Options = new()

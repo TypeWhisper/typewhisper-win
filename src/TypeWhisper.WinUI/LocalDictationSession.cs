@@ -648,6 +648,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     internal async Task InitializeAsync()
     {
         if (_disposed) return;
+        // The windows and the tray exist; the steps below are marked so a slow start shows which one took the time.
+        AppDiagnostics.Write("startup.windows-created");
         // Retention loads the whole history; the model load need not wait for it.
         _ = ApplyHistoryRetentionAsync();
         _retentionTimer.Start();
@@ -660,8 +662,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             await Task.WhenAll(_recoveryAudio.InitializeAsync(), recoveryRetention);
             if (_disposed) return;
             ReportRecoveryStorageError();
+            AppDiagnostics.Write("startup.recovery-ready");
             await Packages.InitializeAsync();
             if (_disposed) return;
+            AppDiagnostics.Write("startup.packages-read");
             if (File.Exists(MicrophonePath))
             {
                 var json = File.ReadAllText(MicrophonePath);
@@ -683,10 +687,13 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // thread, which also serves the keyboard hooks; the steps below still follow it here, in order.
             await Task.Run(PluginRuntime.InitializeAsync);
             if (_disposed) return;
+            AppDiagnostics.Write("startup.plugins-active");
             try { if (Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)) await _transcriptionPlugin.InitializeAsync(); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { LocalPluginError = ex.Message; }
             if (_disposed) return;
+            AppDiagnostics.Write("startup.model-loaded");
             var prepared = await warmUp;
+            AppDiagnostics.Write("startup.microphone-prepared");
             // Without dictionary terms nothing is rescored, so the model stays released until terms exist; the next
             // dictation with terms loads it while the user speaks (PrepareTranscriptionModel), as after an idle release.
             await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed, CancellationToken.None, load: await HasCtcTermsAsync());
@@ -696,6 +703,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             await ApplySelectionPolicyCoreAsync();
             LocalPluginError ??= Models.Error;
             SetStatus(ReadyStatus(prepared));
+            AppDiagnostics.Write("startup.dictation-ready");
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1225,7 +1233,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 () => OutputPreferences.Current, async () =>
                 {
                     // Recheck after waiting: settings can change while modifiers are held.
-                    for (var attempt = 0; attempt < 40 && ModifiersHeld(); attempt++) await Task.Delay(25, _operationCancellation.Token);
+                    var keysHeld = System.Diagnostics.Stopwatch.StartNew();
+                    var waitedForKeys = false;
+                    for (var attempt = 0; attempt < 40 && ModifiersHeld(); attempt++) { waitedForKeys = true; await Task.Delay(25, _operationCancellation.Token); }
+                    if (waitedForKeys) AppDiagnostics.Write($"delivery.waited-for-keys delayMs={keysHeld.ElapsedMilliseconds}");
                     _operationCancellation.Token.ThrowIfCancellationRequested();
                     if (_disposed || !_outputAtStart.RestrictedBy(OutputPreferences.Current).AutoPaste ||
                         ModifiersHeld()) { AppDiagnostics.Write("delivery.blocked-settings-modifiers-or-disposed"); return false; }

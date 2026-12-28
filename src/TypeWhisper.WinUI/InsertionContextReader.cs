@@ -47,7 +47,8 @@ internal static class InsertionContextReader
     {
         // A read past its time limit still holds a worker; never queue another one behind a stalled provider.
         if (_pending is { IsCompleted: false }) { AppDiagnostics.Write("insertion.context.skipped-pending"); return null; }
-        var read = _pending = Task.Run(() => Read(target, length, forPlugin));
+        var timing = new ReadTiming(forPlugin);
+        var read = _pending = Task.Run(() => Read(target, length, forPlugin, timing));
         // The result holds text from another app's field; do not keep it reachable once the read is over.
         _ = read.ContinueWith(done => Interlocked.CompareExchange(ref _pending, null, done), TaskScheduler.Default);
         try
@@ -76,8 +77,29 @@ internal static class InsertionContextReader
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return (null, null); }
     }
 
-    private static FieldText? Read(IntPtr target, int length, bool forPlugin)
+    // Durations of the steps of one read for the local diagnostic log, so a slow insertion shows which step it waited
+    // for. A read past its time limit is written when it ends. The total also covers a step that failed.
+    private sealed class ReadTiming(bool forPlugin)
     {
+        private readonly AppDiagnostics.DictationContext _dictation = AppDiagnostics.CurrentDictation;
+        private readonly System.Text.StringBuilder _steps = new();
+        private readonly long _started = System.Diagnostics.Stopwatch.GetTimestamp();
+        private long _last = System.Diagnostics.Stopwatch.GetTimestamp();
+
+        internal void Step(string key)
+        {
+            var now = System.Diagnostics.Stopwatch.GetTimestamp();
+            _steps.Append(' ').Append(key).Append('=').Append((long)System.Diagnostics.Stopwatch.GetElapsedTime(_last, now).TotalMilliseconds);
+            _last = now;
+        }
+
+        internal void Write() => AppDiagnostics.Write(_dictation, (forPlugin ? "plugin.field-context.read" : "insertion.context.read")
+            + _steps + " delayMs=" + (long)System.Diagnostics.Stopwatch.GetElapsedTime(_started).TotalMilliseconds);
+    }
+
+    private static FieldText? Read(IntPtr target, int length, bool forPlugin, ReadTiming timing)
+    {
+        timing.Step("queueMs");
         IUIAutomation2? automation = null;
         IUIAutomationElement? element = null;
         object? pattern = null;
@@ -91,16 +113,19 @@ internal static class InsertionContextReader
             automation = (IUIAutomation2)new CUIAutomation8();
             automation.ConnectionTimeout = 200; automation.TransactionTimeout = 200;
             element = automation.GetFocusedElement();
+            timing.Step("focusMs");
             // Focus can lag behind a foreground change; never read another window's field.
             if (element is null || !BelongsTo(automation, element, target)) return new(false, null);
             // Only a plugin asks what kind of field it is; the paste needs the text alone.
             var isSearch = forPlugin && IsSearchField(element);
+            timing.Step("windowMs");
             if (element.CurrentIsPassword != 0) return new(isSearch, null);
             pattern = element.GetCurrentPattern(TextPatternId);
             if (pattern is not IUIAutomationTextPattern text) return new(isSearch, null);
             selections = text.GetSelection();
             if (selections is null || selections.Length != 1) return new(isSearch, null);
             selection = selections.GetElement(0);
+            timing.Step("fieldMs");
             before = selection.Clone();
             before.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, selection,
                 TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start);
@@ -111,6 +136,7 @@ internal static class InsertionContextReader
             after.MoveEndpointByUnit(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, TextUnit.TextUnit_Character, length);
             var beforeText = before.GetText(-1) ?? "";
             var afterText = after.GetText(-1) ?? "";
+            timing.Step("textMs");
             // Providers may count characters differently; never look further than the caller asked for.
             if (beforeText.Length > length) beforeText = TrimStart(beforeText, beforeText.Length - length);
             if (afterText.Length > length) afterText = TrimEnd(afterText, length);
@@ -118,7 +144,7 @@ internal static class InsertionContextReader
             // receives the paste, so the paste then goes ahead unformatted.
             var focused = automation.GetFocusedElement();
             try { if (focused is null || automation.CompareElements(element, focused) == 0) return new(isSearch, null); }
-            finally { Release(focused); }
+            finally { Release(focused); timing.Step("recheckMs"); }
             return new(isSearch, new(beforeText, afterText));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -130,6 +156,7 @@ internal static class InsertionContextReader
         {
             Release(after); Release(before); Release(selection); Release(selections);
             Release(pattern); Release(element); Release(automation);
+            timing.Write();
         }
     }
 
