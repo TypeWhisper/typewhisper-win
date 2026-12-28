@@ -19,7 +19,8 @@ internal sealed partial class LocalDictationSession
     internal async Task<string?> TranscribeWhileRecordingAsync(float[] samples, Func<string?, bool> allowed, CancellationToken ct)
     {
         // An earlier recording is transcribed in parts of a few seconds. In between it is its turn, or it would never get one.
-        if (_recordingPart) await _gate.WaitAsync(ct);
+        // A model lent to it goes back first.
+        if (_recordingPart) { _loanEnds = true; await _gate.WaitAsync(ct); }
         else if (_disposed || !RecordingPartMayRun || !await _gate.WaitAsync(0, ct)) return null;
         _recordingPart = true;
         using var part = _livePart = CancellationTokenSource.CreateLinkedTokenSource(ct);

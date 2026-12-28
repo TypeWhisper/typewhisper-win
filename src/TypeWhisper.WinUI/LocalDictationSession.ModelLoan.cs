@@ -9,7 +9,7 @@ namespace TypeWhisper.WinUI;
 internal sealed partial class LocalDictationSession
 {
     // The selection as it was before a model was lent, while the plugins report the lent one.
-    private (PortableTranscriptionProvider? Provider, string? ModelId, string ModelName)? _shownDuringLoan;
+    private (PortableTranscriptionProvider? Provider, string? ModelId, string ModelName, IReadOnlyList<string> Languages)? _shownDuringLoan;
     private IAsyncDisposable? _modelLoan;
     // Somebody waits for the engine, so the loan ends after this part.
     private bool _loanEnds;
@@ -50,7 +50,7 @@ internal sealed partial class LocalDictationSession
     private async Task LendModelAsync(RecordingModel with, CancellationToken ct)
     {
         if (_modelLoan is not null) return;
-        _shownDuringLoan = (ActiveRegistryProvider, ActiveModelId, ActiveModelName);
+        _shownDuringLoan = (ActiveRegistryProvider, ActiveModelId, ActiveModelName, [.. SelectedLanguages]);
         try { _modelLoan = await BeginApiModelOverrideAsync(with.Provider, with.Model, awaitDownload: false, ct, lent: true); }
         catch (Exception ex) when (ex is LocalApiRequestException)
         {

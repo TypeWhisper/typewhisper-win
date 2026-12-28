@@ -196,7 +196,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     /// <summary>Languages the user can select; a provider without its own list offers every language if it accepts hints.</summary>
     internal IReadOnlyList<string> SelectableLanguages => AcceptsLanguageHints ? SpokenLanguageChoices.For(SupportedLanguages) : LanguageChoices;
     /// <summary>The ordered spoken languages selected for the active provider; empty for automatic detection.</summary>
-    internal IReadOnlyList<string> SelectedLanguages => !UsesRegistryProvider ? Models.SelectedLanguages : ActiveRegistryProvider is { } provider
+    internal IReadOnlyList<string> SelectedLanguages => _shownDuringLoan is { } shown ? shown.Languages : !UsesRegistryProvider ? Models.SelectedLanguages : ActiveRegistryProvider is { } provider
         ? SpokenLanguageSelection.Read(WinUIPluginPackages.CreateServices(provider.PluginId), AcceptsLanguageHints ? EarlierLanguageHints : null) : [];
     // Preferred languages saved before each provider had its own selection. They applied only to providers that accept hints.
     private IReadOnlyList<string> EarlierLanguageHints => TextPreferences.Current.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries);

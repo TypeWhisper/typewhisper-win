@@ -128,7 +128,9 @@ public sealed partial class RecorderView
     // Asks for this recording only. What the user said about the service for dictation stays as it is.
     private async Task<bool> AskOnceAsync(string path, (string Id, string Name) service)
     {
-        if (_asking || _libraryClosing) return false;
+        // Files that are tried again with different models ask one after the other.
+        while (_asking && !_libraryClosing) await Task.Delay(100);
+        if (_libraryClosing) return false;
         _asking = true;
         try
         {
