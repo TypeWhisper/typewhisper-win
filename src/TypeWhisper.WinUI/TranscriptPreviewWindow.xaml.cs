@@ -61,6 +61,7 @@ public sealed partial class TranscriptPreviewWindow : Window
 
     internal TranscriptPreviewWindow(Func<string>? liveText = null)
     {
+        this.Track();
         _liveText = liveText;
         InitializeComponent();
         InitializeResizeHandles();

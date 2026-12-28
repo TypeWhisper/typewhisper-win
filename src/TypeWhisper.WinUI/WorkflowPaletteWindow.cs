@@ -42,6 +42,7 @@ internal sealed class WorkflowPaletteWindow : Window
 
     internal WorkflowPaletteWindow(IReadOnlyList<WorkflowPaletteItem> workflows, IReadOnlyList<TranscriptionRecord> recent, bool hasText, bool recentOnly = false)
     {
+        this.Track();
         _workflows = workflows;
         _recent = recent;
         _hasText = hasText;

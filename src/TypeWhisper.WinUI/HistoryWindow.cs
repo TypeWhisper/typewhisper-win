@@ -72,6 +72,7 @@ public sealed partial class HistoryWindow : Window
 
     internal HistoryWindow(HistoryReader reader, HistoryActions actions, IHistoryAudioService? audio)
     {
+        this.Track();
         _reader = reader;
         _actions = actions;
         _audio = audio;

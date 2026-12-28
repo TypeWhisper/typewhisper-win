@@ -52,6 +52,7 @@ internal sealed class NoticeWindow : Window
 
     internal NoticeWindow()
     {
+        this.Track();
         Title = Loc.T("TypeWhisper Notice");
         SystemBackdrop = new WinUIEx.TransparentTintBackdrop();
         ExtendsContentIntoTitleBar = true;

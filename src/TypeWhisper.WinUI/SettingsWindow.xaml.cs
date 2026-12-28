@@ -80,6 +80,7 @@ public sealed partial class SettingsWindow : Window
     private readonly List<HandCursorButton> _navigationButtons = [];
     internal SettingsWindow(OverlayPreferences preferences, Dictionary<string, string> values)
     {
+        this.Track();
         _values = values;
         _preferences = preferences;
         InitializeComponent();

@@ -21,6 +21,7 @@ internal sealed class ProfileOperationWindow : Window
 
     internal ProfileOperationWindow(string message, bool busy, Action exit, string? heading = null)
     {
+        this.Track();
         heading ??= Loc.T("Profile restore");
         Title = "TypeWhisper · " + heading;
         var body = new StackPanel { Spacing = 18, Padding = new(24), Background = (Brush)Application.Current.Resources["InkBrush"] };
