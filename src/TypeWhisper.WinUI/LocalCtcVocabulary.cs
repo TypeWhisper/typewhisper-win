@@ -107,6 +107,8 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
         RequestCancelActivation();
         await _settingsGate.WaitAsync();
         _settingsGate.Release();
+        // A dictation loads the model without the gate of the settings.
+        await _session.WaitForRunningAsync();
     }
 
     // Where downloads are refused, trying again meets the same refusal, so no text offers it.
@@ -178,21 +180,17 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
     internal async Task LoadReleasedAsync()
     {
         if (!Enabled || Loaded || !await _settingsGate.WaitAsync(0)) return;
-        Exception? failure = null;
-        void Failed(Exception ex) => failure = ex;
-        _session.LoadFailed += Failed;
         Busy = true; Error = null; Status = Loc.T("Preparing NVIDIA dictionary boosting…"); Changed?.Invoke();
         try
         {
-            await Task.Run(() => _session.PrepareAsync());
-            if (failure is not null)
+            if (await Task.Run(() => _session.PrepareAsync()) is { } failure)
             {
                 await _session.SetEnabledAsync(false);
                 Error = Unavailable(failure.Message);
             }
             else if (!Enabled) Error = Canceled();
         }
-        finally { _session.LoadFailed -= Failed; _settingsGate.Release(); Busy = false; Status = null; Changed?.Invoke(); }
+        finally { _settingsGate.Release(); Busy = false; Status = null; Changed?.Invoke(); }
     }
 
     internal async Task<VocabularyOutcome> RefineAsync(Guid recording, string text, float[] audio,

@@ -211,6 +211,21 @@ public sealed class ModelDownloadRefusalTests : IDisposable
         Assert.Equal(chosen, _server.Started[^1]);
     }
 
+    // The other graphics card runtime comes first, but does not start here.
+    [WindowsFact]
+    public async Task TheDeviceThatReallyRunsIsNamed()
+    {
+        _rule = 0;
+        _files.Models.Add(Model);
+        _files.Runtimes.UnionWith([CrispAsrBackend.Cpu, CrispAsrBackend.Vulkan]);
+        _server.Broken.Add(CrispAsrBackend.Vulkan);
+        var (plugin, _) = await PluginAsync(Device.NvidiaCuda);
+        using var disposePlugin = plugin;
+        await plugin.LoadModelAsync(Model, default);
+        Assert.Equal(CrispAsrBackend.Cpu, _server.ActiveBackend);
+        Assert.Contains("Runs on CPU, because", DeviceText(plugin));
+    }
+
     [WindowsTheory]
     [InlineData(Device.Cpu)]
     [InlineData(Device.AmdVulkan)]

@@ -46,6 +46,9 @@ public sealed class LocalCtcStateTests : IDisposable
         Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
         Assert.Equal(0, loads);
         var plugin = new Mock<IVocabularyRescorerPlugin>();
+        plugin.SetupGet(p => p.IsReady).Returns(true);
+        plugin.Setup(p => p.RescoreAsync(It.IsAny<VocabularyRescoreRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((VocabularyRescoreRequest request, CancellationToken _) => new(request.RecordingId, []));
         var loading = runtime.LoadReleasedAsync();
         Task rescored;
         try
@@ -60,11 +63,36 @@ public sealed class LocalCtcStateTests : IDisposable
         finally { load.SetResult(Mock.Of<IVocabularyPluginLease>(lease => lease.Plugin == plugin.Object)); }
         await loading.WaitAsync(TimeSpan.FromSeconds(20));
         await rescored.WaitAsync(TimeSpan.FromSeconds(20));
-        Assert.NotEmpty(plugin.Invocations);
+        plugin.Verify(p => p.RescoreAsync(It.Is<VocabularyRescoreRequest>(request => request.Text == "type whisper" && request.Terms.Single().Text == "TypeWhisper"),
+            It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal(1, loads);
         Assert.True(runtime.Loaded);
         Assert.False(runtime.Busy);
         Assert.Null(runtime.Error);
+    }
+
+    // A dictation loads the model too, and its failure says nothing about the load that follows.
+    [Fact]
+    public async Task AnEarlierLoadThatFailedDoesNotTurnTheAddOnOff()
+    {
+        var first = new TaskCompletionSource<IVocabularyPluginLease>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loads = 0;
+        await using var runtime = new LocalCtcVocabulary(_root, _ =>
+        {
+            if (Interlocked.Increment(ref loads) > 1) return Task.FromResult<IVocabularyPluginLease>(new Lease());
+            entered.SetResult();
+            return first.Task;
+        });
+        Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
+        runtime.PrepareForDictation();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        var loading = runtime.LoadReleasedAsync();
+        // Long enough for the second load to wait behind the first one.
+        await Task.Delay(100);
+        first.SetException(new IOException("missing model"));
+        await loading.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Equal((2, true, true, null), (loads, runtime.Enabled, runtime.Loaded, runtime.Error));
     }
 
     [Fact]

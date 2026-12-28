@@ -50,8 +50,8 @@ internal sealed partial class LocalDictationSession
         provider ??= ApiModelProvider(_providerId)
             ?? throw new LocalApiRequestException(409, "Choose a transcription provider first.");
         // The model the start still loads in the background is the default of the local engine and the one to restore
-        // afterwards.
-        if (provider.Id == "local" && !Models.StartLoad.IsCompleted)
+        // afterwards. A refused one is not worth the wait.
+        if (provider.Id == "local" && provider.Refusal is null && !Models.StartLoad.IsCompleted)
         {
             await Models.StartLoad.WaitAsync(ct);
             provider = ApiModelProvider("local") ?? throw new LocalApiRequestException(404, "Transcription engine not found.");

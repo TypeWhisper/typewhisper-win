@@ -415,4 +415,27 @@ public sealed class ModelDownloadRefusalLocalTests : IDisposable
         Assert.Equal("Dictionary boosting unavailable: " + DownloadRule.Off, await runtime.SetEnabledAsync(true));
         Assert.Equal(1, loads);
     }
+
+    // The load a dictation starts is not one of the settings, and may be the one that downloads.
+    [Fact]
+    public async Task RefusingDownloadsAlsoWaitsForTheLoadOfADictation()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ended = new TaskCompletionSource<IVocabularyPluginLease>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var runtime = new LocalCtcVocabulary(_root, _ => { entered.SetResult(); return ended.Task; });
+        Task stopped;
+        try
+        {
+            Assert.Null(await runtime.SetEnabledAsync(true, default, load: false));
+            runtime.PrepareForDictation();
+            await entered.Task.WaitAsync(Limit);
+            _rule.Value = 0;
+            stopped = runtime.StopRefusedDownloadAsync();
+            await Task.Delay(100);
+            Assert.False(stopped.IsCompleted);
+        }
+        finally { ended.TrySetCanceled(); }
+        await stopped.WaitAsync(Limit);
+        Assert.False(runtime.Loaded);
+    }
 }

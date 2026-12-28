@@ -596,7 +596,8 @@ public sealed class TranscriptionWorkerTests : IAsyncLifetime
         await ManualTimeProvider.WaitUntilAsync(() => { lock (_logs) return _logs.Contains("downloading for NvidiaCuda"); });
         Assert.Equal("In use: CPU · TypeWhisper is setting up the graphics card in the background.", registry.DeviceInsteadOfChosen(PluginId));
         // The download never ends, and dictations do not notice.
-        Assert.Equal((first["pid"], "Auto"), ((await Transcribe().WaitAsync(limit))["pid"], first["accel"]));
+        var second = await Transcribe().WaitAsync(limit);
+        Assert.Equal((first["pid"], "Auto"), (second["pid"], second["accel"]));
 
         rule = 0;
         await registry.ReapplyPolicyAsync();

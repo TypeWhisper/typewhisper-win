@@ -835,10 +835,13 @@ public sealed partial class CohereTranscribePlugin : IPcmTranscriptionEnginePlug
         try
         {
             var family = GetFamily(selected);
-            if (assets.CanVerifyRuntimeCache(family, GetPreferredBackendForStatus(_accelerationPreference)))
+            var chosen = GetPreferredBackendForStatus(_accelerationPreference);
+            if (assets.CanVerifyRuntimeCache(family, chosen))
                 return null;
-            var used = GetPreferredBackendCandidates(assets, family)[0];
-            if (!assets.CanVerifyRuntimeCache(family, used))
+            // A runtime that is there can still fail to start, and then the next one runs.
+            var running = _loadedModelId == selected && _server is { IsRunning: true, ActiveBackend: { } active } ? active : (CrispAsrBackend?)null;
+            var used = running ?? GetPreferredBackendCandidates(assets, family)[0];
+            if (used == chosen || running is null && !assets.CanVerifyRuntimeCache(family, used))
                 return null;
             return string.Format(System.Globalization.CultureInfo.CurrentCulture,
                 L("Runs on {0}, because the files for the chosen device are missing and are not downloaded. {1}",

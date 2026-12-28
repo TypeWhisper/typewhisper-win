@@ -82,11 +82,14 @@ internal sealed class SetupInstallation
         return Latest?._run ?? Task.CompletedTask;
     }
 
+    // The Models page downloads through the same session. A cancellation here must only end this download.
+    private volatile bool _downloadsHere;
+
     internal void Cancel()
     {
         if (!Running) return;
         _cancellation.Cancel();
-        if (!Local && State == Stage.Downloading) _ = _session.CancelRegistryModelDownloadAsync();
+        if (_downloadsHere) _ = _session.CancelRegistryModelDownloadAsync();
     }
 
     private async Task RunAsync(Task before)
@@ -198,7 +201,11 @@ internal sealed class SetupInstallation
         if (!model.Downloaded)
         {
             Move(Stage.Downloading);
-            if (await _session.DownloadRegistryModelAsync(model) is { } failed) return failed;
+            string? failed;
+            _downloadsHere = true;
+            try { failed = await _session.DownloadRegistryModelAsync(model); }
+            finally { _downloadsHere = false; }
+            if (failed is not null) return failed;
             ct.ThrowIfCancellationRequested();
             // The download changed what the plugin reports about its models.
             model = await FindModelAsync(ct) ?? model;

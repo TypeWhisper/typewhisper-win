@@ -157,6 +157,7 @@ public sealed class PortablePluginStoreTests : IDisposable
         await updates.UpdateAutomaticallyAsync();
         Assert.False(updates.RestartRequired);
         Assert.True(updates.HasUpdate(Id));
+        Assert.Equal("Automatic updates were turned off.", updates.Status);
         await updates.ShutdownAsync();
     }
 

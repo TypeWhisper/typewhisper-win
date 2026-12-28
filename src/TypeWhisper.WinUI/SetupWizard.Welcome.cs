@@ -74,12 +74,14 @@ public sealed partial class SetupWizard
         _welcomePage.Height = Math.Max(size.Height, 560);
     }
 
+    private static string AccessBlockedText => Loc.T("Windows does not let TypeWhisper use the microphone. Turn on microphone access for desktop apps.");
+
     private void RefreshWelcome()
     {
         var blocked = MicrophoneAccessBlocked;
         var connected = blocked || MicrophoneConnected;
         var missing = blocked || !connected;
-        var text = blocked ? Loc.T("Windows does not let TypeWhisper use the microphone. Turn on microphone access for desktop apps.")
+        var text = blocked ? AccessBlockedText
             : !connected ? Loc.T("No microphone is connected.") : "";
         var changed = _microphone.Text != text;
         _microphone.Text = text;

@@ -155,7 +155,9 @@ public sealed partial class SetupWizard : UserControl
 
     private void Finish()
     {
-        _error = SetupReadiness.Validate(false, HasShortcut, Ready, MicrophoneConnected) ?? _state.Complete();
+        // The list of microphones stays filled after Windows took the access away.
+        var blocked = MicrophoneAccessBlocked;
+        _error = SetupReadiness.Validate(false, HasShortcut, Ready, blocked || MicrophoneConnected) ?? (blocked ? AccessBlockedText : _state.Complete());
         if (_error is not null) { Refresh(); return; }
         _exit("Home");
     }

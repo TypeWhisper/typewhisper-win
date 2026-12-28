@@ -60,7 +60,8 @@ public sealed partial class PluginsView
         if (!_listsPlugins || !_inventoryLoaded) return;
         var plugins = _plugins.Where(plugin => plugin.Matches(_query)).OrderBy(plugin => plugin.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
         // The rows stay while only what they say changes, so a click or the focus is never lost.
-        var order = plugins.Select(plugin => plugin.Id + "\t" + plugin.Title).ToArray();
+        // An empty list says why it is empty.
+        var order = plugins.Length > 0 ? plugins.Select(plugin => plugin.Id + "\t" + plugin.Title).ToArray() : [_plugins.Count > 0 ? "no match" : "none"];
         if (!order.SequenceEqual(_installedOrder) || InstalledList.Children.Count == 0)
         {
             _installedOrder = order;

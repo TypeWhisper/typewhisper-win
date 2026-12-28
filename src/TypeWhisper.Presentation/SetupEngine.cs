@@ -41,6 +41,9 @@ public sealed record SetupEngine(string PluginId, string ModelId, string Name, i
     public static SetupEngine For(string language) => language == "auto" ? Parakeet
         : All.FirstOrDefault(engine => engine.Recognizes(language)) ?? Whisper;
 
+    /// <summary>The engine whose plugin offers this provider, or null. It is known before the plugin is installed.</summary>
+    public static SetupEngine? ForProvider(string providerId) => All.FirstOrDefault(engine => engine.PluginId.Equals(providerId, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
     /// The spoken language setup starts with. Automatic detection covers the European languages, so only someone whose
     /// Windows or TypeWhisper is in another language starts with that language.
