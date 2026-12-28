@@ -219,6 +219,8 @@ internal sealed class SetupInstallation
         var provider = _session.PluginRuntime.TranscriptionProviders.FirstOrDefault(item => item.PluginId == Engine.PluginId);
         if (provider is null) return null;
         var models = await _session.PluginRuntime.GetModelStatesAsync(provider.SelectionId, ct);
+        // The session refuses the download and the model while the plugins are still being read again.
+        await _session.PluginRuntime.WaitForRefreshAsync();
         return models.FirstOrDefault(item => item.ModelId == Engine.ModelId)
             ?? models.FirstOrDefault(item => provider.Models.Any(info => info.Id == item.ModelId && info.IsRecommended)) ?? models.FirstOrDefault();
     }

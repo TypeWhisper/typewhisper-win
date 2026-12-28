@@ -137,6 +137,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
     private bool _disposed;
     private int _refreshRequested;
     private int _refreshRunning;
+    private volatile Task _refresh = Task.CompletedTask;
     // While InitializeAsync activates the saved packages, a capability notification only marks a refresh for after
     // the pass, so it neither rebuilds the index between activations nor announces a change of its own.
     private bool _startupPass;
@@ -1151,6 +1152,21 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         finally { await package.DisposeAsync(); }
     }
     private sealed class CapabilityCollisionException(string message) : Exception(message);
+    /// <summary>
+    /// Waits for the refresh that every operation queues when it ends. Until then <see cref="IsBusy"/> can be true, which
+    /// refuses the next step of whoever ran the operation.
+    /// </summary>
+    public async Task WaitForRefreshAsync()
+    {
+        while (Volatile.Read(ref _refreshRequested) != 0 || Volatile.Read(ref _refreshRunning) != 0)
+        {
+            // A request left behind by the shutdown is never carried out.
+            lock (_sync) if (_disposed) return;
+            await _refresh.ConfigureAwait(false);
+            await Task.Yield();
+        }
+    }
+
     private void QueueRefresh()
     {
         lock (_sync)
@@ -1160,7 +1176,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         }
         Interlocked.Exchange(ref _refreshRequested, 1);
         if (Interlocked.CompareExchange(ref _refreshRunning, 1, 0) != 0) return;
-        _ = Task.Run(async () =>
+        _refresh = Task.Run(async () =>
         {
             try { while (Interlocked.Exchange(ref _refreshRequested, 0) != 0) await RefreshCapabilitiesAsync(); }
             finally
