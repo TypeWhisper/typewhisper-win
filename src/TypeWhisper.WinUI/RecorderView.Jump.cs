@@ -58,6 +58,7 @@ public sealed partial class RecorderView
         };
         text.AddHandler(TappedEvent, new TappedEventHandler((_, e) =>
         {
+            _beforeJump = null;
             if (selected || Environment.TickCount64 - cleared < 400 || LetterAt(text, e.GetPosition(text)) is not { } letter) return;
             _ = JumpAsync(++_jumpAsked, letter);
         }), true);
