@@ -151,7 +151,11 @@ public sealed partial class RecorderView
         var (searchable, opened) = (Search is not null, ShowsText);
         // A recording that was added as a file by an earlier version is one entry. It shows the text of that file until it has its own.
         var files = _queue.Jobs.Where(job => _texts?.Of(job.Path) is null || !_entries.Any(entry => Same(entry.FilePath, job.Path))).Select(FileOf).ToList();
-        _items = [.. _entries.Where(entry => !files.Any(file => Same(file.Path, entry.FilePath))).Select(ItemOf), .. files];
+        // A file the user added is there with that text. Of a file that was changed only the last text counts.
+        var watched = _watcher?.Files.GroupBy(file => file.Path, StringComparer.OrdinalIgnoreCase).Where(file => !files.Any(added => Same(added.Path, file.Key))).Select(file => RecordingList.Of(file.Last(), _watcher.Awaits(file.Last()))) ?? [];
+        var recordings = _entries.Where(entry => !files.Any(file => Same(file.Path, entry.FilePath))).Select(ItemOf);
+        _onlyWatched &= Watch is not null;
+        _items = _onlyWatched ? [.. watched] : [.. recordings, .. files, .. watched.ToArray()];
         if (_showPath is { } show && Find(show) is not null) { (_openedPath, _showPath, _wholeText) = (show, null, false); _query = ""; }
         else show = null;
         if (_openedPath is not null && Find(_openedPath) is null) { StopAudioPlayback(); _openedPath = null; }
@@ -199,6 +203,7 @@ public sealed partial class RecorderView
         _listScroll.Visibility = Visible(!empty);
         if (!empty) return;
         (_emptyTitle.Text, _emptyText.Text) = _entriesError is { } error ? (Loc.T("Recordings unavailable"), error)
+            : _onlyWatched && _query.Length == 0 ? (Loc.T("No files yet"), Loc.T("New audio and video files in it become text by themselves"))
             : _query.Length > 0 ? (Loc.T("No Results"), Loc.T("No recording has these words in its name or text."))
             : (Loc.T("No recordings yet"), Loc.T("Record a call or a video, or drop an audio or video file here. The text then appears in this list."));
     }
@@ -230,6 +235,8 @@ public sealed partial class RecorderView
         if (_texts?.Current is { } current && (path is null || Same(path, current)) && _rows.GetValueOrDefault(current) is { } recording) recording.Progress(_texts.Progress);
         if (_queue.Jobs.FirstOrDefault(job => job.Status == FileTranscriptionStatus.Processing) is { } file && (path is null || Same(path, file.Path)) && _rows.GetValueOrDefault(file.Path) is { } row)
             row.Progress(file.Progress);
+        if (_watcher is { Busy: true } watcher && watcher.Files.FirstOrDefault(file => file.Status == "Processing") is { } found && (path is null || Same(path, found.Path)))
+            _rows.GetValueOrDefault(found.Path)?.Progress(watcher.Progress);
     }
 
     private void Open(string? path)
@@ -320,8 +327,8 @@ public sealed partial class RecorderView
             actions.Children.Add(Marked("export", Loc.T("Export…"), "SecondaryButtonStyle", () => _ = ExportAsync(item.Path)));
             if (SpokenBy(item) is { Parts.Count: > 0 } && item.RecordId is { } id) actions.Children.Add(Marked("people", Loc.T("Correct speakers…"), "SecondaryButtonStyle", () => CorrectSpeakers(id)));
         }
-        var delete = Marked("delete", item.File is null ? Loc.T("Delete") : Loc.T("Remove"), "SecondaryButtonStyle", () => Remove(item.Path));
-        delete.IsEnabled = item.State != RecordingState.Transcribing || item.File is null;
+        var delete = Marked("delete", item.IsRecording ? Loc.T("Delete") : Loc.T("Remove"), "SecondaryButtonStyle", () => Remove(item.Path));
+        delete.IsEnabled = item.State != RecordingState.Transcribing || item.IsRecording;
         actions.Children.Add(delete);
         // Actions of modules work on the entry of the history that belongs to this text.
         if (_savedRecords.TryGetValue(item.Path, out var record) && ModuleActionMenu.For([record], Speakers?.Id) is { } modules) actions.Children.Add(modules);
@@ -358,9 +365,11 @@ public sealed partial class RecorderView
             }
         }
         if (item.State is RecordingState.Waiting or RecordingState.Transcribing) yield return new(Loc.T("Cancel"), () => Cancel(item));
+        // A text that only has to be saved in its folder is not written a second time.
+        else if (ready && item.Watched is { } saved) { if (saved.Status != "Completed" && _watcher?.Awaits(saved) == false) yield return new(Loc.T("Save in the folder again"), () => Transcribe(item)); }
         else if (item.State != RecordingState.Damaged) yield return new(ready ? Loc.T("Transcribe again · T") : Loc.T("Transcribe · T"), () => Transcribe(item));
         yield return new(Loc.T("Show in folder · F"), () => ShowInFolder(path));
-        yield return item.File is null ? new(Loc.T("Delete… · Del"), () => Remove(path)) : new(Loc.T("Remove from the list · Del"), () => Remove(path), item.State != RecordingState.Transcribing);
+        yield return item.IsRecording ? new(Loc.T("Delete… · Del"), () => Remove(path)) : new(Loc.T("Remove from the list · Del"), () => Remove(path), item.State != RecordingState.Transcribing);
     }
 
     private void FillMenu(MenuFlyout menu, string path) => EntryActionMenu.Refill(menu, ActionsFor(path));
@@ -374,19 +383,23 @@ public sealed partial class RecorderView
     private void Transcribe(RecordingItem item)
     {
         if (_libraryClosing || !_libraryMutation.IsCompleted) return;
+        // A text that only has to be saved no longer needs its file.
+        if (item.Watched is { Result: not null } saved) { _ = RetryWatchedAsync(saved); return; }
         if (!System.IO.File.Exists(item.Path))
         {
-            Notify(item.File is null ? Loc.T("The recording no longer exists.") : Loc.T("The selected media file no longer exists."));
-            if (item.File is null) { _recorder?.ForgetDeletedFile(item.Path); BeginLibraryRefresh(); }
+            Notify(item.IsRecording ? Loc.T("The recording no longer exists.") : Loc.T("The selected media file no longer exists."));
+            if (item.IsRecording) { _recorder?.ForgetDeletedFile(item.Path); BeginLibraryRefresh(); }
             return;
         }
-        if (item.File is { } job) _ = TranscribeFilesAsync([job]);
+        if (item.Watched is { } watched) _ = RetryWatchedAsync(watched);
+        else if (item.File is { } job) _ = TranscribeFilesAsync([job]);
         else _ = TranscribeAsync(item.Path);
     }
 
     private void Cancel(RecordingItem item)
     {
-        if (item.File is { } job) _queue.Cancel(job);
+        if (item.Watched is { } watched) _watcher?.Cancel(watched);
+        else if (item.File is { } job) _queue.Cancel(job);
         else if (_texts is { } texts) _ = texts.StopAsync(item.Path);
     }
 
@@ -403,6 +416,12 @@ public sealed partial class RecorderView
     private async void Remove(string path)
     {
         if (_libraryClosing || !_libraryMutation.IsCompleted || Find(path) is not { } item) return;
+        if (item.Watched is { } watched)
+        {
+            if (Same(_playingPath, path)) StopAudioPlayback();
+            if (_watcher?.Remove(watched) == true) Notify(Loc.T("Removed from the list. The original file is unchanged."));
+            return;
+        }
         if (item.File is { } job)
         {
             if (Same(_playingPath, path)) StopAudioPlayback();
@@ -484,7 +503,7 @@ internal sealed partial class RecordingRow : UserControl
         var open = body is not null;
         var line = new Grid { ColumnSpacing = 14 };
         line.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new());
-        line.Children.Add(IconTile.Quiet(item.Kind switch
+        line.Children.Add(IconTile.Quiet(item.Watched is not null ? "folder" : item.Kind switch
         {
             RecordingKind.Computer => "desktop", RecordingKind.Microphone => "microphone", RecordingKind.Video => "video", RecordingKind.File => "file", _ => "tape"
         }, 36));

@@ -78,6 +78,7 @@
                     <SolidColorBrush x:Key="RecordBrush" Color="#FFC83028" />
                     <SolidColorBrush x:Key="DestructiveFillBrush" Color="#FFC83028" />
                     <SolidColorBrush x:Key="DangerBrush" Color="#FFFF8B82" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="#FFFFB35C" />
                     <SolidColorBrush x:Key="SuccessBrush" Color="#FF5FD38A" />
                 </ResourceDictionary>
                 <ResourceDictionary x:Key="Light">
@@ -110,6 +111,7 @@
                     <SolidColorBrush x:Key="RecordBrush" Color="#FFC83028" />
                     <SolidColorBrush x:Key="DestructiveFillBrush" Color="#FFC83028" />
                     <SolidColorBrush x:Key="DangerBrush" Color="#FFB42820" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="#FFA85A00" />
                     <SolidColorBrush x:Key="SuccessBrush" Color="#FF0B7A3B" />
                 </ResourceDictionary>
                 <!-- Windows contrast themes: only the colors the user chose. -->
@@ -144,6 +146,7 @@
                     <SolidColorBrush x:Key="RecordBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
                     <SolidColorBrush x:Key="DestructiveFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                     <SolidColorBrush x:Key="DangerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                     <SolidColorBrush x:Key="SuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>

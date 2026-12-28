@@ -83,10 +83,6 @@ public sealed partial class MainWindow
                 return _models;
             case "Recorder":
                 return RecorderView;
-            case SettingsPlaces.WatchedFolder:
-                EnsureWatchedFolder();
-                if (entering) _watchedFolder!.Present();
-                return _watchedFolder;
             case "Statistics":
                 if (_statistics is null)
                 {
@@ -200,14 +196,6 @@ public sealed partial class MainWindow
         _lexicon.ConnectTraining(_dictation);
         _lexicon.SearchChanged += () => _settingsWindow?.RefreshSearch();
         _lexicon.ExitRequested += () => _settingsPageExited = true;
-    }
-
-    // It also watches while its page is closed.
-    private void EnsureWatchedFolder()
-    {
-        if (_watchedFolder is not null) return;
-        _watchedFolder = new WatchedFolderView();
-        _watchedFolder.Connect(_dictation);
     }
 
     internal void OpenLexicon(bool snippets = false, string? section = null) =>

@@ -60,8 +60,7 @@ public sealed partial class RecorderView
                 if (await picker.PickSingleFolderAsync() is not { } picked || _libraryClosing) return;
                 folder = picked.Path;
             }
-            var watched = WatchedFolderProcessor.ReadInput(WinUIProfile.DataPath("watched-folder.json"));
-            if (await _folders!.ChooseAsync(folder, watched) is { } refusal) { Notify(refusal); return; }
+            if (await _folders!.ChooseAsync(folder, Watch?.Input) is { } refusal) { Notify(refusal); return; }
             _folderMissed = null;
             Notify(Loc.T("New recordings are saved in “{0}”.", folder.Length == 0 ? Loc.T("The folder of TypeWhisper") : RecorderFolders.NameOf(folder)));
             BeginLibraryRefresh();

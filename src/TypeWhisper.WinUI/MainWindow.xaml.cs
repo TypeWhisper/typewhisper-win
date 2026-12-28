@@ -119,7 +119,7 @@ public sealed partial class MainWindow : Window
             await YieldToQueuedWorkAsync();
             if (!_closing) await _httpApi.InitializeAsync();
             await YieldToQueuedWorkAsync();
-            EnsureWatchedFolder();
+            if (!_closing) RecorderView.ResumeWatching();
             InitializeWorkflowShortcuts();
             InitializeRecentTranscriptionsShortcut();
             InitializeCopyLastShortcut();
@@ -238,7 +238,7 @@ public sealed partial class MainWindow : Window
         var api = _httpApi.ShutdownAsync();
         var setup = SetupInstallation.ShutdownAsync();
         var session = _dictation.ShutdownAsync();
-        var files = _watchedFolder?.ShutdownAsync() ?? Task.CompletedTask;
+        var files = RecorderView.ShutdownWatchAsync();
         _history?.StopAudioPlayback();
         _services.ModuleHost.ClosePanels();
         var workflows = WorkflowsView.ShutdownAsync();
@@ -402,7 +402,6 @@ public sealed partial class MainWindow : Window
     private bool _technicalDetailsEnabled;
     private bool _transcriptPreviewEnabled = true;
     private OverlayMode _overlayMode = OverlayPreferences.Default.Mode;
-    private WatchedFolderView? _watchedFolder;
     private LexiconView? _lexicon;
 
     internal void ShowOutputReview(TypeWhisper.Presentation.DictationOutputResult result)

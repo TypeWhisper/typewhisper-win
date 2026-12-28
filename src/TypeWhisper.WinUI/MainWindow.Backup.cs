@@ -34,7 +34,6 @@ public sealed partial class MainWindow
             ShutdownSettingsImportsAsync(),
             SetupInstallation.ShutdownAsync(),
             RecorderView.ShutdownFilesAsync(),
-            _watchedFolder?.ShutdownAsync() ?? Task.CompletedTask,
             _dictation.HistoryRetention.CloseAndDrainAsync(),
             // The search index file closes before a restore replaces History or the deletion removes the profile.
             _services.HistorySearch.StopAsync(),

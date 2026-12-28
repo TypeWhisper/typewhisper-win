@@ -46,7 +46,11 @@ public sealed partial class RecorderView
             return _recorderPreferences?.Current.SeparateTracks == true;
         }));
         menu.Children.Add(Break());
-        menu.Children.Add(Entry("sync", Loc.T("Watch a folder…"), Loc.T("New files there are transcribed by themselves"), () => PageRequested?.Invoke(SettingsPlaces.WatchedFolder)));
+        if (Watch is { } watched) menu.Children.Add(Switch("folder", Loc.T("Show only files from “{0}”", NameOfFolder(watched.Input)), Loc.T("Hides recordings and added files"), _onlyWatched, true, on =>
+        {
+            _onlyWatched = on; QueueList();
+            return on;
+        }));
         menu.Children.Add(Entry("export", Loc.T("Export all texts…"), Loc.T("Text, SRT or WebVTT"), ChooseExport));
         // The list is saved between two files, never in the middle of one.
         menu.Children.Add(Switch("history", Loc.T("Keep the file list after a restart"), Loc.T("Saves the paths and texts of added files on this PC"), _queue.RecoveryEnabled, !_queue.Running && !_libraryClosing, on =>

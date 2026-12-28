@@ -177,7 +177,7 @@ internal static partial class SettingsCatalog
         new("Dictionary", "", Loc.T("Dictionary"), Loc.T("Your words, corrections and term packs."), "dictionary", "vocabulary words corrections spelling"),
         new("Snippets", "", Loc.T("Snippets"), Loc.T("Reusable text with spoken triggers."), "text", "text expansion shortcut"),
         new("Recorder", "", Loc.T("Recordings"), Loc.T("Record calls and videos, or add files, and get their text."), "recordings", "meeting session recorder import audio video queue microphone system audio", Loc.T("Recorder") + "\n" + Loc.T("File transcription")),
-        new(SettingsPlaces.WatchedFolder, "", Loc.T("Watch folder"), Loc.T("New files in a folder are transcribed by themselves."), "sync", "automatic import audio video export " + Loc.T("File transcription")),
+        new("Recorder", SettingsPlaces.WatchedFolder, Loc.T("Watch folder"), Loc.T("New files in a folder are transcribed by themselves."), "folder", "automatic import audio video export " + Loc.T("File transcription")),
         new("Statistics", "", Loc.T("Statistics"), Loc.T("Words, apps and models over time."), "stats", "activity usage streaks"),
         new("Sync & backup", "", Loc.T("Sync & backup"), Loc.T("Back up, restore, export or delete your data."), "cloud-sync", "backup restore export delete data " + Loc.T("Folder, backup"))
     ];
