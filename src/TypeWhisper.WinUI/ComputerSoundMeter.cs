@@ -11,6 +11,8 @@ internal sealed class ComputerSoundMeter : IDisposable
     private static readonly TimeSpan Interval = TimeSpan.FromMilliseconds(60);
     // How often it looks whether Windows plays through another device now.
     private const int ChecksPerDevice = 32;
+    // What a look that was ended still finds belongs to the device from before.
+    private readonly object _sync = new();
     private CancellationTokenSource? _run;
     private string? _wanted;
     private volatile float _level;
@@ -40,11 +42,16 @@ internal sealed class ComputerSoundMeter : IDisposable
 
     internal void Stop()
     {
-        _run?.Cancel();
-        _run?.Dispose();
-        _run = null;
-        _level = 0;
+        lock (_sync)
+        {
+            _run?.Cancel();
+            _run?.Dispose();
+            _run = null;
+            _level = 0;
+        }
     }
+
+    private void Publish(CancellationToken ct, Action found) { lock (_sync) if (!ct.IsCancellationRequested) found(); }
 
     public void Dispose() => Stop();
 
@@ -77,19 +84,19 @@ internal sealed class ComputerSoundMeter : IDisposable
                     {
                         var wanted = Wanted(devices, deviceId);
                         var current = wanted ?? devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-                        if (!ct.IsCancellationRequested) _instead = wanted is null && !string.IsNullOrWhiteSpace(deviceId);
+                        Publish(ct, () => _instead = wanted is null && !string.IsNullOrWhiteSpace(deviceId));
                         if (device?.ID == current.ID) current.Dispose();
-                        else { device?.Dispose(); device = current; if (!ct.IsCancellationRequested) _device = current.FriendlyName; }
-                        if (!ct.IsCancellationRequested) _missing = false;
+                        else { device?.Dispose(); device = current; var name = current.FriendlyName; Publish(ct, () => _device = name); }
+                        Publish(ct, () => _missing = false);
                     }
                     var level = device!.AudioMeterInformation.MasterPeakValue;
-                    if (!ct.IsCancellationRequested) _level = Math.Clamp(level, 0, 1);
+                    Publish(ct, () => _level = Math.Clamp(level, 0, 1));
                 }
                 // A device can go away at any moment and fails in many ways then. The next look finds the one that took its place.
                 catch (Exception ex) when (ex is not OutOfMemoryException)
                 {
                     device?.Dispose(); device = null;
-                    if (!ct.IsCancellationRequested) { _missing = true; _level = 0; }
+                    Publish(ct, () => { _missing = true; _level = 0; });
                     await Task.Delay(TimeSpan.FromSeconds(1), ct);
                     look = -1;
                     continue;

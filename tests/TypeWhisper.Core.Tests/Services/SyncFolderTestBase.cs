@@ -121,6 +121,15 @@ public abstract class SyncFolderTestBase : IDisposable
         }
         private string DictionaryPath => Path.Join(_profile, "dictionary.json");
 
+        // A folder in the place of the file cannot be overwritten on any system.
+        public void BlockHistory()
+        {
+            var path = Path.Join(_profile, "history.json");
+            if (Directory.Exists(path)) return;
+            File.Delete(path);
+            Directory.CreateDirectory(Path.Join(path, "in the way"));
+        }
+
         public Pc Restart() => new(_profile);
 
         public string Dictate(string text, int minute)

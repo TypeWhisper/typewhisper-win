@@ -23,7 +23,7 @@ internal sealed partial class LocalDictationSession
     private bool BeginEarlyCapture(AutomaticWorkflowSnapshot? workflow)
     {
         if (!CanCaptureWhileModelLoads) return false;
-        StopLivePart();
+        GiveWay();
         var preferences = AudioPreferences;
         try
         {

@@ -8,11 +8,12 @@ public sealed class RecordingLiveTextTests
     private const int Rate = RecorderSpool.SampleRate;
     private long _length;
     private readonly List<int> _decoded = [];
+    private readonly List<(long Start, int Count)> _read = [];
     private Func<int, string?> _answer = samples => $"{samples / Rate}s";
     private readonly Clock _clock = new();
 
     private RecordingLiveText Create(bool local = true) => new(() => _length,
-        (_, count) => Enumerable.Repeat(0.1f, count).ToArray(),
+        (start, count) => { _read.Add((start, count)); return Enumerable.Repeat(0.1f, count).ToArray(); },
         (samples, _) => { _decoded.Add(samples.Length); return Task.FromResult(_answer(samples.Length)); }, local, _clock);
 
     [Fact]
@@ -42,6 +43,9 @@ public sealed class RecordingLiveTextTests
         for (_length = Rate; _length <= 45 * Rate; _length += Rate) await text.StepAsync(true, default);
         Assert.InRange(_decoded.Sum(count => (long)count), 1, 45 * Rate);
         Assert.InRange(_decoded.Count, 2, 6);
+        // Each part begins where the one before ended.
+        long next = 0;
+        foreach (var (part, count) in _read.Where(read => read.Count > 0).Zip(_decoded)) { Assert.Equal(next, part.Start); next += count; }
     }
 
     [Fact]

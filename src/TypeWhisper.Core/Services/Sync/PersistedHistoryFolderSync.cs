@@ -111,7 +111,7 @@ public sealed class PersistedHistoryFolderSync
                 (path, sha256, bytes) => history.ImportSyncedAudio(path, sha256, bytes, ct), state.AudioSince ?? DateTime.UtcNow)
                 { IsMissing = record => record.AudioFileName is { } name && missingAudio.Value.Contains(name) }
             : null;
-        var deletionsBefore = state.ExplicitDeletions.Keys.ToArray();
+        var deletionsBefore = state.ExplicitDeletions.ToArray();
         var result = await CloudFolderSyncWork.RunAsync(() => HistoryFolderSync.Sync(folder, transportDeviceId, state, snapshot, _deviceName, _appVersion,
             DateTime.UtcNow, ct, audio, operations), ct);
         var devicesChanged = false;
@@ -135,7 +135,9 @@ public sealed class PersistedHistoryFolderSync
             next.ExportedVersions = state.ExportedVersions;
             next.AppliedOperationIds = state.AppliedOperationIds;
             next.Devices = state.Devices;
-            foreach (var expired in deletionsBefore.Where(id => !state.ExplicitDeletions.ContainsKey(id))) next.ExplicitDeletions.Remove(expired);
+            // The same entry can have been deleted once more meanwhile.
+            foreach (var (id, deletedAt) in deletionsBefore)
+                if (!state.ExplicitDeletions.ContainsKey(id) && next.ExplicitDeletions.GetValueOrDefault(id) == deletedAt) next.ExplicitDeletions.Remove(id);
             // Sync stamps LastSyncAt on every pass; compare before taking it, so a pass that advanced nothing costs no flushed write.
             if (CloudFolderSyncJson.Serialize(next) != CloudFolderSyncJson.Serialize(State))
             {

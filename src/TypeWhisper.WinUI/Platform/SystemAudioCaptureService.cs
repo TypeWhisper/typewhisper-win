@@ -71,7 +71,8 @@ public sealed class SystemAudioCaptureService : IDisposable
     /// <summary>Whether what an output plays ends up in a recording right now.</summary>
     internal static bool Records(string deviceId) =>
         Opened.Keys.Any(service => service._isRecording && service._capture?.DeviceId == deviceId);
-    /// <summary>Whether native capture resources remain owned, including after a failed release.</summary>
+    /// <summary>Whether there is a capture that <see cref="Reconnect"/> can go on with, also one whose release failed. Replaced
+    /// captures that could not be released yet do not count.</summary>
     public bool HasCaptureResources => _capture is not null;
     /// <summary>Whether the device ended a running capture, for example because it was unplugged.</summary>
     public bool IsInterrupted => _interrupted;
@@ -128,6 +129,7 @@ public sealed class SystemAudioCaptureService : IDisposable
     {
         if (_isRecording) return;
 
+        ReleaseReplaced();
         var startedAt = _clock();
         lock (_lock)
         {
@@ -190,13 +192,13 @@ public sealed class SystemAudioCaptureService : IDisposable
         try { replacement.StartRecording(); }
         catch { Release(replacement); throw; }
         // The rest of the first wake-up follows within the window of a burst.
-        if (_isRecording && heard.Wait(FirstPackets)) Thread.Sleep(BurstWindow * 2);
+        if (heard.Wait(FirstPackets)) Thread.Sleep(BurstWindow * 2);
         lock (_lock)
         {
             // Only what the old device did not deliver any more. One that was silent said nothing for a while.
             var end = Math.Min(TimelineSample(leadEnd), _stopSample ?? MaximumSamples);
             var missing = Math.Min(end - Length, lead.Count);
-            if (_isRecording && missing > 0)
+            if (missing > 0)
             {
                 PadTo(end - missing);
                 _samples.AddRange(lead.GetRange(lead.Count - missing, missing));
@@ -356,6 +358,8 @@ public sealed class SystemAudioCaptureService : IDisposable
         float[]? published = null;
         lock (_lock)
         {
+            // Replaced since the packet came in. The new capture has filled that time already.
+            if (!ReferenceEquals(_capture, capture)) return;
             // NAudio exposes callback receipt time, not WASAPI device position, and raises one callback
             // per packet. Packets drained in one wake-up form a burst that ends when its first packet
             // arrived. Keep short scheduling jitter contiguous, but preserve real loopback silence
@@ -414,9 +418,12 @@ public sealed class SystemAudioCaptureService : IDisposable
     private void OnRecordingStopped(object? sender, AudioInputRecordingStoppedEventArgs e)
     {
         // Only the device ends a capture that is still subscribed; StopCapture and Reconnect unsubscribe first.
-        if (!ReferenceEquals(sender, _capture)) return;
-        _isRecording = false;
-        _interrupted = true;
+        lock (_lock)
+        {
+            if (!ReferenceEquals(sender, _capture)) return;
+            _isRecording = false;
+            _interrupted = true;
+        }
     }
 
     /// <summary>

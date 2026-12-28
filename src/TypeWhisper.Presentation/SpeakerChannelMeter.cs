@@ -105,7 +105,8 @@ internal static class SpeakerChannelMeter
 
         const double length = (double)SileroSpeechModel.WindowLength / Rate;
         var stretches = new List<(SpeechRange Range, int Windows)>();
-        foreach (var start in parts.SelectMany(part => part))
+        // Ranges close to each other share the moment before the second one.
+        foreach (var start in parts.SelectMany(part => part.Distinct().Order()))
         {
             if (stretches.Count > 0 && start - stretches[^1].Range.End <= MaximumGap)
                 stretches[^1] = (stretches[^1].Range with { End = Math.Max(stretches[^1].Range.End, start + length) }, stretches[^1].Windows + 1);

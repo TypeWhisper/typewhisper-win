@@ -267,7 +267,10 @@ public sealed partial class RecorderView
         _showPath = path;
         _query = "";
         SearchChanged?.Invoke();
-        if (_items.Any(item => Same(item.Path, path))) RefreshList(); else BeginLibraryRefresh();
+        if (_items.Any(item => Same(item.Path, path))) { RefreshList(); return; }
+        // The list may leave out everything but the files of the watched folder.
+        if (_onlyWatched) { _onlyWatched = false; RefreshList(); }
+        if (_showPath is not null) BeginLibraryRefresh();
     }
 
     private void BringIntoView(string path, bool focus) => DispatcherQueue.Enqueue(() =>

@@ -15,6 +15,8 @@ internal sealed partial class LocalDictationSession
     // Whether the gate is held for a part right now.
     private bool _recordingPart;
     private CancellationTokenSource? _recordingCancellation;
+    // Ends the text processing of a finished recording, which begins again later.
+    private CancellationTokenSource? _recordingProcessing;
     private string? _recordingRefusal;
 
     /// <summary>The service that receives the sound with the selected model, or null when the model runs on this PC.</summary>
@@ -115,24 +117,33 @@ internal sealed partial class LocalDictationSession
             var spoken = DictationProvenance.ResolveLanguage(result.Language, language);
             DictationLexiconSnapshot.Result processed;
             TranscriptionRecord? history;
-            // Text processors can use a language model, which shares the runtime with dictation.
-            await EnterRecordingPartAsync(ct);
-            try
+            // Text processors can use a language model, which shares the runtime with dictation. They get the whole text at once
+            // and can take long, so a dictation ends them, and they begin again after it.
+            for (var again = false; ; again = true)
             {
-                // Nobody chose the clipboard of this moment for a recording that ended some time ago.
-                processed = await lexicon.ProcessAsync(result.Text, textPreferences, language, spoken, boostVocabulary && !refined, file ? ReadSnippetClipboardAsync : _ => Task.FromResult(""), ct,
-                    task, null, engineId, modelId, textProcessors: BindTextProcessors(processors, spoken, null, null, duration));
-                ct.ThrowIfCancellationRequested();
-                ObjectDisposedException.ThrowIf(_disposed, this);
-                if (string.IsNullOrWhiteSpace(processed.Text)) throw new InvalidOperationException(Loc.T("Text processing produced an empty transcript."));
-                warnings.InsertRange(0, processed.Warnings);
-                history = await PrepareFileHistoryAsync(file ? "file" : "recording", outputPreferences, new()
+                // Whoever waits for the engine takes it first.
+                if (again) await Task.Delay(500, ct);
+                await EnterRecordingPartAsync(ct);
+                using var turn = _recordingProcessing = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                try
                 {
-                    Id = "", Timestamp = default, RawText = result.Raw, FinalText = processed.Text, TextProcessors = processed.TextProcessors?.ToArray(), DurationSeconds = duration,
-                    EngineUsed = engineId, ModelUsed = modelId, TranscriptionTaskUsed = translate ? "translate" : "transcribe", TranscriptionSeconds = seconds, Language = spoken
-                }, warnings, ct);
+                    // Nobody chose the clipboard of this moment for a recording that ended some time ago.
+                    processed = await lexicon.ProcessAsync(result.Text, textPreferences, language, spoken, boostVocabulary && !refined, file ? ReadSnippetClipboardAsync : _ => Task.FromResult(""), turn.Token,
+                        task, null, engineId, modelId, textProcessors: BindTextProcessors(processors, spoken, null, null, duration));
+                    turn.Token.ThrowIfCancellationRequested();
+                    ObjectDisposedException.ThrowIf(_disposed, this);
+                    if (string.IsNullOrWhiteSpace(processed.Text)) throw new InvalidOperationException(Loc.T("Text processing produced an empty transcript."));
+                    warnings.InsertRange(0, processed.Warnings);
+                    history = await PrepareFileHistoryAsync(file ? "file" : "recording", outputPreferences, new()
+                    {
+                        Id = "", Timestamp = default, RawText = result.Raw, FinalText = processed.Text, TextProcessors = processed.TextProcessors?.ToArray(), DurationSeconds = duration,
+                        EngineUsed = engineId, ModelUsed = modelId, TranscriptionTaskUsed = translate ? "translate" : "transcribe", TranscriptionSeconds = seconds, Language = spoken
+                    }, warnings, ct);
+                    break;
+                }
+                catch (OperationCanceledException) when (turn.IsCancellationRequested && !ct.IsCancellationRequested) { AppDiagnostics.Write("recording-text.gave-way"); }
+                finally { _recordingProcessing = null; LeaveRecordingPart(); }
             }
-            finally { LeaveRecordingPart(); }
             AppDiagnostics.Write("recording-text.complete");
             return new(processed.Text, engineId, modelId ?? modelName, duration, result.Segments, warnings.Count == 0 ? null : string.Join(" · ", warnings))
             {
@@ -156,11 +167,14 @@ internal sealed partial class LocalDictationSession
     private bool CanStartBesideRecordingText => (_transcribingRecording || LivePartRuns) && (_recordingPart || !PluginRuntime.IsBusy)
         && SessionOperationRefusal(besideRecordingText: true) is null;
 
+    // Ends what holds the engine for a recording, as far as it can be done again.
+    private void GiveWay() { StopLivePart(); _recordingProcessing?.Cancel(); }
+
     // Takes the session gate, after the part of a recording that is being transcribed. Anything else refuses at once.
     private async Task<bool> EnterBesideRecordingTextAsync(CancellationToken ct)
     {
         if (!_recordingPart) return await _gate.WaitAsync(0, ct);
-        StopLivePart();
+        GiveWay();
         await _gate.WaitAsync(ct);
         if (SessionOperationRefusal(besideRecordingText: true) is null) return true;
         _gate.Release();
