@@ -24,6 +24,7 @@ public sealed partial class NemotronDiarizationPlugin : IAudioDiarizationProvide
     private NemotronModelAssets? _assets;
     private INemotronStep? _step;
     private (string Profile, DirectMlAdapter? Adapter)? _loadedFor;
+    private bool _onGraphicsCard;
     private Timer? _idle;
 
     /// <summary>Creates the plugin with its own HTTP client for model downloads.</summary>
@@ -127,15 +128,24 @@ public sealed partial class NemotronDiarizationPlugin : IAudioDiarizationProvide
             _idle?.Change(Timeout.Infinite, Timeout.Infinite);
             var started = Stopwatch.GetTimestamp();
             var (step, profile) = await Task.Run(() => LoadStep(assets), cancellationToken).ConfigureAwait(false);
-            var fixedShapes = step is NemotronOnnxSession { FixedShapes: true };
             float[] probabilities;
             try
             {
-                probabilities = await Task.Run(() => new NemotronStreamingDiarizer(step, profile, fixedShapes)
-                    .Run(request.Samples, progress, cancellationToken), cancellationToken).ConfigureAwait(false);
+                try { probabilities = await RunAsync(step).ConfigureAwait(false); }
+                // A graphics card can open the model and still fail to run it, for example with too little memory. The CPU
+                // then takes over from the start, and stays in use until the model is unloaded or a setting changes.
+                catch (Exception ex) when (_onGraphicsCard && ex is not OperationCanceledException and not OutOfMemoryException)
+                {
+                    _host?.Log(PluginLogLevel.Warning, "DirectML could not run the diarization model; using the CPU: " + ex.GetType().Name);
+                    var adapter = _loadedFor?.Adapter;
+                    ReleaseStep();
+                    step = await Task.Run(() => OpenStep(assets, profile, null), cancellationToken).ConfigureAwait(false);
+                    _step = step;
+                    _loadedFor = (profile.Id, adapter);
+                    probabilities = await RunAsync(step).ConfigureAwait(false);
+                }
             }
-            // A session that failed, for example after its graphics card was removed, is not kept: the next call opens
-            // the model again and falls back to the CPU when the graphics card cannot open it.
+            // A session that failed is not kept: the next call opens the model again.
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 ReleaseStep();
@@ -146,6 +156,10 @@ public sealed partial class NemotronDiarizationPlugin : IAudioDiarizationProvide
             _host?.Log(PluginLogLevel.Info, $"Diarized {request.DurationSeconds:0.0} s into {turns.Select(turn => turn.SpeakerLabel).Distinct().Count()} speakers "
                 + $"in {Stopwatch.GetElapsedTime(started).TotalSeconds:0.0} s ({profile.Id}, {LoadedDevice}).");
             return new PluginDiarizationResult(turns, Engine) { ModelVersion = NemotronModelAssets.Revision[..12] + "/" + profile.Id };
+
+            Task<float[]> RunAsync(INemotronStep model) => Task.Run(() =>
+                new NemotronStreamingDiarizer(model, profile, model is NemotronOnnxSession { FixedShapes: true })
+                    .Run(request.Samples, progress, cancellationToken), cancellationToken);
         }
         finally
         {
@@ -172,26 +186,30 @@ public sealed partial class NemotronDiarizationPlugin : IAudioDiarizationProvide
         var adapter = SelectedAdapter;
         if (_step is not null && _loadedFor == (profile.Id, adapter)) return (_step, profile);
         ReleaseStep();
-        if (_openStep is not null) _step = _openStep(assets, profile, adapter);
-        else if (adapter is null) _step = NemotronOnnxSession.Open(assets.CpuModel, assets.DirectMlModel, profile, null);
-        else
+        try
         {
-            try { _step = NemotronOnnxSession.Open(assets.CpuModel, assets.EnsureDirectMlModel(), profile, adapter); }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                _host?.Log(PluginLogLevel.Warning, "DirectML could not open the diarization model; using the CPU: " + ex.GetType().Name);
-                _step = NemotronOnnxSession.Open(assets.CpuModel, assets.DirectMlModel, profile, null);
-            }
+            _step = OpenStep(assets, profile, adapter);
+            _onGraphicsCard = adapter is not null;
+        }
+        catch (Exception ex) when (adapter is not null && ex is not OutOfMemoryException)
+        {
+            _host?.Log(PluginLogLevel.Warning, "DirectML could not open the diarization model; using the CPU: " + ex.GetType().Name);
+            _step = OpenStep(assets, profile, null);
         }
 
         _loadedFor = (profile.Id, adapter);
         return (_step, profile);
     }
 
+    private INemotronStep OpenStep(NemotronModelAssets assets, NemotronProfile profile, DirectMlAdapter? adapter) =>
+        _openStep is not null ? _openStep(assets, profile, adapter)
+            : NemotronOnnxSession.Open(assets.CpuModel, adapter is null ? assets.DirectMlModel : assets.EnsureDirectMlModel(), profile, adapter);
+
     private void ReleaseStep()
     {
         (_step as IDisposable)?.Dispose();
         _step = null;
+        _onGraphicsCard = false;
         _loadedFor = null;
     }
 

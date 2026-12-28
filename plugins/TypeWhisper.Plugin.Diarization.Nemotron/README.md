@@ -43,8 +43,8 @@ pre-encoded embeddings and the learned silence embedding out. The plugin keeps t
   0.32 s look-ahead). In 80 ms encoder frames: chunk 340 / right context 40 / FIFO 40 / speaker cache 264 /
   update period 300, and 32 / 4 / 40 / 264 / 40.
 - **Processing device**: the CPU by default. When DXGI reports a hardware graphics card, each one is offered through
-  DirectML and the choice applies from the next run. A card that cannot open the model falls back to the CPU and logs
-  why. The device list is hidden on PCs without a graphics card.
+  DirectML and the choice applies from the next run. A card that cannot open the model or fails while running it falls
+  back to the CPU and logs why. The device list is hidden on PCs without a graphics card.
 
 ### DirectML
 
