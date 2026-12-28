@@ -1354,12 +1354,12 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _reviewAfterTargetChange || string.IsNullOrWhiteSpace(_workflowAtStart?.TargetActionPluginId) ? null : ct => ExecuteWorkflowActionAsync(
                     _workflowActionAtStart, text, new TypeWhisper.PluginSDK.Models.ActionContext(record.AppName, record.AppProcessName,
                         record.AppUrl, record.Language, rawText), ct),
-                () => ClipboardText.TrySet(record.FinalText));
+                () => ClipboardText.TrySet(record.FinalText), () => unconfirmed is not null);
             if (_reviewAfterTargetChange && outcome.ReviewReason == DictationReviewReason.AutomaticPasteDisabled)
                 outcome = outcome with { Message = Loc.T("The window changed while the model was loading, so nothing was inserted. Copy the text, then paste it where you want it.") };
             // Ctrl+V was sent, but nothing shows that the text arrived. It may be there, so this neither claims success nor
             // failure, and no window comes to the front while the text is at hand on the clipboard or in the history.
-            var arrivalUnknown = unconfirmed is not null && outcome.ReviewReason == DictationReviewReason.PasteFailed;
+            var arrivalUnknown = outcome.ArrivalUnknown;
             if (arrivalUnknown) outcome = outcome with
             {
                 CopiedToClipboard = unconfirmed!.Value.TextOnClipboard, NeedsReview = !unconfirmed.Value.TextOnClipboard && !outcome.Saved,
