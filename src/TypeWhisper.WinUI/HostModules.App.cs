@@ -100,8 +100,8 @@ internal sealed class WinUIModuleHost : IModuleHost
         {
             using var audio = TypeWhisper.Presentation.RecordingAudio.TryOpen(path);
             if (audio?.Speech() is not { Own.Count: > 0 } speech) return turns;
-            return [.. TypeWhisper.Presentation.SpeakerChannels.Attribute([.. turns.Select(turn => new TypeWhisper.Presentation.SpeakerStretch(turn.Speaker, turn.StartSeconds, turn.EndSeconds))], speech)
-                .Select(turn => new ModuleSpeakerTurn(turn.Speaker, turn.Start, turn.End) { FromMicrophone = turn.Speaker == TypeWhisper.Presentation.SpeakerChannels.OwnSpeaker })];
+            var attributed = TypeWhisper.Presentation.SpeakerChannels.Attribute([.. turns.Select(turn => new TypeWhisper.Presentation.SpeakerStretch(turn.Speaker, turn.StartSeconds, turn.EndSeconds))], speech);
+            return [.. TypeWhisper.Presentation.SpeakerChannels.Numbered(attributed).Select(item => new ModuleSpeakerTurn(item.Turn.Speaker, item.Turn.Start, item.Turn.End) { FromMicrophone = item.Own })];
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -266,6 +266,19 @@ public static class SpeakerChannels
             ? turns : Combine(turns, speech);
     }
 
+    /// <summary>The turns with their speakers called S1, S2 and so on in the order they first talk, and whether each is the
+    /// user's own from the microphone.</summary>
+    public static IReadOnlyList<(SpeakerStretch Turn, bool Own)> Numbered(IReadOnlyList<SpeakerStretch> turns)
+    {
+        ArgumentNullException.ThrowIfNull(turns);
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        return [.. turns.Select(turn =>
+        {
+            if (!names.TryGetValue(turn.Speaker, out var name)) names.Add(turn.Speaker, name = "S" + (names.Count + 1));
+            return (turn with { Speaker = name }, turn.Speaker == OwnSpeaker);
+        })];
+    }
+
     /// <summary>The detected turns with the user's own speech cut out of them and added as turns of <see cref="OwnSpeaker"/>.</summary>
     /// <remarks>A speaker who mostly talks where the microphone carries the user is the user too. What the microphone missed of
     /// them, such as soft words, goes to the user as well, so they do not show up a second time.</remarks>
@@ -285,7 +298,8 @@ public static class SpeakerChannels
                 if (range.Start - start >= MinimumRemainder) combined.Add(new(label, start, range.Start));
                 start = Math.Max(start, range.End);
             }
-            if (turn.End - start >= MinimumRemainder) combined.Add(new(label, start, turn.End));
+            // Only what is left after cutting can be too short to count, not a brief reply that nothing was cut from.
+            if (start == turn.Start || turn.End - start >= MinimumRemainder) combined.Add(new(label, start, turn.End));
         }
         return [.. combined.OrderBy(turn => turn.Start).ThenBy(turn => turn.End)];
     }

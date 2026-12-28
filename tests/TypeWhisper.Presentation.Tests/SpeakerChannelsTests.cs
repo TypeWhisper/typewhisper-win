@@ -192,6 +192,14 @@ public class SpeakerChannelsTests
         Assert.Equal(room, SpeakerChannels.Attribute(room, null));
     }
 
+    [Fact]
+    public void BriefReplyOfAnotherSpeakerIsKeptAndSpeakersAreNumberedInOrder()
+    {
+        var turns = SpeakerChannels.Combine([new("S1", 0, 0.1), new("S2", 1, 3), new("S1", 2.9, 5)], new([new(1, 3)], []));
+        Assert.Equal([new("S1", 0, 0.1), new(Own, 1, 3), new("S1", 3, 5)], turns);
+        Assert.Equal([(new("S1", 1, 3), true), (new("S2", 3, 5), false)], SpeakerChannels.Numbered([.. turns.Skip(1)]));
+    }
+
     [Theory]
     [InlineData(0.3f)]
     [InlineData(0f)]
