@@ -3802,7 +3802,6 @@
   "Shows who said what. Downloads {0} the first time": "誰が何を話したかを表示します。初回に {0} をダウンロードします",
   "Shows who said what. Downloads up to {0} the first time": "誰が何を話したかを表示します。初回に最大 {0} をダウンロードします",
   "Only with “Transcribe after stopping”": "「停止後に文字起こし」がオンのときだけ使えます",
-  "Model for recordings and dictation": "録音とディクテーションのモデル",
   "Downloading {0}% of {1}, only once": "{1} の {0}% をダウンロード済み（初回のみ）",
   "Transcribe again with": "別のモデルでもう一度文字起こし",
   "Transcribe with": "モデルを選んで文字起こし",
@@ -3817,5 +3816,12 @@
   "The suggestions come from a language model on this PC. The plugin “{0}” is installed and turned off.": "候補はこの PC 上の言語モデルが作成します。プラグイン「{0}」はインストール済みですが、オフになっています。",
   "The suggestions come from a language model on this PC. Choose and download one for the plugin “{0}”.": "候補はこの PC 上の言語モデルが作成します。プラグイン「{0}」用のモデルを選んでダウンロードしてください。",
   "Get the plugin": "プラグインを入手",
-  "Turn on the plugin": "プラグインをオンにする"
+  "Turn on the plugin": "プラグインをオンにする",
+  "“{0}” cannot be used right now. Recordings are transcribed with the model for dictation until it is back or you choose another one.": "「{0}」は現在使用できません。再び使えるようになるか別のモデルを選ぶまで、録音は音声入力用のモデルで文字起こしされます。",
+  "“{0}” could not be used, so {1} wrote this text.": "「{0}」を使用できなかったため、このテキストは {1} が作成しました。",
+  "{0} then receives the sound while recording": "オンにすると、録音中の音声が {0} に送信されます",
+  "With {0}, the model for dictation": "音声入力用のモデル {0} を使用",
+  "Model for recordings": "録音用のモデル",
+  "Send sound to {0}?": "音声を {0} に送信しますか？",
+  "Your model for dictation belongs to {0}. It receives the files you add and, if the text is shown while recording, the sound of that recording. This applies to future recordings and files too.": "音声入力用のモデルは {0} のものです。追加したファイルと、録音中にテキストを表示する場合はその録音の音声が送信されます。今後の録音とファイルにも適用されます。"
 }

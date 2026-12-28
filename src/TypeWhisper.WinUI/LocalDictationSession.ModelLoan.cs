@@ -34,6 +34,13 @@ internal sealed partial class LocalDictationSession
     /// <summary>The service that receives the sound with this model, or null when it runs on this PC.</summary>
     internal (string Id, string Name)? ServiceOf(RecordingModel with) => EngineFor(with).Service;
 
+    /// <summary>Why this model cannot transcribe now, or null when it can.</summary>
+    internal string? WhyNotReady(RecordingModel with) => EngineFor(with) is var engine && engine.Refusal is { } refusal ? refusal
+        : engine.Ready ? null : Loc.T("This model is not ready. Choose another one, or set it up under All models.");
+
+    /// <summary>Why the organization does not allow this model, or null.</summary>
+    internal string? PolicyRefusal(RecordingModel with) => EngineFor(with).Refusal ?? SelectionRefusal(with.Provider, with.Model);
+
     private PortableTranscriptionProvider? Registered(string providerId) => PluginRuntime.TranscriptionProviders.FirstOrDefault(provider => provider.SelectionId == RegistrySelectionId(providerId));
 
     // The languages chosen for dictation, as far as the lent model takes them, and otherwise what is set for that model.
@@ -51,24 +58,51 @@ internal sealed partial class LocalDictationSession
     {
         if (_modelLoan is not null) return;
         _shownDuringLoan = (ActiveRegistryProvider, ActiveModelId, ActiveModelName, [.. SelectedLanguages]);
+        if (with.Provider != "local" && Registered(with.Provider)?.SelectedModelId is { } before) _selection.SetSetting(LentFrom, with.Provider + "\n" + before);
         try { _modelLoan = await BeginApiModelOverrideAsync(with.Provider, with.Model, awaitDownload: false, ct, lent: true); }
         catch (Exception ex) when (ex is LocalApiRequestException)
         {
             AppDiagnostics.WriteFailure("recording-text.model-failed", ex);
             throw new InvalidOperationException(Loc.T("This model is not ready. Choose another one, or set it up under All models."));
         }
-        finally { if (_modelLoan is null) _shownDuringLoan = null; }
+        finally { if (_modelLoan is null) { _shownDuringLoan = null; ForgetLoan(); } }
+    }
+
+    // A plugin can save the model that is only lent to it. Should the app end meanwhile, the next start puts the one before back.
+    private const string LentFrom = "LentFromModel";
+    private void ForgetLoan() { if (_selection.GetSetting<string>(LentFrom) is { Length: > 0 }) _selection.SetSetting(LentFrom, ""); }
+
+    private async Task EndLoanOfLastSessionAsync()
+    {
+        if (_selection.GetSetting<string>(LentFrom)?.Split('\n', 2) is not [var provider, var model]) return;
+        try
+        {
+            if (Registered(provider) is { } registered && registered.SelectedModelId != model && SelectionRefusal(provider, model) is null
+                && registered.ModelStates.FirstOrDefault(state => state.ModelId == model && (!state.SupportsDownload || state.Downloaded)) is { } before)
+            {
+                await PluginRuntime.SelectModelAsync(before, CancellationToken.None);
+                await PluginRuntime.RefreshCapabilitiesAsync();
+                AppDiagnostics.Write("recording-text.model-put-back");
+            }
+            ForgetLoan();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recording-text.model-restore-failed", ex); }
     }
 
     // Goes on with the gate when the next part of the same recording may follow at once.
-    private bool KeepsLoan => _modelLoan is not null && !_loanEnds && _recordingPart && RecordingPartMayRun;
+    private async Task<bool> KeepsLoanAsync()
+    {
+        // A plugin is still busy for a moment after its part. Loading two models again for every part would take far longer.
+        for (var waited = 0; waited < 40 && _modelLoan is not null && !_loanEnds && RuntimeIsTaken; waited++) await Task.Delay(25);
+        return _modelLoan is not null && !_loanEnds && _recordingPart && RecordingPartMayRun;
+    }
 
     // Gives the chosen model back, and only then lets anybody else in.
     private async Task EndPartAsync()
     {
         var loan = _modelLoan;
         _modelLoan = null;
-        try { if (loan is not null) await loan.DisposeAsync(); }
+        try { if (loan is not null) { await loan.DisposeAsync(); ForgetLoan(); } }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppDiagnostics.WriteFailure("recording-text.model-restore-failed", ex);

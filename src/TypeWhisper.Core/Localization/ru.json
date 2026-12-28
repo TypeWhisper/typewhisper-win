@@ -3802,7 +3802,6 @@
   "Shows who said what. Downloads {0} the first time": "Показывает, кто что сказал. В первый раз загружает {0}",
   "Shows who said what. Downloads up to {0} the first time": "Показывает, кто что сказал. В первый раз загружает до {0}",
   "Only with “Transcribe after stopping”": "Только с «Расшифровывать после остановки»",
-  "Model for recordings and dictation": "Модель для записей и диктовки",
   "Downloading {0}% of {1}, only once": "Загружено {0} % из {1}, только один раз",
   "Transcribe again with": "Расшифровать заново с помощью",
   "Transcribe with": "Расшифровать с помощью",
@@ -3817,5 +3816,12 @@
   "The suggestions come from a language model on this PC. The plugin “{0}” is installed and turned off.": "Варианты предлагает языковая модель на этом ПК. Плагин «{0}» установлен, но выключен.",
   "The suggestions come from a language model on this PC. Choose and download one for the plugin “{0}”.": "Варианты предлагает языковая модель на этом ПК. Выберите и скачайте её для плагина «{0}».",
   "Get the plugin": "Установить плагин",
-  "Turn on the plugin": "Включить плагин"
+  "Turn on the plugin": "Включить плагин",
+  "“{0}” cannot be used right now. Recordings are transcribed with the model for dictation until it is back or you choose another one.": "«{0}» сейчас недоступна. Записи расшифровываются моделью для диктовки, пока она не вернётся или вы не выберете другую.",
+  "“{0}” could not be used, so {1} wrote this text.": "«{0}» была недоступна, поэтому этот текст создала {1}.",
+  "{0} then receives the sound while recording": "{0} тогда получает звук во время записи",
+  "With {0}, the model for dictation": "С {0}, моделью для диктовки",
+  "Model for recordings": "Модель для записей",
+  "Send sound to {0}?": "Отправлять звук в {0}?",
+  "Your model for dictation belongs to {0}. It receives the files you add and, if the text is shown while recording, the sound of that recording. This applies to future recordings and files too.": "Ваша модель для диктовки принадлежит {0}. Туда отправляются добавленные файлы и, если текст показывается во время записи, звук этой записи. Это касается и будущих записей и файлов."
 }

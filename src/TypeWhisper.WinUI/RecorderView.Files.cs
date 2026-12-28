@@ -163,7 +163,7 @@ public sealed partial class RecorderView
             {
                 // The question is one for recordings and files, and somebody may already be answering it.
                 while (_asking) await Task.Delay(200);
-                if (session.TranscriptionService is { } asked && !Allowed(asked.Id) && await AskAsync(asked) != true) { QueueList(); return; }
+                if (session.TranscriptionService is { } asked && !Allowed(asked.Id) && !(preferences.Current.TextModel is null ? await AskAsync(asked) == true : await AllowDictationServiceAsync(session))) { QueueList(); return; }
             }
             if (_libraryClosing) return;
             foreach (var job in jobs) { if (!_queue.Repeat(job)) _queue.Retry(job); job.With = with; }
@@ -193,7 +193,7 @@ public sealed partial class RecorderView
             Notify(Loc.T("File processing failed: {0}", ex.Message));
         }
 
-        bool Allowed(string id) => preferences.Current is { ServiceAllowed: true } answer && answer.AskedService == id;
+        bool Allowed(string id) => preferences.Current.AllowsDictationService(id);
     }
 
     private IReadOnlyList<FileTranscriptionJob> _fileRunShown = [];
@@ -215,7 +215,7 @@ public sealed partial class RecorderView
         var preferences = _recorderPreferences!.Current;
         // The user was asked about this service when choosing the model.
         var with = _queue.Jobs.FirstOrDefault(job => job.Path == path && job.Status == FileTranscriptionStatus.Processing)?.With;
-        if (with is null && session.TranscriptionService is { } service && !(preferences.ServiceAllowed && preferences.AskedService == service.Id)) throw NotAllowed(service.Name);
+        if (with is null && session.TranscriptionService is { } service && !preferences.AllowsDictationService(service.Id)) throw NotAllowed(service.Name);
         try { return await session.TranscribeMediaFileAsync(path, stage, new Progress<double>(share => _queue.Report(path, share)), ct, with); }
         catch (RecordingServiceNotAllowedException) { throw NotAllowed(session.TranscriptionService?.Name ?? ""); }
 

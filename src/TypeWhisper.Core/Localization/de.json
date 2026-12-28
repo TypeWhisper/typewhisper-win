@@ -3802,7 +3802,6 @@
   "Shows who said what. Downloads {0} the first time": "Zeigt, wer was gesagt hat. Lädt beim ersten Mal {0}",
   "Shows who said what. Downloads up to {0} the first time": "Zeigt, wer was gesagt hat. Lädt beim ersten Mal bis zu {0}",
   "Only with “Transcribe after stopping”": "Nur mit „Nach dem Stoppen transkribieren“",
-  "Model for recordings and dictation": "Modell für Aufnahmen und Diktate",
   "Downloading {0}% of {1}, only once": "{0} % von {1} geladen, nur einmal",
   "Transcribe again with": "Neu transkribieren mit",
   "Transcribe with": "Transkribieren mit",
@@ -3817,5 +3816,12 @@
   "The suggestions come from a language model on this PC. The plugin “{0}” is installed and turned off.": "Die Vorschläge kommen von einem Sprachmodell auf diesem PC. Das Plugin „{0}“ ist installiert und ausgeschaltet.",
   "The suggestions come from a language model on this PC. Choose and download one for the plugin “{0}”.": "Die Vorschläge kommen von einem Sprachmodell auf diesem PC. Wähle und lade eines für das Plugin „{0}“.",
   "Get the plugin": "Plugin holen",
-  "Turn on the plugin": "Plugin einschalten"
+  "Turn on the plugin": "Plugin einschalten",
+  "“{0}” cannot be used right now. Recordings are transcribed with the model for dictation until it is back or you choose another one.": "„{0}“ ist gerade nicht nutzbar. Aufnahmen werden mit dem Modell für Diktate transkribiert, bis es wieder da ist oder du ein anderes wählst.",
+  "“{0}” could not be used, so {1} wrote this text.": "„{0}“ war nicht nutzbar, deshalb hat {1} diesen Text geschrieben.",
+  "{0} then receives the sound while recording": "{0} erhält dann den Ton während der Aufnahme",
+  "With {0}, the model for dictation": "Mit {0}, dem Modell für Diktate",
+  "Model for recordings": "Modell für Aufnahmen",
+  "Send sound to {0}?": "Ton an {0} senden?",
+  "Your model for dictation belongs to {0}. It receives the files you add and, if the text is shown while recording, the sound of that recording. This applies to future recordings and files too.": "Dein Modell für Diktate gehört zu {0}. Dorthin gehen die Dateien, die du hinzufügst, und, wenn der Text während der Aufnahme angezeigt wird, der Ton dieser Aufnahme. Das gilt auch für künftige Aufnahmen und Dateien."
 }

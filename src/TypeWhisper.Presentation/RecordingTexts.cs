@@ -55,7 +55,7 @@ public sealed class RecordingTexts(RecordingTextStore store,
     /// <summary>Transcribes a recording when its turn comes.</summary>
     /// <param name="recording">The recording.</param>
     /// <param name="allowedService">The service that may receive it, or null when it must stay on this PC.</param>
-    /// <param name="with">The model for this one time, or null for the one of dictation.</param>
+    /// <param name="with">The model for this one time, or null for the one recordings use when its turn comes.</param>
     public void Add(string recording, string? allowedService, RecordingModel? with = null)
     {
         if (_closing || IsQueued(recording)) return;

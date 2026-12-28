@@ -3802,7 +3802,6 @@
   "Shows who said what. Downloads {0} the first time": "显示谁说了什么。首次会下载 {0}",
   "Shows who said what. Downloads up to {0} the first time": "显示谁说了什么。首次最多下载 {0}",
   "Only with “Transcribe after stopping”": "仅在开启“停止后转写”时可用",
-  "Model for recordings and dictation": "录音和听写的模型",
   "Downloading {0}% of {1}, only once": "已下载 {1} 的 {0}%，仅需一次",
   "Transcribe again with": "用其他模型重新转写",
   "Transcribe with": "选择模型转写",
@@ -3817,5 +3816,12 @@
   "The suggestions come from a language model on this PC. The plugin “{0}” is installed and turned off.": "建议由这台电脑上的语言模型生成。插件“{0}”已安装，但已关闭。",
   "The suggestions come from a language model on this PC. Choose and download one for the plugin “{0}”.": "建议由这台电脑上的语言模型生成。请为插件“{0}”选择并下载一个模型。",
   "Get the plugin": "获取插件",
-  "Turn on the plugin": "开启插件"
+  "Turn on the plugin": "开启插件",
+  "“{0}” cannot be used right now. Recordings are transcribed with the model for dictation until it is back or you choose another one.": "“{0}”目前无法使用。在它恢复或你选择其他模型之前，录音将使用听写模型转写。",
+  "“{0}” could not be used, so {1} wrote this text.": "“{0}”无法使用，因此此文本由 {1} 生成。",
+  "{0} then receives the sound while recording": "开启后，{0} 会在录音时接收声音",
+  "With {0}, the model for dictation": "使用听写模型 {0}",
+  "Model for recordings": "录音使用的模型",
+  "Send sound to {0}?": "要将声音发送到 {0} 吗？",
+  "Your model for dictation belongs to {0}. It receives the files you add and, if the text is shown while recording, the sound of that recording. This applies to future recordings and files too.": "你的听写模型属于 {0}。它会接收你添加的文件，以及在录音时显示文本的情况下该录音的声音。这也适用于今后的录音和文件。"
 }

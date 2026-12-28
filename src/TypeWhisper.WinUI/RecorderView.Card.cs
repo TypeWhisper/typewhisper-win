@@ -309,16 +309,16 @@ public sealed partial class RecorderView
     private void ShowTexts()
     {
         if (!_built || _session is not { } session || _recorderPreferences is not { } preferences) return;
-        var service = session.TranscriptionService;
+        var service = TextService;
         var current = preferences.Current;
         // A service the user said no to gets nothing, so the switch is off for it. Turning it on asks again.
         var on = current.TranscribeAfterStopping && !(service is { } refused && current.AskedService == refused.Id && !current.ServiceAllowed);
         _showing = true; _textsSwitch.IsOn = on; _showing = false;
         var cloud = on && service is not null;
-        var missing = service is null && !session.IsReady;
+        var missing = service is null && !session.IsReady && OwnModel is null;
         _textsIcon.Kind = cloud ? "upload" : "text";
         var (sentence, name) = !on ? (Loc.T("Recordings stay without text"), null) : service is { } sent ? (Loc.T("The sound is sent to {0}", sent.Name), sent.Name)
-            : _choosingModel ? (Loc.T("Getting ready…"), null) : missing ? (Loc.T("No model is ready"), null) : (Loc.T("With {0}, on this PC", ModelName(session)), ModelName(session));
+            : missing ? (Loc.T("No model is ready"), null) : (Loc.T("With {0}, on this PC", TextModelName(session)), TextModelName(session));
         SayModel(sentence, name);
         _textsHow.Foreground = Look.Brush(cloud ? "AccentBrush" : "MutedBrush");
         _textsHow.FontWeight = cloud ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
@@ -353,6 +353,7 @@ public sealed partial class RecorderView
         if (_running && _capture is { } capture) notices.AddRange(capture.Notices);
         if (!_running && _recorderPreferences?.Current is { } chosen)
         {
+            if (OwnModelNotice() is { } instead) notices.Add((instead, false));
             if (chosen.SystemAudioEnabled && _meter is { Instead: true, Missing: false, Device: { } output }) notices.Add((RecorderSourceMonitor.DescribeInstead(chosen.OutputDeviceName ?? "", output), false));
             if (chosen.MicrophoneEnabled && _microphoneFound is { InsteadOf: { } missing, Name: { } input }) notices.Add((RecorderSourceMonitor.DescribeInstead(missing, input), false));
         }

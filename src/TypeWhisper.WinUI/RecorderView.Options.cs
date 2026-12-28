@@ -9,17 +9,13 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-// What a text is made with: the model, and a switch for everything else, all of it on the card.
+// What a text is made with besides its model: a switch for each option, all of it on the card.
 public sealed partial class RecorderView
 {
-    private const string AllModels = "all";
     private StackPanel _options = null!;
     private Grid _optionTiles = null!;
     private OptionTile _speakerTile = null!, _liveTile = null!;
     private StackPanel _moduleOptions = null!;
-    private HandCursorButton _textsModel = null!;
-    private TextBlock _textsModelName = null!;
-    private bool _choosingModel;
 
     private StackPanel BuildOptions()
     {
@@ -33,9 +29,7 @@ public sealed partial class RecorderView
         _liveTile = new OptionTile("captions", Loc.T("Show text while recording"));
         _liveTile.Switched += on =>
         {
-            if (_showing) return;
-            if (_recorderPreferences is { } preferences && preferences.Save(preferences.Current with { ShowTextWhileRecording = on }) is { } error) Notify(error);
-            ShowOptions();
+            if (!_showing) _ = SwitchLiveTextAsync(on);
         };
         // An option whose content cannot be created is left out; ModuleCalls has reported it.
         _moduleOptions = new StackPanel { Spacing = 14, Margin = new Thickness(0, 12, 0, 0) };
@@ -64,8 +58,12 @@ public sealed partial class RecorderView
         _showing = true;
         if (speakers) ShowSpeakerOption(session);
         var texts = _textsSwitch.IsOn;
-        _liveTile.Show(texts && preferences.Current.ShowTextWhileRecording, texts, !texts ? Loc.T("Only with “Transcribe after stopping”")
-            : session.TranscriptionService is { } twice ? Loc.T("{0} then receives the sound twice, because the complete text comes after stopping.", twice.Name) : Loc.T("The complete text comes after stopping"));
+        var (current, live) = (preferences.Current, session.TranscriptionService);
+        // A service that was not allowed to receive this sound gets nothing, so the switch is off for it. Turning it on asks.
+        var on = current.ShowTextWhileRecording && (current.TextModel is null || current.AllowsDictationService(live?.Id));
+        _liveTile.Show(texts && on, texts, !texts ? Loc.T("Only with “Transcribe after stopping”")
+            : live is { } sent ? sent.Id == TextService?.Id ? Loc.T("{0} then receives the sound twice, because the complete text comes after stopping.", sent.Name) : Loc.T("{0} then receives the sound while recording", sent.Name)
+            : OwnModel is not null && session.IsReady ? Loc.T("With {0}, the model for dictation", DictationModelName(session)) : Loc.T("The complete text comes after stopping"));
         _showing = false;
     }
 
@@ -116,66 +114,6 @@ public sealed partial class RecorderView
         _session?.SpeakerSetup.Cancel();
         TurnSpeakersOn(false);
         ShowOptions();
-    }
-
-    // The model ---------------------------------------------------------------------------
-
-    // The name of the model in the sentence about it opens the list to choose another one.
-    private HandCursorButton BuildModelChoice()
-    {
-        _textsModelName = Look.Text("", 13, "AccentBrush"); _textsModelName.TextWrapping = TextWrapping.NoWrap; _textsModelName.TextTrimming = TextTrimming.CharacterEllipsis;
-        _textsModelName.FontWeight = FontWeights.SemiBold;
-        var chevron = new TypeWhisperGlyph { Kind = "chevron-down", Width = 10, Height = 10, VerticalAlignment = VerticalAlignment.Center, Foreground = Look.Brush("AccentBrush") };
-        var line = new Grid { ColumnSpacing = 6 };
-        line.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) }); line.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        Grid.SetColumn(chevron, 1); line.Children.Add(_textsModelName); line.Children.Add(chevron);
-        _textsModel = Look.Button("", "QuietButtonStyle");
-        _textsModel.Content = line; _textsModel.MinHeight = 24; _textsModel.MinWidth = 0; _textsModel.CornerRadius = new CornerRadius(6);
-        // The name begins where a word would begin; only its ground reaches further.
-        _textsModel.Padding = new Thickness(6, 2, 6, 3); _textsModel.Margin = new Thickness(-6, -4, 0, -4);
-        _textsModel.HorizontalAlignment = HorizontalAlignment.Left; _textsModel.VerticalAlignment = VerticalAlignment.Center;
-        _textsModel.Click += (_, _) => OfferModels(_textsModel.FocusState == FocusState.Keyboard);
-        AutomationProperties.SetAutomationId(_textsModel, "RecorderModel");
-        return _textsModel;
-    }
-
-    // Says a sentence with the name of the model, which is a button from there on.
-    private void SayModel(string sentence, string? name)
-    {
-        var at = name is null ? -1 : sentence.IndexOf(name, StringComparison.Ordinal);
-        _textsHow.Text = at > 0 ? sentence[..at].TrimEnd() : at < 0 ? sentence : "";
-        _textsHow.Visibility = Visible(_textsHow.Text.Length > 0);
-        _textsModelName.Text = at < 0 ? "" : sentence[at..];
-        _textsModel.Visibility = Visible(at >= 0);
-        AutomationProperties.SetName(_textsModel, Loc.T("Model: {0}", _textsModelName.Text));
-        ToolTipService.SetToolTip(_textsModel, _textsModelName.Text);
-    }
-
-    // As the lists call it, without the name of the plugin.
-    private static string ModelName(LocalDictationSession session) =>
-        SpeechModels.Used(session) is { } used && SpeechModels.Choices(session).FirstOrDefault(choice => choice.Id == used) is { } choice ? choice.Label : session.ActiveModelName;
-
-    private void OfferModels(bool keyboard)
-    {
-        if (_session is not { } session || _libraryClosing || !_textsModel.IsLoaded) return;
-        if (LocalDictationSession.TranscriptionSelectionLocked) { Notify(session.SelectionLockReason() ?? Loc.T("Managed by your organization")); return; }
-        var picker = new ChoicePicker { ListWidth = 340 };
-        picker.Configure(Loc.T("Model for recordings and dictation"), "packs", Loc.T("Model for recordings and dictation"));
-        picker.SetOptions([.. SpeechModels.Choices(session), new Choice(AllModels, Loc.T("All models…"), Loc.T("Download, cloud keys, rewriting")) { Icon = "packs" }], SpeechModels.Used(session) ?? "");
-        picker.SelectionChanged += id => _ = UseModelAsync(session, id);
-        picker.OpenAt(_textsModel, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft }, keyboard);
-    }
-
-    private async Task UseModelAsync(LocalDictationSession session, string id)
-    {
-        if (id == AllModels) { ModelsRequested?.Invoke(); return; }
-        if (_choosingModel || id.Split('\n', 3) is not [_, var provider, var model]) return;
-        _choosingModel = true;
-        ShowTexts();
-        try { if (ModelTexts.Note(await SpeechModels.UseAsync(session, provider, model), false, ModelState.Loading) is { } error) Notify(error); }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.model.failed", ex); Notify(ModelTexts.Failure(ModelTexts.Reason(ex))); }
-        finally { _choosingModel = false; ShowTexts(); }
     }
 
     /// <summary>One option of the texts: what it does, and its switch or how far it is with getting ready.</summary>

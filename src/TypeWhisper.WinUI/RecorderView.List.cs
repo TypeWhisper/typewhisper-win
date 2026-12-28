@@ -384,11 +384,11 @@ public sealed partial class RecorderView
         Notify(ClipboardText.TrySet(await WordsOfAsync(item)) ? Loc.T("Transcript copied.") : Loc.T("Clipboard is unavailable. Try again."));
     }
 
-    // The models that are ready, for this one text. The one of dictation is marked.
+    // The models that are ready, for this one text. The one it gets without a choice is marked.
     private IReadOnlyList<EntryActionMenu.Action> ModelsFor(RecordingItem item)
     {
         if (_session is not { } session || LocalDictationSession.TranscriptionSelectionLocked) return [];
-        var used = SpeechModels.Used(session);
+        var used = item.IsRecording && OwnModel is { } own ? SpeechModels.Choice(session, own)?.Id : SpeechModels.Used(session);
         var ready = SpeechModels.Choices(session);
         if (ready.Length == 0) return [];
         return [.. ready.Select(choice => new EntryActionMenu.Action(choice.Label,

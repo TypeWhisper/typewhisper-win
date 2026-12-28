@@ -34,8 +34,35 @@ public sealed record RecorderPreferences
     public string? AskedService { get; init; }
     /// <summary>Whether <see cref="AskedService"/> may receive recordings.</summary>
     public bool ServiceAllowed { get; init; }
+    /// <summary>The model that writes the finished text of a recording, or null for the one of dictation.</summary>
+    public RecordingModel? TextModel { get; init; }
+    /// <summary>What <see cref="TextModel"/> was called when it was chosen, to name it once it is gone.</summary>
+    public string? TextModelName { get; init; }
+    /// <summary>The service of the model for dictation that may receive files and the sound of a running recording, although
+    /// the finished text of a recording comes from another model. It may not receive a recording for that text.</summary>
+    public string? DictationService { get; init; }
+    /// <summary>These preferences with another model for the finished text. A permission stays only for the service it was given for.</summary>
+    /// <param name="model">The model, or null for the one of dictation.</param>
+    /// <param name="name">What it is called.</param>
+    /// <param name="service">The service it sends the sound to, or null when it runs on this PC.</param>
+    public RecorderPreferences WithTextModel(RecordingModel? model, string? name, string? service) => this with
+    {
+        TextModel = model, TextModelName = model is null ? null : name,
+        AskedService = service is not null && service == AskedService ? service : null, ServiceAllowed = service is not null && service == AskedService && ServiceAllowed
+    };
+    /// <summary>These preferences with the user's answer about a service. A no applies to everything of a recording.</summary>
+    public RecorderPreferences WithAnswer(string service, bool allowed) => this with
+    { AskedService = service, ServiceAllowed = allowed, DictationService = !allowed && DictationService == service ? null : DictationService };
+    /// <summary>Whether files and the sound of a running recording may be transcribed with the model for dictation.</summary>
+    /// <param name="service">The service of that model, or null when it runs on this PC.</param>
+    public bool AllowsDictationService(string? service) => service is null || ServiceAllowed && service == AskedService || service == DictationService;
+    /// <summary>Whether the text is shown while a recording runs. It needs the finished text to come afterwards.</summary>
+    /// <param name="textService">The service that writes the finished text, or null.</param>
+    /// <param name="dictationService">The service of the model for dictation, which writes the text meanwhile, or null.</param>
+    public bool ShowsTextWhileRecording(string? textService, string? dictationService) =>
+        ShowTextWhileRecording && PlanFor(textService) == RecordingTextPlan.Transcribe && AllowsDictationService(dictationService);
     /// <summary>What happens to a recording after it was stopped.</summary>
-    /// <param name="service">The selected transcription service, or null when the model runs on this PC.</param>
+    /// <param name="service">The service that writes the finished text, or null when its model runs on this PC.</param>
     public RecordingTextPlan PlanFor(string? service) => !TranscribeAfterStopping ? RecordingTextPlan.Nothing
         : service is null ? RecordingTextPlan.Transcribe
         : service != AskedService ? RecordingTextPlan.Ask
@@ -108,12 +135,16 @@ public sealed class RecorderPreferencesStore
             OutputDeviceName = Name(value.OutputDeviceName, value.OutputDeviceId),
             MicrophoneId = Name(value.MicrophoneId, value.MicrophoneId),
             MicrophoneName = value.MicrophoneId == RecorderPreferences.WindowsMicrophone ? null : Name(value.MicrophoneName, Name(value.MicrophoneId, value.MicrophoneId)),
+            TextModel = IsModel(value.TextModel) ? value.TextModel : null,
+            TextModelName = IsModel(value.TextModel) ? Name(value.TextModelName, value.TextModel!.Model) : null,
             Folder = IsFolder(value.Folder) ? value.Folder : null,
             EarlierFolders = [.. (value.EarlierFolders ?? []).Where(IsFolder).Take(RecorderFolders.MaximumEarlierFolders)]
         };
 
     // A name belongs to a chosen device, and one that cannot be right is as good as none.
     private static string? Name(string? name, string? id) => string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name) || name.Length > 2048 || name.Any(char.IsControl) ? null : name.Trim();
+
+    private static bool IsModel(RecordingModel? model) => model is not null && Name(model.Provider, model.Provider) is not null && Name(model.Model, model.Model) is not null;
 
     // A path that cannot be right costs only itself, not the other settings.
     private static bool IsFolder(string? path) => !string.IsNullOrWhiteSpace(path) && path.Length < 32000 && !path.Any(char.IsControl) && Path.IsPathFullyQualified(path);
