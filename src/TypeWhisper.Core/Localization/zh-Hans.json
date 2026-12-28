@@ -1307,7 +1307,6 @@
   "No entries match your search or filters.": "没有符合搜索或筛选条件的条目。",
   "No folder selected": "未选择文件夹",
   "No installed Windows voice is available. Install a voice through Windows settings before testing.": "没有可用的已安装 Windows 语音。测试前请先通过 Windows 设置安装语音。",
-  "No local language model is ready. Enable Local LLM in Plugins, then download and load a model.": "没有可用的本地语言模型。请在插件中启用 Local LLM，然后下载并加载模型。",
   "No local text models are currently available. Re-enable the plugin or reopen this page to retry.": "当前没有可用的本地文本模型。请重新启用插件或重新打开此页面后重试。",
   "No matches.": "没有匹配项。",
   "No matching entries": "没有匹配的条目",
@@ -3813,5 +3812,10 @@
   "Your selected transcription model could not be restored. Select it again under All models.": "无法恢复所选的转录模型。请在“所有模型”中重新选择。",
   "{0}, {1}. Play from here": "{0}，{1}。从这里播放",
   "Play from here": "从这里播放",
-  "Rename {0}": "重命名{0}"
+  "Rename {0}": "重命名{0}",
+  "The suggestions come from a language model on this PC. Get the plugin “{0}” for it, then choose a model.": "建议由这台电脑上的语言模型生成。请先获取插件“{0}”，然后选择模型。",
+  "The suggestions come from a language model on this PC. The plugin “{0}” is installed and turned off.": "建议由这台电脑上的语言模型生成。插件“{0}”已安装，但已关闭。",
+  "The suggestions come from a language model on this PC. Choose and download one for the plugin “{0}”.": "建议由这台电脑上的语言模型生成。请为插件“{0}”选择并下载一个模型。",
+  "Get the plugin": "获取插件",
+  "Turn on the plugin": "开启插件"
 }

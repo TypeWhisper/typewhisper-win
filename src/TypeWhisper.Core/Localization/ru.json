@@ -1307,7 +1307,6 @@
   "No entries match your search or filters.": "Нет записей, соответствующих поиску или фильтрам.",
   "No folder selected": "Папка не выбрана",
   "No installed Windows voice is available. Install a voice through Windows settings before testing.": "Нет установленного голоса Windows. Установите голос в настройках Windows перед проверкой.",
-  "No local language model is ready. Enable Local LLM in Plugins, then download and load a model.": "Локальная языковая модель не готова. Включите Local LLM в разделе «Плагины», затем скачайте и загрузите модель.",
   "No local text models are currently available. Re-enable the plugin or reopen this page to retry.": "Сейчас локальные текстовые модели недоступны. Включите плагин снова или откройте эту страницу заново, чтобы повторить.",
   "No matches.": "Совпадений нет.",
   "No matching entries": "Нет подходящих записей",
@@ -3813,5 +3812,10 @@
   "Your selected transcription model could not be restored. Select it again under All models.": "Не удалось вернуть выбранную модель распознавания. Выберите её снова в разделе «Все модели».",
   "{0}, {1}. Play from here": "{0}, {1}. Воспроизвести отсюда",
   "Play from here": "Воспроизвести отсюда",
-  "Rename {0}": "Переименовать: {0}"
+  "Rename {0}": "Переименовать: {0}",
+  "The suggestions come from a language model on this PC. Get the plugin “{0}” for it, then choose a model.": "Варианты предлагает языковая модель на этом ПК. Установите для неё плагин «{0}», затем выберите модель.",
+  "The suggestions come from a language model on this PC. The plugin “{0}” is installed and turned off.": "Варианты предлагает языковая модель на этом ПК. Плагин «{0}» установлен, но выключен.",
+  "The suggestions come from a language model on this PC. Choose and download one for the plugin “{0}”.": "Варианты предлагает языковая модель на этом ПК. Выберите и скачайте её для плагина «{0}».",
+  "Get the plugin": "Установить плагин",
+  "Turn on the plugin": "Включить плагин"
 }

@@ -1307,7 +1307,6 @@
   "No entries match your search or filters.": "Keine Einträge entsprechen deiner Suche oder deinen Filtern.",
   "No folder selected": "Kein Ordner ausgewählt",
   "No installed Windows voice is available. Install a voice through Windows settings before testing.": "Es ist keine installierte Windows-Stimme verfügbar. Installiere vor dem Testen eine Stimme über die Windows-Einstellungen.",
-  "No local language model is ready. Enable Local LLM in Plugins, then download and load a model.": "Kein lokales Sprachmodell ist bereit. Aktiviere Local LLM unter Plugins, lade dann ein Modell herunter und lade es.",
   "No local text models are currently available. Re-enable the plugin or reopen this page to retry.": "Derzeit sind keine lokalen Textmodelle verfügbar. Aktiviere das Plugin erneut oder öffne diese Seite noch einmal, um es erneut zu versuchen.",
   "No matches.": "Keine Treffer.",
   "No matching entries": "Keine passenden Einträge",
@@ -3813,5 +3812,10 @@
   "Your selected transcription model could not be restored. Select it again under All models.": "Dein ausgewähltes Modell konnte nicht wiederhergestellt werden. Wähle es unter „Alle Modelle“ erneut aus.",
   "{0}, {1}. Play from here": "{0}, {1}. Ab hier abspielen",
   "Play from here": "Ab hier abspielen",
-  "Rename {0}": "{0} umbenennen"
+  "Rename {0}": "{0} umbenennen",
+  "The suggestions come from a language model on this PC. Get the plugin “{0}” for it, then choose a model.": "Die Vorschläge kommen von einem Sprachmodell auf diesem PC. Hol dir dafür das Plugin „{0}“ und wähle dann ein Modell.",
+  "The suggestions come from a language model on this PC. The plugin “{0}” is installed and turned off.": "Die Vorschläge kommen von einem Sprachmodell auf diesem PC. Das Plugin „{0}“ ist installiert und ausgeschaltet.",
+  "The suggestions come from a language model on this PC. Choose and download one for the plugin “{0}”.": "Die Vorschläge kommen von einem Sprachmodell auf diesem PC. Wähle und lade eines für das Plugin „{0}“.",
+  "Get the plugin": "Plugin holen",
+  "Turn on the plugin": "Plugin einschalten"
 }

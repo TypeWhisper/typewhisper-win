@@ -194,6 +194,7 @@ public sealed partial class MainWindow
         if (_lexicon is not null) return;
         _lexicon = new LexiconView();
         _lexicon.ConnectTraining(_dictation);
+        _lexicon.PluginRequested += OpenProviderSettings;
         _lexicon.SearchChanged += () => _settingsWindow?.RefreshSearch();
         _lexicon.ExitRequested += () => _settingsPageExited = true;
     }
