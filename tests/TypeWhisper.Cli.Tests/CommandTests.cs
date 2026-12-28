@@ -75,7 +75,7 @@ public class CommandTests
     [InlineData("audio show", "GET", "/v1/settings/audio", "")]
     public async Task SendsApiContractWithTokenAndJsonStdout(string args, string method, string path, string expectedBody)
     {
-        using var server = Listen(out var port);
+        using var server = TestListener.Listen(out var port);
         var run = RunAsync([..args.Split(' '), "--port", port.ToString(), "--api-token", "test-token", "--json"]);
         var context = await server.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(method, context.Request.HttpMethod);
@@ -97,7 +97,7 @@ public class CommandTests
         try
         {
             await File.WriteAllTextAsync(file, "{}");
-            using var server = Listen(out var port);
+            using var server = TestListener.Listen(out var port);
             var run = RunAsync("import", file, "--port", port.ToString());
             var context = await server.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
             await Reply(context, 202, "{\"accepted\":true,\"restart_required\":true}");
@@ -116,7 +116,7 @@ public class CommandTests
     [InlineData(302, "redirect", "302")]
     public async Task ApiFailuresProduceCleanErrors(int status, string body, string error)
     {
-        using var server = Listen(out var port);
+        using var server = TestListener.Listen(out var port);
         var run = RunAsync("dictation", "status", "--port", port.ToString(), "--json");
         var context = await server.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
         await Reply(context, status, body);
@@ -149,7 +149,7 @@ public class CommandTests
         var file = Path.GetTempFileName();
         try
         {
-            using var server = Listen(out var port);
+            using var server = TestListener.Listen(out var port);
             var run = RunAsync("transcribe", file, "--language", "de", "--port", port.ToString());
             var context = await server.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Equal("POST", context.Request.HttpMethod);
@@ -177,7 +177,7 @@ public class CommandTests
                  "input_priority":[{"id":"quadcast","name":"QuadCast"}],"active_input":{"id":"quadcast","name":"QuadCast"},
                  "audio_ducking_enabled":true,"audio_ducking_level":0.1,"pause_media_during_recording":false,"sound_feedback_enabled":true}
                 """);
-            using var server = Listen(out var port);
+            using var server = TestListener.Listen(out var port);
             var run = RunAsync("audio", "set", file, "--port", port.ToString());
             var context = await server.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Equal("PATCH", context.Request.HttpMethod);
@@ -224,7 +224,7 @@ public class CommandTests
         var file = Path.GetTempFileName();
         try
         {
-            using var server = Listen(out var port);
+            using var server = TestListener.Listen(out var port);
             var run = RunAsync("export", file, "--port", port.ToString(), "--json");
             var context = await server.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
             Assert.Equal("/v1/settings/export", context.Request.RawUrl);
@@ -245,7 +245,7 @@ public class CommandTests
     [InlineData(true)]
     public async Task TranscribeAcceptsImplicitAndExplicitStdin(bool explicitDash)
     {
-        using var server = Listen(out var port);
+        using var server = TestListener.Listen(out var port);
         using var process = Start(explicitDash
             ? ["transcribe", "-", "--port", port.ToString()]
             : ["transcribe", "--port", port.ToString()]);
@@ -299,7 +299,7 @@ public class CommandTests
         try
         {
             await File.WriteAllTextAsync(file, "{}");
-            using var server = Listen(out var port);
+            using var server = TestListener.Listen(out var port);
             string[] args = command is "transcribe" or "export" or "import" ? [command, file] : [command];
             var run = RunAsync([.. args, "--port", port.ToString(), "--json"]);
             var context = await server.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
@@ -334,7 +334,7 @@ public class CommandTests
         var file = Path.GetTempFileName();
         try
         {
-            using var server = Listen(out var port);
+            using var server = TestListener.Listen(out var port);
             using var process = Start(["transcribe", stdin ? "-" : file, "--port", port.ToString(),
                 "--no-corrections", "--language-hint", "de", "--language-hint", "en",
                 "--translate-to", "fr", "--engine", "engine-id", "--model", "model-id", "--await-download"]);
@@ -371,18 +371,6 @@ public class CommandTests
             Assert.Empty(await stderr);
         }
         finally { File.Delete(file); }
-    }
-
-    private static HttpListener Listen(out int port)
-    {
-        var socket = new TcpListener(IPAddress.Loopback, 0);
-        socket.Start();
-        port = ((IPEndPoint)socket.LocalEndpoint).Port;
-        socket.Stop();
-        var listener = new HttpListener();
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        listener.Start();
-        return listener;
     }
 
     private static async Task Reply(HttpListenerContext context, int status, string body)

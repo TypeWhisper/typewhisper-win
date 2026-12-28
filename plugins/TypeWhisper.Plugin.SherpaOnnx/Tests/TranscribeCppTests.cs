@@ -291,7 +291,7 @@ public sealed class TranscribeCppTests : IDisposable
     }
 
     [GpuPlatformFact]
-    public async Task LongRecordingsRunOnTheGpuInTheSameChunksAsOnTheCpu()
+    public async Task LongRecordingsRunOnTheGpuInTheSamePartsAsOnTheCpu()
     {
         FakeGpu? gpu = null;
         using var http = Server(out _);
@@ -299,13 +299,12 @@ public sealed class TranscribeCppTests : IDisposable
         await plugin.ActivateAsync(new TestHost(_root));
         plugin.SetAccelerationPreference(TranscriptionAccelerationPreference.AmdVulkan);
         await plugin.LoadModelAsync(ModelId, default);
-        var samples = new float[(SherpaOnnxPlugin.ParakeetMaximumChunkSeconds + 60) * SherpaOnnxPlugin.SampleRate];
+        var samples = new float[360 * SherpaOnnxPlugin.SampleRate];
 
         var result = await plugin.TranscribePcmAsync(samples, null, false, default);
 
-        Assert.Equal(SherpaOnnxPlugin.CreateParakeetChunks(samples.Length).Select(chunk => chunk.Count), gpu!.Lengths);
-        Assert.Empty(result.TokenTimings);
-        Assert.Equal(SherpaOnnxPlugin.ParakeetMaximumChunkSeconds + 60, result.DurationSeconds, 3);
+        Assert.Equal(CompleteDecoding.Parts(samples).Select(part => part.Count), gpu!.Lengths);
+        Assert.Equal(360, result.DurationSeconds, 3);
     }
 
     [GpuPlatformFact]
