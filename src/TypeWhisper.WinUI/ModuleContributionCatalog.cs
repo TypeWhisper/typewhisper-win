@@ -85,7 +85,7 @@ internal sealed partial class ModuleContributionCatalog
                 item => !string.IsNullOrWhiteSpace(item.Title) && item.Entries is not null && item.CreateView is not null, report),
             TranscriptionEngines = Accept("transcription-engine", contributions.TranscriptionEngines, EngineId,
                 item => ModuleUserDataLifecycle.IsValidId(EngineId(item)), report),
-            SpeakerTexts = Accept("speaker-texts", contributions.SpeakerTexts, item => item.Id, _ => true, report, 1).FirstOrDefault()
+            SpeakerTexts = Accept("speaker-texts", contributions.SpeakerTexts, SpeakerTextsId, _ => true, report, 1).FirstOrDefault()
         };
     }
 
@@ -93,6 +93,12 @@ internal sealed partial class ModuleContributionCatalog
     private static string? EngineId(IModuleTranscriptionEngine engine)
     {
         try { return engine.Id; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
+    }
+
+    private static string? SpeakerTextsId(IModuleSpeakerTexts texts)
+    {
+        try { return texts.Id; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
     }
 

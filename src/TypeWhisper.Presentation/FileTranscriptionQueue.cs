@@ -66,6 +66,8 @@ public sealed class FileTranscriptionJob(string path, Guid? id = null)
     public bool RepeatStopped { get; internal set; }
     internal FileTranscriptionSourceFingerprint? SourceFingerprint { get; set; }
     internal FileTranscriptionAcceptanceReceipt Receipt { get; set; }
+    /// <summary>Counts up with every job that ends, so the last ones are known.</summary>
+    internal long Ended { get; set; }
 }
 
 /// <summary>Serial file execution with explicit retry and cancellation that rejects late provider results.</summary>
@@ -133,6 +135,7 @@ public sealed class FileTranscriptionQueue
     private CancellationTokenSource? _run;
     private (FileTranscriptionJob Job, CancellationTokenSource Cancellation)? _current;
     private Task _runCompletion = Task.CompletedTask;
+    private long _ended;
     private bool _shutdown;
     /// <summary>Current queue order.</summary>
     public IReadOnlyList<FileTranscriptionJob> Jobs => _jobs.AsReadOnly();
@@ -212,7 +215,7 @@ public sealed class FileTranscriptionQueue
                     }, cancellation.Token);
                     cancellation.Token.ThrowIfCancellationRequested();
                     if (string.IsNullOrWhiteSpace(result.Text)) throw new InvalidOperationException(Loc.T("No speech was recognized."));
-                    job.Result = result; job.Status = FileTranscriptionStatus.Ready; job.Stage = Loc.T("Ready");
+                    job.Result = result; job.Status = FileTranscriptionStatus.Ready; job.Stage = Loc.T("Ready"); job.Ended = ++_ended;
                     job.Receipt = FileTranscriptionAcceptanceReceipt.Pending;
                     var durable = Checkpoint();
                     // Acceptance is final before committing usage. No await or UI notification
@@ -339,7 +342,12 @@ public sealed class FileTranscriptionQueue
     }
 
     // Until a new text is there, a file that is transcribed again is saved with the one it has.
-    private FileTranscriptionRecoveryEntry[] CaptureCheckpoint() => _jobs.TakeLast(MaximumJobs).Select(job => job is { Earlier: { } earlier, Result: null }
+    // Files that wait and the one that was just accepted come first. A list from before recovery was turned on can be longer.
+    private IEnumerable<FileTranscriptionJob> Remembered() => _jobs.Count <= MaximumJobs ? _jobs
+        : _jobs.Index().OrderByDescending(item => item.Item.Status is FileTranscriptionStatus.Queued or FileTranscriptionStatus.Processing)
+            .ThenByDescending(item => item.Item.Ended).ThenByDescending(item => item.Index).Take(MaximumJobs).OrderBy(item => item.Index).Select(item => item.Item);
+
+    private FileTranscriptionRecoveryEntry[] CaptureCheckpoint() => Remembered().Select(job => job is { Earlier: { } earlier, Result: null }
         ? new FileTranscriptionRecoveryEntry(job.Id, job.Path, job.SourceFingerprint, FileTranscriptionRecoveryStatus.Ready, FileTranscriptionRecoveryResult.FromOutput(earlier),
             FileTranscriptionAcceptanceReceipt.Completed, Loc.T("Ready"), job.AddedAt)
         : new FileTranscriptionRecoveryEntry(job.Id, job.Path, job.SourceFingerprint, job.Status switch

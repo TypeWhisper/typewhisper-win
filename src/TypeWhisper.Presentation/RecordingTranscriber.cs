@@ -73,10 +73,12 @@ public static class RecordingTranscriber
             progress?.Report(offset / (double)audio.Length);
         }
         var languages = parts.Select(item => item.Part.Language).Where(language => !string.IsNullOrWhiteSpace(language)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        // Words of some parts only would look like the whole recording to whoever reads them instead of the segments.
+        var complete = parts.All(item => item.Part.Words.Count > 0 || string.IsNullOrWhiteSpace(item.Part.Text));
         return new(parts.Count == 0 ? "" : parts[0].Part.Engine,
             string.Join(" ", parts.Select(item => item.Part.Text.Trim()).Where(text => text.Length > 0)),
             OnTheTimeline(part => part.Segments), languages is [var only] ? only : null)
-        { Raw = string.Join(" ", parts.Select(item => item.Part.Raw.Trim()).Where(text => text.Length > 0)), Words = OnTheTimeline(part => part.Words) };
+        { Raw = string.Join(" ", parts.Select(item => item.Part.Raw.Trim()).Where(text => text.Length > 0)), Words = complete ? OnTheTimeline(part => part.Words) : [] };
 
         TranscriptionSegment[] OnTheTimeline(Func<RecordingPart, IReadOnlyList<TranscriptionSegment>> of) => parts.SelectMany(item => of(item.Part).Select(segment => segment with
         {

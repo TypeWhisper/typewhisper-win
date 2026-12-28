@@ -81,6 +81,14 @@ public sealed class OverlayPlacementTests
         Assert.Equal((640, 360), (placed.Width, placed.Height));
     }
 
+    // Both sides move, so the nearer edge of the display is the limit.
+    [Theory]
+    [InlineData(760, 1880)]
+    [InlineData(8, 376)]
+    [InlineData(1512, 376)]
+    public void AFreePillGrowsOnlyToTheNearerEdge(int x, double room) =>
+        Assert.Equal(room, OverlayPlacement.RoomAround(new(0, 0, 1920, 1040), new(x, 100, 400, 60), 1));
+
     // The corner is at the free end of the pill. In the middle both sides move, so the corner stays under the pointer.
     [Theory]
     [InlineData(0, false, 50, -40, 450, 7)]

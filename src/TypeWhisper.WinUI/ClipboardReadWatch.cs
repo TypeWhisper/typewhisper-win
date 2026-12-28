@@ -23,15 +23,20 @@ internal sealed class ClipboardReadWatch : IDisposable
     // millisecond. An app that keeps the clipboard this long can have kept the target from reading it.
     private static readonly TimeSpan Disturbance = TimeSpan.FromMilliseconds(20);
     private static volatile bool _listenerSeen;
+    // Whether an app that was pasted into reads every new content as well. Its read of the new content says nothing about
+    // the paste, so it has to be over before Ctrl+V. The first paste into an app waits once to find out.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, bool> TargetListens = [];
 
     private readonly long _started = Stopwatch.GetTimestamp();
     private readonly uint _own = (uint)Environment.ProcessId;
     private readonly HashSet<uint> _targets = [];
-    private volatile bool _pasted, _targetRead, _foreignOpen, _disturbed, _disposed;
+    private volatile bool _pasted, _targetRead, _foreignOpen, _targetOpen, _targetOpened, _disturbed, _disposed;
+    private readonly uint _target;
     private long _pastedAt;
 
     internal ClipboardReadWatch(IntPtr target)
     {
+        if (target != IntPtr.Zero) NativeMethods.GetWindowThreadProcessId(target, out _target);
         Add(target);
         new Thread(Watch) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = "Clipboard paste watch" }.Start();
     }
@@ -43,13 +48,21 @@ internal sealed class ClipboardReadWatch : IDisposable
     internal bool Disturbed => _disturbed;
 
     /// <summary>Waits until other apps are done with the new content: at once on most PCs, about 20 ms where an app reads
-    /// every new content.</summary>
-    internal Task SettleAsync() => !_foreignOpen && (!_listenerSeen || Stopwatch.GetElapsedTime(_started) >= ListenerTime)
-        ? Task.CompletedTask : Task.Run(() =>
+    /// every new content, and once for each app that is pasted into.</summary>
+    internal Task SettleAsync()
+    {
+        var known = TargetListens.TryGetValue(_target, out var listens);
+        // A target that listens gets twice the time to begin, because its own read must not pass for the paste.
+        var time = known && listens && !_targetOpened ? 2 * ListenerTime : ListenerTime;
+        var waits = !known || listens || _listenerSeen;
+        if (!_foreignOpen && !_targetOpen && (!waits || Stopwatch.GetElapsedTime(_started) >= time)) return Task.CompletedTask;
+        return Task.Run(() =>
         {
             while (Stopwatch.GetElapsedTime(_started) is var elapsed && elapsed < SettleLimit
-                && (_foreignOpen || _listenerSeen && elapsed < ListenerTime)) Thread.SpinWait(200);
+                && (_foreignOpen || _targetOpen || waits && elapsed < (_targetOpened ? ListenerTime : time))) Thread.SpinWait(200);
+            if (_target != 0 && (_targetOpened || !known)) TargetListens[_target] = _targetOpened || listens;
         });
+    }
 
     /// <summary>Counts reads from now on. The focused field can belong to another process than its window.</summary>
     internal void BeginPaste(uint fieldProcess)
@@ -57,6 +70,7 @@ internal sealed class ClipboardReadWatch : IDisposable
         lock (_targets) if (fieldProcess != 0) _targets.Add(fieldProcess);
         var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
         if (GetGUIThreadInfo(0, ref info)) Add(info.Focus);
+        if (_targetOpened) TargetListens[_target] = true;
         _pastedAt = Stopwatch.GetTimestamp();
         _disturbed = _foreignOpen;
         _pasted = true;
@@ -80,7 +94,7 @@ internal sealed class ClipboardReadWatch : IDisposable
             var elapsed = Stopwatch.GetElapsedTime(_started);
             if (_disposed && elapsed >= ListenerTime || elapsed >= WatchLimit) break;
             var window = GetOpenClipboardWindow();
-            var foreign = false;
+            var (foreign, opened) = (false, false);
             if (window != IntPtr.Zero)
             {
                 NativeMethods.GetWindowThreadProcessId(window, out var process);
@@ -90,9 +104,11 @@ internal sealed class ClipboardReadWatch : IDisposable
                     lock (_targets) target = _targets.Contains(process);
                     if (!target) { foreign = true; listener |= elapsed < ListenerTime; }
                     else if (_pasted) _targetRead = true;
+                    else _targetOpened = opened = true;
                 }
             }
             _foreignOpen = foreign;
+            _targetOpen = opened;
             if (!foreign) foreignSince = null;
             else if (elapsed - (foreignSince ??= elapsed) >= Disturbance && _pasted) _disturbed = true;
             if (elapsed < CloseWatch) Thread.SpinWait(50);

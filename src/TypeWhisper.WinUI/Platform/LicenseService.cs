@@ -402,7 +402,6 @@ public sealed class LicenseService
 
         IsCommercialRefreshing = true;
         CommercialRefreshError = null;
-        var status = CommercialStatus;
 
         try
         {
@@ -415,8 +414,8 @@ public sealed class LicenseService
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
             // The answer of the server can contain the key, which must not be shown when it belongs to the organization.
-            // Only messages of this app come with a changed license.
-            CommercialRefreshError = IsLicenseManaged && CommercialStatus == status
+            // What this app says itself is shown, for example that the license needs the internet again.
+            CommercialRefreshError = IsLicenseManaged && ex is PolarApiException or not InvalidOperationException
                 ? global::TypeWhisper.Core.Loc.T("TypeWhisper could not check this license with the licensing service. The license stays as it is. Try again later.")
                 : ex.Message;
         }

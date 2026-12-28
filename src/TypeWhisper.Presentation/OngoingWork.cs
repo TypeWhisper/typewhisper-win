@@ -321,10 +321,11 @@ public static class OngoingFiles
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(jobs);
         var failed = jobs.Where(job => job.Status == FileTranscriptionStatus.Failed || job.RepeatError is not null).ToArray();
-        if (jobs.Except(failed).Any(job => job.Status != FileTranscriptionStatus.Ready || job.RepeatStopped)) operation.End();
-        else if (failed.Length > 0)
+        // Stopping one file does not hide that another one failed.
+        if (failed.Length > 0)
             operation.Fail(jobs.Count == 1 ? Loc.T("Transcription failed") : Loc.T("{0} of {1} files failed", failed.Length, jobs.Count),
                 string.Join("\n", failed.Select(job => job.Name + ": " + (job.RepeatError ?? job.Stage))));
+        else if (jobs.Any(job => job.Status != FileTranscriptionStatus.Ready || job.RepeatStopped)) operation.End();
         else operation.Succeed(jobs is [var only] ? Loc.T("{0} is ready", only.Name) : Loc.T("{0} files are ready", jobs.Count));
     }
 }

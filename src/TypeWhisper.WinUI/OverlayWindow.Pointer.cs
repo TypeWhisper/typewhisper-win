@@ -15,6 +15,7 @@ public sealed partial class OverlayWindow
     private PointInt32? _pressed;
     private PointInt32 _pressedWindow;
     private (double Width, int Lines) _pressedArea;
+    private double _pressedRoom;
     private bool _dragging, _sizing;
     private int _button;
 
@@ -100,8 +101,9 @@ public sealed partial class OverlayWindow
         var edge = (int)Math.Round(OverlayPlacement.Edge * _scale);
         AppWindow.MoveAndResize(new RectInt32(_layout.HorizontalIndex switch { 0 => pill.X - edge, 2 => pill.Right + edge - width, _ => pill.X + (pill.Width - width) / 2 },
             _layout.AtTop ? pill.Y - edge : pill.Bottom + edge - height, width, height));
+        _pressedRoom = _layout.Place is null ? work.Width / _scale - 2 * OverlayPlacement.Edge : OverlayPlacement.RoomAround(work, pill, _scale);
         _panel.Tallest = height / _scale - 2 * OverlayPlacement.Edge;
-        _panel.Widest = work.Width / _scale - 2 * OverlayPlacement.Edge;
+        _panel.Widest = _pressedRoom;
     }
 
     private void Drag()
@@ -116,7 +118,7 @@ public sealed partial class OverlayWindow
     }
 
     private (double Width, int Lines) Resized(int dx, int dy) => OverlayPlacement.Resize(_pressedArea.Width, _pressedArea.Lines, _layout.HorizontalIndex, _layout.AtTop,
-        dx / _scale, dy / _scale, _panel.Line, WorkArea().Width / _scale - 2 * OverlayPlacement.Edge);
+        dx / _scale, dy / _scale, _panel.Line, _pressedRoom);
 
     private void Release()
     {
