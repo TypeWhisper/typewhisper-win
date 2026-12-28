@@ -893,8 +893,10 @@ public sealed partial class CohereTranscribePluginTests
         await File.WriteAllTextAsync(path + ".sha256", hash);
         var artifact = new RemoteArtifact("model.bin", "https://fixture.invalid/model", 3, hash);
         var method = typeof(CohereLocalAssetManager).GetMethod("TryAdoptExistingArtifactAsync", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
-        var valid = await (Task<bool>)method.Invoke(null, [artifact, path, true, CancellationToken.None])!;
-        Assert.False(valid);
+        Func<string?> refused = () => "Downloads are turned off.";
+        Assert.False(await (Task<bool>)method.Invoke(null, [artifact, path, refused, CancellationToken.None])!);
+        Assert.True(File.Exists(path + ".sha256"));
+        Assert.False(await (Task<bool>)method.Invoke(null, [artifact, path, null, CancellationToken.None])!);
         Assert.False(File.Exists(path + ".sha256"));
     }
 
