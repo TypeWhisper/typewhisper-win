@@ -87,10 +87,10 @@ internal sealed class SystemVoiceSettingsControl : UserControl
             finally { _testing = false; if (IsLoaded) UpdateButtons(); }
         };
         _stop.Click += async (_, _) => await StopAsync();
-        Loaded += (_, _) => { session.Changed += SessionChanged; UpdateButtons(); };
+        Loaded += (_, _) => { session.Changed += SessionChanged; session.ActionsAvailable += SessionChanged; UpdateButtons(); };
         Unloaded += async (_, _) =>
         {
-            session.Changed -= SessionChanged;
+            session.Changed -= SessionChanged; session.ActionsAvailable -= SessionChanged;
             if (_testing) await StopAsync();
         };
         UpdateButtons();

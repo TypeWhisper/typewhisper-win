@@ -115,15 +115,17 @@ internal sealed class StartPage : UserControl
     private void Subscribe()
     {
         // Everything else that changes comes with the status.
-        Session.MicrophonesChanged += MicrophonesChanged; WinUIManagedPolicy.Changed += PolicyChanged;
+        Session.MicrophonesChanged += MicrophonesChanged; Session.ActionsAvailable += ModelsFree; WinUIManagedPolicy.Changed += PolicyChanged;
     }
 
     private void Unsubscribe()
     {
-        Session.MicrophonesChanged -= MicrophonesChanged; WinUIManagedPolicy.Changed -= PolicyChanged;
+        Session.MicrophonesChanged -= MicrophonesChanged; Session.ActionsAvailable -= ModelsFree; WinUIManagedPolicy.Changed -= PolicyChanged;
     }
 
     private void PolicyChanged(TypeWhisper.Core.Models.ManagedPolicySnapshot _) => DispatcherQueue.Enqueue(() => { if (ViewSubscriptions.IsShown(this)) Refresh(); });
+    // The list of models was off while something held them.
+    private void ModelsFree() { if (!_models.IsEnabled && ViewSubscriptions.IsShown(this)) ShowModel(); }
     private void MicrophonesChanged() => DispatcherQueue.Enqueue(() => { if (ViewSubscriptions.IsShown(this)) { ShowMicrophone(); ListMicrophones(); } });
 
     /// <summary>Shows what is known now. What Windows and the files have to be asked for follows.</summary>

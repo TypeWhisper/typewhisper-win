@@ -364,7 +364,7 @@ public sealed partial class RecorderView
             if (item.RecordId is { } id && SpeakersOf(id) is var speakers)
             {
                 if (speakers.IsKnown) yield return new(Loc.T("Correct speakers…"), () => CorrectSpeakers(id));
-                else if (speakers.CanDetect) yield return new(Loc.T("Tell speakers apart"), () => { TellApart(id); if (!Same(_openedPath, path)) Open(path); });
+                else if (speakers.CanDetect || !speakers.IsRunning && speakers.Problem is null && SpeakersCanBeSetUp && System.IO.File.Exists(path)) yield return new(Loc.T("Tell speakers apart"), () => { TellApart(id, path); if (!Same(_openedPath, path)) Open(path); });
             }
         }
         if (item.State is RecordingState.Waiting or RecordingState.Transcribing) yield return new(Loc.T("Cancel"), () => Cancel(item));

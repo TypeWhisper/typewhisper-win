@@ -36,6 +36,7 @@ public sealed partial class PluginsView : UserControl
         runtime.CtcVocabulary.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
         runtime.Models.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
         runtime.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        runtime.ActionsAvailable += RefreshWhenShown;
         runtime.ModuleEnginesChanged += () => DispatcherQueue.Enqueue(RefreshWhenShown);
         Loaded += (_, _) => RefreshWhenShown();
         _ = RefreshRuntimeAsync();

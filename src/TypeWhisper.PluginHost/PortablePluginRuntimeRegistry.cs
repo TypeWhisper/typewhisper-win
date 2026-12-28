@@ -1,4 +1,5 @@
 using TypeWhisper.Core.Models;
+using TypeWhisper.Core.Services;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Models;
 
@@ -127,7 +128,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
     // A built-in plugin has neither, so it is started with BuiltInStartup.
     private sealed record StartupPackage(string? Directory, InstalledPluginPackage? Inspection);
     private static readonly StartupPackage BuiltInStartup = new(null, null);
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly OperationGate _gate = new();
     private readonly object _sync = new();
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
     // Which package served each transcription or LLM selection ID, kept after the role is gone so a refused and
@@ -205,6 +206,11 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
     public TranscriptionIsolation? TranscriptionIsolation { get; init; }
     /// <summary>Whether a serialized runtime operation is currently executing.</summary>
     public bool IsBusy => _gate.CurrentCount == 0;
+    /// <summary>
+    /// Raised on any thread after a serialized operation ended, also one that changed nothing and so raises no
+    /// <see cref="Changed"/>. <see cref="IsBusy"/> can be true again when the next one followed at once.
+    /// </summary>
+    public event Action? OperationEnded { add => _gate.Released += value; remove => _gate.Released -= value; }
 
     /// <summary>
     /// Whether a serialized runtime operation other than an LLM request is executing. An LLM request ends on its own,

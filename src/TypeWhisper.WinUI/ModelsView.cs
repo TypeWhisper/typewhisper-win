@@ -21,6 +21,7 @@ internal sealed partial class ModelsView : UserControl
     private readonly TextBlock _locked = Look.Caption("");
     // The answer to a click that could not do anything, or whose choice failed.
     private readonly TextBlock _answer = Look.Text("", 13);
+    private readonly HoldNote _hold;
     private readonly TextBlock _nothingFound = Look.Text("", "MutedBrush");
     private readonly TextBlock _source = Look.Caption("");
     private readonly Dictionary<ModelPlace, Section> _sections = [];
@@ -65,7 +66,8 @@ internal sealed partial class ModelsView : UserControl
         _nothingFound.Margin = new Thickness(0, 24, 0, 0); _nothingFound.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(_nothingFound, AutomationLiveSetting.Polite);
         _source.Margin = new Thickness(0, 14, 0, 0);
-        _page.Children.Add(_inUse); _page.Children.Add(_locked); _page.Children.Add(_answer);
+        _hold = new(session, Changed) { Margin = new Thickness(0, 10, 0, 0) };
+        _page.Children.Add(_inUse); _page.Children.Add(_locked); _page.Children.Add(_answer); _page.Children.Add(_hold);
         foreach (var section in _sections.Values) _page.Children.Add(section);
         _page.Children.Add(_nothingFound); _page.Children.Add(_source);
         _scroll = new ScrollViewer { Content = _page, Padding = new Thickness(12, 8, 12, 0), HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
@@ -205,6 +207,8 @@ internal sealed partial class ModelsView : UserControl
         _locked.Visibility = _locked.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (_told is { Busy: true } && CanStart) _told = null;
         var answer = _told?.Text ?? "";
+        // An answer to a click already says it.
+        _hold.Applies = answer.Length == 0 && _working is null;
         if (_answer.Text == answer) return;
         _answer.Text = answer;
         _answer.Visibility = answer.Length == 0 ? Visibility.Collapsed : Visibility.Visible;

@@ -118,7 +118,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     /// <summary>History edits and deletions for the History window and the local API; deletions reach History sync.</summary>
     internal HistoryActions HistoryActions => WinUICloudSync.CreateHistoryActions(_history);
     private readonly ClipboardTextInserter _inserter;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly OperationGate _gate = new();
     private LocalTranscriptionPlugin _transcriptionPlugin => _plugins.Models;
     internal LocalTranscriptionPlugin Models => _transcriptionPlugin;
     internal PortablePluginRuntimeRegistry PluginRuntime => _plugins.Runtime;
@@ -618,6 +618,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _recoveryAudio.Changed += () => dispatcher.Enqueue(ReportRecoveryStorageError);
         _fileDispatcher = dispatcher;
+        FollowAvailability();
         _retentionTimer = dispatcher.CreateTimer();
         _retentionTimer.Interval = TimeSpan.FromMinutes(1);
         _retentionTimer.OnTick(async () => await ApplyHistoryRetentionAsync());

@@ -45,6 +45,7 @@ public sealed partial class RecorderView
         if (recordId is null)
         {
             _spoken = null;
+            _drawSpeakerOption?.Invoke();
             if (_presented) ShowTexts();
             QueueList();
             return;
@@ -88,7 +89,7 @@ public sealed partial class RecorderView
     }
 
     // What the row of the open entry depends on besides the entry. Progress moves only the bar.
-    private object? SpeakerLook(RecordingItem item) => item.RecordId is not { } id || Speakers is null ? null : (SpokenBy(item), SpeakersOf(id) with { Progress = null });
+    private object? SpeakerLook(RecordingItem item) => item.RecordId is not { } id || Speakers is null ? null : (SpokenBy(item), SpeakersOf(id) with { Progress = null }, SpeakerSetupLook(id));
 
     private static string SpeakerName(ModuleSpeaker speaker) => speaker.Name ?? Loc.T("Speaker {0}", speaker.Number);
 
@@ -112,6 +113,7 @@ public sealed partial class RecorderView
     {
         (_speakerBar, _speakerShare) = (null, null);
         if (item.RecordId is not { } id || Speakers is not { } speakers) return null;
+        if (SpeakerSetupNotice(id) is { } setup) return setup;
         var state = SpeakersOf(id);
         if (state.IsRunning)
         {
@@ -130,12 +132,14 @@ public sealed partial class RecorderView
         if (state.Problem is { Length: > 0 } problem && !state.IsKnown)
         {
             var words = Look.Text(Loc.T("The speakers were not recognized. The text is complete.") + "\n" + problem, 13);
-            return Strip("info", words, problem: state.CanDetect, state.CanDetect ? Look.Button(Loc.T("Try again"), "SecondaryButtonStyle", () => TellApart(id)) : null);
+            return Strip("info", words, problem: state.CanDetect, state.CanDetect ? Look.Button(Loc.T("Try again"), "SecondaryButtonStyle", () => TellApart(id, item.Path)) : null);
         }
-        return SpokenBy(item) is { Speakers.Count: > 0, Parts.Count: 0 } untimed
-            ? Strip("info", Look.Text(Loc.T("{0} speakers were recognized, but this model gives no times. Nobody knows which words are whose.", untimed.Speakers.Count), 13), problem: false,
-                Look.Button(Loc.T("Show speakers…"), "SecondaryButtonStyle", () => CorrectSpeakers(id)))
-            : null;
+        if (SpokenBy(item) is not { Speakers.Count: > 0, Parts.Count: 0 } untimed) return null;
+        return state.CanDetect
+            ? Strip("info", Look.Text(Loc.T("{0} speakers were recognized. The times of the words are still missing.", untimed.Speakers.Count), 13), problem: false,
+                Look.Button(Loc.T("Find out who said what"), "SecondaryButtonStyle", () => TellApart(id, item.Path)))
+            : Strip("info", Look.Text(Loc.T("{0} speakers were recognized, but this model gives no times. Nobody knows which words are whose.", untimed.Speakers.Count), 13), problem: false,
+                Look.Button(Loc.T("Show speakers…"), "SecondaryButtonStyle", () => CorrectSpeakers(id)));
     }
 
     private void ShowSpeakerProgress(ModuleSpeakerState state)
@@ -154,13 +158,15 @@ public sealed partial class RecorderView
 
     private static void CorrectSpeakers(string recordId) { if (Speakers is { } speakers) Call("open", () => speakers.Open(recordId)); }
 
-    private void TellApart(string recordId)
+    private void TellApart(string recordId, string path)
     {
-        if (Speakers is { } speakers) _ = RunAsync();
+        if (Speakers is not { } speakers) return;
+        if (SpeakersCanBeSetUp) { _speakerWishes[recordId] = path; SetUpSpeakers(); QueueList(); return; }
+        _ = RunAsync();
 
         async Task RunAsync()
         {
-            try { await speakers.DetectAsync(recordId); }
+            try { await speakers.DetectAsync(recordId, path); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.speakers.detect-failed", ex); Notify(Loc.T("The speakers were not recognized. The text is complete.")); }
         }
     }
@@ -304,28 +310,5 @@ public sealed partial class RecorderView
             save.IsEnabled = true;
             if (saved) flyout.Hide(); else Notify(Loc.T("The name could not be saved."));
         }
-    }
-
-    // The option --------------------------------------------------------------------------
-
-    private FrameworkElement? SpeakerSwitch(Flyout flyout)
-    {
-        if (Speakers is not { } speakers) return null;
-        var option = SpeakerOption;
-        var about = option.NeedsAccess ? Loc.T("Shows who said what.")
-            : option.NeedsPlugin ? Loc.T("Shows who said what. A plugin that recognizes speakers on this PC is missing.")
-            : option.DownloadSize is { } size ? Loc.T("Shows who said what, once the text is there. On this PC. Downloads {0} the first time.", size)
-            : Loc.T("Shows who said what, once the text is there. On this PC.");
-        // Without a plugin it can only be turned off.
-        var row = Switch("people", Loc.T("Tell speakers apart"), about, option.IsOn, !option.NeedsPlugin || option.IsOn, on =>
-        {
-            if (SpeakerOption.NeedsAccess) { flyout.Hide(); Call("access", speakers.ShowAccess); return false; }
-            if (Ask("switch", item => item.SetOn(on) ?? "", "") is { Length: > 0 } error) Notify(error);
-            return SpeakerOption.IsOn;
-        }, option.NeedsAccess ? Loc.T("Premium") : null);
-        if (!option.NeedsPlugin) return row;
-        var find = Look.Button(Loc.T("Find the plugin…"), "QuietButtonStyle", () => { flyout.Hide(); PageRequested?.Invoke(SettingsWindow.DiscoverCategory); });
-        find.HorizontalAlignment = HorizontalAlignment.Left; find.Margin = new Thickness(18, -4, 0, 2); find.Padding = new Thickness(10, 4, 10, 4);
-        return new StackPanel { Children = { row, find } };
     }
 }

@@ -20,6 +20,9 @@ internal sealed partial class LocalDictationSession
             ? Download(model.PluginId, model.ModelId, SpeechName(provider => provider.PluginId == model.PluginId, model.ModelId, model.DisplayName), true, () => _ = CancelRegistryModelDownloadAsync()) : null);
         Follow(LocalLlmDownload, () => LocalLlmDownloadPluginId is { } plugin && LocalLlmDownloadModelId is { } model
             ? Download(plugin, model, LocalLlmDownloadModelName ?? model, false, () => _ = LocalLlmDownload.CancelAndDrainAsync()) : null);
+        Follow(SpeakerModelDownload, () => SpeakerModel is { } speakers
+            ? (new(OngoingWorkKind.Download, ModelKey(speakers.PluginId, speakers.ProviderId), Loc.T("Downloading {0}", SpeakerModelName(speakers)), ["Recorder", SettingsPlaces.PluginPage(speakers.PluginId)])
+                { Stop = () => _ = SpeakerModelDownload.CancelAndDrainAsync(), Retry = () => DownloadSpeakerModelAgain(speakers.ProviderId) }, SpeakerModelName(speakers)) : null);
 
         Models.LoadStarting = (id, device) =>
         {
@@ -107,6 +110,8 @@ internal sealed partial class LocalDictationSession
 
     // What is refused says so at once.
     private static bool Began(Task<string?> selection) => !selection.IsCompletedSuccessfully || selection.Result is null;
+
+    private static string SpeakerModelName(PluginHost.PortableDiarizationProvider provider) => provider.Model?.DisplayName ?? provider.Name;
 
     private static string ModelKey(string pluginId, string modelId) => "model:" + pluginId + ":" + modelId;
 

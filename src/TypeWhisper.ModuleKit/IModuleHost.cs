@@ -45,6 +45,9 @@ public interface IModuleHost
     /// <summary>Records and transcribes a spoken input with the user's dictation microphone and engine.</summary>
     ISpeechInput? SpeechInput => null;
 
+    /// <summary>Finds the times of the words of a recording, or null on a host without it. Since ModuleKit 1.4.</summary>
+    ISpeechTiming? SpeechTiming => null;
+
     /// <summary>
     /// Whether the host installs plugins downloaded from its catalog. A host that does not, such as one whose managed
     /// policy turns plugin downloads off, reports false, so a module can bring there what other hosts download as a

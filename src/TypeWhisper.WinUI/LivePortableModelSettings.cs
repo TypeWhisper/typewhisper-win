@@ -35,6 +35,7 @@ internal sealed class LivePortableModelSettings : UserControl
     private readonly Dictionary<(string Provider, string Model), Row> _items = [];
     private CancellationTokenSource? _lifetime;
     private bool _reading;
+    private readonly HoldNote _hold;
     private bool _working;
     private Row? _loadingRow;
     private bool _canceling;
@@ -80,7 +81,8 @@ internal sealed class LivePortableModelSettings : UserControl
             _modelCard.BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"];
         }
         _modelCard.ActualThemeChanged += (_, _) => Theme(); Theme();
-        content.Children.Add(_status); content.Children.Add(_cloudPanel); content.Children.Add(_modelCard); content.Children.Add(_llm);
+        _hold = new(session, QueueUpdate);
+        content.Children.Add(_status); content.Children.Add(_hold); content.Children.Add(_cloudPanel); content.Children.Add(_modelCard); content.Children.Add(_llm);
         Content = content;
         AutomationProperties.SetLiveSetting(_status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         _refresh.Click += (_, _) => RequestRefresh();
@@ -347,8 +349,10 @@ internal sealed class LivePortableModelSettings : UserControl
         // progress and Cancel even before a fresh view can read the model registry.
         if (state.IsBusy && _session.ActiveRegistryModelDownload is { } activeModel && activeModel.PluginId == _pluginId)
             SetRow(activeModel);
-        var available = !_working && !_reading && !state.IsBusy && !state.IsClosing && _session.CanChangeProvider;
+        var available = !_working && !_reading && !state.IsBusy && !state.IsClosing && _session.CanStartPluginSettingsAction;
         _refresh.IsEnabled = available;
+        // The models of the other cards say it themselves.
+        _hold.Applies = !_working && !_reading && !(state.IsBusy && _session.ActiveRegistryModelDownload?.PluginId == _pluginId) && _items.Count > 0;
         foreach (var row in _items.Values)
         {
             row.CredentialPanel.IsHitTestVisible = available;
