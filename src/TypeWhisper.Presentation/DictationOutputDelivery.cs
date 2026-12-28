@@ -48,8 +48,10 @@ public sealed record DictationOutputResult(TranscriptionRecord Record, bool Save
     public bool Inserted { get; init; }
     /// <summary>The text was left on the clipboard instead of a review, or by the host after a failed paste.</summary>
     public bool CopiedToClipboard { get; init; }
+    /// <summary>The paste was sent, but nothing shows that the text arrived. It may be there.</summary>
+    public bool ArrivalUnknown { get; init; }
     /// <summary>Text or an action already left TypeWhisper; a late cancel must not report it as discarded.</summary>
-    public bool Committed => ActionAttempted || Inserted || CopiedToClipboard;
+    public bool Committed => ActionAttempted || Inserted || ArrivalUnknown || CopiedToClipboard;
 }
 
 /// <summary>Applies output choices without requiring Windows or a clipboard.</summary>
@@ -60,11 +62,12 @@ public sealed class DictationOutputDelivery(IHistoryService history)
     private readonly record struct SaveOutcome(TranscriptionRecord Record, bool Saved, string? Warning);
 
     /// <summary>Saves when allowed and runs the action or paste while the commit is in flight; the result waits for both.
-    /// Without automatic insertion, <paramref name="copy"/> puts the result on the clipboard when the user chose that over a review.</summary>
+    /// Without automatic insertion, <paramref name="copy"/> puts the result on the clipboard when the user chose that over a review.
+    /// <paramref name="arrivalUnknown"/> tells after a paste without success whether it was sent all the same.</summary>
     public async Task<DictationOutputResult> DeliverAsync(TranscriptionRecord record,
         DictationOutputPreferences atStart, Func<DictationOutputPreferences> current,
         Func<Task<bool>> paste, CancellationToken ct = default, float[]? samples = null, int sampleRate = 16000,
-        Func<CancellationToken, Task<WorkflowActionResult>>? action = null, Func<bool>? copy = null)
+        Func<CancellationToken, Task<WorkflowActionResult>>? action = null, Func<bool>? copy = null, Func<bool>? arrivalUnknown = null)
     {
         ct.ThrowIfCancellationRequested();
         var save = Task.FromResult(new SaveOutcome(record, false, null));
@@ -119,7 +122,8 @@ public sealed class DictationOutputDelivery(IHistoryService history)
             try { await save; } catch (OperationCanceledException) { }
             throw;
         }
-        var committed = actionResult is not null || inserted || copied;
+        var unknown = autoPaste && !inserted && arrivalUnknown?.Invoke() == true;
+        var committed = actionResult is not null || inserted || unknown || copied;
         SaveOutcome outcome;
         try { outcome = await save; }
         // A worker cancelled before its commit saved nothing. Text or an action already left TypeWhisper, so the
@@ -150,7 +154,7 @@ public sealed class DictationOutputDelivery(IHistoryService history)
         if (inserted) return new(record, saved, false, Loc.T("Paste sent.") + " " + storage)
             { Failed = storageWarning is not null, Inserted = true, StorageWarning = storageWarning };
         return new(record, saved, true, Loc.T("TypeWhisper could not complete automatic insertion. Copy the text, check the intended field, and paste any missing text there."))
-            { Failed = true, ReviewReason = DictationReviewReason.PasteFailed, StorageWarning = storageWarning };
+            { Failed = true, ArrivalUnknown = unknown, ReviewReason = DictationReviewReason.PasteFailed, StorageWarning = storageWarning };
     }
 
     /// <summary>Commits on a worker so the caller's UI thread stays free; the worker rechecks permission at the commit boundary, a failure becomes a warning and a cancel propagates.</summary>

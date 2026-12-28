@@ -47,25 +47,25 @@ public sealed record FileTranscriptionSourceFingerprint(long SizeBytes, DateTime
     public bool Matches(string path) => this == Capture(path);
 }
 
-/// <summary>Exportable result data only. It deliberately contains no history payload or snippet usage IDs.</summary>
+/// <summary>Exportable result data only. It deliberately contains no history payload, only the identifier of its record, and no snippet usage IDs.</summary>
 public sealed record FileTranscriptionRecoveryResult(string Text, string Provider, string Model, double Duration,
-    IReadOnlyList<TranscriptionSegment> Segments, string? Warning = null, string? DisplayName = null)
+    IReadOnlyList<TranscriptionSegment> Segments, string? Warning = null, string? DisplayName = null, string? RecordId = null)
 {
     /// <summary>Copies accepted text and genuine provider segments without retaining pending side effects.</summary>
     public static FileTranscriptionRecoveryResult FromOutput(FileTranscriptionOutput output) =>
         new(output.Text, output.Provider, output.Model, output.Duration,
-            Array.AsReadOnly(output.Segments.ToArray()), output.Warning, output.DisplayName);
+            Array.AsReadOnly(output.Segments.ToArray()), output.Warning, output.DisplayName, output.RecordId);
 
     /// <summary>Creates an exportable result with no side effects to replay.</summary>
     public FileTranscriptionOutput ToOutput() => new(Text, Provider, Model, Duration,
-        Array.AsReadOnly(Segments.ToArray()), Warning) { DisplayName = DisplayName };
+        Array.AsReadOnly(Segments.ToArray()), Warning) { DisplayName = DisplayName, RecordId = RecordId };
 }
 
 /// <summary>A stable file request checkpoint; the source belongs to the user and is never modified by this store.</summary>
 public sealed record FileTranscriptionRecoveryEntry(Guid Id, string SourcePath,
     FileTranscriptionSourceFingerprint? Source, FileTranscriptionRecoveryStatus Status,
     FileTranscriptionRecoveryResult? Result = null,
-    FileTranscriptionAcceptanceReceipt Receipt = FileTranscriptionAcceptanceReceipt.None, string? Stage = null)
+    FileTranscriptionAcceptanceReceipt Receipt = FileTranscriptionAcceptanceReceipt.None, string? Stage = null, DateTimeOffset? AddedAt = null)
 {
     /// <summary>Explains interruption or uncertain persistence without claiming successful side effects.</summary>
     [JsonIgnore]

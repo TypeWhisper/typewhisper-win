@@ -24,6 +24,8 @@ internal sealed partial class ModuleContributionCatalog
     internal IReadOnlyList<ModuleHistorySidebarGroup> HistorySidebarGroups { get; private init; } = [];
     // Their identifiers also name folders, so they follow the stricter rules of module data folders.
     internal IReadOnlyList<IModuleTranscriptionEngine> TranscriptionEngines { get; private init; } = [];
+    // One page shows it, so there is one at most.
+    internal IModuleSpeakerTexts? SpeakerTexts { get; private init; }
 
     internal IEnumerable<ModuleSettingsSection> SectionsFor(ModuleSettingsPage page) => SettingsSections.Where(section => section.Page == page);
 
@@ -82,7 +84,8 @@ internal sealed partial class ModuleContributionCatalog
             HistorySidebarGroups = Accept("history-sidebar-group", contributions.HistorySidebarGroups, item => item.Id,
                 item => !string.IsNullOrWhiteSpace(item.Title) && item.Entries is not null && item.CreateView is not null, report),
             TranscriptionEngines = Accept("transcription-engine", contributions.TranscriptionEngines, EngineId,
-                item => ModuleUserDataLifecycle.IsValidId(EngineId(item)), report)
+                item => ModuleUserDataLifecycle.IsValidId(EngineId(item)), report),
+            SpeakerTexts = Accept("speaker-texts", contributions.SpeakerTexts, item => item.Id, _ => true, report, 1).FirstOrDefault()
         };
     }
 

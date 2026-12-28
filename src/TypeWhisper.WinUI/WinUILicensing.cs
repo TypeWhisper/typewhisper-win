@@ -9,7 +9,8 @@ internal static class WinUILicensing
 {
     private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromSeconds(15) };
-    internal static LicenseService Service { get; } = new(Http, Path.GetDirectoryName(WinUIProfile.DataPath("licenses.dat"))!, reportFailure: AppDiagnostics.Write);
+    internal static LicenseService Service { get; } = new(Http, Path.GetDirectoryName(WinUIProfile.DataPath("licenses.dat"))!, reportFailure: AppDiagnostics.Write,
+        automaticChecksAllowed: () => WinUIManagedPolicy.AutomaticOnlineChecksAllowed);
     internal static PremiumAccess Current => new(Commercial: Service.HasCommercialLicense, Supporter: Service.HasSupporterLicense,
         SignedIn: WinUIPremiumAccount.SignedIn, PremiumAccount: WinUIPremiumAccount.Premium);
     // A managed key from machine policy hides manual commercial controls and purchase links.
@@ -29,17 +30,23 @@ internal static class WinUILicensing
         await ReconcileManagedAsync();
         await Service.ValidateAllIfNeededAsync();
     });
-    // Retry from the License page reports the outcome where the automatic pass stays silent.
+    // Retry from the License page reports the outcome where the automatic pass stays silent. While automatic online
+    // checks are turned off, this is the only way a managed license is checked, so a failed check is reported too.
     internal static Task RetryManagedAsync() => RunAsync(async () =>
     {
-        await ReconcileManagedAsync();
+        var onlyOnRequest = !WinUIManagedPolicy.AutomaticOnlineChecksAllowed;
+        if (onlyOnRequest && ManagedKeyBlocked) await Service.RefreshCommercialLicenseAsync();
+        else await ReconcileManagedAsync(requested: true);
         await Service.ValidateAllIfNeededAsync();
-        Notice = Service.ManagedLicenseFailed ? null : Loc.T("License status updated.");
+        Notice = Service.ManagedLicenseFailed ? null
+            : (onlyOnRequest ? Service.CommercialRefreshError : null) ?? Loc.T("License status updated.");
     });
     // Called after a policy change; only a different managed key starts a new pass. A change that arrives while
-    // another license operation runs is applied once that operation completes, so no key is skipped.
+    // another license operation runs is applied once that operation completes, so no key is skipped. Allowing automatic
+    // online checks again starts no check either: the next one runs with the next start.
     internal static void ApplyPolicyChange()
     {
+        Service.TrackAutomaticChecks();
         if (ManagedKeyBlocked || string.Equals(ManagedKey(), _appliedManagedKey, StringComparison.Ordinal)) return;
         if (Busy) { _policyChangeQueued = true; return; }
         _ = ValidateAsync();
@@ -48,12 +55,12 @@ internal static class WinUILicensing
     // An unreadable policy or an invalid key value is not a removal: the current managed state stays as it is until a
     // readable snapshot arrives, so manual controls never appear because the policy could not be read.
     private static bool ManagedKeyBlocked => WinUIManagedPolicy.Current.IsBlocked(ManagedPolicyKeys.ManagedLicenseKey);
-    private static async Task ReconcileManagedAsync()
+    private static async Task ReconcileManagedAsync(bool requested = false)
     {
         if (ManagedKeyBlocked) return;
         var key = ManagedKey();
         _appliedManagedKey = key;
-        await Service.ReconcileManagedLicenseAsync(key);
+        await Service.ReconcileManagedLicenseAsync(key, requested: requested);
     }
     internal static Task ActivateAsync(string key) => RunAsync(async () =>
     {

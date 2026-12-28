@@ -75,6 +75,8 @@ public sealed class SoundService
                 device = string.IsNullOrEmpty(outputDeviceId)
                     ? enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia)
                     : enumerator.GetDevice(outputDeviceId);
+                // The other people in a recorded call never heard it, so it has no place in the recording.
+                if (SystemAudioCaptureService.Records(device.ID)) { Cleanup(); return; }
                 // NAudio 3 obsoletes WasapiOut; moving to WasapiPlayer is tracked in #629.
 #pragma warning disable CS0618
                 output = new WasapiOut(device, AudioClientShareMode.Shared, true, 100);
