@@ -633,7 +633,7 @@ public sealed partial class LexiconView : UserControl
         {
             var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId)
             {
-                Title = snippets ? Loc.T("Export snippets") : Loc.T("Export personal dictionary (words and corrections, without term packs)"),
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary, Title = snippets ? Loc.T("Export snippets") : Loc.T("Export personal dictionary (words and corrections, without term packs)"),
                 SuggestedFileName = snippets ? "typewhisper-snippets" : "typewhisper-dictionary"
             };
             picker.FileTypeChoices.Add("TypeWhisper JSON", new List<string> { ".json" });

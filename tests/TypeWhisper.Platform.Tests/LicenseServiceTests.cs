@@ -320,6 +320,21 @@ public sealed class LicenseServiceTests : IDisposable
         Assert.True(supporter ? service.HasSupporterActivation : service.HasCommercialActivation);
     }
 
+    [Theory]
+    [InlineData(false, "could not be reached")]
+    [InlineData(true, "did not answer in time")]
+    public async Task ANetworkErrorIsExplainedInsteadOfShowingTheTextOfDotNet(bool timedOut, string expected)
+    {
+        var service = CreateService((_, _) => throw (timedOut ? new TaskCanceledException("A task was canceled.") : new HttpRequestException("An error occurred while sending the request.")));
+
+        Assert.Null(await service.ActivateAnyLicenseKeyAsync("TYPEWHISPER-1"));
+        Assert.Contains(expected, service.LicenseActivationError);
+        await service.ActivateSupporterKeyAsync("TYPEWHISPER-1");
+        Assert.Contains(expected, service.SupporterActivationError);
+        await service.ActivateCommercialLicenseAsync("TYPEWHISPER-1");
+        Assert.Contains(expected, service.CommercialActivationError);
+    }
+
     [Fact]
     public void ValidationScheduleTrustsOnlyPastCheckTimes()
     {

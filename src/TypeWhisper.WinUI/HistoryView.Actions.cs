@@ -179,7 +179,7 @@ public sealed partial class HistoryView
         {
             var picker = new Microsoft.Windows.Storage.Pickers.FileSavePicker(root.ContentIslandEnvironment.AppWindowId)
             {
-                SuggestedFileName = ids.Length == 1 ? "transcript" : "history-selection",
+                SuggestedStartLocation = Microsoft.Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary, SuggestedFileName = ids.Length == 1 ? "transcript" : "history-selection",
                 Title = ids.Length == 1 ? Loc.T("Export transcript") : Loc.T("Export {0} entries", ids.Length)
             };
             picker.FileTypeChoices.Add(extension switch { ".txt" => Loc.T("Plain Text"), ".json" => "JSON", _ => "Markdown" }, new List<string> { extension });

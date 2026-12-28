@@ -256,7 +256,7 @@ public sealed partial class RecorderView
         try
         {
             var text = item.Export;
-            var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedFileName = TranscriptFileExport.FileName(text.Name), Title = Loc.T("Export transcript") };
+            var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = TranscriptFileExport.FileName(text.Name), Title = Loc.T("Export transcript") };
             picker.FileTypeChoices.Add(Loc.T("Plain text · TXT"), new List<string> { ".txt" });
             if (item.HasSubtitles)
             {
