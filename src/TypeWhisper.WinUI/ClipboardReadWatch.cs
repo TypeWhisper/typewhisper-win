@@ -19,12 +19,15 @@ internal sealed class ClipboardReadWatch : IDisposable
     // Most apps read within a few milliseconds. After that a short sleep keeps the processor free.
     private static readonly TimeSpan CloseWatch = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan WatchLimit = TimeSpan.FromSeconds(4);
+    // Windows Explorer, the clipboard history and remote desktop tools read every new content and are done in about one
+    // millisecond. An app that keeps the clipboard this long can have kept the target from reading it.
+    private static readonly TimeSpan Disturbance = TimeSpan.FromMilliseconds(20);
     private static volatile bool _listenerSeen;
 
     private readonly long _started = Stopwatch.GetTimestamp();
     private readonly uint _own = (uint)Environment.ProcessId;
     private readonly HashSet<uint> _targets = [];
-    private volatile bool _pasted, _targetRead, _foreignOpen, _disposed;
+    private volatile bool _pasted, _targetRead, _foreignOpen, _disturbed, _disposed;
     private long _pastedAt;
 
     internal ClipboardReadWatch(IntPtr target)
@@ -35,6 +38,9 @@ internal sealed class ClipboardReadWatch : IDisposable
 
     /// <summary>The target app opened the clipboard after the paste was sent.</summary>
     internal bool TargetRead => _targetRead;
+
+    /// <summary>Another app had the clipboard open when the paste was sent, or kept it open for long after that.</summary>
+    internal bool Disturbed => _disturbed;
 
     /// <summary>Waits until other apps are done with the new content: at once on most PCs, about 20 ms where an app reads
     /// every new content.</summary>
@@ -52,6 +58,7 @@ internal sealed class ClipboardReadWatch : IDisposable
         var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
         if (GetGUIThreadInfo(0, ref info)) Add(info.Focus);
         _pastedAt = Stopwatch.GetTimestamp();
+        _disturbed = _foreignOpen;
         _pasted = true;
     }
 
@@ -67,6 +74,7 @@ internal sealed class ClipboardReadWatch : IDisposable
     private void Watch()
     {
         var listener = false;
+        TimeSpan? foreignSince = null;
         while (true)
         {
             var elapsed = Stopwatch.GetElapsedTime(_started);
@@ -85,6 +93,8 @@ internal sealed class ClipboardReadWatch : IDisposable
                 }
             }
             _foreignOpen = foreign;
+            if (!foreign) foreignSince = null;
+            else if (elapsed - (foreignSince ??= elapsed) >= Disturbance && _pasted) _disturbed = true;
             if (elapsed < CloseWatch) Thread.SpinWait(50);
             else Thread.Sleep(1);
         }

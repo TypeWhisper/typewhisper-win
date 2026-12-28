@@ -4,8 +4,9 @@ namespace TypeWhisper.WinUI;
 
 /// <summary>What is known about a sent paste. <paramref name="Arrived"/> needs evidence: the text shows in the field, or
 /// the target app opened the clipboard after Ctrl+V. <paramref name="SameField"/> tells whether an Enter would still
-/// reach the field the paste went to.</summary>
-internal readonly record struct PasteArrival(bool Arrived, bool SameField);
+/// reach the field the paste went to. <paramref name="Unchecked"/> means that the app shows neither, and that nothing
+/// suggests the paste failed.</summary>
+internal readonly record struct PasteArrival(bool Arrived, bool SameField, bool Unchecked = false);
 
 /// <summary>The decisions about a paste, apart from UI Automation and the clipboard.</summary>
 internal static class PasteEvidence
@@ -41,8 +42,9 @@ internal static class PasteEvidence
     /// <param name="TimeToShow">Long enough since the read for a field to show the text.</param>
     /// <param name="FocusKnown">The focused element could be read.</param>
     /// <param name="SameField">The focus is still in the field the paste went to.</param>
+    /// <param name="Disturbed">Another app kept the clipboard open around the paste.</param>
     internal readonly record struct Look(bool Readable, bool TakesText, bool Shown, bool Changed, bool TargetRead,
-        bool ShowsPastes, bool TimeToShow, bool FocusKnown, bool SameField);
+        bool ShowsPastes, bool TimeToShow, bool FocusKnown, bool SameField, bool Disturbed = false);
 
     /// <summary>The verdict, or null to look again. A read by the target counts where the field cannot show the
     /// text. Editors such as VS Code look like a field that can and never do, so a field has to have shown a paste before
@@ -53,8 +55,14 @@ internal static class PasteEvidence
         var read = look.TargetRead && look.TakesText && (!look.Readable || look.Changed || !look.ShowsPastes && look.TimeToShow);
         if (read && (!submit || look.FocusKnown && (!look.SameField || !look.Readable || look.Changed))) return new(true, look.SameField);
         // A field that shows its text and did not change never gets Enter. One that cannot be read keeps the rule it had.
-        return last ? new(read, look.SameField && !look.Readable) : null;
+        return last ? new(read, look.SameField && !look.Readable, !read && Unchecked(look.Readable || !look.TakesText, look.Disturbed)) : null;
     }
+
+    /// <summary>Whether missing evidence says nothing. Some apps, such as Alacritty, neither show their text nor tell that
+    /// they opened the clipboard, and a warning after every dictation there would soon be ignored everywhere.</summary>
+    /// <param name="canTell">The field shows its text, or takes none.</param>
+    /// <param name="disturbed">Another app kept the clipboard open around the paste.</param>
+    internal static bool Unchecked(bool canTell, bool disturbed) => !canTell && !disturbed;
 
     private static string Letters(string text)
     {

@@ -1269,6 +1269,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             };
             var submitSkipped = false;
             ClipboardInsertion? unconfirmed = null;
+            var uncheckedPaste = false;
             var delivery = new DictationOutputDelivery(_history);
             _targetAppMissing = null;
             AppDiagnostics.Write("delivery.begin");
@@ -1343,6 +1344,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                                 || autoEnterMode == AutoEnterModeAtStart && _workflowAtStart?.SubmitWithoutFieldCheck == true);
                         var inserted = insertion.Inserted;
                         if (insertion.Sent && !inserted) unconfirmed = insertion;
+                        uncheckedPaste = insertion.Unchecked;
                         submitSkipped = insertion.Sent && submit && !insertion.Submitted;
                         // Corrections are learned in the field the user keeps working in, which the target app is not.
                         if (sent is null && inserted && !_disposed && !_operationCancellation.Token.IsCancellationRequested && record.Status == TranscriptionRecordStatus.Succeeded)
@@ -1366,7 +1368,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 Failed = outcome.StorageWarning is not null || !unconfirmed.Value.TextOnClipboard && !outcome.Saved
             };
             preserveRecovery = outcome.Failed || record.Status != TranscriptionRecordStatus.Succeeded;
-            AppDiagnostics.Write(arrivalUnknown ? "delivery.unconfirmed" : outcome.NeedsReview ? "delivery.review" : "delivery.completed");
+            AppDiagnostics.Write(arrivalUnknown ? "delivery.unconfirmed" : outcome.NeedsReview ? "delivery.review"
+                : uncheckedPaste ? "delivery.unchecked" : "delivery.completed");
             if (await usageSave is { } usageError) notices.Add(usageError);
             var snippetError = notices.Count == 0 ? null : string.Join(" · ", notices);
             if (_disposed) return;

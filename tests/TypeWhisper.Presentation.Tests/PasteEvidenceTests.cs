@@ -78,7 +78,26 @@ public class PasteEvidenceTests
         Assert.True(PasteEvidence.Decide(list with { Shown = true, SameField = false }, submit: false, last: false)!.Value.Arrived);
     }
 
+    // Alacritty shows no text and opens the clipboard without a window, so nothing can ever be seen there.
     [Fact]
-    public void FieldThatCannotBeReadKeepsEnterWithoutClaimingSuccess() =>
-        Assert.Equal(new PasteArrival(false, true), PasteEvidence.Decide(Field with { Readable = false }, submit: true, last: true));
+    public void AppThatCannotTellIsUncheckedAndKeepsEnter()
+    {
+        var silent = Field with { Readable = false };
+        Assert.Null(PasteEvidence.Decide(silent, submit: false, last: false));
+        Assert.Equal(new PasteArrival(false, true, Unchecked: true), PasteEvidence.Decide(silent, submit: true, last: true));
+    }
+
+    [Fact]
+    public void MissingEvidenceCountsWhereSomethingSuggestsAFailure()
+    {
+        // Another app kept the clipboard, the field shows its text, or it takes none.
+        foreach (var look in new[] { Field with { Readable = false, Disturbed = true }, Field, Field with { Readable = false, TakesText = false } })
+        {
+            var arrival = PasteEvidence.Decide(look, submit: false, last: true)!.Value;
+            Assert.False(arrival.Arrived);
+            Assert.False(arrival.Unchecked);
+        }
+        // A read by the target is evidence, whatever another app did.
+        Assert.Equal(new PasteArrival(true, true), PasteEvidence.Decide(Field with { Readable = false, TargetRead = true, Disturbed = true }, submit: false, last: false));
+    }
 }

@@ -63,8 +63,9 @@ internal sealed class PasteLandingObserver : IDisposable
         return null;
     }
 
-    /// <summary>Waits until the pasted text shows or <paramref name="targetRead"/> reports that the target took it.</summary>
-    internal async Task<PasteArrival> WaitAsync(string pasted, bool submit, Func<bool> targetRead)
+    /// <summary>Waits until the pasted text shows or <paramref name="targetRead"/> reports that the target took it.
+    /// <paramref name="disturbed"/> tells whether another app kept the clipboard open meanwhile.</summary>
+    internal async Task<PasteArrival> WaitAsync(string pasted, bool submit, Func<bool> targetRead, Func<bool> disturbed)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var limit = _before is null ? UnreadableLimit : LandingLimit;
@@ -80,11 +81,11 @@ internal sealed class PasteLandingObserver : IDisposable
             var moved = taken && state.FocusText is not null && PasteEvidence.Shows(null, state.FocusText, pasted);
             var look = new PasteEvidence.Look(_before is not null, _takesText, moved || _before is not null && PasteEvidence.Shows(_before, state.Text, pasted, state.Added),
                 !string.IsNullOrEmpty(state.Added) || state.Text is not null && state.Text != _before, taken,
-                !repeats && ShowsPastes.ContainsKey(_kind), clock.Elapsed - readAt >= TimeToShow, state.Known, state.SameField);
+                !repeats && ShowsPastes.ContainsKey(_kind), clock.Elapsed - readAt >= TimeToShow, state.Known, state.SameField, disturbed());
             if (PasteEvidence.Decide(look, submit, last) is { } arrival)
             {
                 if (look.Shown && !moved) ShowsPastes.TryAdd(_kind, true);
-                AppDiagnostics.Write(!arrival.Arrived ? look.TargetRead ? "paste.landing.read-without-text" : "paste.landing.unconfirmed"
+                AppDiagnostics.Write(arrival.Unchecked ? "paste.landing.unchecked" : !arrival.Arrived ? look.TargetRead ? "paste.landing.read-without-text" : "paste.landing.unconfirmed"
                     : !look.Shown ? "paste.landing.taken" : moved ? "paste.landing.redirected" : "paste.landing.shown");
                 // An app that moves a paste on a button into its message field keeps the focus there, so Enter reaches it.
                 return moved && _followRedirect ? arrival with { SameField = true } : arrival;

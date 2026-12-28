@@ -23,7 +23,7 @@ public class ClipboardPasteOperationTests
         }
         public uint SendPaste() { Calls.Add("paste"); if (ThrowOnSend) throw new InvalidOperationException(); return Sent; }
         public TaskCompletionSource? PendingWait;
-        public Task WaitForPasteAsync() { Calls.Add("wait"); return PendingWait?.Task ?? Task.CompletedTask; }
+        public Task WaitForPasteAsync(bool unseen) { Calls.Add(unseen ? "wait longer" : "wait"); return PendingWait?.Task ?? Task.CompletedTask; }
         public Task RestoreAsync(IDisposable lease) { Calls.Add("restore"); return Task.CompletedTask; }
         public string? Kept;
         public bool ReplacedWhileKeeping;
@@ -162,6 +162,21 @@ public class ClipboardPasteOperationTests
         await result.Restored;
         // Sent once, never repeated, and the clipboard is not touched again.
         Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "dispose" }, platform.Calls);
+    }
+
+    [Theory]
+    [InlineData(true, "restore")]
+    [InlineData(false, "keep")]
+    public async Task UncheckedPasteCountsAsInsertedAndGivesTheAppLongerBeforeTheClipboardReturns(bool preserve, string end)
+    {
+        var platform = new Fake { Arrival = Task.FromResult(new PasteArrival(false, SameField: true, Unchecked: true)) };
+        var result = await ClipboardPasteOperation.RunAsync(platform, "text", submit: true, preserveClipboard: () => preserve);
+        Assert.True(result.Inserted);
+        Assert.True(result.Unchecked);
+        Assert.True(result.Submitted);
+        Assert.False(result.TextOnClipboard);
+        await result.Restored;
+        Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "enter", "wait longer", end, "dispose" }, platform.Calls);
     }
 
     [Fact]

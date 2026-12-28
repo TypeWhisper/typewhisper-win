@@ -9,8 +9,9 @@ internal interface IClipboardPastePlatform
     Task<IDisposable> BeginAsync(string text);
     bool ClipboardIsOwned { get; }
     uint SendPaste();
-    /// <summary>Gives the target time after its first read, since an app may open the clipboard more than once.</summary>
-    Task WaitForPasteAsync();
+    /// <summary>Gives the target time after its first read, since an app may open the clipboard more than once. It gets
+    /// longer when nobody saw a read, with <paramref name="unseen"/>.</summary>
+    Task WaitForPasteAsync(bool unseen);
     /// <summary>Records the focused field, before the clipboard changes. Never throws; returns false when no field could be
     /// recorded.</summary>
     Task<bool> PrepareAsync(bool submit);
@@ -28,11 +29,12 @@ internal interface IClipboardPastePlatform
     Task<bool> KeepAsync(IDisposable lease, string text);
 }
 
-/// <summary>Result of a paste. <paramref name="Inserted"/> means that the text arrived, <paramref name="Sent"/> only that
-/// Ctrl+V was sent. <paramref name="Restored"/> completes once the clipboard is settled. <paramref name="Submitted"/>
+/// <summary>Result of a paste. <paramref name="Inserted"/> means that the text arrived, or with <paramref name="Unchecked"/>
+/// that the app cannot tell and nothing went wrong. <paramref name="Sent"/> only means that Ctrl+V was sent. <paramref name="Restored"/> completes once the clipboard is settled. <paramref name="Submitted"/>
 /// reports a requested Enter that followed the paste, and <paramref name="TextOnClipboard"/> that a paste without
 /// evidence left its text there.</summary>
-internal readonly record struct ClipboardPasteResult(bool Inserted, Task Restored, bool Submitted = false, bool Sent = false, bool TextOnClipboard = false);
+internal readonly record struct ClipboardPasteResult(bool Inserted, Task Restored, bool Submitted = false, bool Sent = false, bool TextOnClipboard = false,
+    bool Unchecked = false);
 
 internal static class ClipboardPasteOperation
 {
@@ -87,7 +89,8 @@ internal static class ClipboardPasteOperation
         var arrival = await arriving;
         // The clipboard keeps the text until Enter was decided, so a slow target still pastes the dictation.
         var submitted = submit && (arrival.SameField || !recorded && submitUnconfirmed) && await SubmitAsync(platform);
-        if (arrival.Arrived) return new(true, RestoreAsync(platform, lease, true, keep, preserveClipboard), submitted, Sent: true);
+        if (arrival.Arrived || arrival.Unchecked)
+            return new(true, RestoreAsync(platform, lease, true, keep, preserveClipboard, unseen: !arrival.Arrived), submitted, Sent: true, Unchecked: !arrival.Arrived);
         return new(false, Task.CompletedTask, submitted, Sent: true, TextOnClipboard: await LeaveAsync(platform, lease, text, preserveClipboard));
     }
 
@@ -135,12 +138,12 @@ internal static class ClipboardPasteOperation
     }
 
     private static async Task RestoreAsync(IClipboardPastePlatform platform, IDisposable lease, bool sent,
-        string? keep = null, Func<bool>? preserve = null)
+        string? keep = null, Func<bool>? preserve = null, bool unseen = false)
     {
         using (lease)
         {
             // Do not restore before the target has had a chance to consume Ctrl+V.
-            try { if (sent) await platform.WaitForPasteAsync(); }
+            try { if (sent) await platform.WaitForPasteAsync(unseen); }
             finally
             {
                 if (keep is null || Preserves(preserve)) await platform.RestoreAsync(lease);
