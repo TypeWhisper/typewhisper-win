@@ -3806,7 +3806,7 @@
   "Only with “Transcribe after stopping”": "「停止後に文字起こし」がオンのときだけ使えます",
   "Model for recordings and dictation": "録音とディクテーションのモデル",
   "Downloading {0}% of {1}, only once": "{1} の {0}% をダウンロード済み（初回のみ）",
-  "Transcribe again with": "別のモデルで再度文字起こし",
+  "Transcribe again with": "別のモデルでもう一度文字起こし",
   "Transcribe with": "モデルを選んで文字起こし",
   "Send this recording to {0}?": "この録音を {0} に送信しますか？",
   "{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.": "{0} は「{1}」の音声を、そこに含まれる全員の声とともに受け取ります。今回だけ有効です。",
