@@ -33,6 +33,7 @@ public sealed partial class MainWindow
             _lexicon?.ShutdownAsync() ?? Task.CompletedTask,
             ShutdownSettingsImportsAsync(),
             SetupInstallation.ShutdownAsync(),
+            _dictation.SpeakerSetup.ShutdownAsync(),
             RecorderView.ShutdownFilesAsync(),
             _dictation.HistoryRetention.CloseAndDrainAsync(),
             // The search index file closes before a restore replaces History or the deletion removes the profile.

@@ -46,7 +46,9 @@ public interface IModuleSpeakerTexts
     Task<bool> RenameAsync(string recordId, string speakerId, string name);
 
     /// <summary>Tells the speakers of a text apart, also when the option is off. What went wrong is in <see cref="ModuleSpeakerState.Problem"/>.</summary>
-    Task DetectAsync(string recordId);
+    /// <param name="recordId">The text.</param>
+    /// <param name="audioFilePath">Its sound, or null when only the History record knows it.</param>
+    Task DetectAsync(string recordId, string? audioFilePath = null);
 
     /// <summary>Stops telling the speakers of a text apart.</summary>
     void Cancel(string recordId);
@@ -62,7 +64,7 @@ public sealed record ModuleSpeakerOption(bool IsOn)
     /// <summary>Whether the user needs access first. The option then stays off.</summary>
     public bool NeedsAccess { get; init; }
 
-    /// <summary>Whether a plugin is missing that can tell speakers apart on this PC. The host then offers the way to the plugins.</summary>
+    /// <summary>Whether a plugin is missing that can tell speakers apart on this PC. The host then offers to get it.</summary>
     public bool NeedsPlugin { get; init; }
 
     /// <summary>What has to be downloaded once before the first text, such as <c>"~380 MB"</c>, or null.</summary>
@@ -87,7 +89,10 @@ public sealed record ModuleSpeakerState
     /// <summary>Why the last attempt gave no speakers, or null.</summary>
     public string? Problem { get; init; }
 
-    /// <summary>Whether <see cref="IModuleSpeakerTexts.DetectAsync"/> can be offered for it.</summary>
+    /// <summary>
+    /// Whether <see cref="IModuleSpeakerTexts.DetectAsync"/> can be offered for it. Also when the speakers
+    /// are known, for a text without times: another attempt can then find out which words are whose.
+    /// </summary>
     public bool CanDetect { get; init; }
 
     /// <summary>Whether <see cref="IModuleSpeakerTexts.ReadAsync"/> has something to read.</summary>

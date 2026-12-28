@@ -29,6 +29,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
     private bool _downloaded;
     private bool _loaded;
     private bool _accepted;
+    private readonly HoldNote _hold;
 
     internal LiveLocalTtsModelSettings(LocalDictationSession session, string pluginId)
     {
@@ -38,7 +39,8 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
         content.Children.Add(_title); content.Children.Add(_description); content.Children.Add(_licenses);
         content.Children.Add(_state); content.Children.Add(_progress);
         _actions.Children.Add(_download); _actions.Children.Add(_unload);
-        content.Children.Add(_actions); content.Children.Add(_cancel); content.Children.Add(_message);
+        _hold = new(session, UpdateButtons);
+        content.Children.Add(_actions); content.Children.Add(_hold); content.Children.Add(_cancel); content.Children.Add(_message);
         Content = new Border { Child = content, Padding = new(18), CornerRadius = new(12), BorderThickness = new(1),
             BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"],
             Background = (Brush)Application.Current.Resources["SurfaceBrush"] };
@@ -208,6 +210,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
         _unload.Visibility = _loaded ? Visibility.Visible : Visibility.Collapsed;
         _cancel.Visibility = _busy ? Visibility.Visible : Visibility.Collapsed;
         _cancel.IsEnabled = _busy && _operation?.IsCancellationRequested == false;
+        _hold.Applies = !_busy;
     }
 
     private sealed class CredentialValidationException(string message) : Exception(message);

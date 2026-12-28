@@ -19,6 +19,7 @@ internal sealed class LivePortablePluginSettings : UserControl
     private readonly TextBlock _status = Label("");
     private readonly PasswordBox _key = new() { PlaceholderText = Loc.T("Enter an API key") };
     private readonly StackPanel _credentials = new() { Spacing = 8 };
+    private readonly HoldNote _hold;
     private readonly StackPanel _connectionActions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
     private readonly LivePortableModelSettings _models;
     private readonly ContentControl _textSettings = new() { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
@@ -102,7 +103,8 @@ internal sealed class LivePortablePluginSettings : UserControl
         _check = Button(Loc.T("Check connection"), () => session.ValidateRegistryKeyAsync(id), Loc.T("Connection verified. No audio was uploaded."));
         _connectionActions.Children.Add(_save); _connectionActions.Children.Add(_remove); _connectionActions.Children.Add(_check);
         _credentials.SizeChanged += (_, e) => _connectionActions.Orientation = e.NewSize.Width < 460 ? Orientation.Vertical : Orientation.Horizontal;
-        _credentials.Children.Add(_connectionActions); content.Children.Add(_textSettings);
+        _hold = new(session, OnChanged);
+        _credentials.Children.Add(_connectionActions); _credentials.Children.Add(_hold); content.Children.Add(_textSettings);
         Content = content;
         _key.PasswordChanged += (_, _) =>
         {
@@ -157,7 +159,8 @@ internal sealed class LivePortablePluginSettings : UserControl
     }
     private void UpdateButtons()
     {
-        var available = !_working && _session.CanChangeProvider;
+        var available = !_working && _session.CanStartPluginSettingsAction;
+        _hold.Applies = !_working;
         _enable.IsEnabled = _key.IsEnabled = _remove.IsEnabled = available;
         _check.IsEnabled = available && string.IsNullOrWhiteSpace(_key.Password);
         _save.IsEnabled = available && !string.IsNullOrWhiteSpace(_key.Password);

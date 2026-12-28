@@ -63,6 +63,12 @@ public sealed partial class PortablePluginRuntimeRegistryTests : IDisposable
             (plugin, _) => Task.FromResult(plugin.PluginId), refreshCapabilities: false));
         await Task.Delay(100);
         Assert.Equal(0, changes);
+        // A button that waits for the registry still hears that it is free again.
+        var idle = new List<bool>();
+        registry.OperationEnded += () => idle.Add(!registry.IsBusy);
+        await registry.UseConfigurationAsync(Id, (plugin, _) => Task.FromResult(plugin.PluginId), refreshCapabilities: false);
+        Assert.Equal([true], idle);
+        Assert.Equal(0, changes);
         await registry.RefreshCapabilitiesAsync();
         Assert.Equal(1, changes);
     }

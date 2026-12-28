@@ -112,7 +112,7 @@ public sealed partial class SetupWizard : UserControl
         Loaded += (_, _) =>
         {
             _closing = false;
-            _session.Changed += Changed; _session.Models.Changed += Changed; _session.RegistryModelDownload.Changed += Changed;
+            _session.Changed += Changed; _session.ActionsAvailable += Changed; _session.Models.Changed += Changed; _session.RegistryModelDownload.Changed += Changed;
             Watch(SetupInstallation.Latest);
             _session.SetupTestTarget = CaptureTestTarget;
             Refresh(); FocusMain();
@@ -121,7 +121,7 @@ public sealed partial class SetupWizard : UserControl
         {
             _closing = true; _ = ShutdownImportAsync(); StopListening(); _microphoneCheck?.Stop();
             Watch(null);
-            _session.Changed -= Changed; _session.Models.Changed -= Changed; _session.RegistryModelDownload.Changed -= Changed;
+            _session.Changed -= Changed; _session.ActionsAvailable -= Changed; _session.Models.Changed -= Changed; _session.RegistryModelDownload.Changed -= Changed;
             _session.SetupTestTarget = null;
         };
         Render();

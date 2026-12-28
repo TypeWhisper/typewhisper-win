@@ -33,8 +33,8 @@ internal static class LiveRecordingModeSettings
             if (Enum.TryParse<RecordingMode>(id, out var mode)) selectionError = session.SelectRecordingMode(mode);
             Refresh();
         };
-        ViewSubscriptions.Attach(row, () => { session.Changed += OnChanged; Refresh(); },
-            () => session.Changed -= OnChanged);
+        ViewSubscriptions.Attach(row, () => { session.Changed += OnChanged; session.ActionsAvailable += OnChanged; Refresh(); },
+            () => { session.Changed -= OnChanged; session.ActionsAvailable -= OnChanged; });
         pickers.Add(picker);
         Refresh();
     }

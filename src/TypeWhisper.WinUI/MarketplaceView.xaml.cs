@@ -67,6 +67,7 @@ public sealed partial class MarketplaceView : UserControl
 
         Loaded += async (_, _) => await RefreshCatalogAsync(automatic: true);
         runtime.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        runtime.ActionsAvailable += RefreshWhenShown;
         WinUIManagedPolicy.Changed += _ => DispatcherQueue.Enqueue(RefreshWhenShown);
         PremiumView.Access.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
     }

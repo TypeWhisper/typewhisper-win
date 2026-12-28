@@ -118,7 +118,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     /// <summary>History edits and deletions for the History window and the local API; deletions reach History sync.</summary>
     internal HistoryActions HistoryActions => WinUICloudSync.CreateHistoryActions(_history);
     private readonly ClipboardTextInserter _inserter;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly OperationGate _gate = new();
     private LocalTranscriptionPlugin _transcriptionPlugin => _plugins.Models;
     internal LocalTranscriptionPlugin Models => _transcriptionPlugin;
     internal PortablePluginRuntimeRegistry PluginRuntime => _plugins.Runtime;
@@ -206,8 +206,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     /// <summary>The single language a transcription asks for, or "auto", also when several are selected.</summary>
     internal string Language => LanguageRequest.Language;
     private bool CanStartSessionOperation => SessionOperationRefusal() is null;
-    internal bool CanChangeProvider => CanStartSessionOperation && !PluginRuntime.IsBusy;
-    internal bool CanStartPluginSettingsAction => CanChangeProvider && _gate.CurrentCount > 0;
+    internal bool CanChangeProvider => CanStartSessionOperation && !RuntimeIsTaken;
+    // Settings use the plugins without the session gate, so nothing gives way to them.
+    internal bool CanStartPluginSettingsAction => CanChangeProvider && !PluginRuntime.IsBusy && _gate.CurrentCount > 0;
     internal bool HasActiveUserWork => _fileBusy || _transcribingRecording || RecorderRuns || _recorderReserved || _workflowReserved || IsRecording || _phase == DictationPhase.Processing;
     internal event Action? DictationRequested;
     internal event Action? RecordingStarting;
@@ -618,6 +619,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         _recoveryAudio.Changed += () => dispatcher.Enqueue(ReportRecoveryStorageError);
         _fileDispatcher = dispatcher;
+        FollowAvailability();
         _retentionTimer = dispatcher.CreateTimer();
         _retentionTimer.Interval = TimeSpan.FromMinutes(1);
         _retentionTimer.OnTick(async () => await ApplyHistoryRetentionAsync());

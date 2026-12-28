@@ -23,11 +23,13 @@ internal sealed class LiveLocalLlmModelSettings : UserControl
     private bool _refreshPending;
     // The page shows a load without its model rows; the next model list replaces that view.
     private bool _showingLoad;
+    private readonly HoldNote _hold;
 
     internal LiveLocalLlmModelSettings(LocalDictationSession session, string pluginId)
     {
         _session = session; _pluginId = pluginId;
-        Content = _content;
+        _hold = new(session, HoldButtons);
+        Content = new StackPanel { Children = { _content, _hold } };
         _content.Children.Add(_status);
         AutomationProperties.SetLiveSetting(_status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         _cancelDownload.Click += async (_, _) =>
@@ -42,11 +44,13 @@ internal sealed class LiveLocalLlmModelSettings : UserControl
             _session.LocalLlmDownload.Changed += DownloadChanged;
             _session.LocalLlmLoadChanged += LoadChanged;
             _session.PluginRuntime.Changed += ModelStateChanged;
+            _session.Changed += SessionChanged;
         }, () =>
         {
             _session.LocalLlmDownload.Changed -= DownloadChanged;
             _session.LocalLlmLoadChanged -= LoadChanged;
             _session.PluginRuntime.Changed -= ModelStateChanged;
+            _session.Changed -= SessionChanged;
             _lifetime?.Cancel(); _lifetime?.Dispose(); _lifetime = null;
         });
         Loaded += async (_, _) =>
@@ -106,6 +110,7 @@ internal sealed class LiveLocalLlmModelSettings : UserControl
                     if (_operation is { } own) own.Cancel(); else _session.CancelLocalLlmLoad();
                 };
             }
+            HoldButtons();
             ShowRunningLoad();
         }
         catch (OperationCanceledException) { }
@@ -114,8 +119,24 @@ internal sealed class LiveLocalLlmModelSettings : UserControl
         finally
         {
             _busy = false;
+            HoldButtons();
             if (_refreshPending) { _refreshPending = false; ModelStateChanged(); }
         }
+    }
+
+    private void SessionChanged()
+    {
+        if (DispatcherQueue.HasThreadAccess) HoldButtons(); else DispatcherQueue.Enqueue(HoldButtons);
+    }
+
+    // Off while the session or the plugins are taken. An operation of this page and a running load turn them off themselves.
+    private void HoldButtons()
+    {
+        var own = _operation is not null || _session.LocalLlmLoad is { Loading: true } || _session.LocalLlmDownload.State.IsBusy && _session.LocalLlmDownloadPluginId == _pluginId;
+        _hold.Applies = !own && _rows.Count > 0;
+        if (own || _busy) return;
+        var free = _session.CanStartPluginSettingsAction;
+        foreach (var row in _rows) foreach (var button in row.Actions.Children.OfType<Control>()) button.IsEnabled = free;
     }
 
     private void ModelStateChanged() => DispatcherQueue.Enqueue(async () =>

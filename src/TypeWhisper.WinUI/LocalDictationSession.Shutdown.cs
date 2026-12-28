@@ -39,7 +39,7 @@ internal sealed partial class LocalDictationSession
         _retentionTimer.Stop();
         StopSilenceMonitoring();
         return DrainAndReleaseAsync(Task.WhenAll(_training?.DisposeAsync().AsTask() ?? Task.CompletedTask, CorrectionLearning.Cancel(), Packages.Updates.ShutdownAsync(), HistoryRetention.CloseAndDrainAsync(), Recovery.ShutdownAsync(),
-            DrainSpokenFeedbackAsync(), RegistryModelDownload.ShutdownAsync(), LocalLlmDownload.ShutdownAsync(), CancelAndDrainLocalLlmLoadAsync()));
+            DrainSpokenFeedbackAsync(), RegistryModelDownload.ShutdownAsync(), LocalLlmDownload.ShutdownAsync(), SpeakerModelDownload.ShutdownAsync(), CancelAndDrainLocalLlmLoadAsync()));
     });
 
     private async Task DrainAndReleaseAsync(Task retentionDrain)

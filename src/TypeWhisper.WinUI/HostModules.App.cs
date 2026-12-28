@@ -64,7 +64,7 @@ internal sealed class WinUIModuleHost : IModuleHost
         AudioDiarization = new ModuleAudioDiarization(new(
             () => plugins.DiarizationProviders.Select(ToModuleProvider).ToArray(),
             listener => plugins.Changed += listener, listener => plugins.Changed -= listener,
-            (id, progress, ct) => plugins.PrepareDiarizationModelsAsync(id, progress, ct),
+            dictation.PrepareSpeakerModelAsync,
             dictation.DiarizeAsync,
             MediaFoundationFileDecoder.LoadAsync, MicrophoneTurns), Post, AppDiagnostics.WriteFailure);
         HistorySearching = new ModuleHistorySearching(searchIndexer, searchIndex, history);
@@ -90,6 +90,7 @@ internal sealed class WinUIModuleHost : IModuleHost
             (id, model, ct) => plugins.UseLlmAsync(id, (_, _) => Task.FromResult(true), ct, model),
             // Opens a window, so it runs on the UI thread whichever thread the module calls from.
             () => Post(() => ShowLanguageModelSettings?.Invoke())), AppDiagnostics.WriteFailure);
+        SpeechTiming = dictation;
         SpeechInput = new ModuleSpeechInput(dictation.CreateSpeechInputRuntime(), stage => AppDiagnostics.Write(stage));
     }
 
@@ -128,6 +129,7 @@ internal sealed class WinUIModuleHost : IModuleHost
     public IHistorySearching HistorySearching { get; }
     public ILanguageModelAnswering LanguageModelAnswering { get; }
     public ISpeechInput SpeechInput { get; }
+    public ISpeechTiming SpeechTiming { get; }
     // Judged once, before any module contributes: a policy that turns plugin downloads on or off applies at the next start.
     public bool InstallsDownloadedPlugins { get; } =
         TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current).PluginDownloadRefusal() is null;

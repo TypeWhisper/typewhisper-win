@@ -51,11 +51,11 @@ internal static class LiveTranscriptionTaskSettings
         };
         ViewSubscriptions.Attach(row, () =>
         {
-            session.Changed += OnChanged; session.Models.Changed += OnChanged;
+            session.Changed += OnChanged; session.ActionsAvailable += OnChanged; session.Models.Changed += OnChanged;
             Refresh();
         }, () =>
         {
-            session.Changed -= OnChanged; session.Models.Changed -= OnChanged;
+            session.Changed -= OnChanged; session.ActionsAvailable -= OnChanged; session.Models.Changed -= OnChanged;
         });
         Refresh();
     }

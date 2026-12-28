@@ -236,7 +236,7 @@ public sealed partial class MainWindow : Window
         await DrainRecoveryViewsAsync();
         // Begin all cancellation requests before awaiting any drain.
         var api = _httpApi.ShutdownAsync();
-        var setup = SetupInstallation.ShutdownAsync();
+        var setup = Task.WhenAll(SetupInstallation.ShutdownAsync(), _dictation.SpeakerSetup.ShutdownAsync());
         var session = _dictation.ShutdownAsync();
         var files = RecorderView.ShutdownWatchAsync();
         _history?.StopAudioPlayback();
