@@ -150,6 +150,17 @@ public class ClipboardPasteOperationTests
     public void OnlyAnEnterTheUserPressedFollowsAnUnconfirmedPaste(WorkflowAutoEnterMode mode, bool submits) =>
         Assert.Equal(submits, ClipboardPasteOperation.SubmitsUnconfirmed(mode));
 
+    // The same field still has the focus, but something suggests that the paste failed.
+    [Fact]
+    public async Task APasteThatSeemsLostGetsNoEnter()
+    {
+        var platform = new Fake { Arrival = Task.FromResult(new PasteArrival(false, SameField: true)) };
+        var result = await ClipboardPasteOperation.RunAsync(platform, "text", submit: true);
+        Assert.False(result.Inserted);
+        Assert.False(result.Submitted);
+        Assert.DoesNotContain("enter", platform.Calls);
+    }
+
     [Fact]
     public async Task PasteWithoutEvidenceIsNoSuccessAndLeavesTheTextOnTheClipboard()
     {

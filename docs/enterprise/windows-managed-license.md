@@ -52,8 +52,9 @@ PowerShell script that runs in the system context, or any other tool that writes
 - With `AllowAutomaticOnlineChecks` set to 0 (from TypeWhisper 1.4), the key still
   activates itself, but the license is checked afterwards only when a user chooses
   **Refresh status**, and only an answer from Polar changes its status. If you allow
-  automatic checks again, the next launch checks the license, and it stays active for
-  at least 30 more days while Polar cannot be reached. See
+  automatic checks again, the usual checks go on from the next launch: at once when the
+  last one is more than seven days old, otherwise when it is. The license stays active
+  for at least 30 more days while Polar cannot be reached. See
   [automatic online checks](windows-managed-settings.md#automatic-online-checks).
 - Changing the key activates and stores the replacement before the previous
   activation is deactivated. A failed replacement leaves the previous license intact.

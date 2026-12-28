@@ -22,12 +22,17 @@ internal static class PasteEvidence
     {
         if (after is null) return false;
         var tail = Letters(pasted);
-        if (tail.Length == 0) return after != before || !string.IsNullOrEmpty(added);
+        // Without letters the marks themselves count, and without marks only a line break or a space that is new.
+        Func<string, string> of = tail.Length > 0 ? Letters : Marks;
+        if (tail.Length == 0) tail = Marks(pasted);
+        if (tail.Length == 0) return IsSpace(added ?? (before is not null && after.StartsWith(before, StringComparison.Ordinal) ? after[before.Length..] : null));
         if (tail.Length > TailLength) tail = tail[^TailLength..];
         return Holds(after) && (!Holds(before) || Holds(added));
 
-        bool Holds(string? text) => text is not null && Letters(text).Contains(tail, StringComparison.OrdinalIgnoreCase);
+        bool Holds(string? text) => text is not null && of(text).Contains(tail, StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool IsSpace(string? text) => text is { Length: > 0 } && string.IsNullOrWhiteSpace(text);
 
     /// <summary>One look at the field after a paste.</summary>
     /// <param name="Readable">The field showed its text before the paste.</param>
@@ -64,10 +69,13 @@ internal static class PasteEvidence
     /// <param name="disturbed">Another app kept the clipboard open around the paste.</param>
     internal static bool Unchecked(bool canTell, bool disturbed) => !canTell && !disturbed;
 
-    private static string Letters(string text)
+    private static string Letters(string text) => Only(text, char.IsLetterOrDigit);
+    private static string Marks(string text) => Only(text, character => !char.IsWhiteSpace(character) && !char.IsLetterOrDigit(character));
+
+    private static string Only(string text, Func<char, bool> kept)
     {
-        var letters = new StringBuilder(text.Length);
-        foreach (var character in text) if (char.IsLetterOrDigit(character)) letters.Append(character);
-        return letters.ToString();
+        var characters = new StringBuilder(text.Length);
+        foreach (var character in text) if (kept(character)) characters.Append(character);
+        return characters.ToString();
     }
 }

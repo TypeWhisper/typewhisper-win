@@ -138,6 +138,25 @@ public sealed class LicenseChecksOnRequestTests : IDisposable
     }
 
     [Fact]
+    public async Task AnExpiredManagedLicenseSaysWhyItStaysExpired()
+    {
+        var service = await StartAsync("ORG-1");
+        _licensing.Validation = Answer.UnknownBenefit;
+        await service.ReconcileManagedLicenseAsync("ORG-1", requested: true);
+        var reason = service.CommercialRefreshError;
+        Assert.Equal(LicenseStatus.Expired, service.CommercialStatus);
+
+        await service.ReconcileManagedLicenseAsync("ORG-1", requested: true);
+
+        Assert.Equal(LicenseStatus.Expired, service.CommercialStatus);
+        Assert.Equal(reason, service.CommercialRefreshError);
+        // The answer of the server stays out of it.
+        _licensing.Validation = Answer.ErrorWithTheKey;
+        await service.ReconcileManagedLicenseAsync("ORG-1", requested: true);
+        Assert.DoesNotContain("ORG-1", service.CommercialRefreshError, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ARequestedCheckAppliesARevokedAndLaterAValidAnswer()
     {
         var service = await StartAsync("ORG-1");

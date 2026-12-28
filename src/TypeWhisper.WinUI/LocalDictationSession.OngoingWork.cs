@@ -113,12 +113,17 @@ internal sealed partial class LocalDictationSession
     private string SpeechName(Func<DictationProviderOption, bool> of, string id, string name) =>
         DictationProviders.FirstOrDefault(of) is { } provider ? SpeechModels.Name(this, provider, id, name) : name;
 
+    private readonly HashSet<string> _speakerRuns = [];
+
     /// <summary>Finds out who speaks. The bar can stop that, and the text stays as it is.</summary>
     internal async Task<PluginDiarizationResult> DiarizeAsync(string providerId, PluginDiarizationRequest request, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // Another attempt takes the place of the one before, but not of one that still runs and can be stopped there.
+        var key = "speakers:" + request.AudioPath;
+        lock (_speakerRuns) while (!_speakerRuns.Add(key)) key += "+";
         // The history and the recordings show the speakers of an entry and how far their recognition is.
-        var work = Ongoing.Begin(new(OngoingWorkKind.Speakers, "speakers:" + request.AudioPath, Loc.T("Recognizing speakers"), ["Home", "Recorder"]) { Stop = stop.Cancel });
+        var work = Ongoing.Begin(new(OngoingWorkKind.Speakers, key, Loc.T("Recognizing speakers"), ["Home", "Recorder"]) { Stop = stop.Cancel });
         try
         {
             var result = await PluginRuntime.DiarizeAsync(providerId, request, new Reported(value =>
@@ -142,6 +147,7 @@ internal sealed partial class LocalDictationSession
             work.Fail(Loc.T("The speakers were not recognized"), ex is InvalidOperationException or Core.Models.ManagedPolicyDeniedException ? ex.Message : null);
             throw;
         }
+        finally { lock (_speakerRuns) _speakerRuns.Remove(key); }
     }
 
     private sealed class Reported(Action<double> report) : IProgress<double>

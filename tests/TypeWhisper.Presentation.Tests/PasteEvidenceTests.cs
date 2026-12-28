@@ -11,12 +11,18 @@ public class PasteEvidenceTests
     // Only the end of a long text fits into the part that is read.
     [InlineData("", "nd the last words of a long dictation are here.", "This starts much earlier and the last words of a long dictation are here.")]
     [InlineData("a", "a\n", "\n")]
+    // Text without letters shows by its marks.
+    [InlineData("a ", "a -> ", "->")]
     public void TextThatShowsUpCounts(string before, string after, string pasted) => Assert.True(PasteEvidence.Shows(before, after, pasted));
 
     [Theory]
     [InlineData("Hallo", "Hallo", "Hallo")]
     [InlineData("Hallo", "Hallo x", "Guten Morgen")]
     [InlineData("Hallo", null, "Guten Morgen")]
+    // The user typed while a line break or a mark got lost.
+    [InlineData("a", "ab", "\n")]
+    [InlineData("a", "ab", "?")]
+    [InlineData("what?", "what? b", "?")]
     public void UnchangedOrOtherTextDoesNot(string before, string? after, string pasted) => Assert.False(PasteEvidence.Shows(before, after, pasted));
 
     [Fact]
@@ -28,6 +34,15 @@ public class PasteEvidenceTests
         // Somebody types behind the text that stood there while the paste got lost.
         Assert.False(PasteEvidence.Shows("hello", "hello x", "hello"));
         Assert.False(PasteEvidence.Shows("hello", "hello x", "hello", added: " x"));
+    }
+
+    [Fact]
+    public void ALineBreakIsNotFoundInAnotherField()
+    {
+        // The focus moved on, so there is no text from before.
+        Assert.False(PasteEvidence.Shows(null, "some text\n", "\n"));
+        Assert.True(PasteEvidence.Shows("a", "a", "\n", added: "\r\n"));
+        Assert.False(PasteEvidence.Shows("a", "ab", "\n", added: "b"));
     }
 
     private static readonly PasteEvidence.Look Field = new(Readable: true, TakesText: true, Shown: false, Changed: false, TargetRead: false,

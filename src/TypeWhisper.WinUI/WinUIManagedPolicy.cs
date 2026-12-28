@@ -35,10 +35,9 @@ internal static class WinUIManagedPolicy
             };
             _service.UseAdditionalDefinitions(_additionalDefinitions);
             if (!_source.StartWatching()) AppDiagnostics.Write("policy.watch-unavailable");
-            var snapshot = _service.Start();
-            // Plugins read it when they load, which happens later in the start.
-            TypeWhisper.PluginHost.AutomaticModelRefresh.Allow(ManagedOnlineChecks.Allowed(snapshot));
-            return snapshot;
+            // A policy that turns the checks off is applied by the handler above, before plugins load later in the start.
+            // Doing it here again could overwrite a change that came meanwhile.
+            return _service.Start();
         }
     }
 

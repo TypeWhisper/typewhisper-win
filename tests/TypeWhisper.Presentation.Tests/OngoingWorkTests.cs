@@ -315,6 +315,19 @@ public sealed class OngoingWorkTests
         _clock.Pass(5); Read();
         OngoingFiles.Finish(both, [jobs[0], jobs[2]]);
         Assert.Equal("2 files are ready", Read().Items.Single().Text);
+
+        // Stopping one file does not hide that another one failed.
+        Assert.True(queue.Repeat(jobs[2]));
+        await queue.RunAsync((_, _, ct) => { queue.Cancel(); throw new OperationCanceledException(ct); });
+        Assert.True(jobs[2].RepeatStopped);
+        var mixed = _work.Begin(new(OngoingWorkKind.Files, "files", "a", ["Files"]));
+        _clock.Pass(5); Read();
+        OngoingFiles.Finish(mixed, jobs);
+        Assert.Equal("1 of 3 files failed", Read().Items.Single().Text);
+        var stopped = _work.Begin(new(OngoingWorkKind.Files, "files", "a", ["Files"]));
+        _clock.Pass(5); Read();
+        OngoingFiles.Finish(stopped, [jobs[0], jobs[2]]);
+        Assert.Empty(Read().Items);
     }
 
     [Fact]

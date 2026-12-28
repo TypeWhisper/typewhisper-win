@@ -298,7 +298,7 @@ public sealed partial class RecorderView
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.watch.picker-failed", ex); Notify(Loc.T("The folder could not be opened.")); }
         finally { _picking = false; }
-        if (chosen is null || _libraryClosing || RecorderFolders.Same(chosen, watcher.Settings?.Input ?? "")) return;
+        if (chosen is null || _libraryClosing || watcher.Settings is { } current && RecorderFolders.Same(chosen, current.Input)) return;
         if (Refusal(chosen) is { } refusal) { Notify(refusal); return; }
         var before = watcher.Settings;
         // The texts stay beside the files unless the user chose a place for them.

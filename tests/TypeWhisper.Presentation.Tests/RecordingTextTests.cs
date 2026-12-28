@@ -120,6 +120,25 @@ public sealed class RecordingTextTests : IAsyncLifetime
         Assert.Equal(starts.SelectMany(start => new[] { start + 1, start + 2 }), result.Words.Select(word => word.Start), (left, right) => Math.Abs(left - right) < 0.001);
     }
 
+    [Fact]
+    public async Task WordsOfOnlySomePartsAreLeftOut()
+    {
+        async Task<RecordingPart> Run(string withoutWords)
+        {
+            var parts = 0;
+            var result = await RecordingTranscriber.RunAsync(RecordingAudio.FromSamples(Speech(150)), local: true, (_, _) => Task.FromResult(++parts == 1
+                ? new RecordingPart("a", withoutWords, [new("first", 0, 1)], null)
+                : new RecordingPart("a", "two", [new("two", 1, 2)], null) { Words = [new("two", 1, 2)] }), null, CancellationToken.None, _clock);
+            Assert.True(parts > 1);
+            return result;
+        }
+        var result = await Run("first");
+        Assert.Empty(result.Words);
+        Assert.Equal("first", result.Segments[0].Text);
+        // A part in which nobody spoke is not missing.
+        Assert.NotEmpty((await Run(" ")).Words);
+    }
+
     [Theory]
     [InlineData("\u2581Good|\u2581mor|ning|,|\u2581Anna", "Good|morning,|Anna")]
     [InlineData(" Good| mor|ning|,| Anna", "Good|morning,|Anna")]

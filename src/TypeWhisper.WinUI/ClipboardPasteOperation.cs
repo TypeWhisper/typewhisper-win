@@ -88,8 +88,10 @@ internal static class ClipboardPasteOperation
         if (!confirm) return new(true, RestoreAfterAsync(arriving, platform, lease, keep, preserveClipboard), Sent: true);
         var arrival = await arriving;
         // The clipboard keeps the text until Enter was decided, so a slow target still pastes the dictation.
-        var submitted = submit && (arrival.SameField || !recorded && submitUnconfirmed) && await SubmitAsync(platform);
-        if (arrival.Arrived || arrival.Unchecked)
+        // A paste that seems to have failed gets no Enter: it would send an empty message or press what is selected.
+        var delivered = arrival.Arrived || arrival.Unchecked;
+        var submitted = submit && (delivered && arrival.SameField || !recorded && submitUnconfirmed) && await SubmitAsync(platform);
+        if (delivered)
             return new(true, RestoreAsync(platform, lease, true, keep, preserveClipboard, unseen: !arrival.Arrived), submitted, Sent: true, Unchecked: !arrival.Arrived);
         return new(false, Task.CompletedTask, submitted, Sent: true, TextOnClipboard: await LeaveAsync(platform, lease, text, preserveClipboard));
     }

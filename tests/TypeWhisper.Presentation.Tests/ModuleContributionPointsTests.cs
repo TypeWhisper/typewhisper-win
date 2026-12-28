@@ -578,6 +578,24 @@ public sealed class ModuleContributionPointsTests : IDisposable
         public bool IsPanelVisible(string id) => false;
     }
 
+    [Fact]
+    public void SpeakerTextsWithoutAReadableIdentifierAreLeftOut()
+    {
+        var reports = new List<string>();
+        var contributions = new ModuleContributions();
+        contributions.SpeakerTexts.Add(System.Reflection.DispatchProxy.Create<IModuleSpeakerTexts, FailingProxy>());
+
+        var catalog = ModuleContributionCatalog.Resolve(contributions, reports.Add);
+
+        Assert.Null(catalog.SpeakerTexts);
+        Assert.Equal(["modules.contribution.rejected kind=speaker-texts reason=invalid-id"], reports);
+    }
+
+    public class FailingProxy : System.Reflection.DispatchProxy
+    {
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) => throw new InvalidOperationException();
+    }
+
     private sealed class TestModule(string id, Action<IModuleHost, ModuleContributions> contribute) : IHostModule
     {
         public string Id => id;

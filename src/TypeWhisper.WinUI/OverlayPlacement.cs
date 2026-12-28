@@ -59,6 +59,13 @@ internal static class OverlayPlacement
         };
     }
 
+    /// <summary>The largest pill that still fits on the display when both sides move and its middle stays.</summary>
+    internal static double RoomAround(OverlayBounds work, OverlayBounds pill, double scale)
+    {
+        var middle = pill.X + pill.Width / 2.0;
+        return 2 * Math.Min(middle - work.X, work.X + work.Width - middle) / scale - 2 * Edge;
+    }
+
     /// <summary>The size of the live text while the user drags its corner.</summary>
     /// <param name="side">The side the pill keeps to: 0 left, 1 the middle, 2 right.</param>
     /// <param name="dx">How far the pointer went, in device-independent pixels.</param>
