@@ -94,17 +94,16 @@ internal static partial class WinUICloudSync
             typeof(WinUICloudSync).Assembly.GetName().Version?.ToString() ?? "unknown", DateTime.UtcNow, Lifetime.Token, audio, _historyOperations), Lifetime.Token);
         if (result.Records is { } merged)
         {
-            // Local History changed meanwhile: keep it, and merge again on the next pass.
-            var current = history.Records;
-            if (current.Count != snapshot.Length || current.Where((record, index) => !ReferenceEquals(record, snapshot[index])).Any())
-                return KeepPublished(result, Loc.T("History changed during sync; it will be merged again shortly."));
-            // Remote deletions go through the History service so their saved audio is removed as well.
-            var kept = merged.Select(record => record.Id).ToHashSet(StringComparer.Ordinal);
-            var removed = snapshot.Where(record => !kept.Contains(record.Id)).Select(record => record.Id).ToArray();
-            if (removed.Length > 0 && !history.TryDeleteRecords(removed))
-                return KeepPublished(result, Loc.T("Synced History could not be saved. Local History was not changed."));
-            if (!history.TryReplaceAll(merged))
-                return KeepPublished(result, Loc.T("Synced History could not be saved completely. It will be merged again shortly."));
+            switch (history.TryApplyMerge(merged, version))
+            {
+                // Local History changed meanwhile, or a save is just finishing: keep it, and merge again on the next pass.
+                case HistoryMergeResult.HistoryChanged:
+                    return KeepPublished(result, Loc.T("History changed during sync; it will be merged again shortly."));
+                case HistoryMergeResult.NotSaved:
+                    return KeepPublished(result, Loc.T("Synced History could not be saved. Local History was not changed."));
+                case HistoryMergeResult.PartlySaved:
+                    return KeepPublished(result, Loc.T("Synced History could not be saved completely. It will be merged again shortly."));
+            }
             // Settle received audio: referenced copies are kept, copies of entries not saved are removed.
             if (audio is not null) history.RetryAudioCleanup();
         }
