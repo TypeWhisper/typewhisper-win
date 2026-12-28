@@ -169,6 +169,37 @@ public sealed class RecorderFoldersTests : IDisposable
         Assert.Equal(1, BitConverter.ToInt16(File.ReadAllBytes((await _folders.SaveAsync(single, separate: true)).Path), 22));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecordingKnowsWhereTheUserSpeaks(bool separate)
+    {
+        // A real voice at 2 and 2.7 s, keys at 5 to 7 s, and the computer at 9 to 12 s.
+        var bytes = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "spoken-no.wav"));
+        var voice = Enumerable.Range(0, (bytes.Length - 44) / 2).Select(index => BitConverter.ToInt16(bytes, 44 + index * 2) / 32768f).Take(11000).ToArray();
+        var random = new Random(3);
+        float[] microphone = [.. Enumerable.Range(0, 14 * RecorderSpool.SampleRate).Select(_ => 0.0004f * ((float)random.NextDouble() - 0.5f))], system = new float[microphone.Length];
+        foreach (var start in new[] { 32000, 43000 }) for (var index = 0; index < voice.Length; index++) microphone[start + index] += voice[index];
+        for (var key = 80000; key < 112000; key += 2700 + random.Next(1500))
+            for (var index = 0; index < 300; index++) microphone[key + index] += 0.4f * ((float)random.NextDouble() * 2 - 1) * MathF.Exp(-index / 40f);
+        for (var index = 144000; index < 192000; index++) system[index] = 0.2f * MathF.Sin(index * 0.2f) * (index / 4000 % 3 == 0 ? 0.2f : 1);
+        using var spool = new RecorderSpool(Path.Combine(_root, "both"));
+        spool.Append(RecorderTrack.Microphone, microphone);
+        spool.Append(RecorderTrack.System, system);
+        spool.EndSegment(TimeSpan.FromSeconds(14));
+        var path = (await _folders.SaveAsync(spool, "Call", separate)).Path;
+
+        using var audio = RecordingAudio.TryOpen(path)!;
+        var speech = audio.Speech()!;
+        Assert.NotEmpty(speech.Own);
+        Assert.All(speech.Own, range => Assert.InRange(range.Start, 1.8, 3.6));
+        Assert.All(speech.Others, range => Assert.InRange(range.Start, 8.8, 12.1));
+        Assert.NotEmpty(speech.Others);
+        // The sound and the name are read as before.
+        Assert.Equal(14 * RecorderSpool.SampleRate, audio.Length);
+        Assert.Equal((TimeSpan.FromSeconds(14), "Call"), (_folders.Read(path).Duration, _folders.Read(path).Info!.Title));
+    }
+
     [Fact]
     public void ADamagedFolderCostsOnlyItself()
     {

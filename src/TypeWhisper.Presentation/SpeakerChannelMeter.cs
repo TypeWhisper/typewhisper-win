@@ -37,7 +37,7 @@ internal sealed class RecordedSource(SafeFileHandle file, long start, long lengt
 internal static class SpeakerChannelMeter
 {
     private const int Rate = RecorderSpool.SampleRate, Frame = (int)(SpeakerChannels.FrameDuration * Rate);
-    private const int LevelBlock = Frame * 2000, Part = Rate * 180;
+    private const int LevelBlock = Frame * 2000, Part = Rate * 60;
 
     /// <summary>Null when a source is missing or empty.</summary>
     internal static ChannelSpeech? Measure(RecordedSource? microphone, RecordedSource? system)
