@@ -25,6 +25,14 @@ public sealed class SetupEngineTests
     public void StartsWithTheInterfaceLanguageOnlyWhereAutomaticDetectionWouldMissIt(string interfaceLanguage, string expected) =>
         Assert.Equal(expected, SetupEngine.StartLanguage(interfaceLanguage));
 
+    [Theory]
+    [InlineData("com.typewhisper.qwen3-local", "Qwen3-ASR 0.6B")]
+    [InlineData("COM.TypeWhisper.Whisper-Cpp", "Whisper Large V3 Turbo")]
+    [InlineData("com.typewhisper.openai", null)]
+    [InlineData("", null)]
+    public void KnowsTheEngineOfAProviderThatIsNotInstalled(string providerId, string? name) =>
+        Assert.Equal(name, SetupEngine.ForProvider(providerId)?.Name);
+
     [Fact]
     public void EveryOfferedLanguageHasAnEngineThatListsIt()
     {

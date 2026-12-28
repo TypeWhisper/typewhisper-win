@@ -285,6 +285,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         Busy = true; Error = null; Feedback = null; Changed?.Invoke();
         try { ObjectDisposedException.ThrowIf(_disposed, this); await ActivateCoreAsync(modelId, ct, persistSelection, forRequest); }
         catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException ex) when (!IsDownloadRefusal(ex)) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Error = Loc.T("Could not load model: {0}", ex.Message); throw; }
         finally { Busy = false; _operations.Release(); Changed?.Invoke(); }
     }
@@ -404,7 +405,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
 
     private async Task LoadAndPublishAsync(IPcmTranscriptionEnginePlugin engine, string modelId, CancellationToken ct, bool persistSelection, bool forRequest)
     {
-        // A model one request asks for downloads nothing for the graphics card, as the request itself does not.
+        // A model one request asks for sets up no graphics card, and neither does the request itself.
         Task Load(string id, CancellationToken token) => forRequest && engine is IsolatedTranscriptionEngine isolated
             ? isolated.LoadModelForRequestAsync(id, token) : engine.LoadModelAsync(id, token);
         var previous = ActiveModelId;

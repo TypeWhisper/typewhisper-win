@@ -82,11 +82,14 @@ internal sealed class SetupInstallation
         return Latest?._run ?? Task.CompletedTask;
     }
 
+    // The Models page downloads through the same session. A cancellation here must only end this download.
+    private volatile bool _downloadsHere;
+
     internal void Cancel()
     {
         if (!Running) return;
         _cancellation.Cancel();
-        if (!Local && State == Stage.Downloading) _ = _session.CancelRegistryModelDownloadAsync();
+        if (_downloadsHere) _ = _session.CancelRegistryModelDownloadAsync();
     }
 
     private async Task RunAsync(Task before)
@@ -171,7 +174,7 @@ internal sealed class SetupInstallation
             // The model can be chosen as soon as the plugin's installation is over.
             if (install is not null) await install;
             ct.ThrowIfCancellationRequested();
-            return await _session.SelectModelAsync(model.Model.Id);
+            return await _session.SelectModelAsync(model.Model.Id, ct);
         }
         finally
         {
@@ -198,13 +201,17 @@ internal sealed class SetupInstallation
         if (!model.Downloaded)
         {
             Move(Stage.Downloading);
-            if (await _session.DownloadRegistryModelAsync(model) is { } failed) return failed;
+            string? failed;
+            _downloadsHere = true;
+            try { failed = await _session.DownloadRegistryModelAsync(model); }
+            finally { _downloadsHere = false; }
+            if (failed is not null) return failed;
             ct.ThrowIfCancellationRequested();
             // The download changed what the plugin reports about its models.
             model = await FindModelAsync(ct) ?? model;
         }
         Move(Stage.Loading);
-        return await _session.UseRegistryModelAsync(model);
+        return await _session.UseRegistryModelAsync(model, ct);
     }
 
     private async Task<PortableDownloadableModel?> FindModelAsync(CancellationToken ct)
@@ -212,6 +219,8 @@ internal sealed class SetupInstallation
         var provider = _session.PluginRuntime.TranscriptionProviders.FirstOrDefault(item => item.PluginId == Engine.PluginId);
         if (provider is null) return null;
         var models = await _session.PluginRuntime.GetModelStatesAsync(provider.SelectionId, ct);
+        // The session refuses the download and the model while the plugins are still being read again.
+        await _session.PluginRuntime.WaitForRefreshAsync();
         return models.FirstOrDefault(item => item.ModelId == Engine.ModelId)
             ?? models.FirstOrDefault(item => provider.Models.Any(info => info.Id == item.ModelId && info.IsRecommended)) ?? models.FirstOrDefault();
     }

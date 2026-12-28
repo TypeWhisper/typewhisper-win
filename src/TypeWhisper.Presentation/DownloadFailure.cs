@@ -17,7 +17,9 @@ public static class DownloadFailure
         for (var current = error; current is not null; current = current.InnerException)
             switch (current)
             {
-                case HttpRequestException { StatusCode: HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests }:
+                case HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests }:
+                // GitHub answers a rate limit this way. Any other refusal does not pass by waiting.
+                case HttpRequestException { StatusCode: HttpStatusCode.Forbidden } when current.Message.Contains("rate limit", StringComparison.OrdinalIgnoreCase):
                     return Loc.T("The server has had too many requests from this connection. Try again in an hour.");
                 case HttpRequestException { StatusCode: { } status }:
                     return Loc.T("The server answered with an error (HTTP {0}). Try again later.", (int)status);

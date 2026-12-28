@@ -38,6 +38,7 @@ public sealed partial class PluginsView
             await updates.UpdateAsync();
         else if (RestartRequested is not null)
         {
+            if (!await CanLeaveSettingsAsync()) return;
             _updating = true; UpdateUpdateAction();
             try
             {

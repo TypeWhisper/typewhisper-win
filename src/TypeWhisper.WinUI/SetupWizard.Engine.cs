@@ -61,7 +61,12 @@ public sealed partial class SetupWizard
     private EngineOption CurrentEngine(IReadOnlyList<DictationProviderOption> providers)
     {
         var active = ActiveProvider(providers);
-        if (LocalDictationSession.TranscriptionSelectionLocked && active is not null) return OptionFor(active, providers);
+        if (LocalDictationSession.TranscriptionSelectionLocked)
+        {
+            if (active is not null) return OptionFor(active, providers);
+            // The required plugin is not installed yet, so no provider stands for it.
+            if (SetupEngine.ForProvider(_session.ActiveProviderId) is { } enforced) return OptionFor(enforced, providers);
+        }
         if (Picked(providers) is { } picked) return picked;
         if (SetupInstallation.Latest is { Running: true } running) return OptionFor(running.Engine, providers);
         return Ready && active is not null ? OptionFor(active, providers) : OptionFor(SetupEngine.For(_language), providers);
@@ -105,7 +110,8 @@ public sealed partial class SetupWizard
         var option = CurrentEngine(providers);
         var locked = LocalDictationSession.TranscriptionSelectionLocked;
         // Policy may require a model that is not on this PC yet. Setup downloads that one.
-        var required = locked ? _session.EnforcedModelId : null;
+        var isRequired = option.Provider?.Id == _session.ActiveProviderId || option.PluginId.Equals(_session.ActiveProviderId, StringComparison.OrdinalIgnoreCase);
+        var required = locked && isRequired ? _session.EnforcedModelId : null;
         if (required is not null && option.Engine is { } known) option = option with { Engine = Required(known, required, option.Provider) };
         _shownOption = option.Id;
         var latest = SetupInstallation.Latest is { } ended && EnginePrefix + ended.Engine.PluginId == option.Id ? ended : null;

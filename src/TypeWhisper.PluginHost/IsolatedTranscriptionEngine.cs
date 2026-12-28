@@ -104,9 +104,12 @@ public sealed partial class IsolatedTranscriptionEngine : IPcmTranscriptionEngin
     /// <summary>Whether the plugin's own engine can use a model for one request without saving it.</summary>
     public bool SupportsModelOverride => _inner is ITranscriptionModelOverride;
     // Each worker request names the in-process instance's model, so the override reaches the worker unchanged.
-    public Task SetModelOverrideAsync(string? modelId, CancellationToken ct) => _inner is ITranscriptionModelOverride inner
-        ? inner.SetModelOverrideAsync(modelId, ct)
-        : throw new NotSupportedException("This transcription engine cannot use a model without saving it.");
+    public Task SetModelOverrideAsync(string? modelId, CancellationToken ct)
+    {
+        if (_inner is not ITranscriptionModelOverride inner) throw new NotSupportedException("This transcription engine cannot use a model without saving it.");
+        _requestModel = modelId;
+        return inner.SetModelOverrideAsync(modelId, ct);
+    }
     public void SetAccelerationPreference(TranscriptionAccelerationPreference preference) => _inner.SetAccelerationPreference(preference);
     public bool IsModelDownloaded(string modelId) => _inner.IsModelDownloaded(modelId);
     public Task DownloadModelAsync(string modelId, IProgress<double>? progress, CancellationToken ct) => _inner.DownloadModelAsync(modelId, progress, ct);
@@ -124,11 +127,12 @@ public sealed partial class IsolatedTranscriptionEngine : IPcmTranscriptionEngin
     /// </summary>
     public Task LoadModelAsync(string modelId, CancellationToken ct) => LoadModelAsync(modelId, setUpDevice: true, ct);
 
-    /// <summary>Loads a model for one request, such as a workflow's own. Like the request itself, it downloads nothing.</summary>
+    /// <summary>Loads a model for one request, such as a workflow's own. It sets up no graphics card. The plugin may still fetch files the model needs, where downloads are allowed.</summary>
     public Task LoadModelForRequestAsync(string modelId, CancellationToken ct) => LoadModelAsync(modelId, setUpDevice: false, ct);
 
     private async Task LoadModelAsync(string modelId, bool setUpDevice, CancellationToken ct)
     {
+        _requestModel = setUpDevice ? null : modelId;
         var response = await RunAsync(new() { Command = TranscriptionWorkerCommands.Load, ModelId = modelId }, default, ct, explicitLoad: true, setUpDevice: setUpDevice).ConfigureAwait(false);
         // Some engines select the model they load. Mirror that on the in-process instance, whose
         // selection drives metadata such as translation support and the next request's model.
@@ -306,7 +310,7 @@ public sealed partial class IsolatedTranscriptionEngine : IPcmTranscriptionEngin
                 }
                 _consecutiveCrashes = 0;
                 // A dictation only acts on a choice nothing has acted on yet; everything else waits for an explicit load.
-                if (setUpDevice || !explicitLoad && _considered != _inner.AccelerationPreference) StartDeviceSetup();
+                if (setUpDevice || !explicitLoad && request.ModelId != _requestModel && _considered != _inner.AccelerationPreference) StartDeviceSetup();
                 return response;
             }
         }

@@ -88,6 +88,7 @@ public sealed class PortablePluginUpdates(PortablePluginStore store, PortablePlu
         await _gate.WaitAsync();
         var failed = new List<string>();
         var completed = 0;
+        var stopped = false;
         try
         {
             _shutdown.Token.ThrowIfCancellationRequested();
@@ -95,7 +96,7 @@ public sealed class PortablePluginUpdates(PortablePluginStore store, PortablePlu
             for (var i = 0; i < plan.Length; i++)
             {
                 _shutdown.Token.ThrowIfCancellationRequested();
-                if (automatic && AutomaticChecksOff) break;
+                if (automatic && AutomaticChecksOff) { stopped = true; break; }
                 var entry = plan[i];
                 if (!IsAvailable(entry)) continue;
                 Progress = (entry.Name, i + 1, plan.Length);
@@ -107,7 +108,8 @@ public sealed class PortablePluginUpdates(PortablePluginStore store, PortablePlu
             }
             Failed = failed; Updated = completed;
             Status = failed.Count > 0 ? $"{completed} updated. Could not update: {string.Join(", ", failed)}. Try again."
-                : RestartRequired ? "Updates ready. Restart TypeWhisper to apply them." : "Plugins are up to date.";
+                : RestartRequired ? "Updates ready. Restart TypeWhisper to apply them."
+                : stopped ? "Automatic updates were turned off." : "Plugins are up to date.";
         }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { }
         finally { Busy = false; Progress = null; _gate.Release(); Changed?.Invoke(); }

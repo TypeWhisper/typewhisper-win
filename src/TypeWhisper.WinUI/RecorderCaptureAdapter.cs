@@ -17,6 +17,7 @@ internal sealed class RecorderCaptureAdapter : IDisposable
     private static readonly TimeSpan MoveAgain = TimeSpan.FromSeconds(10);
     // How long a new microphone gets to deliver its first sound before the old one is let go.
     private static readonly TimeSpan FirstSound = TimeSpan.FromSeconds(1.5);
+    private static readonly TimeSpan Gap = TimeSpan.FromSeconds(0.25);
     // Its own capture of the microphone, so a dictation can begin and end beside a recording without touching it. Windows
     // gives both the same sound. It is opened with the recording and released after it.
     private volatile AudioRecordingService _microphone = NewMicrophone();
@@ -281,7 +282,12 @@ internal sealed class RecorderCaptureAdapter : IDisposable
                 // The new one takes over where the old one ended, so the track neither loses nor repeats anything.
                 spool.Append(RecorderTrack.Microphone, current.TakeRecordedSamples(out var oldEnd));
                 for (var until = _timeline.Elapsed + FirstSound; leadEnd < oldEnd && _timeline.Elapsed < until; lead.AddRange(next.TakeRecordedSamples(out leadEnd))) Thread.Sleep(5);
+                // Leaving now would lose what the old one still hears.
+                if (leadEnd < oldEnd) throw new TimeoutException("The microphone stopped delivering.");
                 var rest = (int)Math.Clamp((leadEnd - oldEnd).TotalSeconds * RecorderSpool.SampleRate, 0, lead.Count);
+                // An old one that had already gone quiet leaves a gap, which stays a gap. Shorter ones are only how late the sound comes in.
+                var leadStart = leadEnd - TimeSpan.FromSeconds((double)rest / RecorderSpool.SampleRate);
+                if (leadStart - oldEnd > Gap) spool.AlignTrack(RecorderTrack.Microphone, _timeline.Elapsed - (DateTime.UtcNow - leadStart));
                 spool.Append(RecorderTrack.Microphone, lead.GetRange(lead.Count - rest, rest).ToArray());
                 next.AudioLevelChanged += MicLevel;
                 current.AudioLevelChanged -= MicLevel;

@@ -278,7 +278,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         }
         finally { _gate.Release(); }
     }
-    internal async Task<string?> SelectModelAsync(string modelId)
+    internal async Task<string?> SelectModelAsync(string modelId, CancellationToken ct = default)
     {
         if (SelectionRefusal("local", modelId) is { } refused) return refused;
         if (!CanSelectModel || !await _gate.WaitAsync(0)) return Loc.T("Finish recording or the current model operation before changing models.");
@@ -289,7 +289,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // before the selection is saved.
             DenyLocalTranscriptionIfRefused();
             await _livePreview.StopAsync();
-            await Models.ActivateAsync(modelId, persistSelection: false);
+            await Models.ActivateAsync(modelId, ct, persistSelection: false);
             DenyLocalTranscriptionIfRefused();
             DenySelectionIfRefused("local", modelId);
             Models.SaveSelectedModel(modelId);
@@ -299,6 +299,12 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             LocalPluginError = null;
             SetStatus(ModelReadyStatus(), DictationPhase.Idle);
             return null;
+        }
+        // Stopped on purpose: the model before it is in use again, and the plugin needs no attention.
+        catch (OperationCanceledException ex) when (ct.IsCancellationRequested)
+        {
+            SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and configure a transcription provider under All models."), DictationPhase.Idle);
+            return ModelTexts.NotStarted(ex, modelId);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {

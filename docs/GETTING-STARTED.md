@@ -133,9 +133,9 @@ registered, appear in a card at the position of the recording overlay. The card
 does not take focus from the app you are using and closes on its own.
 
 Use Plugins to manage installed plugins and their settings, and Models to
-download and choose the models they bring. The first model you download on the
-Models page is used right away, later ones when you choose them. Save edited
-plugin settings before running its actions.
+download and choose the models they bring. While no speech recognition is ready,
+a speech model you download on the Models page is used right away. Otherwise
+choose it there. Save edited plugin settings before running its actions.
 
 Switching from Wispr Flow or Handy? Use the optional import link below the setup
 wizard's welcome introduction. You can also use **Import → From another app…**
@@ -148,7 +148,8 @@ In Dictionary, choose **Suggest aliases…**, or use a word's or correction grou
 context menu to start with its spelling. Enter the correct term, choose German
 or English as the spoken language, and generate suggestions with a loaded local
 language model. For example, enable Local LLM in Plugins and download a Gemma 4,
-Qwen3.5 or LFM2.5 model under Models first. This feature only uses local LLMs, even if your default workflow
+Qwen3.5 or LFM2.5 model under Models first. Choose the model there if it is not
+loaded after the download. This feature only uses local LLMs, even if your default workflow
 provider is a cloud service.
 
 Select the misheard variants you want to replace, then choose **Save aliases**.

@@ -830,7 +830,7 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         IProgress<ArtifactTransferProgress>? progress,
         CancellationToken cancellationToken)
     {
-        if (await TryAdoptExistingArtifactAsync(artifact, destinationPath, _downloadRefusal?.Invoke() is null, cancellationToken))
+        if (await TryAdoptExistingArtifactAsync(artifact, destinationPath, _downloadRefusal, cancellationToken))
         {
             progress?.Report(new ArtifactTransferProgress(artifact.SizeBytes, artifact.SizeBytes));
             return;
@@ -1151,7 +1151,7 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
     private static async Task<bool> TryAdoptExistingArtifactAsync(
         RemoteArtifact artifact,
         string destinationPath,
-        bool removeStaleMarker,
+        Func<string?>? downloadRefusal,
         CancellationToken cancellationToken)
     {
         var file = new FileInfo(destinationPath);
@@ -1162,7 +1162,8 @@ internal sealed class CohereLocalAssetManager : ICohereLocalAssetManager, IDispo
         var actualHash = await ComputeSha256Async(destinationPath, cancellationToken);
         if (!string.Equals(actualHash, artifact.Sha256, StringComparison.OrdinalIgnoreCase))
         {
-            if (removeStaleMarker)
+            // Asked after the check, which reads a large file: nothing is deleted once the host refuses downloads.
+            if (downloadRefusal?.Invoke() is null)
                 TryDeleteFile(GetArtifactMarkerPath(destinationPath));
             return false;
         }

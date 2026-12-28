@@ -10,6 +10,7 @@ public sealed class DownloadFailureTests
     public static TheoryData<Exception, string> Reasons => new()
     {
         { new HttpRequestException("Response status code does not indicate success: 403 (rate limit exceeded).", null, HttpStatusCode.Forbidden), "too many requests" },
+        { new HttpRequestException("Response status code does not indicate success: 403 (Forbidden).", null, HttpStatusCode.Forbidden), "(HTTP 403)" },
         { new HttpRequestException("Response status code does not indicate success: 429.", null, HttpStatusCode.TooManyRequests), "too many requests" },
         { new HttpRequestException("Response status code does not indicate success: 500.", null, HttpStatusCode.InternalServerError), "(HTTP 500)" },
         { new HttpRequestException("No such host is known."), "could not be reached" },

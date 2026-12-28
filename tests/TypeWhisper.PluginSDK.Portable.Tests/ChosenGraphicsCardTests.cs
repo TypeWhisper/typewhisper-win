@@ -386,6 +386,20 @@ public sealed class ChosenGraphicsCardTests
         Assert.Equal((2, "text"), (Started().Length, (await Transcribe(engine)).Text));
     }
 
+    // The first use of the engine since the start of the app, so no earlier load has looked at the choice.
+    [Fact]
+    public async Task ATranscriptionWithAModelForOneRequestStartsNoSetup()
+    {
+        await using var engine = Engine();
+        await engine.LoadModelForRequestAsync(_model, default).WaitAsync(Limit);
+        await Transcribe(engine);
+        await Transcribe(engine);
+        await Task.Delay(100);
+        Assert.Equal([Device.Auto], Started());
+        await engine.LoadModelAsync(_model, default).WaitAsync(Limit);
+        await Until(() => Started().Length == 2);
+    }
+
     [Fact]
     public async Task AModelForOneRequestDoesNotTryAFailedCardAgain()
     {
