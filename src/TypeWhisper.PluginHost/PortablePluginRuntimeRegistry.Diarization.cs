@@ -22,6 +22,12 @@ public sealed record PortableDiarizationProvider(string PluginId, string Provide
     public PluginModelInfo? Model { get; init; }
     /// <summary>Fixed speaker counts the provider accepts besides automatic detection, or null.</summary>
     public PluginSpeakerCountRange? SpeakerCounts { get; init; }
+    /// <summary>Names the model that describes voices, or null when the provider cannot describe them.</summary>
+    public string? VoiceFingerprint { get; init; }
+    /// <summary>The model that describes voices, for its name and size, or null.</summary>
+    public PluginModelInfo? VoiceModel { get; init; }
+    /// <summary>Whether voices can be described without downloading anything.</summary>
+    public bool VoiceModelInstalled { get; init; }
 }
 
 public sealed partial class PortablePluginRuntimeRegistry
@@ -75,23 +81,58 @@ public sealed partial class PortablePluginRuntimeRegistry
     public Task PrepareDiarizationModelsAsync(string providerId, IProgress<double>? progress = null,
         CancellationToken cancellationToken = default)
     {
+        return PrepareModelsAsync(providerId, provider => provider.AreDiarizationModelsInstalled,
+            (provider, reports, token) => provider.PrepareDiarizationModelsAsync(reports, token), progress, cancellationToken);
+    }
+
+    /// <summary>
+    /// Downloads and verifies the model that describes voices, by the rules of <see cref="PrepareDiarizationModelsAsync"/>.
+    /// </summary>
+    public Task PrepareSpeakerVoiceModelAsync(string providerId, IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+        PrepareModelsAsync(providerId, provider => provider.IsSpeakerVoiceModelInstalled,
+            (provider, reports, token) => provider.PrepareSpeakerVoiceModelAsync(reports, token), progress, cancellationToken);
+
+    /// <summary>
+    /// Describes the voices of a recording's speakers with an enabled provider while its package is retained. Only a
+    /// provider that works on this PC is asked: voices never leave it.
+    /// </summary>
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<float>>> DescribeSpeakerVoicesAsync(string providerId, PluginDiarizationRequest request,
+        IReadOnlyList<PluginSpeakerTurn> turns, IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(turns);
+        var owner = DiarizationOwner(providerId);
+        if (!owner.IsLocal) throw new InvalidOperationException("Voices are only described on this PC.");
+        DenyDiarizationIfRefused(owner);
+        return RefusedWhenPolicyCancelsAsync(UseAsync(owner, async token =>
+        {
+            var provider = CurrentDiarization(providerId, owner);
+            DenyDiarizationIfRefused(owner);
+            return await provider.DescribeSpeakerVoicesAsync(request, turns, progress, token).ConfigureAwait(false)
+                ?? throw new InvalidOperationException("The diarization provider returned no result.");
+        }, cancellationToken), () => DenyDiarizationIfRefused(owner), cancellationToken);
+    }
+
+    private Task PrepareModelsAsync(string providerId, Func<IAudioDiarizationProvider, bool> installed,
+        Func<IAudioDiarizationProvider, IProgress<double>, CancellationToken, Task> prepare, IProgress<double>? progress, CancellationToken cancellationToken)
+    {
         var owner = DiarizationOwner(providerId);
         if (Policy.ModelDownloadRefusal() is { } refused) throw new ManagedPolicyDeniedException("model-download", refused);
         return PublishedAfterAsync(RefusedWhenPolicyCancelsAsync(UseAsync(owner, async token =>
         {
             var provider = CurrentDiarization(providerId, owner);
-            if (provider.AreDiarizationModelsInstalled) return true;
+            if (installed(provider)) return true;
             using var reports = new ModelDownloadProgress(progress, token);
             // Marked before the final check, so a policy pass between the check and the download finds and cancels it.
             lock (_sync) owner.Downloading = true;
             try
             {
                 if (Policy.ModelDownloadRefusal() is { } refusedNow) throw new ManagedPolicyDeniedException("model-download", refusedNow);
-                await provider.PrepareDiarizationModelsAsync(reports, token).ConfigureAwait(false);
+                await prepare(provider, reports, token).ConfigureAwait(false);
             }
             finally { lock (_sync) owner.Downloading = false; }
             token.ThrowIfCancellationRequested();
-            if (!provider.AreDiarizationModelsInstalled)
+            if (!installed(provider))
                 throw new InvalidOperationException("The plugin did not confirm that its diarization models were installed.");
             return true;
         }, cancellationToken), () =>
@@ -164,6 +205,10 @@ public sealed partial class PortablePluginRuntimeRegistry
         if (counts is not null && (counts.Minimum < 1 || counts.Maximum < counts.Minimum)) counts = null;
         lock (_sync) _diarizationOwners[id] = slot.Id;
         return new(slot.Id, id, provider.DiarizationProviderDisplayName, provider.IsDiarizationConfigured, provider.AreDiarizationModelsInstalled)
-            { Locality = slot.Locality, Model = provider.DiarizationModel, SpeakerCounts = counts };
+        {
+            Locality = slot.Locality, Model = provider.DiarizationModel, SpeakerCounts = counts,
+            VoiceFingerprint = string.IsNullOrWhiteSpace(provider.SpeakerVoiceFingerprint) ? null : provider.SpeakerVoiceFingerprint,
+            VoiceModel = provider.SpeakerVoiceModel, VoiceModelInstalled = provider.IsSpeakerVoiceModelInstalled
+        };
     }
 }

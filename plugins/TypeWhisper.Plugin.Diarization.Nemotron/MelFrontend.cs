@@ -71,7 +71,7 @@ internal static class MelFrontend
                     im[BitReverse[k]] = 0;
                 }
 
-                Fft(re, im);
+                FftReversed(re, im);
                 for (var b = 0; b < Bins; b++) power[b] = (float)((re[b] * re[b]) + (im[b] * im[b]));
 
                 var row = (t - first) * Mels;
@@ -88,7 +88,22 @@ internal static class MelFrontend
         }, _ => { });
     }
 
-    private static void Fft(double[] re, double[] im)
+    /// <summary>A 512-point FFT in place.</summary>
+    internal static void Fft(double[] re, double[] im)
+    {
+        for (var k = 0; k < NFft; k++)
+        {
+            var r = BitReverse[k];
+            if (r <= k) continue;
+            (re[k], re[r]) = (re[r], re[k]);
+            (im[k], im[r]) = (im[r], im[k]);
+        }
+
+        FftReversed(re, im);
+    }
+
+    /// <summary>A 512-point FFT in place, of values that lie in bit-reversed order.</summary>
+    private static void FftReversed(double[] re, double[] im)
     {
         for (var size = 2; size <= NFft; size <<= 1)
         {
