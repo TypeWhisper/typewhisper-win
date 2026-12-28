@@ -15,6 +15,8 @@ public sealed class CompleteDecodingTests
                 ? 0f : .1f + at / Rate / 1000f).ToArray();
         // Seconds the decoder skips when it hears more than a few seconds at once.
         public (int From, int To) Skipped;
+        // How long after its beginning a word is timed.
+        public double Late;
         public Func<string, string> Write = word => "▁" + word;
         public List<double> Passes { get; } = [];
 
@@ -31,7 +33,7 @@ public sealed class CompleteDecodingTests
                 var end = at;
                 while (end < samples.Length && samples[end] == samples[at]) end++;
                 if (second >= 0 && end - at > Rate / 2 && (length < 10 || second < Skipped.From || second >= Skipped.To))
-                    tokens.Add(new(Write(second.ToString()), at / (double)Rate, end / (double)Rate));
+                    tokens.Add(new(Write(second.ToString()), at / (double)Rate + Late, end / (double)Rate));
                 at = end;
             }
             return new(string.Concat(tokens.Select(token => token.Text.Replace('▁', ' '))).Trim(), tokens);
@@ -73,12 +75,29 @@ public sealed class CompleteDecodingTests
         Assert.Equal(Words((0, 10), (16, 28)), recording.Transcribe().Text);
     }
 
+    // The second pass starts within the word of second 9, which stands there already.
     [Fact]
     public void RestOfTheWordBeforeTheGapIsNotWrittenTwice()
     {
-        var recording = new Recording(28) { Skipped = (10, 16) };
-        recording.Write = word => recording.Passes.Count > 1 && word == "10" ? "ing" : "▁" + word;
-        Assert.Equal(Words((0, 10), (11, 28)), recording.Transcribe().Text);
+        var recording = new Recording(28) { Skipped = (10, 16), Late = .2 };
+        recording.Write = word => recording.Passes.Count > 1 && word == "9" ? "ine" : "▁" + word;
+        Assert.Equal(Words((0, 28)), recording.Transcribe().Text);
+    }
+
+    [Fact]
+    public void FirstWordOfTheGapNeedsNoWordMark()
+    {
+        var recording = new Recording(28) { Skipped = (10, 11) };
+        recording.Write = word => recording.Passes.Count > 1 ? word : "▁" + word;
+        Assert.Equal(Words((0, 28)), recording.Transcribe().Text);
+    }
+
+    [Fact]
+    public void TimesNeverEndAfterTheRecording()
+    {
+        var samples = Enumerable.Repeat(.5f, 496003).ToArray();
+        var decoded = CompleteDecoding.Transcribe(samples, part => new("a", [new("▁a", 0, part.Length / (double)Rate)]), (text, next) => text + next, default);
+        Assert.All(decoded.Tokens, token => Assert.True(token.EndSeconds <= samples.Length / (double)Rate));
     }
 
     [Fact]

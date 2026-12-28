@@ -30,6 +30,7 @@ internal static class CompleteDecoding
     internal static Decoded Transcribe(float[] samples, Func<float[], Decoded> decode, Func<string, string, string> join, CancellationToken ct)
     {
         var speech = Speech(samples);
+        var duration = samples.Length / (double)SampleRate;
         var parts = Parts(samples, speech).Select(part => At(part.Offset, part.Count)).ToList();
         // Without times for every text there is no telling where one is missing.
         if (parts.Any(part => part.Tokens.Count == 0 && part.Text.Length > 0))
@@ -53,7 +54,7 @@ internal static class CompleteDecoding
             }
             pieces.Add(written == 0 ? part : Slice(part.Tokens, written, part.Tokens.Count));
         }
-        if (Missing(last, samples.Length / (double)SampleRate) is { } ending) pieces.Add(ending);
+        if (Missing(last, duration) is { } ending) pieces.Add(ending);
         return new(pieces.Aggregate(string.Empty, (text, piece) => Join(text, piece.Text)), [.. pieces.SelectMany(piece => piece.Tokens)]);
 
         string Join(string text, string next) => text.Length == 0 ? next : join(text, next);
@@ -66,7 +67,7 @@ internal static class CompleteDecoding
             return decoded with
             {
                 Tokens = [.. decoded.Tokens.Select(token => token with
-                    { StartSeconds = token.StartSeconds + seconds, EndSeconds = token.EndSeconds + seconds })]
+                    { StartSeconds = token.StartSeconds + seconds, EndSeconds = Math.Min(token.EndSeconds + seconds, duration) })]
             };
         }
 
@@ -85,8 +86,9 @@ internal static class CompleteDecoding
             foreach (var part in Parts(gap, speech.AsSpan(Math.Min(speech.Length, offset / Frame))))
                 tokens.AddRange(At(offset + part.Offset, part.Count).Tokens);
             tokens.RemoveAll(token => token.StartSeconds <= after + .1 || token.StartSeconds >= before - .05);
-            // The rest of the word before the gap has been written already.
-            if (after is not null) tokens.RemoveRange(0, tokens.FindIndex(StartsWord) is var word and >= 0 ? word : tokens.Count);
+            // The rest of the word before the gap has been written already. Further on, a first token without a word mark is
+            // a word of its own, since the graphics card path returns it that way.
+            while (tokens.Count > 0 && !StartsWord(tokens[0]) && tokens[0].StartSeconds < after + TokenSeconds * 2) tokens.RemoveAt(0);
             return tokens.Any(token => token.Text.Any(char.IsLetterOrDigit)) ? Slice(tokens, 0, tokens.Count) : null;
         }
     }
