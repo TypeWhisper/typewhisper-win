@@ -133,7 +133,8 @@ internal static partial class HistoryTexts
         return parts;
     }
 
-    private static Match[] Words(string text) => [.. Word().Matches(text).Cast<Match>()];
+    // A sign between Japanese words is punctuation too, although it is written among their characters.
+    private static Match[] Words(string text) => [.. Word().Matches(text).Where(word => Sound(word).Length > 0)];
 
     private static bool Same(Match a, Match b) => Sound(a) == Sound(b);
 

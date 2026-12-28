@@ -26,10 +26,10 @@ public sealed partial class HistoryView
         _playButton = Look.Button("", "PrimaryButtonStyle", () => _ = ToggleAudioAsync(record.Id));
         _playButton.Width = _playButton.Height = 40; _playButton.CornerRadius = new CornerRadius(20); _playButton.Padding = new Thickness(0);
         var wave = _wave = new WaveTimeline(Loc.T("Audio position"));
-        // Before the audio is loaded, a click in it starts there.
+        // Until the audio has opened, a click in it is the place to start from.
         wave.Sought += share =>
         {
-            if (_player is { } player && _playerId == record.Id) SetPosition(player, player.PlaybackSession.NaturalDuration * share);
+            if (_player is { } player && _playerId == record.Id && _audioLoads.LoadingId != record.Id) SetPosition(player, player.PlaybackSession.NaturalDuration * share);
             else if (record.DurationSeconds > 0) SeekAudio(record.Id, record.DurationSeconds * share);
         };
         Grid.SetColumn(wave, 1);
@@ -71,6 +71,7 @@ public sealed partial class HistoryView
         if (_player is { } current && _playerId == id)
         {
             if (current.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) current.Pause();
+            else if (CanPlayAudio?.Invoke() == false) Notify(Loc.T("Finish the current recording or operation before playing audio."));
             else current.Play();
             UpdatePosition();
             return;

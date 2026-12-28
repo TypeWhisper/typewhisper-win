@@ -114,6 +114,19 @@ public sealed class HistoryTextsTests
     }
 
     [Fact]
+    public void ASignBetweenJapaneseWordsDoesNotMoveTheMarks()
+    {
+        const string before = "ジョン・スミス が 来た", after = "ジョン・スミス で 来た";
+
+        var changes = HistoryTexts.Changes(before, after)!;
+
+        Assert.Equal(["が"], Marked(before, changes.Before));
+        Assert.Equal(["で"], Marked(after, changes.After));
+        // Differences before the sign, so that it lies among the compared words.
+        Assert.Equal(["ョン", "が"], Marked(before, HistoryTexts.Changes(before, "ジェイ・スミス で 来た")!.Before));
+    }
+
+    [Fact]
     public void ATranslationCountsAsRewritten() => Assert.True(HistoryTexts.Changes("können wir uns am freitag treffen", "Can we meet on Friday?")!.Rewritten);
 
     [Fact]

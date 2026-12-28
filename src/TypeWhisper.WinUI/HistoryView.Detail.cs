@@ -38,8 +38,8 @@ public sealed partial class HistoryView
         if (_group is { } group) { ShowGroupDetail(group); return; }
         // Filtering or a refresh must not replace text the user is editing.
         if (Editing && _selection is [var editing] && editing == _editedId && _editor is not null) return;
-        object shown = _selection.Count > 1 ? string.Join('\n', _selection) : Opened is { } open ? (open, _detailMode, Editing, open.Id == Unsaved?.Id) : (_loading, _records.Count == 0, _startHint);
-        if (Equals(shown, _shownDetail)) return;
+        object shown = _selection.Count > 1 ? SelectedRecords() : Opened is { } open ? (open, _detailMode, Editing, open.Id == Unsaved?.Id) : (_loading, _records.Count == 0, _startHint);
+        if (shown is object[] many ? _shownDetail is object[] before && many.SequenceEqual(before) : Equals(shown, _shownDetail)) return;
         _shownDetail = shown;
         _editor = null; _save = null; _text = null; _playButton = null; _wave = null; _position = null;
         if (_selection.Count > 1) { _detailHost.Child = MultipleSelection(); return; }
@@ -105,7 +105,12 @@ public sealed partial class HistoryView
         {
             // Entries without any text have nothing to edit.
             if (!unsaved && (record.Status == TranscriptionRecordStatus.Succeeded || !string.IsNullOrWhiteSpace(record.DisplayText)))
-                actions.Children.Add(IconButton("edit", Loc.T("Edit text"), () => { Editing = true; ShowDetail(); }));
+                actions.Children.Add(IconButton("edit", Loc.T("Edit text"), () =>
+                {
+                    // The editor has no audio controls, so nothing may go on playing behind it.
+                    StopAudioPlayback();
+                    Editing = true; ShowDetail();
+                }));
             actions.Children.Add(IconButton("delete", unsaved ? Loc.T("Remove") : Loc.T("Delete entry"), () => { if (unsaved) _dictated.Clear(); else _ = DeleteSelectionAsync([record]); }));
             if (!unsaved)
             {
@@ -288,11 +293,19 @@ public sealed partial class HistoryView
         return new StackPanel { Spacing = 14, Children = { editor, buttons } };
     }
 
-    private void StopEditing()
+    private async void StopEditing()
     {
-        Editing = false; _editor = null; _editedId = null;
-        ShowDetail();
+        EndEditing();
+        // An entry that was deleted meanwhile makes room for another one.
+        if (Opened is null) await RefilterAsync(); else ShowDetail();
         FocusList();
+    }
+
+    private void EndEditing()
+    {
+        var edited = _editedId;
+        Editing = false; _editor = null; _editedId = null;
+        if (edited is not null && Find(edited) is null) _selection.Remove(edited);
     }
 
     private async void LeaveEdit() { if (await CanLeaveAsync()) StopEditing(); }
@@ -333,7 +346,7 @@ public sealed partial class HistoryView
     /// <summary>Asks before an edited text is left. False when the user stays.</summary>
     internal async Task<bool> CanLeaveAsync()
     {
-        if (!Dirty) { Editing = false; _editor = null; _editedId = null; return true; }
+        if (!Dirty) { EndEditing(); return true; }
         if (_dialogOpen) return false;
         var dialog = new ContentDialog
         {
@@ -351,7 +364,7 @@ public sealed partial class HistoryView
             await SaveAsync();
             if (Dirty) return false;
         }
-        Editing = false; _editor = null; _editedId = null;
+        EndEditing();
         return true;
     }
 }

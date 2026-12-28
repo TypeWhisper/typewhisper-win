@@ -279,7 +279,16 @@ public sealed partial class HistoryView : UserControl
         });
         if (turn != _filter) return;
         _visible = visible; _lines = lines;
-        _selection.RemoveAll(id => Find(id) is null);
+        if (_selection.Count > 0)
+        {
+            // Everything can be selected, so each entry is looked up instead of searched for.
+            var existing = _records.Select(record => record.Id).ToHashSet();
+            if (Unsaved is { } dictated) existing.Add(dictated.Id);
+            // Another device can delete an entry while its text is edited here. The text stays until the user leaves it.
+            if (Dirty && _editedId is { } edited) existing.Add(edited);
+            _selection.RemoveAll(id => !existing.Contains(id));
+            if (_editedId is { } gone && !existing.Contains(gone)) EndEditing();
+        }
         if (!Editing && _selection.Count < 2) ChooseEntry();
         ShowHeader();
         ShowList();
@@ -527,6 +536,15 @@ public sealed partial class HistoryView : UserControl
         if (focus) BringIntoView(id, focus: true);
     }
 
+    private async void SelectAll()
+    {
+        if (!await CanLeaveAsync()) return;
+        _selection.Clear();
+        if (Unsaved is { } unsaved) _selection.Add(unsaved.Id);
+        _selection.AddRange(_visible.Select(record => record.Id));
+        SelectionChanged();
+    }
+
     private void SelectionChanged()
     {
         _follow = false;
@@ -572,7 +590,7 @@ public sealed partial class HistoryView : UserControl
         // A marked part of the text is copied by the text itself.
         if (ctrl && e.Key == VirtualKey.C && focused is not TextBlock { SelectedText.Length: > 0 }) { CopySelection(); e.Handled = true; }
         else if (ctrl && e.Key == VirtualKey.A && inList)
-        { _selection.Clear(); _selection.AddRange(_visible.Select(record => record.Id)); SelectionChanged(); e.Handled = true; }
+        { SelectAll(); e.Handled = true; }
         else if (e.Key == VirtualKey.Delete && _selection.Count > 0) { _ = DeleteSelectionAsync(); e.Handled = true; }
     }
 
