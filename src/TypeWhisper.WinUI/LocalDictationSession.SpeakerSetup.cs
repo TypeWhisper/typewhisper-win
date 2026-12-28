@@ -32,29 +32,33 @@ internal sealed partial class LocalDictationSession
     private FeaturePluginNeed SpeakerNeed() => LocalSpeakerProvider is { } provider ? provider.ModelsInstalled ? FeaturePluginNeed.Nothing : FeaturePluginNeed.Model
         : Packages.Store.IsInstalled(SpeakerPluginId) ? FeaturePluginNeed.TurnedOn : FeaturePluginNeed.Plugin;
 
-    private async Task<string?> InstallSpeakerPluginAsync(IProgress<double> progress, CancellationToken ct)
+    private Task<string?> InstallSpeakerPluginAsync(IProgress<double> progress, CancellationToken ct) => InstallFeaturePluginAsync(SpeakerPluginId, progress, ct);
+
+    private Task<string?> TurnOnSpeakerPluginAsync(CancellationToken ct) => TurnOnFeaturePluginAsync(SpeakerPluginId, () => LocalSpeakerProvider is not null, ct);
+
+    private async Task<string?> InstallFeaturePluginAsync(string plugin, IProgress<double> progress, CancellationToken ct)
     {
         if (ProviderPolicy.PluginDownloadRefusal() is { } refused) return refused;
-        var entry = (await Packages.Catalog.FetchAsync(ct).ConfigureAwait(false)).SingleOrDefault(item => item.Id == SpeakerPluginId
+        var entry = (await Packages.Catalog.FetchAsync(ct).ConfigureAwait(false)).SingleOrDefault(item => item.Id == plugin
             && item.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture));
         if (entry is null) return Loc.T("This plugin is not available for this PC.");
         return await Packages.Store.InstallInBackgroundAsync(entry, new Installed(progress), ct).ConfigureAwait(false)
             ? Loc.T("Restart TypeWhisper to finish installing the plugin.") : null;
     }
 
-    private async Task<string?> TurnOnSpeakerPluginAsync(CancellationToken ct)
+    private async Task<string?> TurnOnFeaturePluginAsync(string plugin, Func<bool> runs, CancellationToken ct)
     {
         while (true)
         {
             // A dictation, a recording or a transcription goes first.
             while (!CanStartPluginSettingsAction) await Task.Delay(300, ct).ConfigureAwait(false);
-            var refused = await OnUiAsync(() => SetRegistryPluginEnabledAsync(SpeakerPluginId, true)).ConfigureAwait(false);
+            var refused = await OnUiAsync(() => SetRegistryPluginEnabledAsync(plugin, true)).ConfigureAwait(false);
             await PluginRuntime.WaitForRefreshAsync().ConfigureAwait(false);
-            if (LocalSpeakerProvider is not null) return null;
+            if (runs()) return null;
             ct.ThrowIfCancellationRequested();
             // Something else was faster.
             if (refused is not null && !CanStartPluginSettingsAction) continue;
-            return refused ?? PluginRuntime.Snapshot().FirstOrDefault(item => item.PluginId == SpeakerPluginId)?.Error ?? Loc.T("The plugin could not be turned on.");
+            return refused ?? PluginRuntime.Snapshot().FirstOrDefault(item => item.PluginId == plugin)?.Error ?? Loc.T("The plugin could not be turned on.");
         }
     }
 
