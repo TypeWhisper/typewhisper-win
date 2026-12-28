@@ -285,6 +285,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         Busy = true; Error = null; Feedback = null; Changed?.Invoke();
         try { ObjectDisposedException.ThrowIf(_disposed, this); await ActivateCoreAsync(modelId, ct, persistSelection, forRequest); }
         catch (TypeWhisper.Core.Models.ManagedPolicyDeniedException ex) when (!IsDownloadRefusal(ex)) { throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Error = Loc.T("Could not load model: {0}", ex.Message); throw; }
         finally { Busy = false; _operations.Release(); Changed?.Invoke(); }
     }

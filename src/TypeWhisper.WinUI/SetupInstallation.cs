@@ -171,7 +171,7 @@ internal sealed class SetupInstallation
             // The model can be chosen as soon as the plugin's installation is over.
             if (install is not null) await install;
             ct.ThrowIfCancellationRequested();
-            return await _session.SelectModelAsync(model.Model.Id);
+            return await _session.SelectModelAsync(model.Model.Id, ct);
         }
         finally
         {
@@ -204,7 +204,7 @@ internal sealed class SetupInstallation
             model = await FindModelAsync(ct) ?? model;
         }
         Move(Stage.Loading);
-        return await _session.UseRegistryModelAsync(model);
+        return await _session.UseRegistryModelAsync(model, ct);
     }
 
     private async Task<PortableDownloadableModel?> FindModelAsync(CancellationToken ct)

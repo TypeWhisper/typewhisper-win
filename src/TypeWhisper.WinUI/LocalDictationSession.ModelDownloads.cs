@@ -104,7 +104,7 @@ internal sealed partial class LocalDictationSession
         }
     }
 
-    internal async Task<string?> UseRegistryModelAsync(PortableDownloadableModel model)
+    internal async Task<string?> UseRegistryModelAsync(PortableDownloadableModel model, CancellationToken cancellation = default)
     {
         if (SelectionRefusal(SessionProviderId(model.SelectionId), model.ModelId) is { } refused) return refused;
         string? saveError = null;
@@ -113,7 +113,7 @@ internal sealed partial class LocalDictationSession
             // A provider the policy refuses for transcription is not selected, even while its package stays loaded;
             // judged again after the load, before the selection is saved.
             DenyRegistrySelectionIfRefused(model.SelectionId);
-            var ct = _operationCancellation.Begin();
+            var ct = _operationCancellation.Begin(cancellation);
             // A cloud service has nothing to load.
             var ended = !model.SupportsDownload ? null : Prepare(model.PluginId, model.ModelId, SpeechName(provider => provider.PluginId == model.PluginId, model.ModelId, model.DisplayName), SessionProviderId(model.SelectionId));
             try { await PluginRuntime.SelectModelAsync(model, ct); }

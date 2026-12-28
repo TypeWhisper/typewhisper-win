@@ -29,6 +29,8 @@ public sealed partial class IsolatedTranscriptionEngine
     private volatile bool _packageRefused;
     // The last choice a setup was considered for.
     private TranscriptionAccelerationPreference? _considered;
+    // The model of one request, which downloads nothing: neither its load nor the transcription after it sets up a device.
+    private volatile string? _requestModel;
 
     /// <summary>Raised off the UI thread when the device in use or the reason for it changed without a request.</summary>
     public event Action? DeviceChanged;
