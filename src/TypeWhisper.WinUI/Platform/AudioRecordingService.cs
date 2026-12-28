@@ -232,7 +232,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// </summary>
     public int SampleCountAfterStopDrain
     {
-        get { lock (_bufferLock) return (_sampleBuffer?.Count ?? 0) + (int)(StopDrainDuration.TotalSeconds * SampleRate); }
+        get { lock (_bufferLock) return (_sampleBuffer?.Count ?? 0) + (int)(SpeechDrainDuration.TotalSeconds * SampleRate); }
     }
 
     /// <summary>
@@ -478,7 +478,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
             {
                 _recentChunks.Clear();
                 _lastSamplesAvailableUtc = null;
-                _recentInputCount = 0;
+                ResetStopDrain();
             }
             _recordingStartTime = DateTime.UtcNow;
             _recordingStartTimestamp = startTimestamp;
