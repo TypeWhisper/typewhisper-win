@@ -64,6 +64,7 @@ public sealed partial class RecorderView
             menu.Children.Add(problem);
             menu.Children.Add(Entry("delete", Loc.T("Discard the saved file list…"), "", () => _ = DiscardFileListAsync()));
         }
+        if (CanKnowVoices || KnownVoices.Count > 0) menu.Children.Add(Entry("signal", Loc.T("Known voices…"), VoiceCount(), () => _ = ShowVoicesAsync()));
         menu.Children.Add(Break());
         var recovery = _session?.RecoveryPreferences.Current;
         menu.Children.Add(Entry("restore", Loc.T("Rescue interrupted dictations…"), recovery is not { Enabled: true } ? Loc.T("Off")

@@ -347,6 +347,7 @@ public sealed partial class RecorderView
         if (item.State == RecordingState.Ready)
         {
             if ((SpeakerNotice(item) ?? SpeakerAction(item)) is { } above) body.Children.Add(above);
+            if (VoiceQuestions(item) is { } questions) body.Children.Add(questions);
             bool cut;
             if (SpokenBy(item) is { Parts.Count: > 0 } spoken) body.Children.Add(SpokenParts(item, spoken, out cut));
             else

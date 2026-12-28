@@ -291,7 +291,7 @@ public sealed partial class RecorderView
 
     private HandCursorButton SpeakerButton(RecordingItem item, ModuleSpeaker speaker, int index, double start)
     {
-        var name = Look.Text(SpeakerName(speaker)); name.FontWeight = FontWeights.SemiBold; name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
+        var name = SpeakerLabel(speaker); name.FontWeight = FontWeights.SemiBold; name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
         var time = Look.Text(RecordingList.Clock(TimeSpan.FromSeconds(Math.Floor(start))), 12, "MutedBrush"); time.FontWeight = FontWeights.Normal;
         var face = new Grid { ColumnSpacing = 8 };
         face.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); face.ColumnDefinitions.Add(new());
@@ -304,7 +304,7 @@ public sealed partial class RecorderView
             Content = face, Style = Look.Style("MenuButtonStyle"), Padding = new Thickness(8, 3, 6, 4), Margin = new Thickness(-8, -1, 0, 0), CornerRadius = Look.ControlRadius,
             VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
-        AutomationProperties.SetName(button, Loc.T("{0}, {1}. Play from here", name.Text, time.Text));
+        AutomationProperties.SetName(button, Loc.T("{0}, {1}. Play from here", ShownName(speaker), time.Text));
         ToolTipService.SetToolTip(button, Loc.T("Play from here"));
         button.Click += (_, _) => JumpTo(item.Path, TimeSpan.FromSeconds(start));
         return button;
@@ -341,19 +341,21 @@ public sealed partial class RecorderView
         sample.Children.Add(play); sample.Children.Add(wave); sample.Children.Add(time);
         ShowPlay(false);
 
-        var name = new TextBox { Text = speaker.Name ?? "", PlaceholderText = SpeakerName(speaker), MaxLength = 100, IsSpellCheckEnabled = false };
+        var name = new TextBox { Text = speaker.Name ?? speaker.SuggestedName ?? "", PlaceholderText = SpeakerName(speaker), MaxLength = 100, IsSpellCheckEnabled = false };
         AutomationProperties.SetName(name, Loc.T("Name of the speaker"));
         AutomationProperties.SetAutomationId(name, "RecorderSpeakerName");
         var flyout = new Flyout { FlyoutPresenterStyle = Look.Style("ChoiceFlyoutStyle"), Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft };
-        var save = Look.Button(Loc.T("Save name"), "PrimaryButtonStyle");
+        var onlyHere = Look.Caption(speaker.IsKnownVoice ? Loc.T("This voice is recognized in later recordings.") : Loc.T("Only for this recording."));
+        var (voice, remembers) = VoiceChoice(speaker, onlyHere);
+        var save = Look.Button(Loc.T("Save"), "PrimaryButtonStyle");
         save.Click += (_, _) => _ = SaveAsync();
         var cancel = Look.Button(Loc.T("Cancel"), "SecondaryButtonStyle", flyout.Hide);
         name.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; _ = SaveAsync(); } };
         flyout.Content = new StackPanel
         {
-            Width = 280, Padding = new Thickness(8, 6, 8, 6), Spacing = 10, Children =
+            Width = 300, Padding = new Thickness(8, 6, 8, 6), Spacing = 10, Children =
             {
-                title, sample, name, Look.Caption(Loc.T("Only for this recording.")), new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, cancel } }
+                title, sample, name, voice ?? new Grid { Visibility = Visibility.Collapsed }, onlyHere, new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { save, cancel } }
             }
         };
         var asked = false;
@@ -389,6 +391,14 @@ public sealed partial class RecorderView
         async Task SaveAsync()
         {
             if (!save.IsEnabled) return;
+            if (remembers())
+            {
+                // A voice needs a name.
+                if (name.Text.Trim() is not { Length: > 0 } wanted) { name.Focus(FocusState.Programmatic); return; }
+                flyout.Hide();
+                await RememberVoiceAsync(speakers, id, speaker.Id, wanted, item.Path);
+                return;
+            }
             save.IsEnabled = false;
             var saved = name.Text.Trim() == (speaker.Name ?? "");
             try { saved = saved || await speakers.RenameAsync(id, speaker.Id, name.Text.Trim()); }
