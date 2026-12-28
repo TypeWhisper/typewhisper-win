@@ -22,6 +22,24 @@ public sealed class DiarizationProbePlugin : IAudioDiarizationProvider
     /// <inheritdoc />
     public PluginSpeakerCountRange? SupportedSpeakerCounts => new(2, 4);
     /// <inheritdoc />
+    public string? SpeakerVoiceFingerprint => _host.GetSetting<bool>("Voices") ? "fixture-voices/1" : null;
+    /// <inheritdoc />
+    public PluginModelInfo? SpeakerVoiceModel => new("fixture-voices", "Fixture voices") { SizeDescription = "2 MB" };
+    /// <inheritdoc />
+    public bool IsSpeakerVoiceModelInstalled => _host.GetSetting<bool>("VoicesInstalled");
+    /// <inheritdoc />
+    public Task PrepareSpeakerVoiceModelAsync(IProgress<double>? progress, CancellationToken cancellationToken)
+    {
+        _host.SetSetting("VoicesInstalled", true);
+        progress?.Report(1);
+        return Task.CompletedTask;
+    }
+    /// <inheritdoc />
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<float>>> DescribeSpeakerVoicesAsync(PluginDiarizationRequest request,
+        IReadOnlyList<PluginSpeakerTurn> turns, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<float>>>(turns.Select(turn => turn.SpeakerLabel).Distinct()
+            .ToDictionary(label => label, label => (IReadOnlyList<float>)[label.Length, request.Samples.Length]));
+    /// <inheritdoc />
     public Task ActivateAsync(IPluginHostServices host) { _host = host; return Task.CompletedTask; }
     /// <inheritdoc />
     public Task DeactivateAsync() => Task.CompletedTask;
