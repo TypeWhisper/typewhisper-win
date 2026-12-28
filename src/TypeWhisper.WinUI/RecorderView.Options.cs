@@ -13,14 +13,15 @@ namespace TypeWhisper.WinUI;
 public sealed partial class RecorderView
 {
     private const string AllModels = "all";
-    private Grid _options = null!;
+    private StackPanel _options = null!;
+    private Grid _optionTiles = null!;
     private OptionTile _speakerTile = null!, _liveTile = null!;
     private StackPanel _moduleOptions = null!;
     private HandCursorButton _textsModel = null!;
     private TextBlock _textsModelName = null!;
     private bool _choosingModel;
 
-    private Grid BuildOptions()
+    private StackPanel BuildOptions()
     {
         _speakerTile = new OptionTile("people", Loc.T("Tell speakers apart"), Loc.T("Premium"));
         _speakerTile.Switched += on => { if (!_showing) { ChangeSpeakers(on); ShowOptions(); } };
@@ -37,17 +38,15 @@ public sealed partial class RecorderView
             ShowOptions();
         };
         // An option whose content cannot be created is left out; ModuleCalls has reported it.
-        _moduleOptions = new StackPanel { Spacing = 14, Margin = new Thickness(0, 4, 0, 0) };
+        _moduleOptions = new StackPanel { Spacing = 14, Margin = new Thickness(0, 12, 0, 0) };
         foreach (var option in HostModules.ActiveCatalog.FileTranscriptionOptions)
             if (ModuleCalls.Get("file-transcription-option", option.Id, option.CreateContent, AppDiagnostics.WriteFailure) is { } content) _moduleOptions.Children.Add(content);
         _moduleOptions.Visibility = Visible(_moduleOptions.Children.Count > 0);
+        _optionTiles = new Grid { ColumnSpacing = 12, Children = { _speakerTile, _liveTile } };
+        _optionTiles.ColumnDefinitions.Add(new()); _optionTiles.ColumnDefinitions.Add(new());
+        _optionTiles.RowDefinitions.Add(new() { Height = GridLength.Auto }); _optionTiles.RowDefinitions.Add(new() { Height = GridLength.Auto });
         // In line with the words above, not with the icon.
-        _options = new Grid { ColumnSpacing = 12, RowSpacing = 8, Margin = new Thickness(28, 2, 0, 12) };
-        _options.ColumnDefinitions.Add(new()); _options.ColumnDefinitions.Add(new());
-        for (var row = 0; row < 3; row++) _options.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        Grid.SetRow(_moduleOptions, 2); Grid.SetColumnSpan(_moduleOptions, 2);
-        _options.Children.Add(_speakerTile); _options.Children.Add(_liveTile); _options.Children.Add(_moduleOptions);
-        return _options;
+        return _options = new StackPanel { Margin = new Thickness(28, 2, 0, 14), Children = { _optionTiles, _moduleOptions } };
     }
 
     private void ShowOptions()
@@ -59,6 +58,7 @@ public sealed partial class RecorderView
         _speakerTile.Visibility = Visible(speakers);
         // One below the other when there is no room beside each other.
         var beside = speakers && !_stacked;
+        _optionTiles.RowSpacing = speakers && _stacked ? 8 : 0;
         Grid.SetColumnSpan(_speakerTile, beside ? 1 : 2); Grid.SetColumnSpan(_liveTile, beside ? 1 : 2);
         Grid.SetColumn(_liveTile, beside ? 1 : 0); Grid.SetRow(_liveTile, beside || !speakers ? 0 : 1);
         _showing = true;
@@ -150,6 +150,10 @@ public sealed partial class RecorderView
         AutomationProperties.SetName(_textsModel, Loc.T("Model: {0}", _textsModelName.Text));
         ToolTipService.SetToolTip(_textsModel, _textsModelName.Text);
     }
+
+    // As the lists call it, without the name of the plugin.
+    private static string ModelName(LocalDictationSession session) =>
+        SpeechModels.Used(session) is { } used && SpeechModels.Choices(session).FirstOrDefault(choice => choice.Id == used) is { } choice ? choice.Label : session.ActiveModelName;
 
     private void OfferModels(bool keyboard)
     {

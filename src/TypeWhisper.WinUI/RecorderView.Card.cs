@@ -318,7 +318,7 @@ public sealed partial class RecorderView
         var missing = service is null && !session.IsReady;
         _textsIcon.Kind = cloud ? "upload" : "text";
         var (sentence, name) = !on ? (Loc.T("Recordings stay without text"), null) : service is { } sent ? (Loc.T("The sound is sent to {0}", sent.Name), sent.Name)
-            : _choosingModel ? (Loc.T("Getting ready…"), null) : missing ? (Loc.T("No model is ready"), null) : (Loc.T("With {0}, on this PC", session.ActiveModelName), session.ActiveModelName);
+            : _choosingModel ? (Loc.T("Getting ready…"), null) : missing ? (Loc.T("No model is ready"), null) : (Loc.T("With {0}, on this PC", ModelName(session)), ModelName(session));
         SayModel(sentence, name);
         _textsHow.Foreground = Look.Brush(cloud ? "AccentBrush" : "MutedBrush");
         _textsHow.FontWeight = cloud ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
