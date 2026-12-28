@@ -378,6 +378,8 @@ public sealed class ModuleContributionPointsTests : IDisposable
         Assert.Equal("en", transcription.Language);
         Assert.Equal(3.5, transcription.DurationSeconds);
         Assert.Equal([new ModuleTimedText("Hello", 0, 1.25), new ModuleTimedText("there", 1.25, 3.5)], transcription.Segments);
+        Assert.Null(transcription.EarlierRecordId);
+        Assert.Equal("record-0", ModuleFileTranscriptions.Map(output, "talk.wav", saved, "record-0").EarlierRecordId);
     }
 
     [Fact]

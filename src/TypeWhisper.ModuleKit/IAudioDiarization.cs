@@ -50,6 +50,22 @@ public interface IAudioDiarization
     /// </exception>
     Task<IReadOnlyList<ModuleSpeakerTurn>> DiarizeAsync(string providerId, string audioFilePath,
         ModuleDiarizationOptions? options = null, IProgress<double>? progress = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Describes the voice of each speaker as a print, with which a voice is recognized in another recording. Voice prints
+    /// are biometric data: the host asks a local provider only, neither keeps nor logs them, and a module makes them only
+    /// when the user wants a voice to be recognized. Installs the model for it when <see cref="ModuleDiarizationProvider.NeedsVoiceModel"/>.
+    /// Since ModuleKit 1.4.
+    /// </summary>
+    /// <param name="providerId">A <see cref="ModuleDiarizationProvider.Id"/> with a <see cref="ModuleDiarizationProvider.VoiceFingerprint"/>.</param>
+    /// <param name="audioFilePath">The full path of the file. The host only reads it.</param>
+    /// <param name="turns">Who speaks when. Parts where several people speak describe nobody.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
+    /// <returns>One print per <see cref="ModuleSpeakerTurn.Speaker"/>, without speakers who say too little.</returns>
+    /// <exception cref="ModulePolicyRefusedException">The managed policy turns model downloads off, or refuses the provider.</exception>
+    /// <exception cref="InvalidOperationException">The provider cannot describe voices on this PC, or failed. The message can be shown.</exception>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<float>>> DescribeVoicesAsync(string providerId, string audioFilePath,
+        IReadOnlyList<ModuleSpeakerTurn> turns, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A diarization provider of an enabled plugin.</summary>
@@ -70,6 +86,15 @@ public sealed record ModuleDiarizationProvider(string Id, string DisplayName, bo
 
     /// <summary>The largest fixed speaker count the provider accepts, or null when it only detects the count.</summary>
     public int? MaximumSpeakerCount { get; init; }
+
+    /// <summary>
+    /// Names the model behind <see cref="IAudioDiarization.DescribeVoicesAsync"/>, or null when the provider cannot describe
+    /// voices on this PC. Only prints with the same value can be compared. Since ModuleKit 1.4.
+    /// </summary>
+    public string? VoiceFingerprint { get; init; }
+
+    /// <summary>Whether the model that describes voices has to be downloaded first. Since ModuleKit 1.4.</summary>
+    public bool NeedsVoiceModel { get; init; }
 }
 
 /// <summary>Optional hints for a diarization.</summary>

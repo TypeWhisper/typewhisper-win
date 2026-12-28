@@ -29,14 +29,25 @@ internal sealed class NemotronModelAssets
     ];
 
     private readonly IReadOnlyList<NemotronModelFile> _files;
+    private readonly string _repository;
+    private readonly string _revision;
 
     /// <param name="root">The plugin's asset directory; the model lives in a folder named after its revision.</param>
     /// <param name="files">The pinned files; tests pass their own.</param>
     internal NemotronModelAssets(string root, IReadOnlyList<NemotronModelFile>? files = null)
+        : this(root, "nemotron-3-diarization-", Repository, Revision, files ?? DefaultFiles) { }
+
+    private NemotronModelAssets(string root, string name, string repository, string revision, IReadOnlyList<NemotronModelFile> files)
     {
-        Directory = Path.Join(root, "nemotron-3-diarization-" + Revision[..12]);
-        _files = files ?? DefaultFiles;
+        Directory = Path.Join(root, name + revision[..12]);
+        _repository = repository;
+        _revision = revision;
+        _files = files;
     }
+
+    /// <summary>The model that describes voices, in its own folder beside the one that tells speakers apart.</summary>
+    internal static NemotronModelAssets ForVoices(string root, IReadOnlyList<NemotronModelFile>? files = null) =>
+        new(root, "wespeaker-resnet34-lm-", VoicePrintSession.Repository, VoicePrintSession.Revision, files ?? VoicePrintSession.Files);
 
     internal string Directory { get; }
     internal string Model => Path.Join(Directory, ModelName);
@@ -67,7 +78,7 @@ internal sealed class NemotronModelAssets
 
         await File.WriteAllTextAsync(Path.Join(Directory, MarkerName), JsonSerializer.Serialize(new
         {
-            repository = Repository, revision = Revision, files = _files.Select(file => new { file.FileName, file.SizeBytes, file.Sha256 })
+            repository = _repository, revision = _revision, files = _files.Select(file => new { file.FileName, file.SizeBytes, file.Sha256 })
         }), cancellationToken).ConfigureAwait(false);
         progress?.Report(1);
     }

@@ -52,4 +52,41 @@ public interface IAudioDiarizationProvider : ITypeWhisperPlugin
     /// <param name="cancellationToken">Cancels the run.</param>
     Task<PluginDiarizationResult> DiarizeAsync(PluginDiarizationRequest request, IProgress<double>? progress,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Names the model behind <see cref="DescribeSpeakerVoicesAsync"/> and how its prints are made, or null when the
+    /// provider cannot describe voices. It changes whenever new prints cannot be compared with older ones. Providers
+    /// override this and the other members for voices as public members, so packages also load in hosts that predate
+    /// them. Plugin API 1.4.3.
+    /// </summary>
+    string? SpeakerVoiceFingerprint => null;
+
+    /// <summary>The model <see cref="PrepareSpeakerVoiceModelAsync"/> installs, for its name and size in the UI, or null. Plugin API 1.4.3.</summary>
+    PluginModelInfo? SpeakerVoiceModel => null;
+
+    /// <summary>True when <see cref="DescribeSpeakerVoicesAsync"/> can run without downloading anything. Plugin API 1.4.3.</summary>
+    bool IsSpeakerVoiceModelInstalled => false;
+
+    /// <summary>
+    /// Downloads and verifies the model that describes voices. Does nothing when it is installed.
+    /// <see cref="DeleteDiarizationModelsAsync"/> removes it as well. Plugin API 1.4.3.
+    /// </summary>
+    /// <param name="progress">Receives the completed fraction between 0 and 1.</param>
+    /// <param name="cancellationToken">Cancels the download.</param>
+    Task PrepareSpeakerVoiceModelAsync(IProgress<double>? progress, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>
+    /// Describes the voice of each speaker as a print: numbers from which nobody can hear the voice again, but which tell
+    /// whether two recordings have the same speaker. The host asks for them only when the user wants voices to be
+    /// recognized, keeps them on this PC and compares only prints of the same <see cref="SpeakerVoiceFingerprint"/>.
+    /// Plugin API 1.4.3.
+    /// </summary>
+    /// <param name="request">The audio.</param>
+    /// <param name="turns">Who speaks when. Providers leave out parts where several people speak at once.</param>
+    /// <param name="progress">Receives the completed fraction between 0 and 1.</param>
+    /// <param name="cancellationToken">Cancels the run.</param>
+    /// <returns>One print per <see cref="PluginSpeakerTurn.SpeakerLabel"/>, without speakers who say too little.</returns>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<float>>> DescribeSpeakerVoicesAsync(PluginDiarizationRequest request,
+        IReadOnlyList<PluginSpeakerTurn> turns, IProgress<double>? progress, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<float>>>(new Dictionary<string, IReadOnlyList<float>>());
 }

@@ -1,7 +1,7 @@
 # NVIDIA Nemotron Diarization portable plugin
 
 Local speaker diarization: tells who spoke when in a recording, for up to 8 speakers. Plugin ID
-`com.typewhisper.nemotron-diarization`, version `1.0.4`, minimum host `1.3.0`, manifest category `diarization`,
+`com.typewhisper.nemotron-diarization`, version `1.1.0`, minimum host `1.3.0`, manifest category `diarization`,
 locality `local`. It implements `IAudioDiarizationProvider` (see
 [Speaker diarization](../../docs/PLUGIN-PACKAGES-1.1.md#speaker-diarization-plugin-api-130)); the audio never
 leaves the PC.
@@ -45,6 +45,26 @@ Versions up to 1.0.3 offered FluidAudio's `fast32` profile and DirectML graphics
 slower on the CPU and gave more words to the wrong person. It needed about 100 MB less memory (490 instead of 597 MB)
 for long recordings and the same for short ones.
 
+## Voices
+
+When the user wants somebody to be recognized in later recordings, the host asks the plugin to describe voices
+(plugin API 1.4.3, see [Voices](../../docs/PLUGIN-PACKAGES-1.1.md#voices-of-speakers-plugin-api-143)). This uses
+[WeSpeaker's ResNet34-LM](https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM), trained on VoxCeleb and
+pinned to revision `f0c48c298fd835726c27956a5d617bad7115627e`. The model is a download of its own, made only then:
+
+| File | Size | SHA-256 |
+|---|---|---|
+| `voxceleb_resnet34_LM.onnx` | 26,530,309 bytes | `7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068` |
+
+- `VoiceFeatures` computes the features of Kaldi's `fbank` as WeSpeaker was trained with them: 80 bands, Hamming window,
+  25 ms frames every 10 ms, whole frames only, no dither, mean subtracted.
+- `VoicePrints` listens to pieces of 1 to 10 s in which only one speaker talks, to at most 180 s per speaker spread over
+  the recording, and returns their mean weighted by length.
+- The plugin neither stores nor logs prints. "Delete" on the model card removes both models.
+
+In 32 public meeting recordings of the AMI corpus with 16 people, the same person had a similarity of 0.80 or more and
+different people 0.47 or less, when detection had not merged them and they spoke for at least 20 s.
+
 ## Validation
 
 ```powershell
@@ -53,7 +73,7 @@ dotnet test plugins/TypeWhisper.Plugin.Diarization.Nemotron/Tests -c Release
 ```
 
 The tests cover the mel front end against reference values of the Transformers feature extractor, the speaker cache
-and FIFO on a stand-in graph (update periods, compression, progress and cancellation), turn extraction, downloads with
-size and SHA-256 checks, and installing the package into the plugin runtime. One test needs the pinned model files and
+and FIFO on a stand-in graph (update periods, compression, progress and cancellation), turn extraction, features and pieces
+for voices, downloads with size and SHA-256 checks, and installing the package into the plugin runtime. One test needs the pinned model files and
 is skipped without them; set `TYPEWHISPER_NEMOTRON_MODEL_DIR` to a folder with `model.onnx` and `model.onnx_data` to
 run it, and optionally `TYPEWHISPER_DIARIZATION_AUDIO` to a 16 kHz mono 16-bit WAV file.

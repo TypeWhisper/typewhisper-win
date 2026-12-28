@@ -66,7 +66,9 @@ internal sealed class WinUIModuleHost : IModuleHost
             listener => plugins.Changed += listener, listener => plugins.Changed -= listener,
             dictation.PrepareSpeakerModelAsync,
             dictation.DiarizeAsync,
-            MediaFoundationFileDecoder.LoadAsync, MicrophoneTurns), Post, AppDiagnostics.WriteFailure);
+            MediaFoundationFileDecoder.LoadAsync, MicrophoneTurns,
+            (id, ct) => plugins.PrepareSpeakerVoiceModelAsync(id, null, ct),
+            (id, request, turns, ct) => plugins.DescribeSpeakerVoicesAsync(id, request, turns, null, ct)), Post, AppDiagnostics.WriteFailure);
         HistorySearching = new ModuleHistorySearching(searchIndexer, searchIndex, history);
         LanguageModelAnswering = new ModuleLanguageModelAnswering(new(
             () => dictation.WorkflowDefaults.Enforced,
@@ -116,7 +118,8 @@ internal sealed class WinUIModuleHost : IModuleHost
         new(provider.ProviderId, provider.Name, provider.IsLocal, provider.Ready)
         {
             NeedsModels = !provider.ModelsInstalled, ModelSize = provider.Model?.SizeDescription,
-            MinimumSpeakerCount = provider.SpeakerCounts?.Minimum, MaximumSpeakerCount = provider.SpeakerCounts?.Maximum
+            MinimumSpeakerCount = provider.SpeakerCounts?.Minimum, MaximumSpeakerCount = provider.SpeakerCounts?.Maximum,
+            VoiceFingerprint = provider.IsLocal ? provider.VoiceFingerprint : null, NeedsVoiceModel = !provider.VoiceModelInstalled
         };
 
     public string HostVersion => WindowsApplicationUpdates.CurrentVersion;

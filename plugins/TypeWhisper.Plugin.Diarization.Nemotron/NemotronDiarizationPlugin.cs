@@ -40,7 +40,7 @@ public sealed partial class NemotronDiarizationPlugin : IAudioDiarizationProvide
     /// <inheritdoc />
     public string PluginName => "NVIDIA Nemotron Diarization";
     /// <inheritdoc />
-    public string PluginVersion => "1.0.4";
+    public string PluginVersion => "1.1.0";
     /// <inheritdoc />
     public string DiarizationProviderId => Id;
     /// <inheritdoc />
@@ -61,6 +61,7 @@ public sealed partial class NemotronDiarizationPlugin : IAudioDiarizationProvide
     {
         _host = host;
         _assets = new NemotronModelAssets(Path.Join(host.PluginAssetDirectory, "Models"), _files);
+        _voiceAssets = NemotronModelAssets.ForVoices(Path.Join(host.PluginAssetDirectory, "Models"), _voiceFiles);
         return Task.CompletedTask;
     }
 
@@ -90,6 +91,7 @@ public sealed partial class NemotronDiarizationPlugin : IAudioDiarizationProvide
         {
             ReleaseStep();
             assets.Delete();
+            _voiceAssets?.Delete();
         }
         finally { _gate.Release(); }
         _host?.NotifyCapabilitiesChanged();

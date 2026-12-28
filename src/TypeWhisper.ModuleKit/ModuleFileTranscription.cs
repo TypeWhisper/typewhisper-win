@@ -31,7 +31,14 @@ public sealed record ModuleFileTranscription(
     string Text,
     string? Language,
     double DurationSeconds,
-    IReadOnlyList<ModuleTimedText> Segments);
+    IReadOnlyList<ModuleTimedText> Segments)
+{
+    /// <summary>
+    /// The History record of the text this one replaces, because the user had the same sound transcribed again; null otherwise.
+    /// What the user said about the earlier text can still be right. The record itself may be gone.
+    /// </summary>
+    public string? EarlierRecordId { get; init; }
+}
 
 /// <summary>A piece of transcribed text with its time in the audio.</summary>
 /// <param name="Text">The segment's text as the engine returned it.</param>
