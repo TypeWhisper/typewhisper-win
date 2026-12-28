@@ -61,7 +61,7 @@ public sealed class FileTranscriptionJob(string path, Guid? id = null)
     /// <summary>Accepted result, available only after success.</summary>
     public FileTranscriptionOutput? Result { get; internal set; }
     /// <summary>The result from before while the file is transcribed again.</summary>
-    internal FileTranscriptionOutput? Earlier { get; set; }
+    public FileTranscriptionOutput? Earlier { get; internal set; }
     /// <summary>Why the last attempt gave no new text although <see cref="Result"/> still has the one from before.</summary>
     public string? RepeatError { get; internal set; }
     /// <summary>Whether the last attempt gave no new text, although there is one from before.</summary>

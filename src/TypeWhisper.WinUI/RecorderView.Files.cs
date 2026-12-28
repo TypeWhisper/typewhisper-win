@@ -235,12 +235,13 @@ public sealed partial class RecorderView
         var warning = _session!.AcceptFileResult(result, out var recordId);
         if (path is null) return warning;
         // Another attempt replaces the record of the earlier text.
+        var earlier = _texts?.Of(path)?.Earlier?.RecordId ?? _queue.Jobs.FirstOrDefault(job => job.Path == path)?.Earlier?.RecordId;
         if (recordId is not null && result.PendingHistory is { } saved) _savedRecords[path] = ModuleHistoryReading.ToRecordInfo(saved);
         else _savedRecords.TryRemove(path, out _);
         var hooks = HostModules.ActiveCatalog.FileTranscriptionHooks;
         if (hooks.Count > 0)
         {
-            var transcription = ModuleFileTranscriptions.Map(result, path, recordId);
+            var transcription = ModuleFileTranscriptions.Map(result, path, recordId, earlier);
             DispatcherQueue.Enqueue(() => ModuleFileTranscriptions.Notify(hooks, transcription, AppDiagnostics.WriteFailure));
         }
         return warning;
