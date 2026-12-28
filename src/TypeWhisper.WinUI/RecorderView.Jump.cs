@@ -17,7 +17,7 @@ public sealed partial class RecorderView
     // A later click, or the second one of a double click, takes the place of the one before it.
     private int _jumpAsked;
 
-    private static Brush SpokenBrush() => Look.Brush("SelectionFillBrush") is SolidColorBrush { Color: var color } && !Look.HighContrast ? new SolidColorBrush(color) { Opacity = 0.14 } : Look.Brush("SelectionFillBrush");
+    private static Brush SpokenBrush() => Look.Brush("SelectionFillBrush") is SolidColorBrush { Color: var color } && !Look.HighContrast ? new SolidColorBrush(global::Windows.UI.Color.FromArgb(46, color.R, color.G, color.B)) : Look.Brush("SelectionFillBrush");
 
     private void ShowSpoken(TimeSpan? time) => _showSpoken?.Invoke(time);
 

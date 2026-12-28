@@ -193,7 +193,7 @@ public sealed partial class RecorderView
         var speakers = text.Speakers.Select((speaker, index) => (speaker, index)).ToDictionary(entry => entry.speaker.Id);
         var shown = 0;
         cut = false;
-        var marked = new Border { CornerRadius = Look.ControlRadius, Margin = new Thickness(-10, -5, -10, -5), Background = SpokenBrush(), Visibility = Visibility.Collapsed };
+        var marked = new Border { CornerRadius = Look.ControlRadius, Margin = new Thickness(-10, -5, 0, -5), Background = SpokenBrush(), Visibility = Visibility.Collapsed };
         if (Look.HighContrast) (marked.Background, marked.BorderBrush, marked.BorderThickness) = (null, Look.Brush("TextBrush"), new Thickness(1));
         Grid.SetColumnSpan(marked, 2);
         grid.Children.Add(marked);
