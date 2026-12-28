@@ -55,7 +55,18 @@ internal static class CompleteDecoding
             pieces.Add(written == 0 ? part : Slice(part.Tokens, written, part.Tokens.Count));
         }
         if (Missing(last, duration) is { } ending) pieces.Add(ending);
-        return new(pieces.Aggregate(string.Empty, (text, piece) => Join(text, piece.Text)), [.. pieces.SelectMany(piece => piece.Tokens)]);
+        var transcript = string.Empty;
+        var kept = new List<VocabularyTokenTiming>();
+        foreach (var piece in pieces)
+        {
+            var joined = Join(transcript, piece.Text);
+            // A piece that starts with punctuation replaces the one before it, and the tokens have to follow the text:
+            // dictionary boosting looks up each of them there and skips the recording when one is missing.
+            if (joined.Length < transcript.Length + piece.Text.Length) RemoveLastPunctuation(kept);
+            kept.AddRange(piece.Tokens);
+            transcript = joined;
+        }
+        return new(transcript, kept);
 
         string Join(string text, string next) => text.Length == 0 ? next : join(text, next);
 
@@ -148,6 +159,22 @@ internal static class CompleteDecoding
         var energy = 0d;
         foreach (var sample in samples) energy += sample * sample;
         return energy;
+    }
+
+    private static void RemoveLastPunctuation(List<VocabularyTokenTiming> tokens)
+    {
+        while (tokens.Count > 0)
+        {
+            var token = tokens[^1];
+            var length = token.Text.Length;
+            while (length > 0 && char.IsPunctuation(token.Text[length - 1])) length--;
+            if (token.Text.AsSpan(0, length).Trim(" ▁").Length > 0)
+            {
+                tokens[^1] = token with { Text = token.Text[..length] };
+                return;
+            }
+            tokens.RemoveAt(tokens.Count - 1);
+        }
     }
 
     private static bool StartsWord(VocabularyTokenTiming token) => token.Text.Length > 0 && token.Text[0] is ' ' or '▁';

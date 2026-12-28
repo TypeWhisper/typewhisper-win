@@ -92,6 +92,34 @@ public sealed class CompleteDecodingTests
         Assert.Equal(Words((0, 28)), recording.Transcribe().Text);
     }
 
+    // The gap begins with a comma, which replaces the full stop before it.
+    [Theory]
+    [InlineData(".", ",")]
+    [InlineData(".", ".")]
+    [InlineData("?!", ",")]
+    public void TokensFollowPunctuationThatIsReplaced(string before, string first)
+    {
+        var samples = Enumerable.Repeat(.5f, 6 * Rate).ToArray();
+        var passes = 0;
+        var decoded = CompleteDecoding.Transcribe(samples, _ => ++passes == 1
+            ? new("Hello" + before + " world", [new("▁Hello", 0, .3), new(before, .3, .4), new("▁world", 4, 4.4)])
+            : new(first + " again", [new(first, 1, 1.1), new("▁again", 2, 2.4)]), SherpaOnnxPlugin.AppendTranscript, default);
+        Assert.Equal("Hello" + first + " again world", decoded.Text);
+        Assert.Equal(decoded.Text, string.Concat(decoded.Tokens.Select(token => token.Text.Replace('▁', ' '))).Trim());
+    }
+
+    [Fact]
+    public void PunctuationWithinATokenIsReplacedToo()
+    {
+        var samples = Enumerable.Repeat(.5f, 6 * Rate).ToArray();
+        var passes = 0;
+        var decoded = CompleteDecoding.Transcribe(samples, _ => ++passes == 1
+            ? new("Hello. world", [new("▁Hello.", 0, .3), new("▁world", 4, 4.4)])
+            : new(", again", [new(",", 1, 1.1), new("▁again", 2, 2.4)]), SherpaOnnxPlugin.AppendTranscript, default);
+        Assert.Equal("Hello, again world", decoded.Text);
+        Assert.Equal(["▁Hello", ",", "▁again", "▁world"], decoded.Tokens.Select(token => token.Text));
+    }
+
     [Fact]
     public void TimesNeverEndAfterTheRecording()
     {

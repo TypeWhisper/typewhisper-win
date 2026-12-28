@@ -642,7 +642,7 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
         return stream.Result.Text.Trim();
     }
 
-    private static string AppendTranscript(string transcript, string tail)
+    internal static string AppendTranscript(string transcript, string tail)
     {
         tail = tail.TrimStart();
         if (string.IsNullOrEmpty(tail))
