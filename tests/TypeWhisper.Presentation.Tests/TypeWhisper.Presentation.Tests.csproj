@@ -86,6 +86,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/HotkeyRecoveryState.cs" Link="HotkeyRecoveryState.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/OwnKeyboardInput.cs" Link="OwnKeyboardInput.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/ClipboardPasteOperation.cs" Link="ClipboardPasteOperation.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/PasteArrival.cs" Link="PasteArrival.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/DictationTargetSteps.cs" Link="DictationTargetSteps.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/OriginalFieldFocus.cs" Link="OriginalFieldFocus.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/TargetAppWindow.cs" Link="TargetAppWindow.cs" />

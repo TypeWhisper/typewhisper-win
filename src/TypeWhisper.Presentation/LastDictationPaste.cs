@@ -13,6 +13,8 @@ public enum LastDictationPasteResult
     Busy,
     /// <summary>Shutdown or shortcut editing prevents invocation.</summary>
     Ignored,
+    /// <summary>Ctrl+V was sent, but nothing shows that the text arrived. It is on the clipboard.</summary>
+    Unconfirmed,
     /// <summary>The target changed, kept modifier keys held, or the clipboard was unavailable.</summary>
     NotPasted
 }

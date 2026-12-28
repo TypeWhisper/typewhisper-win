@@ -197,14 +197,16 @@ public sealed partial class MainWindow
         if (_flyout is not { } flyout) return;
         var text = record.DisplayText;
         var target = _flyoutTarget;
+        var result = LastDictationPasteResult.NotPasted;
         flyout.KeepOpen();
         if (target is { } destination)
         {
-            try { if (await _dictation.InsertIntoAsync(text, destination, flyout.Hide)) return; }
+            try { result = await _dictation.InsertIntoAsync(text, destination, flyout.Hide); if (result == LastDictationPasteResult.Pasted) return; }
             catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("flyout.insert.failed", ex); }
         }
         if (_closing || _profileRestoreClosing || _flyoutPlace is not { } place) return;
-        var message = !ClipboardText.TrySet(text) ? Loc.T("The text could not be inserted or copied. Try again.")
+        var message = result == LastDictationPasteResult.Unconfirmed ? Loc.T("Check whether the text arrived. It is also on the clipboard.")
+            : !ClipboardText.TrySet(text) ? Loc.T("The text could not be inserted or copied. Try again.")
             : target is null ? Loc.T("Copied to the clipboard.") : Loc.T("The text could not be inserted, so it was copied to the clipboard.");
         flyout.Open(place, message);
         ShowNavigationStatus();
