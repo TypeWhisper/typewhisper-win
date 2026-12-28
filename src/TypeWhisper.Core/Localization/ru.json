@@ -2871,12 +2871,6 @@
   "Installed at {0}": "Установлено в {0}",
   "What's new in TypeWhisper": "Что нового в TypeWhisper",
   "A quick look at the latest improvements. Your settings stay as they are.": "Краткий обзор последних улучшений. Ваши настройки останутся прежними.",
-  "Ask your History": "Спросите свою историю",
-  "Ask questions about everything you dictated and recorded, and see the sources of every answer. Open Ask History from the tray menu. Part of Premium.": "Задавайте вопросы обо всём, что надиктовали и записали, и смотрите источники каждого ответа. Откройте «Вопросы к истории» в меню в трее. Часть Premium.",
-  "See how each text was made": "Посмотрите, как получился каждый текст",
-  "History details now show how long the transcription took and which language model a workflow used.": "В сведениях истории теперь видно, сколько заняло распознавание и какую языковую модель использовал сценарий.",
-  "Send dictations to another app": "Отправлять диктовку в другое приложение",
-  "With Send to app under a workflow's Behavior, the text can go to an app such as Discord while your game stays in front.": "С пунктом «Отправить в приложение» в разделе «Поведение» сценария текст уходит в приложение, например Discord, а игра остаётся на переднем плане.",
   "Skip": "Пропустить",
   "Got it": "Понятно",
   "Review the latest feature highlights.": "Посмотрите обзор последних новинок.",
@@ -3859,5 +3853,13 @@
   "Delete all voices?": "Удалить все голоса?",
   "Delete all voices…": "Удалить все голоса…",
   "Delete all": "Удалить все",
-  "The voices could not be changed.": "Не удалось изменить голоса."
+  "The voices could not be changed.": "Не удалось изменить голоса.",
+  "A small window beside the clock": "Маленькое окно рядом с часами",
+  "Click the TypeWhisper icon beside the clock to find and insert what you dictated. Right-click it for the settings.": "Нажмите значок TypeWhisper рядом с часами, чтобы найти и вставить надиктованное. Щелчок правой кнопкой открывает доступ к настройкам.",
+  "Everything on one start page": "Всё на одной стартовой странице",
+  "Shortcut, microphone, language and model are right at the start of the settings. The rest is under Advanced, and the search finds all of it.": "Сочетание клавиш, микрофон, язык и модель находятся в самом начале настроек. Остальное собрано в разделе «Дополнительно», а поиск найдёт всё.",
+  "Recordings become text by themselves": "Записи сами превращаются в текст",
+  "Record calls and videos or add files. The text comes after stopping, and a click on a word plays that place.": "Записывайте разговоры и видео или добавляйте файлы. Текст появляется после остановки, а щелчок по слову воспроизводит это место.",
+  "Who said what": "Кто что сказал",
+  "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "Записи могут различать говорящих и предлагать имена для сохранённых голосов. Голоса остаются на этом ПК. Входит в Premium."
 }

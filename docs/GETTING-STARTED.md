@@ -85,25 +85,19 @@ start TypeWhisper again, use the **Recent transcriptions** shortcut, or press
 Win+B and Enter on the icon.
 
 **Open TypeWhisper** in the small window, or **Settings** in the menu of the tray
-icon, opens the start page of the large window. **Small** in its title bar leads back.
-The bar at the left leads to every page:
+icon, opens the start page of the large window. **Small** in its title bar leads
+back, and the arrow on every other page leads to the start page. It has:
 
-- **History** shows everything you said. The blue area above it says whether you
-  can dictate and with which shortcut; if something is missing, its button takes
-  you through that one step. Dictate while History is open and the text appears
-  there instead of in another app.
+- **History** shows everything you said. If something is missing before you can
+  dictate, it says so and takes you through that one step. Dictate while History
+  is open and the text appears there instead of in another app.
 - **Workflows** says in sentences what happens to your text.
 - **Words**: Dictionary and Snippets.
-- **Recordings**: Recorder, File transcription and Recovery.
-- **Statistics** says how much you dictated and shows your activity.
-- **Models** says which model understands you and which one writes for your
-  workflows. Click a blue word to change it. Below are all models: one button
-  downloads a model, uses it or asks for the key of a cloud service.
-- **Plugins** and **Settings** are at the bottom too. The settings of an
-  installed plugin are on the Plugins page. A red dot marks what needs you.
-
-The search field in the title bar searches the open page: everything you said,
-your workflows, your words, the models, or the settings.
+- **Recordings**: record the microphone and the computer sound, add files or
+  watch a folder. The text comes after stopping, and while you record if you like.
+- **Settings**: shortcut, microphone, language, model and the display while
+  dictating. Everything else is under **Advanced**, sorted by topic, with the
+  plugins, all models and the statistics. The search finds all of it.
 
 The window opens again at the size and place where you left it. Right-click the tray icon for quick actions: start or stop a
 Recorder session, open Settings or History, pause dictation shortcuts,
@@ -114,8 +108,7 @@ and diagnostics are commands in the small window.
 | --- | --- |
 | History | Read every entry in full, as inserted and as spoken, with the changes marked. Listen, copy, run another workflow or teach TypeWhisper a word. **Everything** above the list opens the Inbox, entries with audio, failed entries and entries per device and source; the menu beside it filters by app and date and sorts. Select several entries with Ctrl or Shift to copy, export or delete them. |
 | Workflow palette | Run a workflow on the text selected in any app. The result replaces the selection; if that is not possible, it is copied. Assign the shortcut in **Settings → Shortcuts**. |
-| Recorder | Record microphone/system audio and manage saved recordings. Click the underlined words above the clock to choose what is recorded. |
-| File transcription | Queue audio/video files and export completed transcripts. |
+| Recordings | Record the microphone and the computer sound, add audio and video files or watch a folder. The texts can be played word by word and exported. |
 | Workflows | Say when TypeWhisper does what with your text. Click a blue word to change it. |
 | Dictionary | Manage terms, corrections and term packs. |
 | Snippets | Expand spoken triggers into reusable text. |

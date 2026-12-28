@@ -2871,12 +2871,6 @@
   "Installed at {0}": "Installiert unter {0}",
   "What's new in TypeWhisper": "Neu in TypeWhisper",
   "A quick look at the latest improvements. Your settings stay as they are.": "Die neuesten Verbesserungen auf einen Blick. Deine Einstellungen bleiben erhalten.",
-  "Ask your History": "Frag deinen Verlauf",
-  "Ask questions about everything you dictated and recorded, and see the sources of every answer. Open Ask History from the tray menu. Part of Premium.": "Stell Fragen zu allem, was du diktiert und aufgenommen hast, und sieh die Quellen jeder Antwort. Öffne Fragen zum Verlauf über das Tray-Menü. Teil von Premium.",
-  "See how each text was made": "Sieh, wie jeder Text entstanden ist",
-  "History details now show how long the transcription took and which language model a workflow used.": "Die Details im Verlauf zeigen jetzt, wie lange die Transkription gedauert hat und welches LLM ein Workflow verwendet hat.",
-  "Send dictations to another app": "Diktate an eine andere App senden",
-  "With Send to app under a workflow's Behavior, the text can go to an app such as Discord while your game stays in front.": "Mit „An App senden“ unter „Verhalten“ eines Workflows geht der Text an eine App wie Discord, während dein Spiel im Vordergrund bleibt.",
   "Skip": "Überspringen",
   "Got it": "Verstanden",
   "Review the latest feature highlights.": "Sieh dir die wichtigsten Neuerungen noch einmal an.",
@@ -3859,5 +3853,13 @@
   "Delete all voices?": "Alle Stimmen löschen?",
   "Delete all voices…": "Alle Stimmen löschen …",
   "Delete all": "Alle löschen",
-  "The voices could not be changed.": "Die Stimmen konnten nicht geändert werden."
+  "The voices could not be changed.": "Die Stimmen konnten nicht geändert werden.",
+  "A small window beside the clock": "Ein kleines Fenster neben der Uhr",
+  "Click the TypeWhisper icon beside the clock to find and insert what you dictated. Right-click it for the settings.": "Klicke das Symbol neben der Uhr an und finde deine Diktate wieder. Ein Rechtsklick führt zu den Einstellungen.",
+  "Everything on one start page": "Alles auf einer Startseite",
+  "Shortcut, microphone, language and model are right at the start of the settings. The rest is under Advanced, and the search finds all of it.": "Kürzel, Mikrofon, Sprache und Modell stehen ganz oben. Der Rest liegt unter „Erweitert“, und die Suche findet alles.",
+  "Recordings become text by themselves": "Aufnahmen werden von selbst zu Text",
+  "Record calls and videos or add files. The text comes after stopping, and a click on a word plays that place.": "Nimm Gespräche und Videos auf oder füge Dateien hinzu. Ein Klick auf ein Wort im Text spielt die Stelle ab.",
+  "Who said what": "Wer hat was gesagt",
+  "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "Aufnahmen können die Sprecher unterscheiden und Namen gespeicherter Stimmen vorschlagen. Die Stimmen bleiben auf diesem PC. Teil von Premium."
 }

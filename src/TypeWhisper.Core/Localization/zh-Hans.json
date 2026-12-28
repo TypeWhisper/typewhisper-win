@@ -2871,12 +2871,6 @@
   "Installed at {0}": "安装位置：{0}",
   "What's new in TypeWhisper": "TypeWhisper 新功能",
   "A quick look at the latest improvements. Your settings stay as they are.": "快速了解最新改进。你的设置保持不变。",
-  "Ask your History": "询问你的历史记录",
-  "Ask questions about everything you dictated and recorded, and see the sources of every answer. Open Ask History from the tray menu. Part of Premium.": "就你听写和录制的所有内容提问，并查看每个回答的来源。可从托盘菜单打开“询问历史记录”。此为高级版功能。",
-  "See how each text was made": "查看每段文字的生成过程",
-  "History details now show how long the transcription took and which language model a workflow used.": "历史记录详情现在会显示转录用时，以及工作流使用的 LLM。",
-  "Send dictations to another app": "将听写内容发送到其他应用",
-  "With Send to app under a workflow's Behavior, the text can go to an app such as Discord while your game stays in front.": "使用工作流“行为”中的“发送到应用”，可在游戏保持前台的同时，将文字发送到 Discord 等应用。",
   "Skip": "跳过",
   "Got it": "知道了",
   "Review the latest feature highlights.": "再次查看最新功能亮点。",
@@ -3859,5 +3853,13 @@
   "Delete all voices?": "要删除所有声音吗？",
   "Delete all voices…": "删除所有声音…",
   "Delete all": "全部删除",
-  "The voices could not be changed.": "无法更改声音。"
+  "The voices could not be changed.": "无法更改声音。",
+  "A small window beside the clock": "时钟旁的小窗口",
+  "Click the TypeWhisper icon beside the clock to find and insert what you dictated. Right-click it for the settings.": "点击时钟旁的 TypeWhisper 图标，即可查找并插入您听写的内容。右键点击可打开设置。",
+  "Everything on one start page": "一切尽在起始页",
+  "Shortcut, microphone, language and model are right at the start of the settings. The rest is under Advanced, and the search finds all of it.": "快捷键、麦克风、语言和模型就在设置的最前面。其余内容位于“高级”中，搜索可以找到全部设置。",
+  "Recordings become text by themselves": "录音自动转为文字",
+  "Record calls and videos or add files. The text comes after stopping, and a click on a word plays that place.": "录制通话和视频，或添加文件。停止后即可得到文字，点击某个词会播放对应位置。",
+  "Who said what": "谁说了什么",
+  "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "录音可以区分说话人，并为您保存的声音建议姓名。声音数据保留在这台电脑上。Premium 功能。"
 }
