@@ -472,3 +472,24 @@ is disabled or unloaded. The plugins in this repository use `plugins/shared/Conn
 
 Implementing it does not raise `minHostVersion`: older hosts never call it. Implement it as a public
 member, because the plugin does not load in these hosts with an explicit interface implementation.
+
+## Voices of speakers (plugin API 1.4.3)
+
+A diarization provider can describe voices, so that the host recognizes somebody the user has named in a later
+recording. `IAudioDiarizationProvider` has these members for it:
+
+- `SpeakerVoiceFingerprint` names the model and how its prints are made, or is null when the provider
+  cannot do it. Change it whenever new prints cannot be compared with older ones.
+- `DescribeSpeakerVoicesAsync(request, turns, progress, ct)` returns one print per speaker label: an
+  embedding that the host compares by cosine similarity. Leave out parts where several people speak at
+  once, and speakers who say too little.
+- `SpeakerVoiceModel`, `IsSpeakerVoiceModelInstalled` and `PrepareSpeakerVoiceModelAsync(progress, ct)`
+  are for a model of its own. The host downloads it when a voice is to be recognized for the first time,
+  not together with the diarization model. `DeleteDiarizationModelsAsync` removes it as well.
+
+Voice prints are biometric data. The host asks only providers that are `local` and only when the user
+wants a voice to be recognized, keeps the prints on the PC and logs nothing about them. Plugins neither
+store nor log them.
+
+Implementing the members does not raise `minHostVersion`: older hosts never call them. Implement them as
+public members, because the plugin does not load in these hosts with explicit interface implementations.
