@@ -159,8 +159,86 @@ public sealed class WorkflowShortcutCatalogTests : IDisposable
         Assert.Equal("first", restarted.Resolve("CTRL+K")?.Id);
     }
 
+    private static Backend Occupied(params string[] taken) => new() { Reject = value => value.Split(',').Intersect(taken).Any(), Taken = "another app" };
+
+    [Theory]
+    [InlineData("CTRL+J", "first", "CTRL+K,CTRL+L")]
+    [InlineData("CTRL+L", "last", "CTRL+J,CTRL+K")]
+    public void ATakenShortcutLeavesTheOtherWorkflowsWorking(string taken, string workflow, string working)
+    {
+        Seed(Draft(), Draft("middle", "CTRL+K"), Draft("last", "CTRL+L"));
+        var bytes = File.ReadAllBytes(PathName);
+        var catalog = Catalog(Occupied(taken));
+        Assert.Equal(workflow + ": Ctrl + " + taken[^1] + " is used by another app.", catalog.Initialize());
+        Assert.Null(catalog.Error);
+        Assert.Equal(working, string.Join(",", catalog.ActiveValue.Split(',').Order()));
+        Assert.Equal("middle", catalog.Resolve("CTRL+K")?.Id);
+        Assert.Equal(taken, catalog.ProblemOf(workflow)?.Chord);
+        Assert.Null(catalog.ProblemOf("middle"));
+        Assert.Equal(bytes, File.ReadAllBytes(PathName));
+    }
+
+    [Fact]
+    public void WithEveryShortcutTakenEachWorkflowIsNamed()
+    {
+        Seed(Draft(), Draft("last", "CTRL+L"));
+        var catalog = Catalog(Occupied("CTRL+J", "CTRL+L"));
+        Assert.Equal("first: Ctrl + J is used by another app.\nlast: Ctrl + L is used by another app.", catalog.Initialize());
+        Assert.Equal("", catalog.ActiveValue);
+    }
+
+    [Fact]
+    public void OfSeveralShortcutsOfAWorkflowOnlyTheTakenOneIsNamed()
+    {
+        Seed(Draft() with { Trigger = WorkflowTrigger.Hotkey(["CTRL+J", "CTRL+K"], WorkflowHotkeyBehavior.ProcessSelectedText) });
+        var catalog = Catalog(Occupied("CTRL+J"));
+        Assert.Equal("first: Ctrl + J is used by another app.", catalog.Initialize());
+        Assert.Equal("first", catalog.Resolve("CTRL+K")?.Id);
+        Assert.Equal("CTRL+K", catalog.ActiveValue);
+        // The editor asks about what is in its field.
+        Assert.NotNull(catalog.ProblemOf("first", "Ctrl+J"));
+        Assert.Null(catalog.ProblemOf("first", "CTRL+K"));
+    }
+
+    [Fact]
+    public void AWorkflowCanBeChangedWhileItsShortcutIsTakenAndKeepsIt()
+    {
+        Seed(Draft(), Draft("last", "CTRL+L"));
+        var backend = Occupied("CTRL+J", "CTRL+M"); var catalog = Catalog(backend);
+        catalog.Initialize();
+        catalog.Save(Draft() with { Name = "Renamed" });
+        var saved = new ManualWorkflowStore(PathName).Read().Single(workflow => workflow.Id == "first");
+        Assert.Equal(("Renamed", "CTRL+J"), (saved.Name, saved.Trigger.Hotkeys.Single()));
+        Assert.NotNull(catalog.ProblemOf("first"));
+        // A new choice that is taken changes nothing.
+        var bytes = File.ReadAllBytes(PathName);
+        Assert.Throws<InvalidOperationException>(() => catalog.Save(Draft("last", "CTRL+M")));
+        Assert.Equal(bytes, File.ReadAllBytes(PathName));
+        Assert.Equal("CTRL+L", catalog.ActiveValue);
+        Assert.NotNull(catalog.ProblemOf("first"));
+        // Once the other app is closed, the next change brings the shortcut back.
+        backend.Reject = null;
+        catalog.SetEnabled("last", false);
+        Assert.Equal("CTRL+J", catalog.ActiveValue);
+        Assert.Equal("Renamed", catalog.Resolve("CTRL+J")?.Name);
+        Assert.Null(catalog.ProblemOf("first"));
+    }
+
+    [Fact]
+    public void DisablingTheWorkflowEndsTheProblemAndEnablingAsksAgain()
+    {
+        Seed(Draft());
+        var catalog = Catalog(Occupied("CTRL+J"));
+        catalog.Initialize();
+        catalog.SetEnabled("first", false);
+        Assert.Null(catalog.ProblemOf("first"));
+        Assert.Throws<InvalidOperationException>(() => catalog.SetEnabled("first", true));
+        Assert.False(new ManualWorkflowStore(PathName).Read().Single().IsEnabled);
+    }
+
     private sealed class Backend : IShortcutRegistrationBackend
     {
+        public string? Taken { get; init; }
         public string Value { get; private set; } = "";
         public List<string> Requests { get; } = [];
         public Func<string, bool>? Reject { get; set; }

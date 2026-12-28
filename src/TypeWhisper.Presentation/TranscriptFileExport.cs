@@ -1,6 +1,16 @@
 using System.Text;
+using TypeWhisper.Core.Models;
+using TypeWhisper.Core.Services;
 
 namespace TypeWhisper.Presentation;
+
+/// <summary>The text of a recording or file that can be saved.</summary>
+/// <param name="Id">Tells it from another one with the same name.</param>
+/// <param name="Name">What the file is called, without an extension.</param>
+/// <param name="Text">The text.</param>
+/// <param name="Segments">The timed segments, if the engine returned any.</param>
+/// <param name="Duration">The length of the sound in seconds.</param>
+public sealed record TranscriptExport(Guid Id, string Name, string Text, IReadOnlyList<TranscriptionSegment> Segments, double Duration);
 
 /// <summary>Collision-safe transcript publication shared by manual and automatic file processing.</summary>
 public static class TranscriptFileExport
@@ -14,6 +24,22 @@ public static class TranscriptFileExport
         var plain = Path.Combine(directory, stem + "." + format);
         if (!File.Exists(plain) && !Directory.Exists(plain)) return plain;
         return Path.Combine(directory, stem + "-" + id.ToString("N")[..8] + "." + format);
+    }
+
+    /// <summary>A name as Windows accepts it for a file.</summary>
+    public static string FileName(string name) => RecorderWavStore.NormalizeTitle(name, 100) is { Length: > 0 } safe ? safe : "recording";
+
+    /// <summary>Whether the engine returned times that are good for subtitles.</summary>
+    public static bool HasSubtitles(IReadOnlyList<TranscriptionSegment> segments, double duration) => double.IsFinite(duration) && duration > 0 && segments.Count > 0
+        && segments.Zip(segments.Skip(1), (a, b) => b.Start >= a.Start).All(ordered => ordered) && segments.All(s =>
+        !string.IsNullOrWhiteSpace(s.Text) && double.IsFinite(s.Start) && double.IsFinite(s.End) && s.Start >= 0 && s.End > s.Start && s.End <= duration + 1);
+
+    /// <summary>What the file holds: the text, or subtitles made of the segments as the engine returned them.</summary>
+    public static string Content(string text, IReadOnlyList<TranscriptionSegment> segments, double duration, string format)
+    {
+        if (format == "txt") return text;
+        if (!HasSubtitles(segments, duration)) throw new InvalidOperationException(Loc.T("This provider did not return usable subtitle timing."));
+        return format switch { "srt" => SubtitleExporter.ToSrt(segments), "vtt" => SubtitleExporter.ToWebVtt(segments), _ => throw new ArgumentException("Unsupported format.", nameof(format)) };
     }
 
     /// <summary>Atomically publishes UTF-8. An already checkpointed destination may be verified, never overwritten.</summary>
@@ -34,22 +60,16 @@ public static class TranscriptFileExport
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
-    /// <summary>Exports a snapshot of completed queue results; failures retain the result and do not stop other exports.</summary>
-    public static async Task<IReadOnlyList<string>> ExportBatchAsync(IReadOnlyList<FileTranscriptionJob> jobs, string directory,
-        string format, CancellationToken ct = default)
+    /// <summary>Saves several texts into a folder. What cannot be saved is named and does not stop the others.</summary>
+    public static async Task<IReadOnlyList<string>> ExportBatchAsync(IReadOnlyList<TranscriptExport> texts, string directory, string format, CancellationToken ct = default)
     {
-        var completed = jobs.Where(j => j.Status == FileTranscriptionStatus.Ready && j.Result is not null).ToArray();
         var failures = new List<string>();
-        foreach (var job in completed)
+        foreach (var text in texts)
         {
             ct.ThrowIfCancellationRequested();
-            try
-            {
-                var text = FileTranscriptionQueue.Export(job, format);
-                await PublishAsync(Destination(directory, job.Path, format, job.Id), text, ct);
-            }
+            try { await PublishAsync(Destination(directory, FileName(text.Name) + "." + format, format, text.Id), Content(text.Text, text.Segments, text.Duration, format), ct); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
-            { failures.Add(job.Name + ": " + ex.Message); }
+            { failures.Add(text.Name + ": " + ex.Message); }
         }
         return failures;
     }

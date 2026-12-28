@@ -32,7 +32,14 @@ internal sealed class NemotronOnnxSession : INemotronStep, IDisposable
     internal static NemotronOnnxSession Open(string cpuModel, string directMlModel, NemotronProfile profile, DirectMlAdapter? adapter)
     {
         // The session keeps what it needs from the options, so they go when this method returns.
-        using var options = new SessionOptions { GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL };
+        using var options = new SessionOptions
+        {
+            GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,
+            // This runs in the background, often for minutes and beside a recording. More threads hardly make it faster.
+            IntraOpNumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 4), InterOpNumThreads = 1
+        };
+        // Threads that wait would otherwise keep every core busy, and the whole PC stops for seconds.
+        options.AddSessionConfigEntry("session.intra_op.allow_spinning", "0");
         string model, device;
         var fixedShapes = adapter is not null;
         if (adapter is { } gpu)

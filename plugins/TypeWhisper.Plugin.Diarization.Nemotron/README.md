@@ -1,7 +1,7 @@
 # NVIDIA Nemotron Diarization portable plugin
 
 Local speaker diarization: tells who spoke when in a recording, for up to 8 speakers. Plugin ID
-`com.typewhisper.nemotron-diarization`, version `1.0.2`, minimum host `1.3.0`, manifest category `diarization`,
+`com.typewhisper.nemotron-diarization`, version `1.0.3`, minimum host `1.3.0`, manifest category `diarization`,
 locality `local`. It implements `IAudioDiarizationProvider` (see
 [Speaker diarization](../../docs/PLUGIN-PACKAGES-1.1.md#speaker-diarization-plugin-api-130)); the audio never
 leaves the PC.
@@ -39,9 +39,9 @@ pre-encoded embeddings and the learned silence embedding out. The plugin keeps t
 
 ### Settings
 
-- **Context**: `fast32` (default; FluidAudio's preset, 2.56 s chunks with 0.32 s look-ahead) or `offline` (the model
-  card's 30.4 s profile). In 80 ms encoder frames: chunk 32 / right context 4 / FIFO 40 / speaker cache 264 / update
-  period 40, and 340 / 40 / 40 / 264 / 300.
+- **Context**: `offline` (default; the model card's 30.4 s profile) or `fast32` (FluidAudio's preset, 2.56 s chunks with
+  0.32 s look-ahead). In 80 ms encoder frames: chunk 340 / right context 40 / FIFO 40 / speaker cache 264 /
+  update period 300, and 32 / 4 / 40 / 264 / 40.
 - **Processing device**: the CPU by default. When DXGI reports a hardware graphics card, each one is offered through
   DirectML and the choice applies from the next run. A card that cannot open the model falls back to the CPU and logs
   why. The device list is hidden on PCs without a graphics card.

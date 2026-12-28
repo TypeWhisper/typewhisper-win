@@ -32,6 +32,28 @@ public sealed class RecordingAudioEffectsTests
     }
 
     [Fact]
+    public void ARecordingOfTheComputerSoundIsNeitherLoweredNorPaused()
+    {
+        var duck = new Mock<IAudioDuckingService>();
+        var media = new Mock<IMediaPauseService>();
+        var effects = new RecordingAudioEffects(duck.Object, media.Object) { Suspended = true };
+        var both = new DictationAudioPreferences { AudioDuckingEnabled = true, PauseMediaDuringRecording = true };
+        effects.Begin(both); effects.End();
+        duck.VerifyNoOtherCalls(); media.VerifyNoOtherCalls();
+
+        // The recording begins during a dictation: everything plays again as before, and the end of the dictation changes nothing.
+        effects.Suspended = false;
+        effects.Begin(both);
+        effects.Suspended = true;
+        duck.Verify(x => x.RestoreAudio(), Times.Once);
+        media.Verify(x => x.ResumeMedia(), Times.Once);
+        effects.Suspended = false;
+        effects.End();
+        duck.Verify(x => x.RestoreAudio(), Times.Once);
+        media.Verify(x => x.PauseMedia(), Times.Once);
+    }
+
+    [Fact]
     public void StartFailureReleasesPreviouslyAcquiredEffects()
     {
         var duck = new Mock<IAudioDuckingService>();

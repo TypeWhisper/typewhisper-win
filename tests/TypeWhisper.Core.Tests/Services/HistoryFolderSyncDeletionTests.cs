@@ -982,6 +982,103 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         Assert.Equal(texts + (editedAgain ? 1 : 0), Files.Count(file => Is(file, "content")));
     }
 
+    // The PC's clock was ten minutes ahead when it carried out the deletion, and is right again when an edit made before
+    // the date of the deletion arrives. The entry must not come back on this PC while all others delete it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DeletionCarriedOutWhileTheClockWasAheadCountsAtOnce(bool isReceived)
+    {
+        ShareOneEntry("pc", "sender", "third");
+        Delete(isReceived ? "sender" : "pc", 12);
+        if (isReceived) Sync("sender", 12);
+        Sync("pc", 12);
+        Assert.Equal("missing", Show("pc"));
+        Edit("third", 2);
+        Sync("third", 2);
+
+        for (var minute = 3; minute < 5; minute++)
+        {
+            var result = Sync("pc", minute);
+            Assert.Equal(("missing", 0, 0), (Show("pc"), result.OperationsWritten, result.ChangesApplied));
+        }
+        AssertEverywhere("missing", "pc", "sender", "third", "new");
+    }
+
+    [Fact]
+    public void DeletionDatedAheadThatWasNotCarriedOutHereWaits()
+    {
+        ShareOneEntry("pc", "sender", "third");
+        Delete("sender", 12);
+        Sync("sender", 12);
+        // Reading it before its time does not count as carrying it out.
+        Sync("pc", 1);
+        Edit("third", 2);
+        Sync("third", 2);
+        foreach (var name in new[] { "pc", "late" })
+        {
+            Sync(name, 3);
+            Assert.StartsWith("edited", Show(name));
+        }
+        AssertEverywhere("missing", "pc", "late", "sender", "third");
+    }
+
+    [Fact]
+    public void EntryRestoredBeforeTheDateOfItsDeletionStaysAndTakesEdits()
+    {
+        ShareOneEntry("pc", "third");
+        var entry = this["pc"].Entry;
+        Delete("pc", 12);
+        Sync("pc", 12);
+        this["pc"].Entry = entry with { RestoredAt = Start.AddMinutes(2) };
+        Edit("third", 3);
+        Sync("third", 3);
+        var files = Files.Length;
+
+        Sync("pc", 4);
+
+        Assert.Equal("edited,open,audio", Show("pc"));
+        // It is dated after the deletion only once that counts.
+        Assert.Equal(files, Files.Length);
+        AssertEverywhere("edited,open,audio", "pc", "third", "new");
+    }
+
+    [Theory]
+    [InlineData(0, "missing")]
+    [InlineData(1, "edited")]
+    public void DeletionMoreThanADayAheadStillWaits(int milliseconds, string expected)
+    {
+        ShareOneEntry("pc", "third");
+        var minute = 3 + 24 * 60 + milliseconds / 60000d;
+        Delete("pc", minute);
+        Sync("pc", minute);
+        Edit("third", 2);
+        Sync("third", 2);
+        Sync("pc", 3);
+        Assert.StartsWith(expected, Show("pc"));
+    }
+
+    // Windows 1.3.1 deleted the entry while the clock was ahead, and is updated afterwards.
+    [Fact]
+    public void DeletionCarriedOutByAnEarlierVersionWhileTheClockWasAheadCountsAtOnce()
+    {
+        ShareOneEntry("third");
+        var id = this["third"].Id.ToString();
+        AddFile("pc", "content", json => (json["kind"], json["historyComponent"], json["historyContent"], json["updatedAt"], json["deletedAt"], json["operationId"]) =
+            ("delete", null, null, Time(12), Time(12), "DELETED"));
+        this["pc"].State = CloudFolderSyncJson.Deserialize<HistorySyncState>($$"""
+            {"enabled":true,"historyDeviceId":"{{Guid.NewGuid()}}","appliedOperationIds":["DELETED"],"explicitDeletions":{"{{id}}":"{{Time(12)}}"},
+             "exportedVersions":{"history:{{id}}#content":"{{Time(-60)}}","history:{{id}}#delete":"{{Time(12)}}"},"devices":{},"lastSyncAt":"{{Time(12)}}"}
+            """)!;
+        Edit("third", 2);
+        Sync("third", 2);
+
+        Sync("pc", 3);
+
+        Assert.Equal("missing", Show("pc"));
+        AssertEverywhere("missing", "pc", "third", "new");
+    }
+
     // The deletion was made while this PC was off, so its edit is older and must not bring the entry back.
     [Fact]
     public void EditMadeBeforeTheDeletionWasReceivedDoesNotOutbidIt()

@@ -82,7 +82,14 @@ public sealed record ModuleDiarizationOptions(int? SpeakerCount = null, string? 
 /// <param name="StartSeconds">Where the turn starts, in seconds from the start of the file.</param>
 /// <param name="EndSeconds">Where the turn ends, after <paramref name="StartSeconds"/>.</param>
 /// <param name="Confidence">How sure the provider is about the turn, from 0 to 1, or null when it does not say.</param>
-public sealed record ModuleSpeakerTurn(string Speaker, double StartSeconds, double EndSeconds, double? Confidence = null);
+public sealed record ModuleSpeakerTurn(string Speaker, double StartSeconds, double EndSeconds, double? Confidence = null)
+{
+    /// <summary>
+    /// Whether the user of this PC speaks, because the microphone heard the turn while the sound of the computer was recorded
+    /// as well. False when the file does not say. Since ModuleKit 1.4.
+    /// </summary>
+    public bool FromMicrophone { get; init; }
+}
 
 /// <summary>The organization's managed policy refuses an operation. The message is safe to show.</summary>
 public sealed class ModulePolicyRefusedException : InvalidOperationException

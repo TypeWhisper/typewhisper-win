@@ -60,7 +60,7 @@ internal static class MediaFoundationFileDecoder
         { throw new InvalidOperationException(Loc.T("Windows could not decode this media format. Export the audio as WAV and try again."), ex); }
     }, ct);
 
-    private static InvalidOperationException TooLong(TimeSpan maximum) => new(maximum > DefaultMaximum
+    internal static InvalidOperationException TooLong(TimeSpan maximum) => new(maximum > DefaultMaximum
         ? Loc.T("File transcription supports media up to {0} hours. Split this file into shorter parts.", (int)maximum.TotalHours)
         : Loc.T("File transcription supports media up to 60 minutes. Split this file into shorter parts."));
 }

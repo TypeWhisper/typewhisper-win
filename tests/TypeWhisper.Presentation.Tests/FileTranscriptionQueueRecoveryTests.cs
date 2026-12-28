@@ -110,6 +110,27 @@ public sealed class FileTranscriptionQueueRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task AnAppThatEndsWhileTranscribingAgainKeepsTheEarlierText()
+    {
+        var queue = Create();
+        await queue.RunAsync((_, _, _) => Task.FromResult(Output()), _ => null);
+        Assert.True(queue.Repeat(queue.Jobs[0]));
+        AssertEarlierText();
+        await queue.RunAsync((_, _, _) => { AssertEarlierText(); return Task.FromResult(Output() with { Text = "Second" }); }, _ =>
+        {
+            Assert.Equal("Second", Assert.Single(new FileTranscriptionQueueStore(StorePath).Entries).Result!.ToOutput().Text);
+            return null;
+        });
+        Assert.Equal("Second", new FileTranscriptionQueue(new FileTranscriptionQueueStore(StorePath)).Jobs[0].Result!.Text);
+
+        void AssertEarlierText()
+        {
+            var restored = Assert.Single(new FileTranscriptionQueue(new FileTranscriptionQueueStore(StorePath)).Jobs);
+            Assert.Equal((FileTranscriptionStatus.Ready, "Formatted"), (restored.Status, restored.Result!.Text));
+        }
+    }
+
+    [Fact]
     public async Task ChangedSourceRequiresExplicitRetryAndDiscardKeepsMemoryAndMedia()
     {
         var queue = Create();

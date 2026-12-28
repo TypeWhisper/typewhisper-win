@@ -72,6 +72,11 @@ internal sealed class SyncBackupView : UserControl
     internal void ConnectDeleteAllData(Func<Task>? deleteAllData)
     { _deleteAllData = deleteAllData; UpdateButtons(); }
 
+    /// <summary>Whether a backup is being looked through before it is restored. A step back leaves that first.</summary>
+    internal bool ShowsPreview => _preview is not null;
+    /// <summary>A backup was opened or closed, so a step back leads somewhere else.</summary>
+    internal event Action? StepChanged;
+
     internal bool ClosePreview()
     {
         if (_busy) return true;
@@ -80,7 +85,7 @@ internal sealed class SyncBackupView : UserControl
     }
 
     private void InvalidatePreview()
-    { _preview = null; _review.Children.Clear(); Actions.Children.Clear(); Actions.Children.Add(_export); Actions.Children.Add(_import); UpdateButtons(); }
+    { _preview = null; _review.Children.Clear(); Actions.Children.Clear(); Actions.Children.Add(_export); Actions.Children.Add(_import); UpdateButtons(); StepChanged?.Invoke(); }
 
     private void UpdateButtons()
     {
@@ -146,7 +151,7 @@ internal sealed class SyncBackupView : UserControl
         Actions.Children.Clear();
         Actions.Children.Add(Button(Loc.T("Cancel restore"), () => { InvalidatePreview(); _notice.Text = Loc.T("Restore canceled. No data changed."); return Task.CompletedTask; }));
         Actions.Children.Add(Button(Loc.T("Restore and close app…"), () => RunAsync(ConfirmRestoreAsync), primary: true));
-
+        StepChanged?.Invoke();
     }
 
     private async Task ConfirmRestoreAsync()

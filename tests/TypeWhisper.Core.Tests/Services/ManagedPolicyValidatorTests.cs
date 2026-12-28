@@ -514,7 +514,7 @@ public class ManagedPolicyValidatorTests
             "TranscriptionProviderId", "TranscriptionModelId", "LlmProviderId", "LlmModelId",
             "AllowedTranscriptionProviders", "AllowedLlmProviders", "AllowedPlugins",
             "AllowCloudTranscription", "AllowCloudTextProcessing", "AllowPluginDownloads", "AllowModelDownloads",
-            "UpdateMode", "UpdateChannel", "AllowedUpdateChannels", "LaunchAtLogin", "SkipOnboardingWhenReady", "SuppressOptionalPrompts",
+            "AllowAutomaticOnlineChecks", "UpdateMode", "UpdateChannel", "AllowedUpdateChannels", "LaunchAtLogin", "SkipOnboardingWhenReady", "SuppressOptionalPrompts",
             "ManagedLicenseKey"
         ];
 

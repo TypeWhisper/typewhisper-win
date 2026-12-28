@@ -15,6 +15,8 @@ public sealed class ShortcutRecorder : UserControl
 {
     private static WeakReference<ShortcutRecorder>? _active;
     internal static bool AnyEditing => _active?.TryGetTarget(out var recorder) == true && recorder.IsEditing;
+    /// <summary>Raised on the UI thread when <see cref="AnyEditing"/> may have changed.</summary>
+    internal static event Action? EditingChanged;
     // RegisterHotKey consumes the main key before XAML can capture it. Keep the
     // reservation and route its actual chord to the open editor instead of running it.
     internal static bool CaptureRegisteredShortcut(string chord)
@@ -36,7 +38,7 @@ public sealed class ShortcutRecorder : UserControl
         // Read now: a short press can be over before the queue runs.
         var modifiers = HeldModifiers();
         if (!ShortcutKeys.RecordsFromHook(key, modifiers.Length > 0)) return;
-        recorder.DispatcherQueue.TryEnqueue(() => { if (recorder.IsCapturing && recorder.IsLoaded) recorder.MainKey(modifiers, key); });
+        recorder.DispatcherQueue.Enqueue(() => { if (recorder.IsCapturing && recorder.IsLoaded) recorder.MainKey(modifiers, key); });
     }
     // Keys typed into another app while the editor is open are not meant for it.
     private bool InFront => IsLoaded && XamlRoot?.ContentIslandEnvironment is { } island
@@ -55,6 +57,8 @@ public sealed class ShortcutRecorder : UserControl
     private readonly ShortcutWrapPanel _shortcuts = new() { Spacing = 8 };
     private readonly HandCursorButton _add;
     private readonly Border _shell;
+    private readonly bool _compact;
+    private readonly Func<string, ShortcutProblem?>? _problem;
     private readonly string _label;
     private int _editingIndex = -1;
     private string _candidate = "";
@@ -67,11 +71,13 @@ public sealed class ShortcutRecorder : UserControl
     internal bool IsCapturing { get; private set; }
     internal bool IsEditing { get; private set; }
 
+    /// <param name="compact">Shows the keys and buttons only, for a place that already names the shortcut.</param>
+    /// <param name="problem">Why the saved shortcut does not work, shown below the keys.</param>
     internal ShortcutRecorder(string key, string label, string defaultValue, Dictionary<string, string> values,
-        Func<IEnumerable<(string Key, string Label, string Value)>> bindings, Func<string, string?>? commit = null, string? moduleSubtitle = null)
+        Func<IEnumerable<(string Key, string Label, string Value)>> bindings, Func<string, string?>? commit = null, string? moduleSubtitle = null, bool compact = false, Func<string, ShortcutProblem?>? problem = null)
     {
         _key = key; _label = label; _defaultValue = defaultValue; _values = values; _bindings = bindings;
-        _commit = commit;
+        _commit = commit; _compact = compact; _problem = problem;
         var panel = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
         var bindingsRow = new Grid { ColumnSpacing = 8 };
         bindingsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -84,10 +90,11 @@ public sealed class ShortcutRecorder : UserControl
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.Children.Add(new TypeWhisperGlyph { Kind = "keyboard", Width = 18, Height = 18 });
         _value = Text("", 14); Grid.SetColumn(_value, 1); row.Children.Add(_value);
-        var action = Text(Loc.T("Record"), 12, true); Grid.SetColumn(action, 2); row.Children.Add(action);
+        var action = Text(Loc.T("Record"), 12); Grid.SetColumn(action, 2); row.Children.Add(action);
         _record = Button(row, "SecondaryButtonStyle", Loc.T("Record {0} shortcut", label));
         _record.MinHeight = 44; _record.HorizontalAlignment = HorizontalAlignment.Stretch;
         _record.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        if (compact) { _record.BorderThickness = new Thickness(2); _record.Padding = new Thickness(11, 6, 11, 6); }
         _record.Click += (_, _) => Begin(_editingIndex); panel.Children.Add(_record);
         _hint = Text("", 12, true);
         AutomationProperties.SetLiveSetting(_hint, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
@@ -101,8 +108,8 @@ public sealed class ShortcutRecorder : UserControl
         ToolTipService.SetToolTip(reset, Loc.T("Restore defaults"));
         reset.MinWidth = 32; reset.Padding = new Thickness(6);
         reset.Click += (_, _) => SetValue(_defaultValue);
-        _add = Button(Text("+", 20), "SecondaryButtonStyle", Loc.T("Add {0} shortcut", label));
-        _add.MinWidth = 34; _add.MinHeight = 34; _add.Padding = new Thickness(6, 0, 6, 0);
+        _add = Button(new FontIcon { Glyph = "\uE710", FontSize = 14 }, "SecondaryButtonStyle", Loc.T("Add {0} shortcut", label));
+        _add.MinWidth = 34; _add.MinHeight = 34; _add.Padding = new Thickness(6);
         ToolTipService.SetToolTip(_add, Loc.T("Add another shortcut"));
         _add.Click += (_, _) => Begin();
         _normalActions.Children.Add(_add); _normalActions.Children.Add(reset);
@@ -128,7 +135,7 @@ public sealed class ShortcutRecorder : UserControl
             "WorkflowSelectedTextHotkeys" => ("workflow", Loc.T("Activate this workflow · saved when you save the workflow")),
             // A module action describes itself.
             _ when ModuleHotkeys.TryActionId(key, out _) => ("keyboard", moduleSubtitle ?? ""),
-            _ => ("recorder", Loc.T("Open the audio recorder"))
+            _ => ("recordings", Loc.T("Open the audio recorder"))
         };
         var layout = new Grid { ColumnSpacing = 14 };
         layout.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
@@ -156,7 +163,14 @@ public sealed class ShortcutRecorder : UserControl
             BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(1)
         };
         Content = _shell;
-        SizeChanged += (_, args) =>
+        if (compact)
+        {
+            layout.Children.Clear(); layout.ColumnDefinitions.Clear();
+            layout.Children.Add(panel); Grid.SetColumn(panel, 0);
+            _shell.Padding = new Thickness(0);
+            _shell.BorderThickness = new Thickness(0);
+        }
+        else SizeChanged += (_, args) =>
         {
             var narrow = args.NewSize.Width < 640;
             Grid.SetRow(panel, narrow ? 1 : 0); Grid.SetColumn(panel, narrow ? 1 : 2);
@@ -166,7 +180,7 @@ public sealed class ShortcutRecorder : UserControl
         // Buttons mark pointer presses handled, so listen to handled ones as well.
         AddHandler(PointerPressedEvent, new PointerEventHandler(CapturePointer), true);
         Unloaded += (_, _) => Cancel(false);
-        LostFocus += (_, _) => DispatcherQueue.TryEnqueue(() =>
+        LostFocus += (_, _) => DispatcherQueue.Enqueue(() =>
         {
             if (!IsEditing || _startingCapture || XamlRoot is null) return;
             for (var focused = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject; focused is not null; focused = VisualTreeHelper.GetParent(focused))
@@ -203,6 +217,7 @@ public sealed class ShortcutRecorder : UserControl
         {
             var index = i;
             var chord = current[i];
+            var spoken = ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter);
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -216,15 +231,15 @@ public sealed class ShortcutRecorder : UserControl
                     CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 4, 7, 4), MinWidth = 28,
                     Child = Text(ShortcutKeys.Label(keycap, ShortcutKeys.LayoutCharacter), 12)
                 });
-            var edit = Button(content, "IconButtonStyle", Loc.T("Edit {0} shortcut {1}", _label, chord));
+            var edit = Button(content, "IconButtonStyle", Loc.T("Edit {0} shortcut {1}", _label, spoken));
             edit.MinHeight = 34; edit.Padding = new Thickness(2);
             edit.HorizontalAlignment = HorizontalAlignment.Right;
             edit.HorizontalContentAlignment = HorizontalAlignment.Left;
             edit.Click += (_, _) => Begin(index);
             ToolTipService.SetToolTip(edit, Loc.T("Change this shortcut"));
             row.Children.Add(edit);
-            var remove = Button("×", "DestructiveButtonStyle", Loc.T("Remove {0} shortcut {1}", _label, chord));
-            remove.MinWidth = 28; remove.MinHeight = 28; remove.Padding = new Thickness(4, 0, 4, 0);
+            var remove = Button(new FontIcon { Glyph = "\uE711", FontSize = 12, Foreground = (Brush)Application.Current.Resources["MutedBrush"] }, "IconButtonStyle", Loc.T("Remove {0} shortcut {1}", _label, spoken));
+            remove.MinWidth = 28; remove.MinHeight = 28; remove.Padding = new Thickness(6);
             ToolTipService.SetToolTip(remove, Loc.T("Remove this shortcut"));
             remove.Click += (_, _) =>
             {
@@ -235,11 +250,17 @@ public sealed class ShortcutRecorder : UserControl
             _shortcuts.Children.Add(row);
         }
         _record.Visibility = Visibility.Collapsed;
-        _hint.Text = ""; _hint.Visibility = Visibility.Collapsed;
+        Hint(Problem?.Reason ?? "", problem: true);
         _shell.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        _record.Style = (Style)Application.Current.Resources["SecondaryButtonStyle"];
     }
-    internal void StartEditing() => Begin(Current.Length > 0 ? 0 : -1);
+    private ShortcutProblem? Problem => _problem?.Invoke(_key);
+    private void Hint(string text, bool problem = false)
+    {
+        _hint.Text = text; _hint.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        _hint.Foreground = (Brush)Application.Current.Resources[problem ? "DangerBrush" : "MutedBrush"];
+    }
+    // Of several shortcuts, the one that does not work is the one to change.
+    internal void StartEditing() => Begin(Current.Length > 0 ? Math.Max(0, Array.FindIndex(Current, chord => ShortcutRules.Normalize(chord) == Problem?.Chord)) : -1);
 
     private void Begin(int index = -1)
     {
@@ -249,18 +270,19 @@ public sealed class ShortcutRecorder : UserControl
         _editingIndex = index;
         _startingCapture = true;
         IsEditing = IsCapturing = true; _candidate = _heldModifiers = ""; _hasMainKey = _altGr = false;
+        EditingChanged?.Invoke();
         _downModifiers.Clear();
         _value.Text = Loc.T("Press shortcut…");
         _record.Visibility = Visibility.Visible;
-        _hint.Visibility = Visibility.Visible;
-        _shell.BorderBrush = (Brush)Application.Current.Resources["AccentBrush"];
+        // The field keeps its colors, and a blue frame shows that it records. Without a card around it, the field has the frame.
+        var accent = (Brush)Application.Current.Resources["AccentBrush"];
+        if (_compact) _record.BorderBrush = accent; else _shell.BorderBrush = accent;
         _shortcuts.IsHitTestVisible = false;
         foreach (var control in _shortcuts.Children.OfType<Grid>().SelectMany(row => row.Children).OfType<Control>().Concat(_shortcuts.Children.OfType<Control>())) control.IsEnabled = false;
-        _hint.Text = Loc.T("Press keys or click here with the middle or a side mouse button, then choose Use shortcut. Esc cancels; Tab moves to the buttons.");
+        Hint(Loc.T("Press keys or click here with the middle or a side mouse button, then choose Use shortcut. Esc cancels; Tab moves to the buttons."));
         _apply.IsEnabled = false;
         _normalActions.Visibility = Visibility.Collapsed; _editActions.Visibility = Visibility.Visible;
-        _record.Style = (Style)Application.Current.Resources["PrimaryButtonStyle"];
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             if (IsEditing)
             {
@@ -274,6 +296,7 @@ public sealed class ShortcutRecorder : UserControl
     {
         if (!IsEditing) return;
         IsEditing = IsCapturing = false;
+        EditingChanged?.Invoke();
         _shortcuts.IsHitTestVisible = true;
         foreach (var control in _shortcuts.Children.OfType<Grid>().SelectMany(row => row.Children).OfType<Control>().Concat(_shortcuts.Children.OfType<Control>())) control.IsEnabled = true;
         _normalActions.Visibility = Visibility.Visible; _editActions.Visibility = Visibility.Collapsed;
@@ -283,19 +306,19 @@ public sealed class ShortcutRecorder : UserControl
     {
         if (_commitRefreshQueued) return;
         var conflict = ShortcutRules.Split(value).Select(chord => ShortcutRules.Conflict(chord, _key, _bindings())).FirstOrDefault(error => error is not null);
-        if (conflict is not null) { _hint.Text = conflict; _hint.Visibility = Visibility.Visible; return; }
+        if (conflict is not null) { Hint(conflict); return; }
         var commitError = _commit?.Invoke(value);
         // Main may update _values to the actual native binding even on rollback failure.
         // Rebuild chips only after the current input callback has returned.
         if (commitError is null) _values[_key] = value;
         _commitRefreshQueued = true;
         _apply.IsEnabled = false;
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.Enqueue(() =>
         {
             _commitRefreshQueued = false;
             if (!IsLoaded) return;
             if (IsEditing) Cancel(false); else Refresh();
-            if (commitError is not null) { _hint.Text = commitError; _hint.Visibility = Visibility.Visible; }
+            if (commitError is not null) Hint(commitError);
         });
     }
     private void Apply()

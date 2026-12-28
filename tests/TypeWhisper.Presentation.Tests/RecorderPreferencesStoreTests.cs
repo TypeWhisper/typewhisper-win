@@ -8,11 +8,11 @@ public sealed class RecorderPreferencesStoreTests : IDisposable
     private string SettingsPath => Path.Combine(_directory, "recorder.json");
 
     [Fact]
-    public void MissingFileUsesOriginalDefaultsWithoutWriting()
+    public void MissingFileRecordsTheComputerWithoutWriting()
     {
         var store = new RecorderPreferencesStore(SettingsPath);
-        Assert.True(store.Current.MicrophoneEnabled);
-        Assert.False(store.Current.SystemAudioEnabled);
+        Assert.False(store.Current.MicrophoneEnabled);
+        Assert.True(store.Current.SystemAudioEnabled);
         Assert.Null(store.Current.OutputDeviceId);
         Assert.Null(store.Error);
         Assert.False(Directory.Exists(_directory));
@@ -27,11 +27,27 @@ public sealed class RecorderPreferencesStoreTests : IDisposable
         store.Changed += () => changed++;
         Assert.Null(store.Save(new() { MicrophoneEnabled = false, SystemAudioEnabled = true, OutputDeviceId = "capture:unavailable-device" }));
         var reloaded = new RecorderPreferencesStore(SettingsPath);
-        Assert.Equal(store.Current, reloaded.Current);
+        Assert.Equivalent(store.Current, reloaded.Current);
         Assert.Equal("capture:unavailable-device", reloaded.Current.OutputDeviceId);
-        Assert.Equal(new RecorderPreferences(), snapshot);
+        Assert.Equivalent(new RecorderPreferences(), snapshot);
         Assert.Equal(1, changed);
         Assert.Single(Directory.GetFiles(_directory));
+    }
+
+    [Fact]
+    public void ChosenDevicesKeepTheirNamesAndABadNameCostsOnlyItself()
+    {
+        var store = new RecorderPreferencesStore(SettingsPath);
+        Assert.Null(store.Current.MicrophoneId);
+        store.Save(new() { OutputDeviceId = "out", OutputDeviceName = "Speakers", MicrophoneId = "in", MicrophoneName = "Headset" });
+        var reloaded = new RecorderPreferencesStore(SettingsPath).Current;
+        Assert.Equal(("out", "Speakers", "in", "Headset"), (reloaded.OutputDeviceId, reloaded.OutputDeviceName, reloaded.MicrophoneId, reloaded.MicrophoneName));
+        store.Save(store.Current with { OutputDeviceId = null, MicrophoneId = RecorderPreferences.WindowsMicrophone });
+        Assert.Equal((null, RecorderPreferences.WindowsMicrophone, null), (store.Current.OutputDeviceName, store.Current.MicrophoneId, store.Current.MicrophoneName));
+        File.WriteAllText(SettingsPath, "{\"OutputDeviceId\":\"out\",\"OutputDeviceName\":\"bad\\nname\",\"MicrophoneId\":\"bad\\nid\",\"MicrophoneName\":\"Headset\"}");
+        var repaired = new RecorderPreferencesStore(SettingsPath);
+        Assert.Null(repaired.Error);
+        Assert.Equal(("out", null, null, null), (repaired.Current.OutputDeviceId, repaired.Current.OutputDeviceName, repaired.Current.MicrophoneId, repaired.Current.MicrophoneName));
     }
 
     [Theory]

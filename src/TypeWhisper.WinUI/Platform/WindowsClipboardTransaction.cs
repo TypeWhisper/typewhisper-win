@@ -13,12 +13,13 @@ internal enum ClipboardRestoreResult
     ClipboardChanged
 }
 
-internal readonly record struct ClipboardTextState(string? Text, uint SequenceNumber, IntPtr OwnerWindow = default);
+internal readonly record struct ClipboardTextState(string? Text, uint SequenceNumber, IntPtr OwnerWindow = default, bool IsPrivate = false);
 
 internal sealed class WindowsClipboardTransaction : IDisposable
 {
     internal const string ExcludeClipboardContentFromMonitorProcessing =
         "ExcludeClipboardContentFromMonitorProcessing";
+    internal const string CanIncludeInClipboardHistory = "CanIncludeInClipboardHistory";
     internal const string EnterpriseDataProtectionId = "EnterpriseDataProtectionId";
 
     private static readonly TimeSpan ClipboardRetryDelay = TimeSpan.FromMilliseconds(50);
@@ -107,37 +108,70 @@ internal sealed class WindowsClipboardTransaction : IDisposable
     }
 
     public Task<ClipboardTextState> ReadTextStateAsync(CancellationToken cancellationToken, int? maxCharacters = null) =>
-        WithOpenClipboardAsync(() =>
+        WithOpenClipboardAsync(() => ReadTextStateCore(maxCharacters), cancellationToken);
+
+    /// <summary>Reads the text on another thread. An app that writes its text only when it is asked for can keep the
+    /// reading thread waiting, so this must not be the UI thread. Nothing can stop the read once it runs.</summary>
+    internal static Task<ClipboardTextState> ReadTextStateInBackgroundAsync() => Task.Run(() =>
+    {
+        for (var attempt = 1; !NativeMethods.OpenClipboard(IntPtr.Zero); attempt++)
         {
-            string? text = null;
-            var textHandle = NativeMethods.GetClipboardData(NativeMethods.CF_UNICODETEXT);
-            if (textHandle != IntPtr.Zero)
+            if (attempt == MaxClipboardOpenAttempts) throw new ClipboardBusyException(Marshal.GetLastPInvokeError());
+            // The clipboard belongs to the thread that opens it, so the thread must stay the same.
+            Thread.Sleep(ClipboardRetryDelay);
+        }
+        try { return ReadTextStateCore(null); }
+        finally { NativeMethods.CloseClipboard(); }
+    });
+
+    private static ClipboardTextState ReadTextStateCore(int? maxCharacters)
+    {
+        string? text = null;
+        var textHandle = NativeMethods.GetClipboardData(NativeMethods.CF_UNICODETEXT);
+        if (textHandle != IntPtr.Zero)
+        {
+            var textPointer = NativeMethods.GlobalLock(textHandle);
+            if (textPointer == IntPtr.Zero)
+                throw LastClipboardError("Could not read Unicode text from the clipboard.");
+
+            try
             {
-                var textPointer = NativeMethods.GlobalLock(textHandle);
-                if (textPointer == IntPtr.Zero)
-                    throw LastClipboardError("Could not read Unicode text from the clipboard.");
-
-                try
+                if (maxCharacters is { } maximum)
                 {
-                    if (maxCharacters is { } maximum)
-                    {
-                        if (maximum <= 0) throw new ArgumentOutOfRangeException(nameof(maxCharacters));
-                        var bytes = ClipboardGlobalSize(textHandle).ToUInt64();
-                        var available = (int)Math.Min(bytes / 2, (ulong)maximum);
-                        var length = 0;
-                        while (length < available && Marshal.ReadInt16(textPointer, checked(length * 2)) != 0) length++;
-                        text = Marshal.PtrToStringUni(textPointer, length);
-                    }
-                    else text = Marshal.PtrToStringUni(textPointer);
+                    if (maximum <= 0) throw new ArgumentOutOfRangeException(nameof(maxCharacters));
+                    var bytes = ClipboardGlobalSize(textHandle).ToUInt64();
+                    var available = (int)Math.Min(bytes / 2, (ulong)maximum);
+                    var length = 0;
+                    while (length < available && Marshal.ReadInt16(textPointer, checked(length * 2)) != 0) length++;
+                    text = Marshal.PtrToStringUni(textPointer, length);
                 }
-                finally
-                {
-                    NativeMethods.GlobalUnlock(textHandle);
-                }
+                else text = Marshal.PtrToStringUni(textPointer);
             }
+            finally
+            {
+                NativeMethods.GlobalUnlock(textHandle);
+            }
+        }
 
-            return new ClipboardTextState(text, NativeMethods.GetClipboardSequenceNumber(), ClipboardOwner());
-        }, cancellationToken);
+        // An app can write a format only when it is asked for, which changes the sequence number.
+        var isPrivate = IsPrivateCore();
+        return new ClipboardTextState(text, NativeMethods.GetClipboardSequenceNumber(), ClipboardOwner(), isPrivate);
+    }
+
+    // Password managers keep their text out of the clipboard history with one of these formats.
+    private static bool IsPrivateCore()
+    {
+        if (NativeMethods.IsClipboardFormatAvailable(NativeMethods.RegisterClipboardFormat(ExcludeClipboardContentFromMonitorProcessing))) return true;
+        var history = NativeMethods.RegisterClipboardFormat(CanIncludeInClipboardHistory);
+        if (!NativeMethods.IsClipboardFormatAvailable(history)) return false;
+        // Only a readable value other than 0 allows the history.
+        var handle = NativeMethods.GetClipboardData(history);
+        if (handle == IntPtr.Zero || ClipboardGlobalSize(handle).ToUInt64() < sizeof(int)) return true;
+        var value = NativeMethods.GlobalLock(handle);
+        if (value == IntPtr.Zero) return true;
+        try { return Marshal.ReadInt32(value) == 0; }
+        finally { NativeMethods.GlobalUnlock(handle); }
+    }
 
     internal uint ExpectedSequence(IClipboardLease lease) => RequireLease(lease).ExpectedSequenceNumber;
 

@@ -1,6 +1,6 @@
 namespace TypeWhisper.WinUI;
 
-// Which audio load of the History window is current, and the time to set once its media has opened. A newer load, or
+// Which audio load of the history is current, and the time to set once its media has opened. A newer load, or
 // stopping playback, makes every earlier load stale, so a load that finishes late neither installs its player nor
 // applies its time. Times asked for while a record's audio loads replace each other; only the latest is applied.
 // UI thread only.

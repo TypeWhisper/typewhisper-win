@@ -61,6 +61,12 @@ internal sealed class WindowsApplicationUpdates : IAppUpdateBackend
             return new(true, _offer);
         }
         catch when (source.HasMatchingRelease == false) { return new(false, null); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // The page says it in the user's words; the support report keeps the technical reason.
+            AppDiagnostics.WriteFailure("updates.check.failed", ex);
+            throw;
+        }
     }
     public async Task DownloadAsync(AppUpdateOffer offer)
     {

@@ -102,4 +102,24 @@ public sealed class LocalApiDictationSessionsTests
         Assert.All(retained, session => Assert.Equal(session, sessions.Find(session.Id)));
         Assert.All(registered.SkipLast(LocalApiDictationSessions.Capacity), session => Assert.Null(sessions.Find(session.Id)));
     }
+
+    [Fact]
+    public void ARefusedDictationNamesTheReasonOnlyForItsOwnRecording()
+    {
+        var sessions = new LocalApiDictationSessions();
+        var earlier = sessions.Register(1);
+        var refused = sessions.Register(2);
+        // Refused while the microphone still records: nothing is decided until the recording ends.
+        sessions.Refresh(2, true, false, 0, null, "not allowed");
+        Assert.Equal("recording", sessions.Find(refused.Id)!.Status);
+        Assert.Equal("Dictation did not produce a completed transcript.", sessions.Find(earlier.Id)!.Error);
+        sessions.Refresh(2, false, false, 0, null, "not allowed");
+        Assert.Equal("failed", sessions.Find(refused.Id)!.Status);
+        Assert.Equal("not allowed", sessions.Find(refused.Id)!.Error);
+        // A transcript that was already delivered stays completed.
+        var delivered = sessions.Register(3);
+        sessions.Refresh(3, false, false, 3, Record("done"), "not allowed");
+        Assert.Equal("completed", sessions.Find(delivered.Id)!.Status);
+        Assert.Null(sessions.Find(delivered.Id)!.Error);
+    }
 }
