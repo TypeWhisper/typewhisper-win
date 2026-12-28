@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using Xunit;
@@ -94,7 +93,7 @@ public class CompletionTests
     [InlineData("models", "large-v3\nturbo\nwhisper-large-v3\n")]
     public async Task HelperPrintsIdsFromRunningApp(string arguments, string expected)
     {
-        using var server = Listen(out var port);
+        using var server = TestListener.Listen(out var port);
         var run = RunCliAsync(["__complete", .. arguments.Split(' '), "--port", port.ToString(), "--api-token", "test-token"]);
         var context = await server.GetContextAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal("GET", context.Request.HttpMethod);
@@ -128,7 +127,7 @@ public class CompletionTests
     [Fact]
     public async Task HelperGivesUpQuicklyOnUnresponsiveApp()
     {
-        using var server = Listen(out var port);
+        using var server = TestListener.Listen(out var port);
         var stopwatch = Stopwatch.StartNew();
         var result = await RunCliAsync(["__complete", "engines", "--port", port.ToString()]);
         Assert.Equal(0, result.Exit);
@@ -389,18 +388,6 @@ public class CompletionTests
         var stderr = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
         return (process.ExitCode, await stdout, await stderr);
-    }
-
-    private static HttpListener Listen(out int port)
-    {
-        using var socket = new TcpListener(IPAddress.Loopback, 0);
-        socket.Start();
-        port = ((IPEndPoint)socket.LocalEndpoint).Port;
-        socket.Stop();
-        var listener = new HttpListener();
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        listener.Start();
-        return listener;
     }
 
     private static async Task Reply(HttpListenerContext context, int status, string body)

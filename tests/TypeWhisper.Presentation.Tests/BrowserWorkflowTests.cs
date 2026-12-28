@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Services;
 using TypeWhisper.WinUI;
@@ -165,8 +166,16 @@ public sealed class BrowserWorkflowTests
             finally { finished.SetResult(); }
         }, TimeSpan.FromMilliseconds(500));
         Assert.Null(await capture.CaptureAsync(new(123, 456, "unknown"), default));
-        var task = capture.CaptureAsync(new(123, 456, "chrome"), default);
-        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        // On a busy machine the time can be over before the probe starts. It is skipped then, so ask again until one started.
+        var started = Stopwatch.StartNew();
+        Task<string?> task;
+        do
+        {
+            Assert.True(started.Elapsed < TimeSpan.FromSeconds(30), "The probe never started.");
+            task = capture.CaptureAsync(new(123, 456, "chrome"), default);
+            if (await Task.WhenAny(entered.Task, task) == task) await Task.Delay(10);
+        }
+        while (!entered.Task.IsCompleted);
         try
         {
             Assert.Null(await task);

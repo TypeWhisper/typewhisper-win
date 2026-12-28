@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using TypeWhisper.Presentation;
+using TypeWhisper.Presentation.Tests;
 using TypeWhisper.WinUI.Platform;
 using Xunit;
 using Xunit.Abstractions;
@@ -49,14 +50,12 @@ public sealed class WindowsLocalPeerVerifierTests(ITestOutputHelper output)
     [Fact]
     public async Task RealListenerAdmitsOwnProcessOverBothLoopbackNames()
     {
-        var port = UnusedPort(IPAddress.Loopback);
-        await using var server = new LocalHttpApi(port, "a7d18284e6504fe2a1cc070c62850709", (_, _) =>
-            Task.FromResult(LocalApiResponse.Json(200, new { })), requireAuthentication: false, peerVerifier: new WindowsLocalPeerVerifier());
-        await server.StartAsync();
+        await using var server = await LocalApiTestServer.StartAsync(port => new LocalHttpApi(port, "a7d18284e6504fe2a1cc070c62850709", (_, _) =>
+            Task.FromResult(LocalApiResponse.Json(200, new { })), requireAuthentication: false, peerVerifier: new WindowsLocalPeerVerifier()));
         using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         foreach (var host in new[] { "127.0.0.1", "localhost" })
         {
-            using var response = await client.GetAsync($"http://{host}:{port}/v1/models");
+            using var response = await client.GetAsync($"http://{host}:{server.Port}/v1/models");
             Assert.True(response.StatusCode == HttpStatusCode.OK, $"{host}: {response.StatusCode}");
         }
     }
