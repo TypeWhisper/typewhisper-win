@@ -168,17 +168,19 @@ public sealed partial class RecorderView
     private sealed partial class SetupProgress : Grid
     {
         private readonly TextBlock _words = Look.Text("", 13, "MutedBrush");
-        private readonly ProgressBar _bar = new() { Maximum = 1, MaxWidth = 220, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center };
+        private readonly ProgressBar _bar = new() { Maximum = 1, Margin = new Thickness(0, 4, 0, 4) };
 
         internal SetupProgress(Action stop)
         {
             ColumnSpacing = 12;
-            ColumnDefinitions.Add(new() { Width = GridLength.Auto }); ColumnDefinitions.Add(new()); ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            _words.TextWrapping = TextWrapping.NoWrap; _words.VerticalAlignment = VerticalAlignment.Center;
+            // The words can fill the narrow options in some languages, so the bar has a row of its own.
+            ColumnDefinitions.Add(new()); ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            RowDefinitions.Add(new() { Height = GridLength.Auto }); RowDefinitions.Add(new() { Height = GridLength.Auto });
+            _words.TextWrapping = TextWrapping.Wrap; _words.VerticalAlignment = VerticalAlignment.Center;
             var cancel = Look.Button(Loc.T("Cancel"), "QuietButtonStyle", stop);
             cancel.MinHeight = 28; cancel.Padding = new Thickness(10, 2, 10, 3);
             AutomationProperties.SetName(cancel, Loc.T("Cancel the download for telling speakers apart"));
-            SetColumn(_bar, 1); SetColumn(cancel, 2);
+            SetRow(_bar, 1); SetColumnSpan(_bar, 2); SetColumn(cancel, 1);
             Children.Add(_words); Children.Add(_bar); Children.Add(cancel);
         }
 

@@ -127,6 +127,7 @@ internal static class EntryActionMenu
                 var text when text.StartsWith("Run", StringComparison.Ordinal) || text.StartsWith("Play", StringComparison.Ordinal) => "\uE768",
                 "Cancel" => "\uE711",
                 "Show in folder" => "\uE8B7",
+                "Tell speakers apart" or "Correct speakers…" => "\uE716",
                 var text when text.StartsWith("Transcribe", StringComparison.Ordinal) => "\uE8E4",
                 _ => "\uE8A7"
             };
