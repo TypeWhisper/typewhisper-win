@@ -12,6 +12,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="Interop.UIAutomationClient" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="Velopack" />
     <Using Include="Xunit" />
@@ -24,6 +25,8 @@
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/NativeMethods.Registry.cs" Link="NativeMethods.Registry.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/AppDistribution.cs" Link="AppDistribution.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/AppReleaseGithubSource.cs" Link="AppReleaseGithubSource.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/Platform/AutomationElementWindow.cs" Link="AutomationElementWindow.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/Platform/NativeMethods.WindowTree.cs" Link="NativeMethods.WindowTree.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/WindowsClipboardTransaction.cs" Link="WindowsClipboardTransaction.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/NativeMethods.Clipboard.cs" Link="NativeMethods.Clipboard.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/NativeMethods.Input.cs" Link="NativeMethods.Input.cs" />

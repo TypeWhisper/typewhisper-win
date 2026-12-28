@@ -98,7 +98,7 @@ internal sealed class PasteLandingObserver : IDisposable
             automation = (IUIAutomation2)new CUIAutomation8();
             automation.ConnectionTimeout = 200; automation.TransactionTimeout = 200;
             element = automation.GetFocusedElement();
-            if (element is null || element.CurrentIsPassword != 0 || !BelongsTo(automation, element, target)) return null;
+            if (element is null || element.CurrentIsPassword != 0 || !AutomationElementWindow.Contains(automation, element, target)) return null;
             var observer = new PasteLandingObserver(automation, element, BeforeCaret(element), target, followRedirect);
             automation = null; element = null;
             return observer;
@@ -133,25 +133,6 @@ internal sealed class PasteLandingObserver : IDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
         finally { Release(before); Release(selection); Release(selections); Release(pattern); }
-    }
-
-    private static bool BelongsTo(IUIAutomation2 automation, IUIAutomationElement element, IntPtr target)
-    {
-        var walker = automation.RawViewWalker;
-        IUIAutomationElement? parent = null;
-        try
-        {
-            var current = element;
-            for (var depth = 0; depth < 64; depth++)
-            {
-                if ((IntPtr)current.CurrentNativeWindowHandle == target) return true;
-                var next = walker.GetParentElement(current); Release(parent); parent = next;
-                if (next is null) return false;
-                current = next;
-            }
-            return false;
-        }
-        finally { Release(parent); Release(walker); }
     }
 
     // The recorded element shows no text, so the paste is confirmed when the focus stays on it, as before, or when the
@@ -189,7 +170,7 @@ internal sealed class PasteLandingObserver : IDisposable
             focused = _automation.GetFocusedElement();
             if (focused is null) return default;
             if (_automation.CompareElements(_field, focused) != 0) return (true, false);
-            return (false, focused.CurrentIsPassword == 0 && BelongsTo(_automation, focused, _target)
+            return (false, focused.CurrentIsPassword == 0 && AutomationElementWindow.Contains(_automation, focused, _target)
                 && BeforeCaret(focused) is { Length: > 0 });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return default; }

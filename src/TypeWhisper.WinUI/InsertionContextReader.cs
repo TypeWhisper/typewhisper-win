@@ -92,7 +92,7 @@ internal static class InsertionContextReader
             automation.ConnectionTimeout = 200; automation.TransactionTimeout = 200;
             element = automation.GetFocusedElement();
             // Focus can lag behind a foreground change; never read another window's field.
-            if (element is null || !BelongsTo(automation, element, target)) return new(false, null);
+            if (element is null || !AutomationElementWindow.Contains(automation, element, target)) return new(false, null);
             // Only a plugin asks what kind of field it is; the paste needs the text alone.
             var isSearch = forPlugin && IsSearchField(element);
             if (element.CurrentIsPassword != 0) return new(isSearch, null);
@@ -145,25 +145,6 @@ internal static class InsertionContextReader
     {
         try { return string.Equals(element.CurrentAriaRole, "searchbox", StringComparison.OrdinalIgnoreCase); }
         catch (COMException) { return false; }
-    }
-
-    private static bool BelongsTo(IUIAutomation2 automation, IUIAutomationElement element, IntPtr target)
-    {
-        var walker = automation.RawViewWalker;
-        IUIAutomationElement? parent = null;
-        try
-        {
-            var current = element;
-            for (var depth = 0; depth < 64; depth++)
-            {
-                if ((IntPtr)current.CurrentNativeWindowHandle == target) return true;
-                var next = walker.GetParentElement(current); Release(parent); parent = next;
-                if (next is null) return false;
-                current = next;
-            }
-            return false;
-        }
-        finally { Release(parent); Release(walker); }
     }
 
     private static void Release(object? value) { if (value is not null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); }
