@@ -45,6 +45,40 @@ public interface IModuleSpeakerTexts
     /// <returns>Whether it was saved.</returns>
     Task<bool> RenameAsync(string recordId, string speakerId, string name);
 
+    /// <summary>
+    /// Whether voices can be recognized again in later recordings. A plugin that describes voices on this PC is needed for it.
+    /// </summary>
+    bool CanKnowVoices { get; }
+
+    /// <summary>
+    /// The voices the user wants to be recognized, by name. They can be read and removed without access as well, because
+    /// they are biometric data.
+    /// </summary>
+    IReadOnlyList<ModuleKnownVoice> Voices { get; }
+
+    /// <summary>
+    /// Names a speaker and remembers the voice, so that the name is suggested in later recordings. Downloads what is needed
+    /// for it once. Another recording of somebody known makes the voice more certain.
+    /// </summary>
+    /// <param name="recordId">The text.</param>
+    /// <param name="speakerId">A <see cref="ModuleSpeaker.Id"/> of it with <see cref="ModuleSpeaker.SpeaksEnough"/>.</param>
+    /// <param name="name">The name; not empty.</param>
+    /// <param name="audioFilePath">Its sound, or null when only the History record knows it.</param>
+    /// <returns>Why the voice is not remembered, to show, or null. The name can be saved nevertheless.</returns>
+    Task<string?> RememberVoiceAsync(string recordId, string speakerId, string name, string? audioFilePath = null);
+
+    /// <summary>Says whether a <see cref="ModuleSpeaker.SuggestedName"/> is right. A wrong one is not suggested for this speaker again.</summary>
+    /// <returns>Whether it was saved.</returns>
+    Task<bool> AnswerSuggestionAsync(string recordId, string speakerId, bool isRight, string? audioFilePath = null);
+
+    /// <summary>Changes the name that is suggested for a voice. Names in texts stay.</summary>
+    /// <returns>Whether it was saved.</returns>
+    Task<bool> RenameVoiceAsync(string voiceId, string name);
+
+    /// <summary>Removes a voice, or all of them with null. Names in texts stay.</summary>
+    /// <returns>Whether nothing is left of it.</returns>
+    Task<bool> ForgetVoicesAsync(string? voiceId);
+
     /// <summary>Tells the speakers of a text apart, also when the option is off. What went wrong is in <see cref="ModuleSpeakerState.Problem"/>.</summary>
     /// <param name="recordId">The text.</param>
     /// <param name="audioFilePath">Its sound, or null when only the History record knows it.</param>
@@ -120,7 +154,28 @@ public sealed record ModuleSpeakerText(IReadOnlyList<ModuleSpeaker> Speakers, IR
 /// <param name="Name">The name, or null.</param>
 /// <param name="SampleStart">Where the longest stretch of this speaker begins, in seconds, to listen to.</param>
 /// <param name="SampleEnd">Where the sample ends.</param>
-public sealed record ModuleSpeaker(string Id, int Number, string? Name, double SampleStart, double SampleEnd);
+public sealed record ModuleSpeaker(string Id, int Number, string? Name, double SampleStart, double SampleEnd)
+{
+    /// <summary>The name of a known voice this may be, while nobody has said whether that is right. <see cref="Name"/> is null then.</summary>
+    public string? SuggestedName { get; init; }
+
+    /// <summary>Whether this voice is recognized in later recordings.</summary>
+    public bool IsKnownVoice { get; init; }
+
+    /// <summary>Whether the speaker says enough for <see cref="IModuleSpeakerTexts.RememberVoiceAsync"/>.</summary>
+    public bool SpeaksEnough { get; init; }
+}
+
+/// <summary>A voice the user wants to be recognized.</summary>
+/// <param name="Id">Its identifier.</param>
+/// <param name="Name">The name that is suggested.</param>
+/// <param name="LearnedSeconds">How much speech it was learned from.</param>
+/// <param name="Recordings">In how many of the recordings that still exist.</param>
+public sealed record ModuleKnownVoice(string Id, string Name, double LearnedSeconds, int Recordings)
+{
+    /// <summary>Whether it is not recognized until it is learned again, because the plugin works with another model now.</summary>
+    public bool IsOutdated { get; init; }
+}
 
 /// <summary>What one speaker said without a break.</summary>
 /// <param name="SpeakerId">A <see cref="ModuleSpeaker.Id"/>.</param>
