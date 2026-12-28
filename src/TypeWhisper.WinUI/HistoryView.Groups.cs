@@ -68,10 +68,11 @@ public sealed partial class HistoryView
         _selection.Clear(); _anchor = null;
         if (_query.Length > 0) { _query = ""; _beforeSearch = null; SearchCleared?.Invoke(); }
         Notify("");
-        var entries = EntriesOf(group);
-        _groupEntry = entries.FirstOrDefault()?.Id;
+        var entries = TryEntriesOf(group);
+        _groupEntry = entries?.FirstOrDefault()?.Id;
         _groupEntryListed = _groupEntry is not null;
-        if (entries.Count == 0 && group.CreateNew is not null) StartGroupEntry(group);
+        // A list that could not be read is not an empty one.
+        if (entries is { Count: 0 } && group.CreateNew is not null) StartGroupEntry(group);
         else _ = RefilterAsync();
     }
 
@@ -123,7 +124,8 @@ public sealed partial class HistoryView
             _index[entry.Id] = rows.Count;
             var when = FlyoutContents.When(entry.Date.UtcDateTime, DateTimeOffset.Now, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.CultureInfo.CurrentUICulture);
             var where = string.Join(" · ", new[] { when, entry.Subtitle }.Where(part => !string.IsNullOrWhiteSpace(part)));
-            rows.Add(new([entry.Id, TitleOf(entry), where], (_, _) => Keep(new HistoryRow(entry.Id, "", TitleOf(entry), where, [], () => SelectGroupEntry(group, entry.Id)) { ContextFlyout = GroupMenu(group, entry) })));
+            // IDs belong to their group, and a row that is kept acts on the group it was made for.
+            rows.Add(new([group, entry.Id, TitleOf(entry), where], (_, _) => Keep(new HistoryRow(entry.Id, "", TitleOf(entry), where, [], () => SelectGroupEntry(group, entry.Id)) { ContextFlyout = GroupMenu(group, entry) })));
         }
         Show(rows);
         _listEmpty.Child = rows.Count > 0 ? null : EmptyState("file", _query.Length > 0 ? Loc.T("No Results") : group.Title, "");

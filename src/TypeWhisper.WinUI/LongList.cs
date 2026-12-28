@@ -62,18 +62,19 @@ internal sealed class LongList : UserControl
         if (removed + added <= MostChanges && before.Length > 0)
         {
             for (var index = 0; index < removed; index++) _source.RemoveAt(same);
-            for (var index = same; index < same + added; index++) _source.Insert(index, Item(index));
+            for (var index = same; index < same + added; index++) _source.Insert(index, Item(rows[index], shown[index], _card));
             return true;
         }
-        _rows.ItemsSource = _source = new(Enumerable.Range(0, rows.Count).Select(Item));
+        _rows.ItemsSource = _source = new(rows.Select((row, index) => Item(row, shown[index], _card)));
         return false;
-
-        Func<UIElement> Item(int index) => () => !_card ? rows[index].Create(shown[index].First, shown[index].Last) : new Border
-        {
-            Child = rows[index].Create(shown[index].First, shown[index].Last),
-            BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(0, shown[index].First ? 0 : 1, 0, 0)
-        };
     }
+
+    // Rows that stay outlive the call that made them, so each holds on to itself only and not to all the others.
+    private static Func<UIElement> Item(LongListRow row, Shown place, bool card) => () => !card ? row.Create(place.First, place.Last) : new Border
+    {
+        Child = row.Create(place.First, place.Last),
+        BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(0, place.First ? 0 : 1, 0, 0)
+    };
 }
 
 /// <summary>

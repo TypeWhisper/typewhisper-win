@@ -260,6 +260,11 @@ public sealed class HistorySyncAudioTests : IDisposable
 
         Assert.Single(receiver.AudioFiles);
         Assert.NotNull(receiver.History.ResolveAudioPath(name));
+        Assert.NotNull(receiver.AudioPath(Old));
+
+        // The copy still goes with its entry.
+        Assert.True(receiver.History.TryApplySync(receiver.History.Records, []));
+        Assert.Empty(receiver.AudioFiles);
     }
 
     // The sender and the receiver both hold one entry with its audio.

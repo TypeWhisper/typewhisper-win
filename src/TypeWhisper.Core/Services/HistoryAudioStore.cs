@@ -82,7 +82,7 @@ public sealed class HistoryAudioStore
             try
             {
                 var index = ReadIndex();
-                return names.All(name => index.Owned.ContainsKey(name) && File.Exists(SafePath(name)));
+                return names.All(name => index.StoredName(name) is { } stored && File.Exists(SafePath(stored)));
             }
             catch (Exception ex) when (Recoverable(ex)) { return false; }
         }
@@ -115,15 +115,15 @@ public sealed class HistoryAudioStore
             try
             {
                 var index = ReadIndex();
-                foreach (var name in names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal))
+                foreach (var name in names.Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
-                    if (!index.Owned.ContainsKey(name!))
+                    if (index.StoredName(name!) is not { } stored)
                     {
                         // A copy that is neither recorded nor on disk is already gone. Refusing would keep its entry forever.
                         if (ValidName(name!) && !File.Exists(SafePath(name!)) && !File.Exists(SafePath(name! + ".tmp"))) continue;
                         throw new InvalidDataException("History references audio not owned by this store.");
                     }
-                    if (!index.Pending.Contains(name!, StringComparer.Ordinal)) index.Pending.Add(name!);
+                    if (!index.Pending.Contains(stored, StringComparer.Ordinal)) index.Pending.Add(stored);
                 }
                 if (index.Pending.Count > 0) WriteIndex(index);
                 return true;
@@ -192,9 +192,9 @@ public sealed class HistoryAudioStore
             try
             {
                 var index = ReadIndex();
-                if (!ValidName(fileName) || !index.Owned.TryGetValue(fileName, out var hash)) return null;
-                var path = SafePath(fileName);
-                return Matches(path, hash) ? path : null;
+                if (!ValidName(fileName) || index.StoredName(fileName) is not { } stored) return null;
+                var path = SafePath(stored);
+                return Matches(path, index.Owned[stored]) ? path : null;
             }
             catch (Exception ex) when (Recoverable(ex)) { return null; }
         }
@@ -304,5 +304,8 @@ public sealed class HistoryAudioStore
         public int Version { get; set; } = 1;
         public Dictionary<string, string> Owned { get; set; } = new(StringComparer.Ordinal);
         public List<string> Pending { get; set; } = [];
+        /// <summary>The recorded name of a copy, or null when it is not owned. Capitals do not matter, as in the file system.</summary>
+        internal string? StoredName(string name) => Owned.ContainsKey(name) ? name
+            : Owned.Keys.FirstOrDefault(owned => owned.Equals(name, StringComparison.OrdinalIgnoreCase));
     }
 }
