@@ -296,6 +296,7 @@ public sealed partial class HistoryView
     private async void StopEditing()
     {
         EndEditing();
+        Notify("");
         // An entry that was deleted meanwhile makes room for another one.
         if (Opened is null) await RefilterAsync(); else ShowDetail();
         FocusList();
