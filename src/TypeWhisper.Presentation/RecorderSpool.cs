@@ -217,6 +217,8 @@ public sealed class RecorderSpool : IDisposable
 
             var info = new RecordingInfo(string.IsNullOrWhiteSpace(title) ? null : title.Trim(), microphone is { Length: > 0 },
                 _tracks[(int)RecorderTrack.System] is { Length: > 0 }).ToChunk();
+            // Afterwards the sources can no longer be told apart, unless the user keeps both.
+            info = [.. info, .. MeasureSpeech()?.ToChunk() ?? []];
             var channels = separate && tracks.Length == 2 ? 2 : 1;
             var header = new byte[44];
             "RIFF"u8.CopyTo(header);
@@ -265,6 +267,19 @@ public sealed class RecorderSpool : IDisposable
             }
             finally { foreach (var reader in readers) reader.Dispose(); }
         }
+    }
+
+    // Tells the user's voice from the others' when the speakers are detected. The recording is complete without it.
+    private ChannelSpeech? MeasureSpeech()
+    {
+        if (_tracks[(int)RecorderTrack.Microphone] is not { Length: > 0 } microphone || _tracks[(int)RecorderTrack.System] is not { Length: > 0 } system) return null;
+        try
+        {
+            using var first = microphone.OpenRead();
+            using var second = system.OpenRead();
+            return SpeakerChannelMeter.Measure(new(first.SafeFileHandle, 0, first.Length / 2), new(second.SafeFileHandle, 0, second.Length / 2));
+        }
+        catch (Exception) { return null; }
     }
 
     /// <summary>Removes the track files after the recording was published or discarded.</summary>

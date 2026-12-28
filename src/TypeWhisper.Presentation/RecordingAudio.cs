@@ -66,19 +66,23 @@ public sealed class RecordingAudio : IDisposable
 
         RecordingAudio? Close() { file.Dispose(); return null; }
 
-        bool IsRecording(long position)
+        // The recorder writes about the recording after its sound.
+        bool IsRecording(long position) => Find(file, position, RecordingInfo.ChunkId) is not null;
+    }
+
+    // The length of a part after the sound, with the file at its content. Null without such a part.
+    private static uint? Find(FileStream file, long position, ReadOnlySpan<byte> id)
+    {
+        Span<byte> chunk = stackalloc byte[8];
+        while (position + 8 <= file.Length)
         {
-            Span<byte> chunk = stackalloc byte[8];
-            while (position + 8 <= file.Length)
-            {
-                file.Position = position;
-                if (file.ReadAtLeast(chunk, 8, false) < 8) return false;
-                if (chunk[..4].SequenceEqual(RecordingInfo.ChunkId)) return true;
-                var size = BinaryPrimitives.ReadUInt32LittleEndian(chunk[4..]);
-                position += 8L + size + (size & 1);
-            }
-            return false;
+            file.Position = position;
+            if (file.ReadAtLeast(chunk, 8, false) < 8) return null;
+            var size = BinaryPrimitives.ReadUInt32LittleEndian(chunk[4..]);
+            if (chunk[..4].SequenceEqual(id)) return size;
+            position += 8L + size + (size & 1);
         }
+        return null;
     }
 
     /// <summary>Reads samples from a position, fewer at the end.</summary>
@@ -119,26 +123,14 @@ public sealed class RecordingAudio : IDisposable
     /// <summary>Whether the microphone and the sound of the computer are kept apart in it.</summary>
     public bool KeepsSourcesApart => _channels == 2;
 
-    /// <summary>How much of the loudness of a stretch came from the microphone, from 0 to 1. Null when the sources are not kept apart or nothing is heard.</summary>
-    /// <param name="startSeconds">Where the stretch begins.</param>
-    /// <param name="endSeconds">Where it ends.</param>
-    public double? MicrophoneShare(double startSeconds, double endSeconds)
+    /// <summary>Where the user speaks at the microphone and where the others do from the computer, or null when the file does not
+    /// tell. The recorder writes it into its recordings; in older ones it is measured when both sources were kept apart.</summary>
+    public ChannelSpeech? Speech()
     {
-        if (!KeepsSourcesApart) return null;
-        var start = (long)Math.Clamp(startSeconds * RecorderSpool.SampleRate, 0, Length);
-        // Half a minute says enough about who speaks.
-        var count = (int)Math.Clamp((endSeconds - startSeconds) * RecorderSpool.SampleRate, 0, Math.Min(Length - start, 30L * RecorderSpool.SampleRate));
-        var pcm = new short[count * 2];
-        _file!.Position = _start + start * 4;
-        _file.ReadExactly(MemoryMarshal.AsBytes(pcm.AsSpan()));
-        if (!BitConverter.IsLittleEndian) BinaryPrimitives.ReverseEndianness(pcm, pcm);
-        double microphone = 0, computer = 0;
-        for (var index = 0; index < count; index++)
-        {
-            microphone += (double)pcm[index * 2] * pcm[index * 2];
-            computer += (double)pcm[index * 2 + 1] * pcm[index * 2 + 1];
-        }
-        return microphone + computer > 0 ? microphone / (microphone + computer) : null;
+        if (_file is null) return null;
+        if (Find(_file, _start + Length * 2 * _channels, ChannelSpeech.ChunkId) is { } size) return ChannelSpeech.Read(_file, size);
+        return !KeepsSourcesApart ? null
+            : SpeakerChannelMeter.Measure(new(_file.SafeFileHandle, _start, Length, 2), new(_file.SafeFileHandle, _start + 2, Length, 2));
     }
 
     /// <summary>Closes the file.</summary>
