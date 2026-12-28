@@ -24,6 +24,7 @@ public sealed partial class MainWindow : Window
         if (_dictation.IsRecording) return Loc.T("Finish the recording before changing its shortcut.");
         var previous = _dictationHotkey.Value;
         var error = _dictationHotkey.TryChange(value);
+        UpdateDictationHooks();
         if (error is not null) return error;
         try
         {
@@ -75,7 +76,7 @@ public sealed partial class MainWindow : Window
             };
             _dictation.Changed += _observeInputMode;
             _dictationHotkey = new DictationHotkeyRegistration(this, DispatchRecordingShortcut, () => _dictationInput.IsRecordingOrStarting, () => _dictation.RecordingModePreferences.Current,
-                () => DictationHotkeysPaused);
+                () => DictationHotkeysPaused, reportError: ReportShortcutError);
             var saved = File.Exists(DictationHotkeyPath) ? File.ReadAllText(DictationHotkeyPath) : LocalDictationSession.DefaultShortcut;
             var error = _dictationHotkey.TryChange(saved);
             _settingsValues["MainDictationHotkeys"] = _dictationHotkey.Value;
@@ -122,7 +123,6 @@ public sealed partial class MainWindow : Window
             InitializeRecordingShortcuts();
             InitializeRecorderShortcut();
             InitializeModuleShortcuts();
-            MoveDictationKeyHookToFront();
             InitializeHotkeyRecovery();
             // License and account checks can wait up to 30 s on the network. They run side by side
             // and no longer hold up activations such as --settings; sync still starts after them.

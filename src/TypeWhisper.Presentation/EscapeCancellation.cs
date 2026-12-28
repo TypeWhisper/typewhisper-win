@@ -123,8 +123,18 @@ public sealed class EscapeKeyFilter
         return (true, true);
     }
 
+    /// <summary>
+    /// Whether a handled press is still held at <paramref name="now"/>, so its repeats and release are still to come.
+    /// Without repeats for the lost-release time it no longer counts.
+    /// </summary>
+    public bool Holds(uint now) => _owned && unchecked(now - _lastDown) <= LostReleaseMilliseconds;
+
     /// <summary>Forgets the key state, e.g. after the hook was reinstalled.</summary>
     public void Reset() { _down = false; _owned = false; }
+
+    /// <summary>Starts over with a hook that was just installed. A key that is already <paramref name="held"/> only repeats;
+    /// it is not a new press.</summary>
+    public void Begin(bool held, uint now) { _down = held; _owned = false; _lastDown = now; }
 }
 
 /// <summary>Loads and atomically saves the Escape cancellation behavior in an explicitly supplied profile.</summary>

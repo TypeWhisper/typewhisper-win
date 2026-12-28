@@ -131,6 +131,37 @@ public sealed class EscapeCancellationTests : IDisposable
     }
 
     [Fact]
+    public void FilterHoldsAHandledPressUntilItsRelease()
+    {
+        // The hook stays installed that long, so the focused app never sees the rest of an Esc that cancelled a dictation.
+        var filter = new EscapeKeyFilter();
+        Assert.False(filter.Holds(0));
+        filter.Key(true, 0, true, false);
+        filter.Key(true, 500, false, false);
+        Assert.True(filter.Holds(900));
+        filter.Key(false, 950, false, false);
+        Assert.False(filter.Holds(950));
+        // A lost release must not keep the hook.
+        filter.Key(true, 1000, true, false);
+        Assert.False(filter.Holds(9000));
+        // A press that belongs to the focused app does not keep it either.
+        filter.Key(true, 20000, false, false);
+        Assert.False(filter.Holds(20010));
+    }
+
+    [Fact]
+    public void KeyHeldWhileTheHookIsInstalledIsNotANewPress()
+    {
+        var filter = new EscapeKeyFilter();
+        filter.Begin(true, 1000);
+        Assert.Equal((false, false), filter.Key(true, 1030, true, false));
+        Assert.Equal((false, false), filter.Key(false, 1060, true, false));
+        Assert.Equal((true, true), filter.Key(true, 1200, true, false));
+        filter.Begin(false, 2000);
+        Assert.Equal((true, true), filter.Key(true, 2010, true, false));
+    }
+
+    [Fact]
     public void FilterSeparatesQuickConsecutivePresses()
     {
         var filter = new EscapeKeyFilter();
