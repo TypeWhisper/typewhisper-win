@@ -528,11 +528,31 @@ public sealed partial class HistoryWindow : Window
         _list.ItemsSource = rows;
     }
 
+    // The repeater leaves a row that scrolled away to this factory and never removes it, so the row is dropped here
+    // and only its empty frame is used again. A row with the focus or an open menu stays until it is done with it.
+    // Choosing an entry draws the list again, and without its row the focus would jump to the sidebar.
     private sealed class HistoryElementFactory : IElementFactory
     {
-        public UIElement GetElement(ElementFactoryGetArgs args) => ((Func<UIElement>)args.Data)();
-        // Rows own their handlers and immutable record snapshot; discarded rows can be collected.
-        public void RecycleElement(ElementFactoryRecycleArgs args) { }
+        private readonly Stack<Border> _frames = [];
+        private readonly List<Border> _inUse = [];
+
+        public UIElement GetElement(ElementFactoryGetArgs args)
+        {
+            var frame = _frames.Count > 0 ? _frames.Pop() : new Border();
+            frame.Child = ((Func<UIElement>)args.Data)();
+            return frame;
+        }
+
+        public void RecycleElement(ElementFactoryRecycleArgs args)
+        {
+            _inUse.Add((Border)args.Element);
+            foreach (var frame in _inUse.Where(frame => frame.Child?.ContextFlyout?.IsOpen != true && !HasFocus(frame)).ToArray())
+            {
+                _inUse.Remove(frame);
+                frame.Child = null;
+                _frames.Push(frame);
+            }
+        }
     }
 
     private UIElement EmptyList()
