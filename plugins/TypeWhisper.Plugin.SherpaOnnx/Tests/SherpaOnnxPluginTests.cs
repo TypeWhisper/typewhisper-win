@@ -26,7 +26,7 @@ public class SherpaOnnxPluginTests
         var sut = new SherpaOnnxPlugin();
 
         Assert.NotNull(manifest);
-        Assert.Equal("1.4.3", manifest.Version);
+        Assert.Equal("1.4.4", manifest.Version);
         Assert.Equal(manifest.Version, sut.PluginVersion);
     }
 
