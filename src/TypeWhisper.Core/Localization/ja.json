@@ -3813,5 +3813,5 @@
   "Your selected transcription model could not be restored. Select it again under All models.": "選択していた文字起こしモデルを復元できませんでした。「すべてのモデル」でもう一度選択してください。",
   "{0}, {1}. Play from here": "{0}、{1}。ここから再生",
   "Play from here": "ここから再生",
-  "Give {0} a name": "{0} に名前を付ける"
+  "Rename {0}": "{0} の名前を変更"
 }

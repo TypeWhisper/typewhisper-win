@@ -3813,5 +3813,5 @@
   "Your selected transcription model could not be restored. Select it again under All models.": "无法恢复所选的转录模型。请在“所有模型”中重新选择。",
   "{0}, {1}. Play from here": "{0}，{1}。从这里播放",
   "Play from here": "从这里播放",
-  "Give {0} a name": "为{0}命名"
+  "Rename {0}": "重命名{0}"
 }

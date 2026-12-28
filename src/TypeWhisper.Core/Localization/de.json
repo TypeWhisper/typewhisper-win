@@ -3813,5 +3813,5 @@
   "Your selected transcription model could not be restored. Select it again under All models.": "Dein ausgewähltes Modell konnte nicht wiederhergestellt werden. Wähle es unter „Alle Modelle“ erneut aus.",
   "{0}, {1}. Play from here": "{0}, {1}. Ab hier abspielen",
   "Play from here": "Ab hier abspielen",
-  "Give {0} a name": "{0} benennen"
+  "Rename {0}": "{0} umbenennen"
 }

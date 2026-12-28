@@ -189,11 +189,12 @@ public sealed partial class RecorderView
     private Grid SpokenParts(RecordingItem item, ModuleSpeakerText text, out bool cut)
     {
         var grid = new Grid { ColumnSpacing = 18, RowSpacing = 10 };
-        grid.ColumnDefinitions.Add(new() { Width = new GridLength(ActualWidth is > 0 and < 720 ? 104 : 136) }); grid.ColumnDefinitions.Add(new());
+        grid.ColumnDefinitions.Add(new() { Width = new GridLength(SpeakerWidth) }); grid.ColumnDefinitions.Add(new());
         var speakers = text.Speakers.Select((speaker, index) => (speaker, index)).ToDictionary(entry => entry.speaker.Id);
         var shown = 0;
         cut = false;
-        var marked = new Border { CornerRadius = Look.ControlRadius, Margin = new Thickness(-10, -5, -10, -5), Background = Look.Brush("StateOverlayBrush"), Visibility = Visibility.Collapsed };
+        var marked = new Border { CornerRadius = Look.ControlRadius, Margin = new Thickness(-10, -5, -10, -5), Background = SpokenBrush(), Visibility = Visibility.Collapsed };
+        if (Look.HighContrast) (marked.Background, marked.BorderBrush, marked.BorderThickness) = (null, Look.Brush("TextBrush"), new Thickness(1));
         Grid.SetColumnSpan(marked, 2);
         grid.Children.Add(marked);
         var starts = new List<double>();
@@ -239,17 +240,20 @@ public sealed partial class RecorderView
         return grid;
     }
 
+    private double SpeakerWidth => ActualWidth is > 0 and < 720 ? 104 : 136;
+
     // Who speaks, and where: a click goes there. The pencil gives a name; it stands beside the first part of a speaker, and
     // beside the others while somebody is there.
     private Grid SpeakerHead(RecordingItem item, ModuleSpeaker speaker, int index, double start, bool first)
     {
         var head = new Grid { VerticalAlignment = VerticalAlignment.Top, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
-        head.ColumnDefinitions.Add(new()); head.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        head.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); head.ColumnDefinitions.Add(new());
         var jump = SpeakerButton(item, speaker, index, start);
+        jump.MaxWidth = SpeakerWidth - 18;
         var name = Look.Button("", "IconButtonStyle");
         name.Content = new TypeWhisperGlyph { Kind = "edit", Width = 13, Height = 13, Foreground = Look.Brush("MutedBrush") };
-        name.Padding = new Thickness(0); name.Width = name.Height = 26; name.MinWidth = name.MinHeight = 0; name.VerticalAlignment = VerticalAlignment.Top;
-        AutomationProperties.SetName(name, Loc.T("Give {0} a name", SpeakerName(speaker)));
+        name.Padding = new Thickness(0); name.Width = name.Height = 26; name.MinWidth = name.MinHeight = 0; name.VerticalAlignment = VerticalAlignment.Top; name.HorizontalAlignment = HorizontalAlignment.Left;
+        AutomationProperties.SetName(name, Loc.T("Rename {0}", SpeakerName(speaker)));
         ToolTipService.SetToolTip(name, Loc.T("Who is this?"));
         name.Click += (_, _) => AskWho(name, item, speaker);
         Grid.SetColumn(name, 1);

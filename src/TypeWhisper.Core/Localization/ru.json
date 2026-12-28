@@ -3813,5 +3813,5 @@
   "Your selected transcription model could not be restored. Select it again under All models.": "Не удалось вернуть выбранную модель распознавания. Выберите её снова в разделе «Все модели».",
   "{0}, {1}. Play from here": "{0}, {1}. Воспроизвести отсюда",
   "Play from here": "Воспроизвести отсюда",
-  "Give {0} a name": "Дать имя: {0}"
+  "Rename {0}": "Переименовать: {0}"
 }
