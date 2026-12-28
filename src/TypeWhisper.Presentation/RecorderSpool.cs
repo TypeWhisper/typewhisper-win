@@ -217,7 +217,12 @@ public sealed class RecorderSpool : IDisposable
 
             var info = new RecordingInfo(string.IsNullOrWhiteSpace(title) ? null : title.Trim(), microphone is { Length: > 0 },
                 _tracks[(int)RecorderTrack.System] is { Length: > 0 }).ToChunk();
+            // Afterwards the sources can no longer be told apart, unless the user keeps both.
+            var (speech, echo) = MeasureSpeech();
+            info = [.. info, .. speech?.ToChunk() ?? []];
             var channels = separate && tracks.Length == 2 ? 2 : 1;
+            // A call from loudspeakers would be in the mix twice, and the late copy sounds like further people.
+            var ducking = channels == 1 && echo ? new EchoDucking() : null;
             var header = new byte[44];
             "RIFF"u8.CopyTo(header);
             BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), 36 + length * 2 * channels + info.Length);
@@ -245,7 +250,8 @@ public sealed class RecorderSpool : IDisposable
                 {
                     var count = Math.Min(BlockSamples, length - offset);
                     Array.Clear(mixed, 0, count * channels);
-                    for (var index = 0; index < tracks.Length; index++)
+                    // From the last source to the first: how far the microphone is lowered depends on the computer sound.
+                    for (var index = tracks.Length - 1; index >= 0; index--)
                     {
                         var available = (int)Math.Clamp(tracks[index].Length - offset, 0, count);
                         if (available == 0) continue;
@@ -253,6 +259,11 @@ public sealed class RecorderSpool : IDisposable
                         var gain = ReferenceEquals(tracks[index], microphone) ? microphoneGain : 1f;
                         // The tracks are in the order of the sources, the microphone first.
                         var side = channels == 1 ? 0 : index;
+                        if (ducking is not null && ReferenceEquals(tracks[index], microphone))
+                        {
+                            for (var sample = 0; sample < available; sample++) mixed[sample] += (int)(block[sample] * gain * ducking.Gain(mixed[sample] / 32768f));
+                            continue;
+                        }
                         for (var sample = 0; sample < available; sample++)
                             mixed[sample * channels + side] += gain == 1f ? block[sample] : (int)(block[sample] * gain);
                     }
@@ -265,6 +276,20 @@ public sealed class RecorderSpool : IDisposable
             }
             finally { foreach (var reader in readers) reader.Dispose(); }
         }
+    }
+
+    // Tells the user's voice from the others' when the speakers are detected. The recording is complete without it.
+    private (ChannelSpeech? Speech, bool Echo) MeasureSpeech()
+    {
+        if (_tracks[(int)RecorderTrack.Microphone] is not { Length: > 0 } microphone || _tracks[(int)RecorderTrack.System] is not { Length: > 0 } system) return default;
+        try
+        {
+            using var first = microphone.OpenRead();
+            using var second = system.OpenRead();
+            var speech = SpeakerChannelMeter.Measure(new(first.SafeFileHandle, 0, first.Length / 2), new(second.SafeFileHandle, 0, second.Length / 2), out var echo);
+            return (speech, echo);
+        }
+        catch (Exception) { return default; }
     }
 
     /// <summary>Removes the track files after the recording was published or discarded.</summary>

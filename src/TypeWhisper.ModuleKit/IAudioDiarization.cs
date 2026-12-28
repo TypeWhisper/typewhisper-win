@@ -85,8 +85,8 @@ public sealed record ModuleDiarizationOptions(int? SpeakerCount = null, string? 
 public sealed record ModuleSpeakerTurn(string Speaker, double StartSeconds, double EndSeconds, double? Confidence = null)
 {
     /// <summary>
-    /// Whether the turn was mainly heard by the microphone, in a recording that keeps the microphone and the sound of the
-    /// computer apart. The user of this PC then speaks. False when the file does not say. Since ModuleKit 1.4.
+    /// Whether the user of this PC speaks, because the microphone heard the turn while the sound of the computer was recorded
+    /// as well. False when the file does not say. Since ModuleKit 1.4.
     /// </summary>
     public bool FromMicrophone { get; init; }
 }

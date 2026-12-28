@@ -25,6 +25,7 @@ public sealed class SystemAudioCaptureService : IDisposable
     private volatile bool _isRecording;
     // The device ended the capture; the timeline goes on with silence until Reconnect or StopCapture.
     private volatile bool _interrupted;
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<SystemAudioCaptureService, bool> Opened = new();
     private string? _deviceId;
     // What the running capture was opened for: the chosen device, or null for the default output.
     private string? _openedFor;
@@ -67,6 +68,9 @@ public sealed class SystemAudioCaptureService : IDisposable
     /// Gets whether recording is currently active.
     /// </summary>
     public bool IsRecording => _isRecording;
+    /// <summary>Whether what an output plays ends up in a recording right now.</summary>
+    internal static bool Records(string deviceId) =>
+        Opened.Keys.Any(service => service._isRecording && service._capture?.DeviceId == deviceId);
     /// <summary>Whether native capture resources remain owned, including after a failed release.</summary>
     public bool HasCaptureResources => _capture is not null;
     /// <summary>Whether the device ended a running capture, for example because it was unplugged.</summary>
@@ -145,7 +149,7 @@ public sealed class SystemAudioCaptureService : IDisposable
         _capture.DataAvailable += OnDataAvailable;
         _capture.RecordingStopped += OnRecordingStopped;
 
-        _isRecording = true;
+        _isRecording = Opened[this] = true;
         try { _capture.StartRecording(); }
         // A caller that goes on without this source can still reconnect it; one that gives up calls StopCapture.
         catch { (_isRecording, _interrupted) = (false, true); throw; }
@@ -257,6 +261,7 @@ public sealed class SystemAudioCaptureService : IDisposable
             capture.Dispose();
             _capture = null;
             _isRecording = _interrupted = false;
+            Opened.TryRemove(this, out _);
         }
 
         float[] result;
@@ -546,6 +551,7 @@ public sealed class SystemAudioCaptureService : IDisposable
             _capture = null;
         }
         _isRecording = _interrupted = false;
+        Opened.TryRemove(this, out _);
     }
 }
 
