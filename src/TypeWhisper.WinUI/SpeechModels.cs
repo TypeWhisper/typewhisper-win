@@ -1,6 +1,7 @@
 using TypeWhisper.Core.Models;
 using TypeWhisper.PluginHost;
 using TypeWhisper.PluginSDK.Models;
+using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
@@ -38,6 +39,14 @@ internal static class SpeechModels
         .Where(provider => providerId is null || provider.Id == providerId)
         .SelectMany(provider => provider.Usable(LocalityOf(provider, Registered(session, provider)) == ContentLocality.Local).Select(model => new Choice(Id(provider.Id, model.Id), Name(session, provider, model.Id, model.Name),
             providerId is null ? PluginTexts.Name(provider.PluginId, provider.Name) + ", " + PlaceName(LocalityOf(provider, Registered(session, provider))) : "") { PluginId = providerId is null ? provider.PluginId : null }))];
+
+    /// <summary>A model as one of the choices, also under a former ID, or null when it is not ready.</summary>
+    internal static Choice? Choice(LocalDictationSession session, RecordingModel wanted)
+    {
+        var provider = session.DictationProviders.FirstOrDefault(item => item.Id == wanted.Provider);
+        var model = provider?.Models.FirstOrDefault(item => item.Id == wanted.Model) ?? provider?.Models.FirstOrDefault(item => item.IsNamed(wanted.Model));
+        return model is null ? null : Choices(session).FirstOrDefault(choice => choice.Id == Id(wanted.Provider, model.Id));
+    }
 
     /// <summary>The model in use as one of the choices, or null while none is ready.</summary>
     internal static string? Used(LocalDictationSession session) => session.IsReady ? Id(session.ActiveProviderId, session.ActiveModelId ?? "") : null;

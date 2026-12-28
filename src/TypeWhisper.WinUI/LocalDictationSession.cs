@@ -709,6 +709,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             await Task.Run(PluginRuntime.InitializeAsync);
             if (_disposed) return;
             AppDiagnostics.Write("startup.plugins-active");
+            await EndLoanOfLastSessionAsync();
+            if (_disposed) return;
             // With another engine selected, dictation does not need the local model: only its list of models is awaited,
             // and the model loads beside the first dictations, so workflows and a later switch find it ready.
             try { if (Packages.Store.IsInstalled(LocalTranscriptionPlugin.PluginId)) await _transcriptionPlugin.InitializeAsync(loadInBackground: UsesRegistryProvider); }

@@ -142,6 +142,7 @@ public sealed partial class MainWindow : Window
         {
             if (_closing) return;
             ShowNotice(new AppNotice(Loc.T("Dictation startup failed: {0}", ex.Message)));
+            RecorderView.KnowModels();
             // Settings stay usable after a failed start, so the managed license key still has to be applied.
             _ = EndCloudSyncWaitAfterAsync(WinUILicensing.ValidateAsync());
         }

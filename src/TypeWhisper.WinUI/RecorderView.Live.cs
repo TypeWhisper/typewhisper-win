@@ -56,7 +56,7 @@ public sealed partial class RecorderView
     {
         if (_session is not { } session || _recorderPreferences is not { } preferences) return;
         var service = session.TranscriptionService?.Id;
-        var wanted = _recorder?.State is RecorderState.Recording or RecorderState.Paused && preferences.Current.ShowTextWhileRecording && Allowed(service);
+        var wanted = _recorder?.State is RecorderState.Recording or RecorderState.Paused && Allowed(service);
         if (_live is not null && (!wanted || _liveLocal != service is null)) EndLiveText();
         if (wanted && _live is null && _spool is { } spool && session.IsReady)
         {
@@ -69,7 +69,7 @@ public sealed partial class RecorderView
         }
         ShowLiveText();
 
-        bool Allowed(string? id) => preferences.Current.PlanFor(id) == RecordingTextPlan.Transcribe;
+        bool Allowed(string? id) => preferences.Current.ShowsTextWhileRecording(TextService?.Id, id);
     }
 
     private async Task RunLiveTextAsync(RecordingLiveText live, CancellationToken ct)

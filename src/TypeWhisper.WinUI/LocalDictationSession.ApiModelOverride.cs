@@ -86,7 +86,7 @@ internal sealed partial class LocalDictationSession
         var transient = provider.Id != "local" && PluginRuntime.SupportsModelOverride(RegistrySelectionId(provider.Id));
         // The portable SDK cannot restore a null selection. Do not make a
         // persistent first-time selection as a side effect of one request.
-        if (provider.Id != "local" && !transient && previousModel is null)
+        if (provider.Id != "local" && !transient && previousModel is null && !lent)
             throw new LocalApiRequestException(409, "Select an initial model for this provider before using a request-specific override.");
         var changedModel = false;
         PortableDownloadableModel? overridden = null;
@@ -104,7 +104,8 @@ internal sealed partial class LocalDictationSession
                     await PluginRuntime.ClearModelOverrideAsync(overridden, CancellationToken.None);
                     await PluginRuntime.RefreshCapabilitiesAsync();
                 }
-                else
+                // A provider that never had a model keeps the lent one, which nobody else uses.
+                else if (previousModel is not null)
                 {
                     var states = await PluginRuntime.GetModelStatesAsync(RegistrySelectionId(provider.Id), CancellationToken.None);
                     var previous = states.FirstOrDefault(item => item.ModelId == previousModel)

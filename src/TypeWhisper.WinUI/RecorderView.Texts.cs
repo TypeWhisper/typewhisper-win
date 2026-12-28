@@ -20,7 +20,7 @@ public sealed partial class RecorderView
     private void ConnectTexts(LocalDictationSession session)
     {
         _session = session;
-        _texts = new(new RecordingTextStore(System.IO.Path.Combine(WinUIProfile.DataPath("recordings"), "texts")), (path, text, progress, ct) => session.TranscribeRecordingAsync(path, text.AllowedService, progress, ct, with: text.With), Accept);
+        _texts = new(new RecordingTextStore(System.IO.Path.Combine(WinUIProfile.DataPath("recordings"), "texts")), TranscribeTextAsync, Accept);
         _texts.Changed += TextChanged;
         ConnectSpeakers();
         ConnectSpeakerSetup(session);
@@ -29,6 +29,7 @@ public sealed partial class RecorderView
     /// <summary>Goes on with recordings that were waiting when the app was closed. Called once the model is loaded.</summary>
     internal async Task ResumeTextsAsync()
     {
+        KnowModels();
         if (_texts is null) return;
         try
         {
@@ -50,7 +51,7 @@ public sealed partial class RecorderView
     private void TranscribeStopped(string path)
     {
         if (_texts is null || _session is null || _recorderPreferences is not { } preferences) return;
-        var service = _session.TranscriptionService;
+        var service = TextService;
         switch (preferences.Current.PlanFor(service?.Id))
         {
             case RecordingTextPlan.Transcribe: _texts.Add(path, service?.Id); break;
@@ -63,7 +64,7 @@ public sealed partial class RecorderView
     {
         if (_texts is null || _session is null || _recorderPreferences is not { } preferences) return;
         // The answer is for this service only. When another one is selected meanwhile, it is asked about before it gets anything.
-        var service = with is null ? _session.TranscriptionService : _session.ServiceOf(with);
+        var service = with is null ? TextService : _session.ServiceOf(with);
         if (service is { } asked && !(preferences.Current.AskedService == asked.Id && preferences.Current.ServiceAllowed)
             && !(with is null ? await AskAsync(asked) == true : await AskOnceAsync(path, asked))) return;
         if (!_libraryClosing) _texts.Add(path, service?.Id, with);
@@ -76,10 +77,10 @@ public sealed partial class RecorderView
         {
             if (_texts is null || _session is not { } session || _recorderPreferences is not { } preferences || !_presented) return;
             var waiting = LibraryPaths().Any(path => _texts.Of(path)?.Status == RecordingTextStatus.Asking);
-            if (session.TranscriptionService is not { } service)
+            if (TextService is not { } service)
             {
                 // The sound stays on this PC now, so there is nothing left to ask.
-                if (waiting && session.IsReady) _texts.Answer(LibraryPaths(), null, transcribe: true);
+                if (waiting && (session.IsReady || OwnModel is not null)) _texts.Answer(LibraryPaths(), null, transcribe: true);
             }
             else if (preferences.Current.AskedService == service.Id) { if (waiting) _texts.Answer(LibraryPaths(), service.Id, preferences.Current.ServiceAllowed); }
             else if (waiting || starting && preferences.Current.PlanFor(service.Id) == RecordingTextPlan.Ask) await AskAsync(service);
@@ -109,6 +110,7 @@ public sealed partial class RecorderView
                 new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Look.Brush("MutedBrush"), Text = Loc.T("Your answer applies to future recordings too. You are asked again when you choose another service.") },
                 local
             } };
+            if (OwnModelNotice() is { } instead) content.Children.Insert(0, new TextBlock { TextWrapping = TextWrapping.Wrap, Text = instead });
             // Escape is no answer, so there are only the two.
             var dialog = new ContentDialog { Title = Loc.T("Send your recordings to {0}?", service.Name), Content = content, PrimaryButtonText = Loc.T("Send"), SecondaryButtonText = Loc.T("Do not send") };
             var models = false;
@@ -117,7 +119,7 @@ public sealed partial class RecorderView
             if (models) ModelsRequested?.Invoke();
             if (answer == ContentDialogResult.None) return null;
             var allowed = answer == ContentDialogResult.Primary;
-            preferences.Save(preferences.Current with { AskedService = service.Id, ServiceAllowed = allowed });
+            preferences.Save(preferences.Current.WithAnswer(service.Id, allowed));
             // The answer is the same for all recordings that were waiting for one.
             _texts?.Answer(LibraryPaths(), service.Id, allowed);
             return allowed;
@@ -126,20 +128,8 @@ public sealed partial class RecorderView
     }
 
     // Asks for this recording only. What the user said about the service for dictation stays as it is.
-    private async Task<bool> AskOnceAsync(string path, (string Id, string Name) service)
-    {
-        // Files that are tried again with different models ask one after the other.
-        while (_asking && !_libraryClosing) await Task.Delay(100);
-        if (_libraryClosing) return false;
-        _asking = true;
-        try
-        {
-            var dialog = _confirmation = Dialogs.Confirmation(Loc.T("Send this recording to {0}?", service.Name),
-                Loc.T("{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.", service.Name, NameOf(path)), Loc.T("Send"));
-            return await Dialogs.ShowAsync(this, dialog) == ContentDialogResult.Primary;
-        }
-        finally { _asking = false; _confirmation = null; }
-    }
+    private Task<bool> AskOnceAsync(string path, (string Id, string Name) service) => ConfirmAsync(Loc.T("Send this recording to {0}?", service.Name),
+        Loc.T("{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.", service.Name, NameOf(path)));
 
     private void TextChanged(string path)
     {

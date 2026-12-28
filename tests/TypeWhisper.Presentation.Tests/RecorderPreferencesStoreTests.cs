@@ -50,6 +50,55 @@ public sealed class RecorderPreferencesStoreTests : IDisposable
         Assert.Equal(("out", null, null, null), (repaired.Current.OutputDeviceId, repaired.Current.OutputDeviceName, repaired.Current.MicrophoneId, repaired.Current.MicrophoneName));
     }
 
+    [Fact]
+    public void TheModelForRecordingsIsKeptAndABadOneCostsOnlyItself()
+    {
+        var store = new RecorderPreferencesStore(SettingsPath);
+        Assert.Null(store.Current.TextModel);
+        store.Save(store.Current.WithTextModel(new("sherpa", "large"), "Large", null));
+        var reloaded = new RecorderPreferencesStore(SettingsPath).Current;
+        Assert.Equal((new RecordingModel("sherpa", "large"), "Large"), (reloaded.TextModel, reloaded.TextModelName));
+        store.Save(store.Current.WithTextModel(null, "As for dictation", null));
+        Assert.Equal((null, null), (store.Current.TextModel, store.Current.TextModelName));
+        File.WriteAllText(SettingsPath, "{\"MicrophoneEnabled\":true,\"TextModel\":{\"Provider\":\"x\"},\"TextModelName\":\"Gone\"}");
+        var repaired = new RecorderPreferencesStore(SettingsPath);
+        Assert.Null(repaired.Error);
+        Assert.Equal((true, null, null), (repaired.Current.MicrophoneEnabled, repaired.Current.TextModel, repaired.Current.TextModelName));
+    }
+
+    // The model for dictation belongs to a service that was allowed once. A model on this PC was chosen for recordings since,
+    // so the service gets no recording when that model is gone, before the user has said so again.
+    [Fact]
+    public void AnEarlierYesDoesNotOutliveTheChoiceOfAModelOnThisPc()
+    {
+        var before = new RecorderPreferences().WithAnswer("cloud", true);
+        Assert.Equal(RecordingTextPlan.Transcribe, before.PlanFor("cloud"));
+        var own = before.WithTextModel(new("sherpa", "large"), "Large", null);
+        Assert.Equal(RecordingTextPlan.Transcribe, own.PlanFor(null));
+        Assert.Equal(RecordingTextPlan.Ask, own.PlanFor("cloud"));
+        // Another model of the same service needs no second answer.
+        Assert.Equal(RecordingTextPlan.Transcribe, before.WithTextModel(new("cloud", "other"), "Other", "cloud").PlanFor("cloud"));
+        Assert.Equal(RecordingTextPlan.Ask, before.WithTextModel(new("cloud2", "other"), "Other", "cloud2").PlanFor("cloud2"));
+    }
+
+    [Fact]
+    public void FilesAndTheTextWhileRecordingAskForTheServiceOfDictationThemselves()
+    {
+        var own = (new RecorderPreferences { ShowTextWhileRecording = true }).WithTextModel(new("sherpa", "large"), "Large", null);
+        Assert.True(own.ShowsTextWhileRecording(null, null));
+        Assert.False(own.ShowsTextWhileRecording(null, "cloud"));
+        var allowed = own with { DictationService = "cloud" };
+        Assert.True(allowed.ShowsTextWhileRecording(null, "cloud"));
+        Assert.True(allowed.AllowsDictationService("cloud"));
+        Assert.False(allowed.AllowsDictationService("other"));
+        // It says nothing about the finished text, and no text comes meanwhile while that is not settled.
+        Assert.Equal(RecordingTextPlan.Ask, allowed.PlanFor("cloud"));
+        Assert.False(allowed.ShowsTextWhileRecording("cloud", "cloud"));
+        // A no is a no to everything.
+        Assert.False(allowed.WithAnswer("cloud", false).AllowsDictationService("cloud"));
+        Assert.False((allowed with { TranscribeAfterStopping = false }).ShowsTextWhileRecording(null, null));
+    }
+
     [Theory]
     [InlineData("broken")]
     [InlineData("null")]

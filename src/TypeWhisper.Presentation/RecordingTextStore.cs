@@ -20,7 +20,7 @@ public enum RecordingTextStatus
     Failed
 }
 
-/// <summary>A model to transcribe with once, instead of the one for dictation.</summary>
+/// <summary>A model to transcribe with instead of the one for dictation.</summary>
 /// <param name="Provider">The provider as the app lists it.</param>
 /// <param name="Model">The identifier of its model.</param>
 public sealed record RecordingModel(string Provider, string Model);
@@ -32,7 +32,7 @@ public sealed record RecordingText
     public RecordingTextStatus Status { get; init; }
     /// <summary>The service the user allowed to receive this recording, or null while it may only be transcribed on this PC.</summary>
     public string? AllowedService { get; init; }
-    /// <summary>The model asked for this time, or null for the one of dictation.</summary>
+    /// <summary>The model asked for this time, or null for the one recordings use when its turn comes.</summary>
     public RecordingModel? With { get; init; }
     /// <summary>How often it was begun, so that a recording that ends the app is not begun forever.</summary>
     public int Attempts { get; init; }

@@ -73,7 +73,7 @@ internal sealed partial class LocalDictationSession
             async Task<RecordingPart> DecodeAsync(float[] samples, CancellationToken token)
             {
                 // A lent model stays for the next part, unless somebody wants the engine meanwhile.
-                if (_modelLoan is not null && !KeepsLoan) await EndPartAsync();
+                if (_modelLoan is not null && !await KeepsLoanAsync()) await EndPartAsync();
                 if (_modelLoan is null) await EnterRecordingPartAsync(token);
                 var done = false;
                 try
@@ -112,7 +112,7 @@ internal sealed partial class LocalDictationSession
                         Raw = decoded.Text, Words = translate ? [] : RecordingWords.Of([.. decoded.TokenTimings.Select(token => new TranscriptionSegment(token.Text, token.StartSeconds, token.EndSeconds))])
                     };
                 }
-                finally { if (!done || !KeepsLoan) await EndPartAsync(); }
+                finally { if (!done || !await KeepsLoanAsync()) await EndPartAsync(); }
             }
 
             RecordingPart result;
