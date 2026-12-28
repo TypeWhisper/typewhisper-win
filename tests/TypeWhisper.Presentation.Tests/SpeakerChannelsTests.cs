@@ -207,6 +207,8 @@ public class SpeakerChannelsTests
     {
         var turns = SpeakerChannels.Combine([new("S1", 0, 0.1), new("S2", 1, 3), new("S1", 2.9, 5) { Confidence = 0.7 }], new([new(1, 3)], []));
         Assert.Equal([new("S1", 0, 0.1), new(Own, 1, 3), new("S1", 3, 5) { Confidence = 0.7 }], turns);
+        // Whoever is the user by the microphone is that for sure, so what the detection thought of them does not count any more.
+        Assert.All(SpeakerChannels.Combine([new("user", 0, 4) { Confidence = 0.9 }], new([new(1, 3)], [])), turn => Assert.Equal((Own, null), (turn.Speaker, turn.Confidence)));
         Assert.Equal([(new("S1", 1, 3), true), (new("S2", 3, 5) { Confidence = 0.7 }, false)], SpeakerChannels.Numbered([.. turns.Skip(1)]));
     }
 

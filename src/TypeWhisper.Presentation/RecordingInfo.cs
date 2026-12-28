@@ -13,7 +13,17 @@ namespace TypeWhisper.Presentation;
 public sealed record RecordingInfo(string? Title, bool Microphone, bool ComputerSound)
 {
     private const int MaximumBytes = 16 * 1024;
+    // Every character can take six bytes, and what does not fit in the part is not read again.
+    private const int MaximumTitle = 512;
     internal static ReadOnlySpan<byte> ChunkId => "twrc"u8;
+
+    /// <summary>The name as a recording keeps it, or null when there is none.</summary>
+    internal static string? Shortened(string? title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return null;
+        title = title.Trim();
+        return title.Length <= MaximumTitle ? title : title[..(char.IsHighSurrogate(title[MaximumTitle - 1]) ? MaximumTitle - 1 : MaximumTitle)].TrimEnd();
+    }
 
     /// <summary>The part of the WAV file, with its head and an even length.</summary>
     internal byte[] ToChunk()

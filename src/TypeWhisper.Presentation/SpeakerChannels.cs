@@ -295,16 +295,16 @@ public static class SpeakerChannels
         var combined = own.Select(range => new SpeakerStretch(OwnSpeaker, range.Start, range.End)).ToList();
         foreach (var turn in turns)
         {
-            var label = ownLabels.Contains(turn.Speaker) ? OwnSpeaker : turn.Speaker;
+            var rest = ownLabels.Contains(turn.Speaker) ? new SpeakerStretch(OwnSpeaker, turn.Start, turn.End) : turn;
             var start = turn.Start;
             foreach (var range in own)
             {
                 if (range.End <= start || range.Start >= turn.End) continue;
-                if (range.Start - start >= MinimumRemainder) combined.Add(turn with { Speaker = label, Start = start, End = range.Start });
+                if (range.Start - start >= MinimumRemainder) combined.Add(rest with { Start = start, End = range.Start });
                 start = Math.Max(start, range.End);
             }
             // Only what is left after cutting can be too short to count, not a brief reply that nothing was cut from.
-            if (start == turn.Start || turn.End - start >= MinimumRemainder) combined.Add(turn with { Speaker = label, Start = start });
+            if (start == turn.Start || turn.End - start >= MinimumRemainder) combined.Add(rest with { Start = start });
         }
         return [.. combined.OrderBy(turn => turn.Start).ThenBy(turn => turn.End)];
     }

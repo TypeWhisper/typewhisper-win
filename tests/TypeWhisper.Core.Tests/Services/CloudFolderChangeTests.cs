@@ -146,6 +146,42 @@ public sealed class CloudFolderChangeTests : SyncFolderTestBase
         }
     }
 
+    // The history file cannot be written, so what the folder holds does not reach this PC before it leaves.
+    [Fact]
+    public async Task ChangingTheFolderSaysThatReceivedEntriesWereNotSaved()
+    {
+        var (one, two) = (await StartAsync("one", A), await StartAsync("two", A));
+        one.Dictate("own", 1);
+        await PassAsync(one, two);
+        two.Dictate("received", 2);
+        await two.PassAsync();
+        one.BeforeSave = one.BlockHistory;
+
+        Assert.False(await one.Runner.ChangeFolderAsync(B, enabled: true));
+
+        Assert.Equal("own", one.Texts);
+        Assert.Equal(HistoryFolderSyncOutcome.NotSaved, one.Passes[^1].History?.Outcome);
+    }
+
+    // After 90 days a deletion is forgotten. The entry came back meanwhile and is deleted again while the pass runs.
+    [Fact]
+    public async Task ADeletionDuringAPassOutlivesTheExpiredOneOfTheSameEntry()
+    {
+        var (one, two) = (await StartAsync("one", A), await StartAsync("two", A));
+        await PassAsync(one, two);
+        var id = Guid.NewGuid().ToString();
+        one.Entries.Change(state => state.ExplicitDeletions[id] = DateTime.UtcNow.AddDays(-91));
+        two.Dictate("received", 1);
+        await two.PassAsync();
+        var again = DateTime.UnixEpoch.AddSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        one.History.RecordsChanged += () => one.Entries.Change(state => state.ExplicitDeletions[id] = again);
+
+        await one.PassAsync();
+
+        Assert.Equal("received", one.Texts);
+        Assert.Equal(again, one.Entries.State.ExplicitDeletions[id]);
+    }
+
     [Fact]
     public async Task ADeletionMadeOnAnotherDeviceStaysInItsFolder()
     {

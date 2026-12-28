@@ -189,6 +189,8 @@ public sealed partial class RecorderView : UserControl
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.toggle.failed", ex); return false; }
         finally { Refresh(); }
     }
+    private static readonly TimeSpan ExportLimit = TimeSpan.FromSeconds(10);
+
     /// <summary>Ends the work on texts and files. It does not wait for a recording, which may need another attempt to be saved.</summary>
     internal Task ShutdownFilesAsync()
     {
@@ -197,7 +199,8 @@ public sealed partial class RecorderView : UserControl
         StopAudioPlayback();
         EndLiveText();
         _confirmation?.Hide();
-        return Task.WhenAll(ShutdownWatchAsync(), _queue.ShutdownAsync(), _export, _texts?.ShutdownAsync() ?? Task.CompletedTask);
+        // A drive that does not answer must not keep the app open. The text itself stays in the app.
+        return Task.WhenAll(ShutdownWatchAsync(), _queue.ShutdownAsync(), Task.WhenAny(_export, Task.Delay(ExportLimit)), _texts?.ShutdownAsync() ?? Task.CompletedTask);
     }
 
     internal async Task ShutdownAsync()

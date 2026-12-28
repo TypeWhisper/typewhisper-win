@@ -141,6 +141,36 @@ public sealed class SystemAudioTimelineTests
     }
 
     [Fact]
+    public void WhatTheNewDeviceDeliversWhileItOpensIsKeptAlsoAfterTheOldOneWentAway()
+    {
+        var (service, first, clock, _, factory) = StartWithFactory();
+        clock.Burst(first, seconds: 1.0, packets: 5);
+        first.End();
+        var second = factory.Next = new FakeCapture();
+        second.Starting = () => clock.Burst(second, seconds: 2.0, packets: 5);
+        service.Reconnect();
+        var samples = service.StopCapture(TimeSpan.FromSeconds(2.0));
+        Assert.Equal(16000 * 2, samples.Length);
+        Assert.Equal(10 * Packet, samples.Count(sample => sample > 0));
+        Assert.All(samples[^(5 * Packet)..], sample => Assert.NotEqual(0f, sample));
+    }
+
+    [Fact]
+    public void ACaptureThatCouldNotBeReleasedIsReleasedBeforeTheNextOneStarts()
+    {
+        var (service, first, _, _, factory) = StartWithFactory();
+        first.FailsToDispose = true;
+        factory.Next = new FakeCapture();
+        service.Reconnect();
+        service.StopCapture(TimeSpan.FromSeconds(1.0));
+        Assert.False(first.Disposed);
+        first.FailsToDispose = false;
+        factory.Next = new FakeCapture { FailsToStart = true };
+        Assert.Throws<IOException>(() => service.StartCapture());
+        Assert.True(first.Disposed);
+    }
+
+    [Fact]
     public void AFailedReconnectKeepsWhatWasCapturedAndCanBeRepeated()
     {
         var (service, first, clock, _, factory) = StartWithFactory();

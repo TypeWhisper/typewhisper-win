@@ -102,8 +102,10 @@ public sealed class CloudFolderSyncRunner(PersistedCloudFolderSync folder, Persi
         for (var attempt = 1; !time.IsCancellationRequested; attempt++)
         {
             var pass = await RunAsync(time);
-            // An entry added meanwhile is pending as well. Somebody who goes on dictating does not hold up the change.
-            var isComplete = pass.History is { } entries ? entries.IsCurrent || attempt == SendAttempts : !history.State.Enabled;
+            // An entry added meanwhile is pending as well. Somebody who goes on dictating does not hold up the change. Entries
+            // that could not be saved are not here yet, and this PC stops reading the folder.
+            var isComplete = pass.History is { } entries ? entries.Outcome != HistoryFolderSyncOutcome.NotSaved && (entries.IsCurrent || attempt == SendAttempts)
+                : !history.State.Enabled;
             if (pass.Error is null && isComplete) return true;
             if (attempt == SendAttempts) return false;
             // A cloud provider can hold a file for a moment.

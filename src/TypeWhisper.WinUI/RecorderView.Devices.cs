@@ -11,18 +11,20 @@ public sealed partial class RecorderView
     private const string DictationMicrophone = "dictation";
     // The microphone a recording would open, once Windows said which one that is.
     private (string? Name, string? InsteadOf)? _microphoneFound;
+    private int _microphoneSearch;
     private bool _choosingDevice;
 
     // Which microphone a recording would open. Asking Windows takes a moment; nothing is opened for it.
     private void FindMicrophone()
     {
         if (!_presented || _session is not { } session || _recorderPreferences?.Current.MicrophoneEnabled != true) return;
+        var search = ++_microphoneSearch;
         _ = Task.Run(() =>
         {
             try
             {
                 var found = session.FindRecorderMicrophone();
-                DispatcherQueue.Enqueue(() => { if (_microphoneFound == found) return; _microphoneFound = found; Refresh(); });
+                DispatcherQueue.Enqueue(() => { if (search != _microphoneSearch || _microphoneFound == found) return; _microphoneFound = found; Refresh(); });
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.microphone.failed", ex); }
         });

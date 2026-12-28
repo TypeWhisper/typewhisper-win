@@ -168,7 +168,7 @@ public sealed class RecorderSpool : IDisposable
     public float[] Read(long offset, int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(offset); ArgumentOutOfRangeException.ThrowIfNegative(count);
-        var parts = new List<(FileStream Reader, bool Microphone)>(2);
+        var parts = new List<(FileStream Reader, float Gain)>(2);
         try
         {
             // The files are opened while nobody can remove them, and read without holding up the sources.
@@ -176,18 +176,17 @@ public sealed class RecorderSpool : IDisposable
             {
                 if (_disposed) return [];
                 foreach (var track in _tracks)
-                    if (track is { Written: var written } && written > offset) parts.Add((track.OpenRead(), ReferenceEquals(track, _tracks[(int)RecorderTrack.Microphone])));
+                    // Quiet speech is raised as in the saved recording, only that the loudest moment may still come. The pauses
+                    // stay as quiet beside it as they are.
+                    if (track is { Written: var written } && written > offset)
+                        parts.Add((track.OpenRead(), ReferenceEquals(track, _tracks[(int)RecorderTrack.Microphone]) ? NormalizationGain(track.Loudest / (float)short.MaxValue) : 1f));
             }
             var mixed = new float[count];
             var block = new short[count];
-            foreach (var (reader, microphone) in parts)
+            foreach (var (reader, gain) in parts)
             {
                 reader.Position = offset * 2;
                 var samples = block.AsSpan(0, reader.ReadAtLeast(MemoryMarshal.AsBytes(block.AsSpan()), count * 2, throwOnEndOfStream: false) / 2);
-                var peak = 0;
-                foreach (var sample in samples) peak = Math.Max(peak, Math.Abs((int)sample));
-                // Quiet speech is raised as in the saved recording, only that the loudest moment is not known yet.
-                var gain = microphone ? NormalizationGain(peak / (float)short.MaxValue) : 1f;
                 for (var index = 0; index < samples.Length; index++) mixed[index] += samples[index] * gain / 32768f;
             }
             for (var index = 0; index < count; index++) mixed[index] = Math.Clamp(mixed[index], -1f, 1f);
@@ -215,7 +214,7 @@ public sealed class RecorderSpool : IDisposable
             var microphone = _tracks[(int)RecorderTrack.Microphone];
             var microphoneGain = microphone is { Length: > 0 } ? NormalizationGain(microphone.Peak(length)) : 1f;
 
-            var info = new RecordingInfo(string.IsNullOrWhiteSpace(title) ? null : title.Trim(), microphone is { Length: > 0 },
+            var info = new RecordingInfo(RecordingInfo.Shortened(title), microphone is { Length: > 0 },
                 _tracks[(int)RecorderTrack.System] is { Length: > 0 }).ToChunk();
             // Afterwards the sources can no longer be told apart, unless the user keeps both.
             var (speech, echo) = MeasureSpeech();
@@ -370,6 +369,8 @@ public sealed class RecorderSpool : IDisposable
         internal bool Received { get; set; }
         internal long Length => _written + _queuedCount;
         internal long Written => _written;
+        // The highest level since the app opened the track.
+        internal int Loudest { get; private set; }
 
         internal static Track Existing(string path)
         {
@@ -385,6 +386,7 @@ public sealed class RecorderSpool : IDisposable
             {
                 var sample = samples[index];
                 converted[index] = float.IsFinite(sample) ? (short)(Math.Clamp(sample, -1f, 1f) * short.MaxValue) : (short)0;
+                Loudest = Math.Max(Loudest, Math.Abs((int)converted[index]));
             }
             _queued.Enqueue((converted, converted.Length));
             _queuedCount += converted.Length;

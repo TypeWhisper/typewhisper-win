@@ -146,7 +146,7 @@ public sealed partial class RecorderView
         if (also is not null) errors.Add(also);
         if (errors.Count > 0) Notify(string.Join(" ", errors.Distinct()));
         if (added.Count == 0) { if (recording is not null) Reveal(recording.Path); return; }
-        _query = ""; SearchChanged?.Invoke();
+        _query = ""; _onlyWatched = false; SearchChanged?.Invoke();
         QueueList();
         _ = TranscribeFilesAsync(added);
     }
@@ -174,7 +174,7 @@ public sealed partial class RecorderView
             // Files that come during a run belong to it, and the bar shows them as one operation.
             if (first) _fileWork = session.Ongoing.Begin(new(OngoingWorkKind.Files, "files", OngoingFiles.Running(_fileRun), ["Recorder"])
             {
-                Stop = () => _queue.Cancel(), Open = () => { if (_fileRunShown is [var only]) Reveal(only.Path); }, Retry = RetryFiles
+                Stop = () => _queue.Cancel(), Open = () => { if ((_fileWork is null ? _fileRunShown : _fileRun) is [var only]) Reveal(only.Path); }, Retry = RetryFiles
             });
             foreach (var job in started) runs.Add(_queue.RunAsync(TranscribeFileAsync, AcceptFile, job));
             if (!first) return;
