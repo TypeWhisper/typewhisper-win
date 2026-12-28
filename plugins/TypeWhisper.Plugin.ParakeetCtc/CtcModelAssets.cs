@@ -2,8 +2,6 @@ using System.Net.Http;
 using System.Formats.Tar;
 using System.Security.Cryptography;
 using System.Text.Json;
-using SharpCompress.Compressors;
-using SharpCompress.Compressors.BZip2;
 
 namespace TypeWhisper.Plugin.ParakeetCtc;
 
@@ -140,16 +138,10 @@ public sealed class CtcModelAssets(HttpClient http, CtcAssetSource? archive = nu
 
     private static async Task ExtractAsync(string archivePath, string destination, CancellationToken ct)
     {
-        // The pinned artifact is a BZip2-compressed TAR. Archive auto-detection can
-        // identify TAR without decoding its BZip2 layer. Decode explicitly and
-        // bound the entire expanded archive, including entries we do not install.
-        var tarPath = archivePath + ".tar";
-        await using (var compressed = new FileStream(archivePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true))
-        using (var decompressed = BZip2Stream.Create(compressed, CompressionMode.Decompress, false, leaveOpen: true))
-        await using (var expanded = new FileStream(tarPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
-            await CopyBoundedAsync(decompressed, expanded, 600L * 1024 * 1024, ct).ConfigureAwait(false);
-        await using var tar = new FileStream(tarPath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, true);
-        using var reader = new TarReader(tar, leaveOpen: true);
+        // The pinned artifact is a BZip2-compressed TAR. Its entries are read while the BZip2 blocks are decoded.
+        // The limit covers the entire expanded archive, including entries we do not install.
+        await using var tar = new ParallelBZip2Stream(archivePath, 600L * 1024 * 1024, ct);
+        await using var reader = new TarReader(tar, leaveOpen: true);
         var found = new HashSet<string>(StringComparer.Ordinal);
         while (await reader.GetNextEntryAsync(copyData: false, cancellationToken: ct).ConfigureAwait(false) is { } entry)
         {
@@ -169,6 +161,8 @@ public sealed class CtcModelAssets(HttpClient http, CtcAssetSource? archive = nu
             if (await CopyBoundedAsync(input, output, maximum, ct).ConfigureAwait(false) != entry.Length)
                 throw new InvalidDataException("Incomplete CTC model archive entry.");
         }
+        // The TAR ends before the decoded data does; the rest counts toward the limit and must be intact as well.
+        await tar.CopyToAsync(Stream.Null, ct).ConfigureAwait(false);
         if (found.Count != 2) throw new InvalidDataException("The CTC model archive is missing required files.");
     }
 
