@@ -76,7 +76,8 @@ internal sealed class PasteLandingObserver : IDisposable
             var last = clock.Elapsed >= limit;
             var taken = targetRead();
             if (taken) readAt ??= clock.Elapsed;
-            var moved = state.FocusText is not null && PasteEvidence.Shows(null, state.FocusText, pasted);
+            // Nobody knows what stood in the field the focus moved to, so the target app has to have taken the text as well.
+            var moved = taken && state.FocusText is not null && PasteEvidence.Shows(null, state.FocusText, pasted);
             var look = new PasteEvidence.Look(_before is not null, _takesText, moved || _before is not null && PasteEvidence.Shows(_before, state.Text, pasted, state.Added),
                 !string.IsNullOrEmpty(state.Added) || state.Text is not null && state.Text != _before, taken,
                 !repeats && ShowsPastes.ContainsKey(_kind), clock.Elapsed - readAt >= TimeToShow, state.Known, state.SameField);
