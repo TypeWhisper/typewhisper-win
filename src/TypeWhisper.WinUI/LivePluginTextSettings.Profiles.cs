@@ -368,6 +368,12 @@ internal sealed partial class LivePluginTextSettings
         save.Style = (Style)Application.Current.Resources["PrimaryButtonStyle"];
         var footer = new Border { Child = footerContent, Padding = new(0, 12, 14, 6),
             BorderThickness = new(0, 1, 0, 0), BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"] };
+        if (editable.Length == 0 && !showKey)
+        {
+            // A plugin that has nothing to set has nothing to save either. Messages still show.
+            save.Visibility = saveState.Visibility = Visibility.Collapsed;
+            footer.BorderThickness = new(0);
+        }
         Grid.SetColumn(footer, 1); Grid.SetRow(footer, 1); layout.Children.Add(footer);
         var remove = actions.FirstOrDefault(a => a.Id == removeId);
         if (remove is not null)
