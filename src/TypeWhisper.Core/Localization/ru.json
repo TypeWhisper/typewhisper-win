@@ -3805,5 +3805,11 @@
   "Shows who said what. Downloads up to {0} the first time": "Показывает, кто что сказал. В первый раз загружает до {0}",
   "Only with “Transcribe after stopping”": "Только с «Расшифровывать после остановки»",
   "Model for recordings and dictation": "Модель для записей и диктовки",
-  "Downloading {0}% of {1}, only once": "Загружено {0} % из {1}, только один раз"
+  "Downloading {0}% of {1}, only once": "Загружено {0} % из {1}, только один раз",
+  "Transcribe again with": "Расшифровать ещё раз с помощью",
+  "Transcribe with": "Расшифровать с помощью",
+  "Send this recording to {0}?": "Отправить эту запись в {0}?",
+  "{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.": "{0} получит звук записи «{1}» с голосами всех участников. Это действует только один раз.",
+  "This model is not ready. Choose another one, or set it up under All models.": "Эта модель не готова. Выберите другую или настройте её в разделе «Все модели».",
+  "Your selected transcription model could not be restored. Select it again under All models.": "Не удалось вернуть выбранную модель распознавания. Выберите её снова в разделе «Все модели»."
 }

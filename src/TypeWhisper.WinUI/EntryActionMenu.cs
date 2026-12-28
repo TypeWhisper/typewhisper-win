@@ -9,7 +9,15 @@ namespace TypeWhisper.WinUI;
 // Both pointer and keyboard context requests use the same current action state.
 internal static class EntryActionMenu
 {
-    internal sealed record Action(string Label, System.Action Invoke, bool Enabled = true);
+    internal sealed record Action(string Label, System.Action Invoke, bool Enabled = true)
+    {
+        /// <summary>Opens these in a menu of their own instead.</summary>
+        internal IReadOnlyList<Action>? Choices { get; init; }
+        /// <summary>Said beside a choice, such as where a model runs.</summary>
+        internal string? Hint { get; init; }
+        /// <summary>Marks a choice as the one in use.</summary>
+        internal bool Chosen { get; init; }
+    }
 
     internal static void Attach(FrameworkElement surface, Func<IEnumerable<Action>> actions)
     {
@@ -131,6 +139,21 @@ internal static class EntryActionMenu
                 var text when text.StartsWith("Transcribe", StringComparison.Ordinal) => "\uE8E4",
                 _ => "\uE8A7"
             };
+            if (action.Choices is { } choices)
+            {
+                var more = new MenuFlyoutSubItem { Text = label, IsEnabled = action.Enabled, Icon = new FontIcon { Glyph = glyph, FontFamily = new FontFamily("Segoe Fluent Icons"), FontSize = 14 } };
+                foreach (var choice in choices)
+                {
+                    // What leads on stands apart from what can be chosen.
+                    if (choice.Hint is null && more.Items.Count > 0) more.Items.Add(new MenuFlyoutSeparator());
+                    MenuFlyoutItem entry = choice.Hint is null ? new MenuFlyoutItem() : new RadioMenuFlyoutItem { IsChecked = choice.Chosen, GroupName = action.Label };
+                    (entry.Text, entry.KeyboardAcceleratorTextOverride, entry.IsEnabled) = (choice.Label, choice.Hint ?? "", choice.Enabled);
+                    entry.Click += (_, _) => choice.Invoke();
+                    more.Items.Add(entry);
+                }
+                menu.Items.Add(more);
+                continue;
+            }
             var item = new MenuFlyoutItem
             {
                 Text = label, IsEnabled = action.Enabled,

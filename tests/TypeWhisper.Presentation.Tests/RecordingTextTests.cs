@@ -341,9 +341,35 @@ public sealed class RecordingTextTests : IAsyncLifetime
         Assert.Empty(Directory.EnumerateFiles(_directory));
     }
 
+    [Fact]
+    public async Task AModelForThisOneTimeStaysWithTheRecordingOnlyUntilItsTextIsThere()
+    {
+        var asked = new List<RecordingModel?>();
+        var hold = new TaskCompletionSource();
+        var texts = new RecordingTexts(new(_directory), async (_, text, _, ct) =>
+        {
+            asked.Add(text.With);
+            if (asked.Count == 1) await hold.Task.WaitAsync(ct);
+            return Output("text");
+        }, (_, _) => null);
+        _started.Add(texts);
+        texts.Add("one.wav", null, new("groq", "large"));
+        await Until(() => asked.Count == 1);
+        await texts.ShutdownAsync();
+
+        // The app was closed meanwhile. The same model goes on.
+        var again = new RecordingTexts(new(_directory), (_, text, _, _) => { asked.Add(text.With); return Task.FromResult(Output("text")); }, (_, _) => null);
+        _started.Add(again);
+        await again.ResumeAsync(Found("one.wav"));
+        await Until(() => again.Of("one.wav")?.Status == RecordingTextStatus.Ready);
+        again.Add("one.wav", null);
+        await Until(() => asked.Count == 3 && again.Of("one.wav")?.Status == RecordingTextStatus.Ready);
+        Assert.Equal([new("groq", "large"), new("groq", "large"), null], asked);
+    }
+
     private RecordingTexts Texts(Func<string, string?, IProgress<double>, CancellationToken, Task<FileTranscriptionOutput>> transcribe)
     {
-        var texts = new RecordingTexts(new(_directory), transcribe, (_, _) => null);
+        var texts = new RecordingTexts(new(_directory), (path, text, progress, ct) => transcribe(path, text.AllowedService, progress, ct), (_, _) => null);
         _started.Add(texts);
         return texts;
     }

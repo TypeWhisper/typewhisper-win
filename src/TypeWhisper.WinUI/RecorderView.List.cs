@@ -369,7 +369,11 @@ public sealed partial class RecorderView
         if (item.State is RecordingState.Waiting or RecordingState.Transcribing) yield return new(Loc.T("Cancel"), () => Cancel(item));
         // A text that only has to be saved in its folder is not written a second time.
         else if (ready && item.Watched is { } saved) { if (saved.Status != "Completed" && _watcher?.Awaits(saved) == false) yield return new(Loc.T("Save in the folder again"), () => Transcribe(item)); }
-        else if (item.State != RecordingState.Damaged) yield return new(ready ? Loc.T("Transcribe again · T") : Loc.T("Transcribe · T"), () => Transcribe(item));
+        else if (item.State != RecordingState.Damaged)
+        {
+            yield return new(ready ? Loc.T("Transcribe again · T") : Loc.T("Transcribe · T"), () => Transcribe(item));
+            if (item.Watched is null && ModelsFor(item) is { Count: > 0 } models) yield return new(ready ? Loc.T("Transcribe again with") : Loc.T("Transcribe with"), () => { }) { Choices = models };
+        }
         yield return new(Loc.T("Show in folder · F"), () => ShowInFolder(path));
         yield return item.IsRecording ? new(Loc.T("Delete… · Del"), () => Remove(path)) : new(Loc.T("Remove from the list · Del"), () => Remove(path), item.State != RecordingState.Transcribing);
     }
@@ -382,7 +386,20 @@ public sealed partial class RecorderView
         Notify(ClipboardText.TrySet(await WordsOfAsync(item)) ? Loc.T("Transcript copied.") : Loc.T("Clipboard is unavailable. Try again."));
     }
 
-    private void Transcribe(RecordingItem item)
+    // The models that are ready, for this one text. The one of dictation is marked.
+    private IReadOnlyList<EntryActionMenu.Action> ModelsFor(RecordingItem item)
+    {
+        if (_session is not { } session || LocalDictationSession.TranscriptionSelectionLocked) return [];
+        var used = SpeechModels.Used(session);
+        var ready = SpeechModels.Choices(session);
+        if (ready.Length == 0) return [];
+        return [.. ready.Select(choice => new EntryActionMenu.Action(choice.Label,
+                () => { if (choice.Id.Split('\n', 3) is [_, var provider, var model] && Find(item.Path) is { } now) Transcribe(now, new(provider, model)); })
+                { Hint = choice.Description, Chosen = choice.Id == used }),
+            new(Loc.T("All models…"), () => ModelsRequested?.Invoke())];
+    }
+
+    private void Transcribe(RecordingItem item, RecordingModel? with = null)
     {
         if (_libraryClosing || !_libraryMutation.IsCompleted) return;
         // A text that only has to be saved no longer needs its file.
@@ -394,8 +411,8 @@ public sealed partial class RecorderView
             return;
         }
         if (item.Watched is { } watched) _ = RetryWatchedAsync(watched);
-        else if (item.File is { } job) _ = TranscribeFilesAsync([job]);
-        else _ = TranscribeAsync(item.Path);
+        else if (item.File is { } job) _ = TranscribeFilesAsync([job], with);
+        else _ = TranscribeAsync(item.Path, with);
     }
 
     private void Cancel(RecordingItem item)

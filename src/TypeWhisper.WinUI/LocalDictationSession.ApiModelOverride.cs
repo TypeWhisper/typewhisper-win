@@ -9,8 +9,9 @@ internal sealed partial class LocalDictationSession
     internal Task<IAsyncDisposable?> BeginApiModelOverrideAsync(ParsedApiTranscription request, CancellationToken ct) =>
         BeginApiModelOverrideAsync(request.Engine, request.Model, request.AwaitDownload, ct);
 
-    // The caller owns _gate (and the file pipeline _fileBusy) until this scope is disposed.
-    internal async Task<IAsyncDisposable?> BeginApiModelOverrideAsync(string? engine, string? modelId, bool awaitDownload, CancellationToken ct)
+    // The caller owns _gate (and the file pipeline _fileBusy) until this scope is disposed. A model that is only lent
+    // gets ready without becoming the selection.
+    internal async Task<IAsyncDisposable?> BeginApiModelOverrideAsync(string? engine, string? modelId, bool awaitDownload, CancellationToken ct, bool lent = false)
     {
         ct.ThrowIfCancellationRequested();
         DictationProviderOption? provider = null;
@@ -112,7 +113,7 @@ internal sealed partial class LocalDictationSession
                     await PluginRuntime.RefreshCapabilitiesAsync();
                 }
             }
-            finally { _providerId = previousProvider; }
+            finally { if (!lent) _providerId = previousProvider; }
         });
         try
         {
@@ -143,6 +144,7 @@ internal sealed partial class LocalDictationSession
                 await PluginRuntime.RefreshCapabilitiesAsync();
             }
             ct.ThrowIfCancellationRequested();
+            if (lent) return scope;
             _providerId = provider.Id;
             if (!IsReady) throw new LocalApiRequestException(409, "The requested transcription model is not ready.");
             return scope;

@@ -153,19 +153,20 @@ public sealed partial class RecorderView
 
     // Transcribing ------------------------------------------------------------------------
 
-    private async Task TranscribeFilesAsync(IReadOnlyList<FileTranscriptionJob> jobs)
+    private async Task TranscribeFilesAsync(IReadOnlyList<FileTranscriptionJob> jobs, RecordingModel? with = null)
     {
         if (_session is not { } session || _recorderPreferences is not { } preferences) return;
         try
         {
-            if (session.TranscriptionService is { } service && !Allowed(service.Id))
+            if (with is not null) { if (session.ServiceOf(with) is { } once && !Allowed(once.Id) && !await AskOnceAsync(jobs[0].Path, once)) return; }
+            else if (session.TranscriptionService is { } service && !Allowed(service.Id))
             {
                 // The question is one for recordings and files, and somebody may already be answering it.
                 while (_asking) await Task.Delay(200);
                 if (session.TranscriptionService is { } asked && !Allowed(asked.Id) && await AskAsync(asked) != true) { QueueList(); return; }
             }
             if (_libraryClosing) return;
-            foreach (var job in jobs) { if (!_queue.Repeat(job)) _queue.Retry(job); }
+            foreach (var job in jobs) { if (!_queue.Repeat(job)) _queue.Retry(job); job.With = with; }
             var started = jobs.Where(job => job.Status == FileTranscriptionStatus.Queued && !job.Requested).ToArray();
             if (started.Length == 0) return;
             _fileRun.AddRange(started);
@@ -202,7 +203,8 @@ public sealed partial class RecorderView
     {
         var again = _fileRunShown.Where(job => (job.Status == FileTranscriptionStatus.Failed || job.RepeatError is not null) && _queue.Jobs.Contains(job)).ToArray();
         if (again.Length == 0 || _libraryClosing) return false;
-        _ = TranscribeFilesAsync(again);
+        // The files of a run can have been started with different models.
+        foreach (var jobs in again.GroupBy(job => job.With)) _ = TranscribeFilesAsync([.. jobs], jobs.Key);
         return true;
     }
 
@@ -211,8 +213,10 @@ public sealed partial class RecorderView
         var session = _session!;
         // Minutes can lie between adding a file and its turn, and the user may have chosen another service since.
         var preferences = _recorderPreferences!.Current;
-        if (session.TranscriptionService is { } service && !(preferences.ServiceAllowed && preferences.AskedService == service.Id)) throw NotAllowed(service.Name);
-        try { return await session.TranscribeMediaFileAsync(path, stage, new Progress<double>(share => _queue.Report(path, share)), ct); }
+        // The user was asked about this service when choosing the model.
+        var with = _queue.Jobs.FirstOrDefault(job => job.Path == path && job.Status == FileTranscriptionStatus.Processing)?.With;
+        if (with is null && session.TranscriptionService is { } service && !(preferences.ServiceAllowed && preferences.AskedService == service.Id)) throw NotAllowed(service.Name);
+        try { return await session.TranscribeMediaFileAsync(path, stage, new Progress<double>(share => _queue.Report(path, share)), ct, with); }
         catch (RecordingServiceNotAllowedException) { throw NotAllowed(session.TranscriptionService?.Name ?? ""); }
 
         static InvalidOperationException NotAllowed(string name) => new(Loc.T("Not sent to {0}. Choose “Try again” to be asked.", name));

@@ -143,7 +143,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private string _providerId = "local";
     internal bool UsesRegistryProvider => _providerId != "local";
     private static string RegistrySelectionId(string id) => id == "groq" ? CloudTranscriptionPlugin.PluginId : id;
-    private PortableTranscriptionProvider? ActiveRegistryProvider => PluginRuntime.TranscriptionProviders.FirstOrDefault(provider => provider.SelectionId == RegistrySelectionId(_providerId));
+    private PortableTranscriptionProvider? ActiveRegistryProvider => _shownDuringLoan is { Provider: { } shown } ? shown : PluginRuntime.TranscriptionProviders.FirstOrDefault(provider => provider.SelectionId == RegistrySelectionId(_providerId));
     private readonly Dictionary<string, bool> _packageLocality = new(StringComparer.Ordinal);
     private bool PackageIsLocal(string id)
     {
@@ -153,10 +153,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         return local;
     }
     private readonly VocabularyHostServices _selection = new(WinUIProfile.DataPath("Dictation"));
-    internal string ActiveModelName => UsesRegistryProvider ? ActiveRegistryProvider is { } provider
+    internal string ActiveModelName => _shownDuringLoan is { } shown ? shown.ModelName : UsesRegistryProvider ? ActiveRegistryProvider is { } provider
         ? provider.Name + " · " + (provider.Models.FirstOrDefault(model => model.Id == provider.SelectedModelId)?.DisplayName ?? Loc.T("No model selected"))
         : Loc.T("Selected provider unavailable") : Models.ActiveModelName;
-    internal string? ActiveModelId => UsesRegistryProvider ? ActiveRegistryProvider?.SelectedModelId : Models.ActiveModelId;
+    internal string? ActiveModelId => _shownDuringLoan is { } shown ? shown.ModelId : UsesRegistryProvider ? ActiveRegistryProvider?.SelectedModelId : Models.ActiveModelId;
     internal string ActiveChoiceId => UsesRegistryProvider ? _providerId + ":" + ActiveModelId : Models.ActiveModelId ?? "";
     internal string ActiveProviderId => _providerId;
     internal string ActiveEngineId => UsesRegistryProvider ? ActiveRegistryProvider?.EngineId ?? RegistrySelectionId(_providerId) : "sherpa-onnx";

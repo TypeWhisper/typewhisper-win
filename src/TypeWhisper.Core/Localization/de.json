@@ -3805,5 +3805,11 @@
   "Shows who said what. Downloads up to {0} the first time": "Zeigt, wer was gesagt hat. Lädt beim ersten Mal bis zu {0}",
   "Only with “Transcribe after stopping”": "Nur mit „Nach dem Stoppen transkribieren“",
   "Model for recordings and dictation": "Modell für Aufnahmen und Diktate",
-  "Downloading {0}% of {1}, only once": "{0} % von {1} geladen, nur einmal"
+  "Downloading {0}% of {1}, only once": "{0} % von {1} geladen, nur einmal",
+  "Transcribe again with": "Erneut transkribieren mit",
+  "Transcribe with": "Transkribieren mit",
+  "Send this recording to {0}?": "Diese Aufnahme an {0} senden?",
+  "{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.": "{0} erhält den Ton von „{1}“ mit den Stimmen aller Beteiligten. Das gilt nur dieses eine Mal.",
+  "This model is not ready. Choose another one, or set it up under All models.": "Dieses Modell ist nicht bereit. Wähle ein anderes oder richte es unter „Alle Modelle“ ein.",
+  "Your selected transcription model could not be restored. Select it again under All models.": "Dein ausgewähltes Modell konnte nicht wiederhergestellt werden. Wähle es unter „Alle Modelle“ erneut aus."
 }

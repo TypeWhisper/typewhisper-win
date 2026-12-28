@@ -3805,5 +3805,11 @@
   "Shows who said what. Downloads up to {0} the first time": "显示谁说了什么。首次最多下载 {0}",
   "Only with “Transcribe after stopping”": "仅在开启“停止后转写”时可用",
   "Model for recordings and dictation": "录音和听写的模型",
-  "Downloading {0}% of {1}, only once": "已下载 {1} 的 {0}%，仅需一次"
+  "Downloading {0}% of {1}, only once": "已下载 {1} 的 {0}%，仅需一次",
+  "Transcribe again with": "用其他模型重新转录",
+  "Transcribe with": "选择模型转录",
+  "Send this recording to {0}?": "将此录音发送给 {0}？",
+  "{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.": "{0} 将收到“{1}”的声音，包括其中所有人的声音。仅此次有效。",
+  "This model is not ready. Choose another one, or set it up under All models.": "此模型尚未就绪。请选择其他模型，或在“所有模型”中进行设置。",
+  "Your selected transcription model could not be restored. Select it again under All models.": "无法恢复所选的转录模型。请在“所有模型”中重新选择。"
 }
