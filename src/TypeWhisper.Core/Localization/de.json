@@ -3788,5 +3788,8 @@
   "Show only files from “{0}”": "Nur Dateien aus „{0}“ zeigen",
   "Hides recordings and added files": "Blendet Aufnahmen und hinzugefügte Dateien aus",
   "Stopped.": "Angehalten.",
-  "The text is not saved in the folder: {0}": "Der Text ist nicht im Ordner gespeichert: {0}"
+  "The text is not saved in the folder: {0}": "Der Text ist nicht im Ordner gespeichert: {0}",
+  "Check whether the text arrived. It is also on the clipboard.": "Prüfe, ob der Text angekommen ist. Er liegt auch in der Zwischenablage.",
+  "Check whether the text arrived. It is also in the history.": "Prüfe, ob der Text angekommen ist. Er steht auch im Verlauf.",
+  "Check whether the text arrived. You can copy it from the review window.": "Prüfe, ob der Text angekommen ist. Du kannst ihn aus dem Prüffenster kopieren."
 }

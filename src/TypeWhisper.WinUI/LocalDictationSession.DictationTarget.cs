@@ -157,7 +157,9 @@ internal sealed partial class LocalDictationSession
         return new(target, async (part, ct) => (await _inserter.InsertAsync(part, target, () =>
             !_disposed && !_operationCancellation.Token.IsCancellationRequested && !ct.IsCancellationRequested
             && _outputAtStart.RestrictedBy(OutputPreferences.Current).AutoPaste,
-            preserveClipboard: () => _outputAtStart.RestrictedBy(OutputPreferences.Current).PreserveClipboard)).Inserted);
+            preserveClipboard: () => _outputAtStart.RestrictedBy(OutputPreferences.Current).PreserveClipboard,
+            // The plugin sends several messages and waits for its app itself, so each one only needs to be sent.
+            confirm: false)).Inserted);
     }
 
     // A translation the plugin asks for joins as the lowest-ranked App rule for the target app.

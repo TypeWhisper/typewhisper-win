@@ -1268,6 +1268,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 AppUrl = _targetHostAtStart
             };
             var submitSkipped = false;
+            ClipboardInsertion? unconfirmed = null;
             var delivery = new DictationOutputDelivery(_history);
             _targetAppMissing = null;
             AppDiagnostics.Write("delivery.begin");
@@ -1341,7 +1342,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                             submitUnconfirmed: ClipboardPasteOperation.SubmitsUnconfirmed(autoEnterMode)
                                 || autoEnterMode == AutoEnterModeAtStart && _workflowAtStart?.SubmitWithoutFieldCheck == true);
                         var inserted = insertion.Inserted;
-                        submitSkipped = inserted && submit && !insertion.Submitted;
+                        if (insertion.Sent && !inserted) unconfirmed = insertion;
+                        submitSkipped = insertion.Sent && submit && !insertion.Submitted;
                         // Corrections are learned in the field the user keeps working in, which the target app is not.
                         if (sent is null && inserted && !_disposed && !_operationCancellation.Token.IsCancellationRequested && record.Status == TranscriptionRecordStatus.Succeeded)
                             _ = ObserveCorrectionsAfterPasteAsync(pasted, _target, _operationCancellation.Token);
@@ -1355,8 +1357,16 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 () => ClipboardText.TrySet(record.FinalText));
             if (_reviewAfterTargetChange && outcome.ReviewReason == DictationReviewReason.AutomaticPasteDisabled)
                 outcome = outcome with { Message = Loc.T("The window changed while the model was loading, so nothing was inserted. Copy the text, then paste it where you want it.") };
+            // Ctrl+V was sent, but nothing shows that the text arrived. It may be there, so this neither claims success nor
+            // failure, and no window comes to the front while the text is at hand on the clipboard or in the history.
+            var arrivalUnknown = unconfirmed is not null && outcome.ReviewReason == DictationReviewReason.PasteFailed;
+            if (arrivalUnknown) outcome = outcome with
+            {
+                CopiedToClipboard = unconfirmed!.Value.TextOnClipboard, NeedsReview = !unconfirmed.Value.TextOnClipboard && !outcome.Saved,
+                Failed = outcome.StorageWarning is not null || !unconfirmed.Value.TextOnClipboard && !outcome.Saved
+            };
             preserveRecovery = outcome.Failed || record.Status != TranscriptionRecordStatus.Succeeded;
-            AppDiagnostics.Write(outcome.NeedsReview ? "delivery.review" : "delivery.completed");
+            AppDiagnostics.Write(arrivalUnknown ? "delivery.unconfirmed" : outcome.NeedsReview ? "delivery.review" : "delivery.completed");
             if (await usageSave is { } usageError) notices.Add(usageError);
             var snippetError = notices.Count == 0 ? null : string.Join(" · ", notices);
             if (_disposed) return;
@@ -1367,11 +1377,14 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // A blocked or failed paste leaves the text on the clipboard, as on macOS, and says so where the
             // user looks while dictating. The overlay only claims a copy that succeeded.
             var pasteFailed = outcome.ReviewReason == DictationReviewReason.PasteFailed;
-            if (pasteFailed) outcome = outcome with { CopiedToClipboard = ClipboardText.TrySet(outcome.Record.FinalText, excludeFromHistory: true) };
+            if (pasteFailed && !arrivalUnknown) outcome = outcome with { CopiedToClipboard = ClipboardText.TrySet(outcome.Record.FinalText, excludeFromHistory: true) };
             // The review names the workflow's target app that was not open, instead of a field to check.
             if (pasteFailed && _targetAppMissing is { } closedApp)
                 outcome = outcome with { Message = Loc.T("{0} is not open, so nothing was inserted. Open {0}, then paste the text there.", closedApp) };
             var message = !pasteFailed ? outcome.Message
+                : arrivalUnknown ? outcome.CopiedToClipboard ? Loc.T("Check whether the text arrived. It is also on the clipboard.")
+                    : outcome.Saved ? Loc.T("Check whether the text arrived. It is also in the history.")
+                    : Loc.T("Check whether the text arrived. You can copy it from the review window.")
                 : _targetAppMissing is { } missingApp ? outcome.CopiedToClipboard
                     ? Loc.T("{0} is not open, so nothing was inserted. The text is on the clipboard.", missingApp)
                     : Loc.T("{0} is not open, so nothing was inserted. Copy the text from the review window.", missingApp)

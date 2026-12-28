@@ -47,6 +47,7 @@ public sealed partial class MainWindow
             LastDictationPasteResult.Busy => Loc.T("Finish the current operation before pasting the last dictation."),
             LastDictationPasteResult.Empty => Loc.T("No completed dictation in this session yet. Dictate once, then use this shortcut."),
             LastDictationPasteResult.NoTarget => Loc.T("Click into the app you want to paste into, then try again."),
+            LastDictationPasteResult.Unconfirmed => Loc.T("Check whether the text arrived. It is also on the clipboard."),
             _ => Loc.T("Could not paste the last dictation. Release all keys, click into a text field and try again, or use Copy last transcription.")
         };
         ShowActivationNotice(message);
