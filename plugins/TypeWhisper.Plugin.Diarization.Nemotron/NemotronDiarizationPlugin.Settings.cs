@@ -12,8 +12,9 @@ public sealed partial class NemotronDiarizationPlugin : IPluginTextSettings
 
     private string L(string english, string german) => PluginLocalization.Get(_host, english, german);
 
-    /// <summary>The saved streaming profile; <c>fast32</c> until the user chooses another.</summary>
-    internal NemotronProfile SelectedProfile => NemotronProfile.Find(_host?.GetSetting<string>(ProfileSetting)) ?? NemotronProfile.Fast32;
+    /// <summary>The saved streaming profile; <c>offline</c> until the user chooses another. Only finished recordings
+    /// get here, and with the long context it is faster and mixes up fewer speakers.</summary>
+    internal NemotronProfile SelectedProfile => NemotronProfile.Find(_host?.GetSetting<string>(ProfileSetting)) ?? NemotronProfile.Offline;
 
     /// <summary>The saved graphics card while it is still present, or null for the CPU.</summary>
     internal DirectMlAdapter? SelectedAdapter => SavedAdapter(_host?.GetSetting<string>(DeviceSetting));
@@ -48,14 +49,14 @@ public sealed partial class NemotronDiarizationPlugin : IPluginTextSettings
             var settings = new List<PluginTextSetting>
             {
                 new(ProfileSetting, L("Context", "Kontext"),
-                    L("How much audio the model reads per step. Long context takes more memory and suits long recordings with few speaker changes.",
-                      "Wie viel Audio das Modell pro Schritt liest. Langer Kontext braucht mehr Speicher und passt zu langen Aufnahmen mit wenigen Sprecherwechseln."),
+                    L("How much audio the model reads per step. In our tests the long context was several times faster on the CPU and mixed up fewer speakers.",
+                      "Wie viel Audio das Modell pro Schritt liest. Der lange Kontext war in unseren Tests auf dem Prozessor um ein Mehrfaches schneller und verwechselte seltener Sprecher."),
                     SelectedProfile.Id)
                 {
                     SaveChoiceOnChange = true,
                     Choices =
                     [
-                        new(NemotronProfile.Fast32.Id, L("Fast · 2.9 s steps", "Schnell · 2,9-s-Schritte")),
+                        new(NemotronProfile.Fast32.Id, L("Short context · 2.9 s steps", "Kurzer Kontext · 2,9-s-Schritte")),
                         new(NemotronProfile.Offline.Id, L("Long context · 30 s steps", "Langer Kontext · 30-s-Schritte"))
                     ]
                 }

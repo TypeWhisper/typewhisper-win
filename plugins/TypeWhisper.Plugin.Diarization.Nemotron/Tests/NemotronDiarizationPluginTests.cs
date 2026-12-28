@@ -148,14 +148,14 @@ public sealed class NemotronDiarizationPluginTests : IDisposable
         Assert.Equal(("S1", 0.0), (turn.SpeakerLabel, turn.Start));
         Assert.InRange(turn.End, 2.99, 3.01);
         Assert.Equal("nemotron3-onnx", result.Engine);
-        Assert.EndsWith("/fast32", result.ModelVersion);
+        Assert.EndsWith("/offline", result.ModelVersion);
 
         await plugin.DiarizeAsync(Seconds(1), null, default);
-        await plugin.SaveTextSettingAsync("profile", "offline", default);
+        await plugin.SaveTextSettingAsync("profile", "fast32", default);
         await plugin.SaveTextSettingAsync("device", "directml:1:Fixture GPU", default);
         await plugin.DiarizeAsync(Seconds(1), null, default);
 
-        Assert.Equal([("fast32", null), ("offline", "Fixture GPU")], opened);
+        Assert.Equal([("offline", null), ("fast32", "Fixture GPU")], opened);
     }
 
     [Fact]
@@ -178,6 +178,35 @@ public sealed class NemotronDiarizationPluginTests : IDisposable
         Assert.Equal(2, opened);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AGraphicsCardThatCannotOpenOrRunTheModelLeavesItToTheCpu(bool opens)
+    {
+        var opened = new List<(string Profile, string? Adapter)>();
+        var logits = Enumerable.Range(0, 8).Select(speaker => speaker == 3 ? 6f : -6f).ToArray();
+        using var plugin = new NemotronDiarizationPlugin(Http(), adapters: () => [new DirectMlAdapter(1, "Fixture GPU", 2048)], files: Files(),
+            openStep: (_, profile, adapter) =>
+            {
+                opened.Add((profile.Id, adapter?.Name));
+                if (adapter is null) return new ScriptedStep(logits);
+                return opens ? new FailingStep() : throw new InvalidOperationException("Not enough memory.");
+            });
+        await plugin.ActivateAsync(Host());
+        await plugin.PrepareDiarizationModelsAsync(null, default);
+        await plugin.SaveTextSettingAsync("device", "directml:1:Fixture GPU", default);
+
+        Assert.Single((await plugin.DiarizeAsync(Seconds(3), null, default)).Turns);
+        // The CPU stays in use, so the next recording does not fail on the card first.
+        Assert.Single((await plugin.DiarizeAsync(Seconds(3), null, default)).Turns);
+        Assert.Equal([("offline", "Fixture GPU"), ("offline", null)], opened);
+
+        // Another setting tries the card again.
+        await plugin.SaveTextSettingAsync("profile", "fast32", default);
+        await plugin.DiarizeAsync(Seconds(1), null, default);
+        Assert.Equal([("fast32", "Fixture GPU"), ("fast32", null)], opened.Skip(2));
+    }
+
     [Fact]
     public async Task DeviceChoiceAppearsOnlyWithAGraphicsCardAndRejectsUnknownValues()
     {
@@ -187,7 +216,7 @@ public sealed class NemotronDiarizationPluginTests : IDisposable
         await plugin.ActivateAsync(host);
 
         var profile = Assert.Single(plugin.TextSettings);
-        Assert.Equal(("profile", "fast32"), (profile.Id, profile.Value));
+        Assert.Equal(("profile", "offline"), (profile.Id, profile.Value));
         Assert.Equal(["fast32", "offline"], profile.Choices.Select(choice => choice.Value));
 
         adapters = [new(0, "Fixture GPU", 4096)];
@@ -236,7 +265,7 @@ public sealed class NemotronDiarizationPluginTests : IDisposable
         var project = Path.GetFullPath(Path.Join(AppContext.BaseDirectory, "..", "..", "..", ".."));
         var manifest = PortablePluginPackage.ReadManifest(project);
         var source = Path.Join(project, "bin", new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name, "portable-host", "Plugins", manifest.Id);
-        Assert.Equal(("1.0.2", "1.3.0", "local"), (manifest.Version, manifest.MinHostVersion, manifest.Locality));
+        Assert.Equal(("1.0.3", "1.3.0", "local"), (manifest.Version, manifest.MinHostVersion, manifest.Locality));
         Assert.Equal(["diarization"], manifest.Categories);
         foreach (var license in new[] { "ONNXRuntime-LICENSE.txt", "DirectML-LICENSE.txt", "OpenMDW-1.1.txt" })
             Assert.True(File.Exists(Path.Join(source, "Licenses", license)), license);
