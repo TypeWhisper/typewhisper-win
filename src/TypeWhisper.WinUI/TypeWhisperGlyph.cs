@@ -212,6 +212,13 @@ internal sealed partial class IconTile : Grid
     internal static IconTile Quiet(string kind, double size) => new(new TypeWhisperGlyph { Kind = kind, Width = Math.Round(size * 0.5), Height = Math.Round(size * 0.5),
         Foreground = Look.Brush(Look.HighContrast ? "OnTileBrush" : "AccentBrush") }, size) { Background = Look.Brush(Look.HighContrast ? "TileBrush" : "InkBrush") };
 
+    /// <summary>A quiet tile for an entry with two sources.</summary>
+    internal static IconTile Quiet(string first, string second, double size)
+    {
+        TypeWhisperGlyph Icon(string kind) => new() { Kind = kind, Width = Math.Round(size * 0.39), Height = Math.Round(size * 0.39), Foreground = Look.Brush(Look.HighContrast ? "OnTileBrush" : "AccentBrush") };
+        return new(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, Children = { Icon(first), Icon(second) } }, size) { Background = Look.Brush(Look.HighContrast ? "TileBrush" : "InkBrush") };
+    }
+
     internal IconTile(FrameworkElement icon, double size = 32)
     {
         Width = Height = size;
