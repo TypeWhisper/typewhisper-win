@@ -127,7 +127,7 @@ public sealed partial class IsolatedTranscriptionEngine : IPcmTranscriptionEngin
     /// </summary>
     public Task LoadModelAsync(string modelId, CancellationToken ct) => LoadModelAsync(modelId, setUpDevice: true, ct);
 
-    /// <summary>Loads a model for one request, such as a workflow's own. Like the request itself, it downloads nothing.</summary>
+    /// <summary>Loads a model for one request, such as a workflow's own. It sets up no graphics card. The plugin may still fetch files the model needs, where downloads are allowed.</summary>
     public Task LoadModelForRequestAsync(string modelId, CancellationToken ct) => LoadModelAsync(modelId, setUpDevice: false, ct);
 
     private async Task LoadModelAsync(string modelId, bool setUpDevice, CancellationToken ct)
