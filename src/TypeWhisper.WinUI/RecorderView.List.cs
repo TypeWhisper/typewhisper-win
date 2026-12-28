@@ -495,7 +495,7 @@ internal sealed partial class RecordingRow : UserControl
 
     /// <param name="body">What stands below it while it is open.</param>
     /// <param name="gap">Whether it keeps a distance to the card above it.</param>
-    /// <param name="about">What the open entry says about itself instead of where its sound is from.</param>
+    /// <param name="about">What the open entry says after where its sound is from.</param>
     internal RecordingRow(RecordingItem item, bool first, bool last, FrameworkElement? body, bool gap, string? about = null)
     {
         IsTabStop = false;
@@ -503,10 +503,12 @@ internal sealed partial class RecordingRow : UserControl
         var open = body is not null;
         var line = new Grid { ColumnSpacing = 14 };
         line.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new());
-        line.Children.Add(IconTile.Quiet(item.Watched is not null ? "folder" : item.Kind switch
+        var icon = item.Watched is null && item.Both ? IconTile.Quiet("desktop", "microphone", 36) : IconTile.Quiet(item.Watched is not null ? "folder" : item.Kind switch
         {
             RecordingKind.Computer => "desktop", RecordingKind.Microphone => "microphone", RecordingKind.Video => "video", RecordingKind.File => "file", _ => "tape"
-        }, 36));
+        }, 36);
+        if (Source(item) is { } source) ToolTipService.SetToolTip(icon, source);
+        line.Children.Add(icon);
         var title = Look.Text(item.Title); title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
         var words = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center, Children = { title } };
         var known = Known(item, open, about);
@@ -589,10 +591,8 @@ internal sealed partial class RecordingRow : UserControl
         var parts = new List<string?> { item.At == DateTimeOffset.MinValue ? null : item.At.ToLocalTime().ToString("t", CultureInfo.CurrentCulture), item.Length is { } length ? RecordingList.Clock(length) : null };
         if (open)
         {
-            parts.Add(about ?? item.Kind switch
-            {
-                RecordingKind.Computer when item.Both => Loc.T("Computer sound and microphone"), RecordingKind.Computer => Loc.T("Computer sound"), RecordingKind.Microphone => Loc.T("Microphone"), _ => null
-            });
+            parts.Add(Source(item));
+            parts.Add(about);
             parts.Add(item.Model);
         }
         else parts.Add(item.State switch
@@ -602,6 +602,11 @@ internal sealed partial class RecordingRow : UserControl
         });
         return string.Join(" · ", parts.Where(part => !string.IsNullOrEmpty(part)));
     }
+
+    private static string? Source(RecordingItem item) => item.Kind switch
+    {
+        RecordingKind.Computer when item.Both => Loc.T("Computer sound and microphone"), RecordingKind.Computer => Loc.T("Computer sound"), RecordingKind.Microphone => Loc.T("Microphone"), _ => null
+    };
 
     private static HandCursorButton Main(RecordingState state)
     {

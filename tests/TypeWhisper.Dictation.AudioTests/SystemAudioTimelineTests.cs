@@ -100,6 +100,18 @@ public sealed class SystemAudioTimelineTests
 
     // Unplugging headphones ends the capture; the recording goes on with the next device and keeps its timeline.
     [Fact]
+    public void AnOutputIsRecordedOnlyWhileItsCaptureRuns()
+    {
+        var service = new SystemAudioCaptureService(new FakeFactory(new FakeCapture { DeviceId = "cue-output", DeviceName = "Speakers" }));
+        Assert.False(SystemAudioCaptureService.Records("cue-output"));
+        service.StartCapture(null);
+        Assert.True(SystemAudioCaptureService.Records("cue-output"));
+        Assert.False(SystemAudioCaptureService.Records("another-output"));
+        service.StopCapture();
+        Assert.False(SystemAudioCaptureService.Records("cue-output"));
+    }
+
+    [Fact]
     public void ALostDeviceLeavesSilenceUntilTheCaptureIsReconnected()
     {
         var (service, first, clock, published, factory) = StartWithFactory();
