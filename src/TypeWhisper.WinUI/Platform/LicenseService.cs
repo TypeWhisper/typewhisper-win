@@ -344,7 +344,7 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
-            LicenseActivationError = ex.Message;
+            LicenseActivationError = Describe(ex);
             return null;
         }
         finally
@@ -378,7 +378,7 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
-            CommercialActivationError = ex.Message;
+            CommercialActivationError = Describe(ex);
         }
         finally
         {
@@ -484,7 +484,7 @@ public sealed class LicenseService
             }
             else
             {
-                CommercialDeactivationError = ex.Message;
+                CommercialDeactivationError = Describe(ex);
             }
         }
     }
@@ -514,7 +514,7 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
-            SupporterActivationError = ex.Message;
+            SupporterActivationError = Describe(ex);
         }
         finally
         {
@@ -549,7 +549,7 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
-            SupporterRefreshError = ex.Message;
+            SupporterRefreshError = Describe(ex);
         }
         finally
         {
@@ -642,7 +642,7 @@ public sealed class LicenseService
             }
             else
             {
-                SupporterDeactivationError = ex.Message;
+                SupporterDeactivationError = Describe(ex);
             }
         }
     }
@@ -1180,6 +1180,14 @@ public sealed class LicenseService
 
     private static string JoinBenefitText(params string?[] values) =>
         string.Join(" ", values.Where(value => !string.IsNullOrWhiteSpace(value))).ToLowerInvariant();
+
+    // What this app and the licensing service say is shown as it is. A network error speaks the language of .NET, not the user's.
+    private static string Describe(Exception ex) => ex switch
+    {
+        HttpRequestException => global::TypeWhisper.Core.Loc.T("The server could not be reached. Check your internet connection and try again."),
+        OperationCanceledException => global::TypeWhisper.Core.Loc.T("The server did not answer in time. Check your internet connection and try again."),
+        _ => ex.Message
+    };
 
     private static bool IsLicenseOperationException(Exception ex) =>
         ex is HttpRequestException
