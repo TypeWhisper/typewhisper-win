@@ -3731,7 +3731,6 @@
   "Stop telling speakers apart": "Остановить определение говорящих",
   "The speakers were not recognized. The text is complete.": "Говорящие не распознаны. Текст полный.",
   "{0} speakers were recognized, but this model gives no times. Nobody knows which words are whose.": "Распознано говорящих: {0}, но эта модель не даёт времени. Нельзя сказать, кому принадлежат какие слова.",
-  "{0}, {1}. Give a name": "{0}, {1}. Дать имя",
   "Who is this?": "Кто это?",
   "Name of the speaker": "Имя говорящего",
   "Only for this recording.": "Только для этой записи.",
@@ -3811,5 +3810,8 @@
   "Send this recording to {0}?": "Отправить эту запись в {0}?",
   "{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.": "{0} получит звук записи «{1}» с голосами всех участников. Это действует только один раз.",
   "This model is not ready. Choose another one, or set it up under All models.": "Эта модель не готова. Выберите другую или настройте её в разделе «Все модели».",
-  "Your selected transcription model could not be restored. Select it again under All models.": "Не удалось вернуть выбранную модель распознавания. Выберите её снова в разделе «Все модели»."
+  "Your selected transcription model could not be restored. Select it again under All models.": "Не удалось вернуть выбранную модель распознавания. Выберите её снова в разделе «Все модели».",
+  "{0}, {1}. Play from here": "{0}, {1}. Воспроизвести отсюда",
+  "Play from here": "Воспроизвести отсюда",
+  "Rename {0}": "Переименовать: {0}"
 }

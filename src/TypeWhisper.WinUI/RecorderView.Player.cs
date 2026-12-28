@@ -138,6 +138,22 @@ public sealed partial class RecorderView
         }
     }
 
+    // Plays on from here to the end, whether something plays already or not.
+    private void JumpTo(string path, TimeSpan time)
+    {
+        // Engines put the beginning of a word a little late.
+        time = time > LeadIn ? time - LeadIn : TimeSpan.Zero;
+        if (_sampleMoved is null && Same(_playingPath, path) && _player is { } player && player.PlaybackSession.NaturalDuration > TimeSpan.Zero)
+        {
+            Seek(player, time);
+            if (player.PlaybackSession.PlaybackState != MediaPlaybackState.Playing) PlayFrom(path);
+            return;
+        }
+        _ = PlayAsync(path, time);
+    }
+
+    private static readonly TimeSpan LeadIn = TimeSpan.FromMilliseconds(150);
+
     private void Seek(MediaPlayer player, TimeSpan position)
     {
         try { player.PlaybackSession.Position = position; }
@@ -158,6 +174,7 @@ public sealed partial class RecorderView
         if (length > TimeSpan.Zero) _timeline?.Move(session.Position / length, length);
         _position.Text = session.Position > TimeSpan.Zero ? $"{RecordingList.Clock(session.Position)} / {RecordingList.Clock(length)}" : length > TimeSpan.Zero ? RecordingList.Clock(length) : _position.Text;
         ShowPlaying(session.PlaybackState == MediaPlaybackState.Playing);
+        ShowSpoken(_sampleMoved is null && session.Position > TimeSpan.Zero ? session.Position + LeadIn : null);
     }
 
     private void ShowPlaying(bool playing)
@@ -184,6 +201,7 @@ public sealed partial class RecorderView
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("recorder.playback.stop-failed", ex); }
         if (player is null) return;
         ShowPlaying(false);
+        ShowSpoken(null);
         _timeline?.Move(0, null);
         if (_position is not null) _position.Text = _playerLength is { } length ? RecordingList.Clock(length) : "";
     }

@@ -55,6 +55,10 @@ public sealed record RecordingItem(string Path, string Title, DateTimeOffset At,
     public string Text { get; init; } = "";
     /// <summary>The timed segments, if the engine returned any.</summary>
     public IReadOnlyList<TranscriptionSegment> Segments { get; init; } = [];
+    /// <summary>The times of its words as they were saved, or empty.</summary>
+    public IReadOnlyList<int> Times { get; init; } = [];
+    /// <summary>When the words of the text were said, as precisely as anybody knows.</summary>
+    public SpokenTimes SpokenTimes => Times.Count > 0 ? SpokenTimes.Read(Times) : SpokenTimes.Of(Text, File?.Result is { Words.Count: > 0 } result ? result.Words : Segments);
     /// <summary>Why there is no text, or what did not work although there is one.</summary>
     public string? Problem { get; init; }
     /// <summary>The model that wrote the text.</summary>
@@ -110,7 +114,7 @@ public static partial class RecordingList
         return new(entry.FilePath, title, at, entry.Info switch { null => RecordingKind.Recording, { ComputerSound: true } => RecordingKind.Computer, _ => RecordingKind.Microphone }, state)
         {
             Both = entry.Info is { ComputerSound: true, Microphone: true }, Length = entry.Duration, Text = state == RecordingState.Ready ? text!.Text : "",
-            Segments = text?.Segments ?? [], Model = text?.DisplayName, RecordId = state == RecordingState.Ready ? text!.RecordId : null,
+            Segments = text?.Segments ?? [], Times = text?.Times ?? [], Model = text?.DisplayName, RecordId = state == RecordingState.Ready ? text!.RecordId : null,
             Problem = entry.Error is not null ? Loc.T("Could not read recording: {0}", entry.Error) : state == RecordingState.Ready ? Remark(text!.RepeatError, text.Warning) : text?.Error
         };
     }

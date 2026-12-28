@@ -105,7 +105,14 @@ public sealed record ModuleSpeakerState
 /// The whole text in order, cut wherever another speaker goes on. Empty when the speakers are known but the text has no
 /// times, so that nobody knows which words are whose.
 /// </param>
-public sealed record ModuleSpeakerText(IReadOnlyList<ModuleSpeaker> Speakers, IReadOnlyList<ModuleSpeakerPart> Parts);
+public sealed record ModuleSpeakerText(IReadOnlyList<ModuleSpeaker> Speakers, IReadOnlyList<ModuleSpeakerPart> Parts)
+{
+    /// <summary>
+    /// What was heard when, in order and as precisely as the module knows it: words, or sentences. The page finds the place
+    /// in the sound with it when the user clicks into the text. It need not agree with the parts letter by letter.
+    /// </summary>
+    public IReadOnlyList<ModuleTimedText> Heard { get; init; } = [];
+}
 
 /// <summary>Somebody who speaks in a text.</summary>
 /// <param name="Id">The speaker's identifier within the text.</param>

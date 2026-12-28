@@ -3731,7 +3731,6 @@
   "Stop telling speakers apart": "停止识别说话人",
   "The speakers were not recognized. The text is complete.": "未能识别说话人。文本是完整的。",
   "{0} speakers were recognized, but this model gives no times. Nobody knows which words are whose.": "识别出 {0} 位说话人，但此模型不提供时间，无法判断哪些话是谁说的。",
-  "{0}, {1}. Give a name": "{0}，{1}。命名",
   "Who is this?": "这是谁？",
   "Name of the speaker": "说话人的姓名",
   "Only for this recording.": "仅用于此录音。",
@@ -3811,5 +3810,8 @@
   "Send this recording to {0}?": "将此录音发送给 {0}？",
   "{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.": "{0} 将收到“{1}”的声音，包括其中所有人的声音。仅此次有效。",
   "This model is not ready. Choose another one, or set it up under All models.": "此模型尚未就绪。请选择其他模型，或在“所有模型”中进行设置。",
-  "Your selected transcription model could not be restored. Select it again under All models.": "无法恢复所选的转录模型。请在“所有模型”中重新选择。"
+  "Your selected transcription model could not be restored. Select it again under All models.": "无法恢复所选的转录模型。请在“所有模型”中重新选择。",
+  "{0}, {1}. Play from here": "{0}，{1}。从这里播放",
+  "Play from here": "从这里播放",
+  "Rename {0}": "重命名{0}"
 }

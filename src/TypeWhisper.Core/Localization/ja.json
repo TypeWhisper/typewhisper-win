@@ -3731,7 +3731,6 @@
   "Stop telling speakers apart": "話者の検出を停止",
   "The speakers were not recognized. The text is complete.": "話者を認識できませんでした。テキストは揃っています。",
   "{0} speakers were recognized, but this model gives no times. Nobody knows which words are whose.": "話者を {0} 人認識しましたが、このモデルは時刻を返しません。どの言葉が誰のものかは分かりません。",
-  "{0}, {1}. Give a name": "{0}、{1}。名前を付ける",
   "Who is this?": "これは誰ですか?",
   "Name of the speaker": "話者の名前",
   "Only for this recording.": "この録音だけに使われます。",
@@ -3811,5 +3810,8 @@
   "Send this recording to {0}?": "この録音を {0} に送信しますか？",
   "{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.": "{0} は「{1}」の音声を、そこに含まれる全員の声とともに受け取ります。今回だけ有効です。",
   "This model is not ready. Choose another one, or set it up under All models.": "このモデルは準備できていません。別のモデルを選ぶか、「すべてのモデル」で設定してください。",
-  "Your selected transcription model could not be restored. Select it again under All models.": "選択していた文字起こしモデルを復元できませんでした。「すべてのモデル」でもう一度選択してください。"
+  "Your selected transcription model could not be restored. Select it again under All models.": "選択していた文字起こしモデルを復元できませんでした。「すべてのモデル」でもう一度選択してください。",
+  "{0}, {1}. Play from here": "{0}、{1}。ここから再生",
+  "Play from here": "ここから再生",
+  "Rename {0}": "{0} の名前を変更"
 }

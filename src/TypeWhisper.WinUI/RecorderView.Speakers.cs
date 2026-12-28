@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using TypeWhisper.Core.Models;
 using TypeWhisper.ModuleKit;
 using TypeWhisper.Presentation;
 using global::Windows.System;
@@ -188,10 +189,19 @@ public sealed partial class RecorderView
     private Grid SpokenParts(RecordingItem item, ModuleSpeakerText text, out bool cut)
     {
         var grid = new Grid { ColumnSpacing = 18, RowSpacing = 10 };
-        grid.ColumnDefinitions.Add(new() { Width = new GridLength(ActualWidth is > 0 and < 720 ? 104 : 136) }); grid.ColumnDefinitions.Add(new());
+        grid.ColumnDefinitions.Add(new() { Width = new GridLength(SpeakerWidth) }); grid.ColumnDefinitions.Add(new());
         var speakers = text.Speakers.Select((speaker, index) => (speaker, index)).ToDictionary(entry => entry.speaker.Id);
         var shown = 0;
         cut = false;
+        var marked = new Border { CornerRadius = Look.ControlRadius, Margin = new Thickness(-10, -5, 0, -5), Background = SpokenBrush(), Visibility = Visibility.Collapsed };
+        if (Look.HighContrast) (marked.Background, marked.BorderBrush, marked.BorderThickness) = (null, Look.Brush("TextBrush"), new Thickness(1));
+        Grid.SetColumnSpan(marked, 2);
+        grid.Children.Add(marked);
+        var starts = new List<double>();
+        // The parts one after the other are the text the times belong to.
+        var times = new Lazy<SpokenTimes>(() => SpokenTimes.Of(string.Join('\n', text.Parts.Select(part => part.Text)), [.. text.Heard.Select(word => new TranscriptionSegment(word.Text, word.StartSeconds, word.EndSeconds))]));
+        var before = 0;
+        var named = new HashSet<string>();
         foreach (var part in text.Parts)
         {
             if (!_wholeText && shown > LongText) { cut = true; break; }
@@ -200,20 +210,64 @@ public sealed partial class RecorderView
             cut = !_wholeText && part.Text.Length > room;
             var said = !cut ? part.Text : part.Text[..(part.Text.LastIndexOf(' ', room) is > 0 and var end ? end : room)] + " …";
             shown += part.Text.Length;
+            starts.Add(part.StartSeconds);
             var row = grid.RowDefinitions.Count;
             grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
             if (speakers.TryGetValue(part.SpeakerId, out var entry))
             {
-                var who = SpeakerButton(item, entry.speaker, entry.index, part.StartSeconds);
+                var who = SpeakerHead(item, entry.speaker, entry.index, part.StartSeconds, first: named.Add(part.SpeakerId));
                 Grid.SetRow(who, row);
                 grid.Children.Add(who);
             }
             var words = Look.Text(said, 15); words.IsTextSelectionEnabled = true; words.LineHeight = 24; words.ContextFlyout = null;
+            var from = before;
+            before += part.Text.Length + 1;
+            JumpOnClick(words, item.Path, offset => times.Value.IsEmpty ? TimeSpan.FromSeconds(part.StartSeconds) : times.Value.At(from + offset));
             Grid.SetRow(words, row); Grid.SetColumn(words, 1);
             grid.Children.Add(words);
             if (cut) break;
         }
+        _showSpoken = time =>
+        {
+            // Somebody can begin before the one who spoke before has ended.
+            var now = -1;
+            for (var index = 0; index < starts.Count; index++) if (starts[index] <= time?.TotalSeconds && (now < 0 || starts[index] >= starts[now])) now = index;
+            // The rest of a text that is not shown whole is somewhere behind.
+            if (now < 0 || now == starts.Count - 1 && starts.Count < text.Parts.Count && text.Parts[starts.Count].StartSeconds <= time?.TotalSeconds) { marked.Visibility = Visibility.Collapsed; return; }
+            Grid.SetRow(marked, now);
+            marked.Visibility = Visibility.Visible;
+        };
         return grid;
+    }
+
+    private double SpeakerWidth => ActualWidth is > 0 and < 720 ? 104 : 136;
+
+    // Who speaks, and where: a click goes there. The pencil gives a name; it stands beside the first part of a speaker, and
+    // beside the others while somebody is there.
+    private Grid SpeakerHead(RecordingItem item, ModuleSpeaker speaker, int index, double start, bool first)
+    {
+        var head = new Grid { VerticalAlignment = VerticalAlignment.Top, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        head.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); head.ColumnDefinitions.Add(new());
+        var jump = SpeakerButton(item, speaker, index, start);
+        jump.MaxWidth = SpeakerWidth - 18;
+        var name = Look.Button("", "IconButtonStyle");
+        name.Content = new TypeWhisperGlyph { Kind = "edit", Width = 13, Height = 13, Foreground = Look.Brush("MutedBrush") };
+        name.Padding = new Thickness(0); name.Width = name.Height = 26; name.MinWidth = name.MinHeight = 0; name.VerticalAlignment = VerticalAlignment.Top; name.HorizontalAlignment = HorizontalAlignment.Left;
+        AutomationProperties.SetName(name, Loc.T("Rename {0}", SpeakerName(speaker)));
+        ToolTipService.SetToolTip(name, Loc.T("Who is this?"));
+        name.Click += (_, _) => AskWho(name, item, speaker);
+        Grid.SetColumn(name, 1);
+        head.Children.Add(jump); head.Children.Add(name);
+        if (first) return head;
+        var (over, focused) = (false, false);
+        Show();
+        head.PointerEntered += (_, _) => { over = true; Show(); };
+        head.PointerExited += (_, _) => { over = false; Show(); };
+        head.GotFocus += (_, _) => { focused = true; Show(); };
+        head.LostFocus += (_, _) => { focused = false; Show(); };
+        return head;
+
+        void Show() => name.Opacity = over || focused ? 1 : 0;
     }
 
     private HandCursorButton SpeakerButton(RecordingItem item, ModuleSpeaker speaker, int index, double start)
@@ -231,9 +285,9 @@ public sealed partial class RecorderView
             Content = face, Style = Look.Style("MenuButtonStyle"), Padding = new Thickness(8, 3, 6, 4), Margin = new Thickness(-8, -1, 0, 0), CornerRadius = Look.ControlRadius,
             VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch
         };
-        AutomationProperties.SetName(button, Loc.T("{0}, {1}. Give a name", name.Text, time.Text));
-        ToolTipService.SetToolTip(button, Loc.T("Who is this?"));
-        button.Click += (_, _) => AskWho(button, item, speaker);
+        AutomationProperties.SetName(button, Loc.T("{0}, {1}. Play from here", name.Text, time.Text));
+        ToolTipService.SetToolTip(button, Loc.T("Play from here"));
+        button.Click += (_, _) => JumpTo(item.Path, TimeSpan.FromSeconds(start));
         return button;
     }
 
