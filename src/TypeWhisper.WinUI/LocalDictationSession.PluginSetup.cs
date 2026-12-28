@@ -30,6 +30,7 @@ internal sealed partial class LocalDictationSession
             return LocalPluginError;
         }
         catch (OperationCanceledException) { return Loc.T("Plugin installation cancelled. You can retry at any time."); }
+        catch (DownloadStalledException) { return Loc.T("The download stopped because no more data arrived. Check your internet connection and try again."); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { return Loc.T("Could not install the plugin: {0}", ex.Message); }
         finally
