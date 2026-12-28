@@ -31,6 +31,7 @@ internal sealed class PasteLandingObserver : IDisposable
     private readonly IUIAutomation2 _automation;
     private readonly IUIAutomationElement _field;
     private readonly string? _before;
+    private readonly IUIAutomationTextRange? _caret;
     private readonly IntPtr _target;
     private readonly bool _followRedirect, _takesText;
     private readonly (uint Process, int Control, string Class) _kind;
@@ -40,10 +41,10 @@ internal sealed class PasteLandingObserver : IDisposable
     private Task? _pending;
     private int _disposed;
 
-    private PasteLandingObserver(IUIAutomation2 automation, IUIAutomationElement field, string? before, IntPtr target, bool followRedirect,
-        bool takesText, (uint Process, int Control, string Class) kind)
+    private PasteLandingObserver(IUIAutomation2 automation, IUIAutomationElement field, string? before, IUIAutomationTextRange? caret, IntPtr target,
+        bool followRedirect, bool takesText, (uint Process, int Control, string Class) kind)
     {
-        _automation = automation; _field = field; _before = before; _target = target; _followRedirect = followRedirect;
+        _automation = automation; _field = field; _before = before; _caret = caret; _target = target; _followRedirect = followRedirect;
         _takesText = takesText; _kind = kind;
     }
 
@@ -68,6 +69,7 @@ internal sealed class PasteLandingObserver : IDisposable
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var limit = _before is null ? UnreadableLimit : LandingLimit;
         TimeSpan? readAt = null;
+        var repeats = PasteEvidence.Shows(null, _before, pasted);
         while (true)
         {
             var state = await ReadAsync();
@@ -75,9 +77,9 @@ internal sealed class PasteLandingObserver : IDisposable
             var taken = targetRead();
             if (taken) readAt ??= clock.Elapsed;
             var moved = state.FocusText is not null && PasteEvidence.Shows(null, state.FocusText, pasted);
-            var look = new PasteEvidence.Look(_before is not null, _takesText, moved || _before is not null && PasteEvidence.Shows(_before, state.Text, pasted),
-                state.Text is not null && state.Text != _before, taken,
-                ShowsPastes.ContainsKey(_kind), clock.Elapsed - readAt >= TimeToShow, state.Known, state.SameField);
+            var look = new PasteEvidence.Look(_before is not null, _takesText, moved || _before is not null && PasteEvidence.Shows(_before, state.Text, pasted, state.CaretMoved),
+                state.CaretMoved || state.Text is not null && state.Text != _before, taken,
+                !repeats && ShowsPastes.ContainsKey(_kind), clock.Elapsed - readAt >= TimeToShow, state.Known, state.SameField);
             if (PasteEvidence.Decide(look, submit, last) is { } arrival)
             {
                 if (look.Shown && !moved) ShowsPastes.TryAdd(_kind, true);
@@ -90,7 +92,7 @@ internal sealed class PasteLandingObserver : IDisposable
         }
     }
 
-    private readonly record struct FieldState(bool Known, bool SameField, string? Text, string? FocusText);
+    private readonly record struct FieldState(bool Known, bool SameField, string? Text, string? FocusText, bool CaretMoved);
 
     // A read past its limit still holds a worker; the next poll waits for it instead of starting another, so Dispose
     // releases the COM objects only after the last one ended.
@@ -109,13 +111,15 @@ internal sealed class PasteLandingObserver : IDisposable
         try
         {
             // The recorded field shows the text even when the focus has moved on.
-            var text = _before is null ? null : BeforeCaret(_field);
+            var caretMoved = false;
+            var text = _before is null ? null : BeforeCaret(_field, selection => caretMoved = _caret is not null
+                && selection.CompareEndpoints(TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start, _caret, TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start) > 0);
             focused = _automation.GetFocusedElement();
-            if (focused is null) return new(false, false, text, null);
-            if (_automation.CompareElements(_field, focused) != 0) return new(true, true, text, null);
+            if (focused is null) return new(false, false, text, null, caretMoved);
+            if (_automation.CompareElements(_field, focused) != 0) return new(true, true, text, null, caretMoved);
             // Web apps can replace their field for a paste, and chat apps move the focus into their message field.
             return new(true, false, text, focused.CurrentIsPassword == 0 && AutomationElementWindow.Contains(_automation, focused, _target)
-                ? BeforeCaret(focused) : null);
+                ? BeforeCaret(focused) : null, caretMoved);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return default; }
         finally { Release(focused); }
@@ -133,6 +137,7 @@ internal sealed class PasteLandingObserver : IDisposable
     {
         IUIAutomation2? automation = null;
         IUIAutomationElement? element = null;
+        IUIAutomationTextRange? caret = null;
         try
         {
             if (NativeMethods.GetForegroundWindow() != target) return null;
@@ -140,9 +145,9 @@ internal sealed class PasteLandingObserver : IDisposable
             automation.ConnectionTimeout = 200; automation.TransactionTimeout = 200;
             element = automation.GetFocusedElement();
             if (element is null || element.CurrentIsPassword != 0 || !AutomationElementWindow.Contains(automation, element, target)) return null;
-            var observer = new PasteLandingObserver(automation, element, BeforeCaret(element), target, followRedirect, TakesText(element),
+            var observer = new PasteLandingObserver(automation, element, BeforeCaret(element, selection => caret = selection.Clone()), caret, target, followRedirect, TakesText(element),
                 ((uint)element.CurrentProcessId, element.CurrentControlType, element.CurrentClassName ?? ""));
-            automation = null; element = null;
+            automation = null; element = null; caret = null;
             return observer;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -150,11 +155,11 @@ internal sealed class PasteLandingObserver : IDisposable
             AppDiagnostics.Write("paste.landing.capture-failed", ex);
             return null;
         }
-        finally { Release(element); Release(automation); }
+        finally { Release(caret); Release(element); Release(automation); }
     }
 
     // The text right before the single caret or selection, or null when the field exposes none.
-    private static string? BeforeCaret(IUIAutomationElement element)
+    private static string? BeforeCaret(IUIAutomationElement element, Action<IUIAutomationTextRange>? caret = null)
     {
         object? pattern = null;
         IUIAutomationTextRangeArray? selections = null;
@@ -166,6 +171,9 @@ internal sealed class PasteLandingObserver : IDisposable
             selections = text.GetSelection();
             if (selections is null || selections.Length != 1) return null;
             selection = selections.GetElement(0);
+            // A provider that cannot compare or copy its caret still shows its text.
+            try { caret?.Invoke(selection); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { }
             before = selection.Clone();
             before.MoveEndpointByRange(TextPatternRangeEndpoint.TextPatternRangeEndpoint_End, selection,
                 TextPatternRangeEndpoint.TextPatternRangeEndpoint_Start);
@@ -181,7 +189,7 @@ internal sealed class PasteLandingObserver : IDisposable
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
-        void Free() { Release(_field); Release(_automation); }
+        void Free() { Release(_caret); Release(_field); Release(_automation); }
         if (_pending is { IsCompleted: false } pending) _ = pending.ContinueWith(_ => Free(), TaskScheduler.Default);
         else Free();
     }

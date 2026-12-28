@@ -19,6 +19,14 @@ public class PasteEvidenceTests
     [InlineData("Hallo", null, "Guten Morgen")]
     public void UnchangedOrOtherTextDoesNot(string before, string? after, string pasted) => Assert.False(PasteEvidence.Shows(before, after, pasted));
 
+    [Fact]
+    public void SameTextPastedAgainShowsByItsCaret()
+    {
+        Assert.False(PasteEvidence.Shows("Guten Morgen ", "Guten Morgen ", "Guten Morgen "));
+        Assert.True(PasteEvidence.Shows("Guten Morgen ", "Guten Morgen ", "Guten Morgen ", caretMoved: true));
+        Assert.False(PasteEvidence.Shows("Hallo", "Hallo", "Guten Morgen", caretMoved: true));
+    }
+
     private static readonly PasteEvidence.Look Field = new(Readable: true, TakesText: true, Shown: false, Changed: false, TargetRead: false,
         ShowsPastes: false, TimeToShow: true, FocusKnown: true, SameField: true);
 

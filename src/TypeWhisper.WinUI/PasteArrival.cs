@@ -15,10 +15,11 @@ internal static class PasteEvidence
     private const int TailLength = 24;
 
     /// <summary>Whether the text before the caret now shows the pasted text. Text that merely changed can come from the
-    /// user or from the app, so it does not count.</summary>
-    internal static bool Shows(string? before, string? after, string pasted)
+    /// user or from the app, so it does not count. The same text pasted twice looks the same before and after; there
+    /// <paramref name="caretMoved"/> tells that it was added.</summary>
+    internal static bool Shows(string? before, string? after, string pasted, bool caretMoved = false)
     {
-        if (after is null || after == before) return false;
+        if (after is null || after == before && !caretMoved) return false;
         var tail = Letters(pasted);
         if (tail.Length == 0) return true;
         if (tail.Length > TailLength) tail = tail[^TailLength..];
@@ -30,10 +31,11 @@ internal static class PasteEvidence
     /// <param name="TakesText">False for elements such as a list or a read-only page. An app can read the clipboard for
     /// them without inserting anything.</param>
     /// <param name="Shown">The pasted text shows in the field, or in the field the app moved the focus to.</param>
-    /// <param name="Changed">The text before the caret differs from before the paste.</param>
+    /// <param name="Changed">The text before the caret differs from before the paste, or the caret moved on.</param>
     /// <param name="TargetRead">The target app opened the clipboard after Ctrl+V. It can still fail to get the text when it
     /// opens the clipboard a second time.</param>
-    /// <param name="ShowsPastes">A paste into this kind of field showed its text before, so one that arrives shows.</param>
+    /// <param name="ShowsPastes">A paste into this kind of field showed its text before, so one that arrives shows. False
+    /// where the same text stood before the caret already.</param>
     /// <param name="TimeToShow">Long enough since the read for a field to show the text.</param>
     /// <param name="FocusKnown">The focused element could be read.</param>
     /// <param name="SameField">The focus is still in the field the paste went to.</param>
