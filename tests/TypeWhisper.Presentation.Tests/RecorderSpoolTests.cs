@@ -27,6 +27,20 @@ public sealed class RecorderSpoolTests : IDisposable
     }
 
     [Fact]
+    public void NoAudioIsWrittenBeforeTheMarkThatKeepsItFromBecomingText()
+    {
+        // A file in place of the directory: nothing can be written there.
+        File.WriteAllText(_directory, "");
+        using var spool = new RecorderSpool(_directory, audioOnly: true);
+        spool.Append(RecorderTrack.Microphone, new float[1600]);
+        Assert.ThrowsAny<IOException>(spool.Flush);
+        File.Delete(_directory);
+        spool.Flush();
+        Assert.Single(Directory.EnumerateFiles(_directory, "*.audio-only"));
+        Assert.Single(Directory.EnumerateFiles(_directory, "*" + RecorderSpool.TrackExtension));
+    }
+
+    [Fact]
     public void SegmentEndClipsTheLongerSourceAndPadsTheShorterOneBeforeMixing()
     {
         using var spool = new RecorderSpool(_directory);

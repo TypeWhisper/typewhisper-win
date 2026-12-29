@@ -21,9 +21,8 @@ internal sealed partial class LivePortableModelSettings
     private readonly HandCursorButton _languagesUse = Button(Loc.T("Use for dictation"));
     private readonly StackPanel _languagesUsePanel = new() { Spacing = 8, Margin = new Thickness(0, 6, 0, 0) };
     private readonly Dictionary<string, LanguageRow> _languageRows = new(StringComparer.OrdinalIgnoreCase);
-    // The language whose pack this page downloads, and whether it goes again because the download was canceled.
-    private string? _downloadingLanguage;
-    private bool _dropLanguage;
+    // The languages removed while a pack downloads. They go once the download ended, because nothing can be saved before.
+    private readonly HashSet<string> _dropped = new(StringComparer.OrdinalIgnoreCase);
     private string? _failedLanguage;
 
     private PortableTranscriptionProvider? LanguagePackProvider => _session.PluginRuntime.TranscriptionProviders.FirstOrDefault(provider => provider.PluginId == _pluginId && provider.ModelsAreLanguagePacks);
@@ -65,12 +64,12 @@ internal sealed partial class LivePortableModelSettings
         if (LanguagePackProvider is not { } provider) { _languages.Visibility = Visibility.Collapsed; return; }
         _languages.Visibility = Visibility.Visible;
         var packs = Packs(provider);
-        var spoken = LanguagePacks.Spoken(_session.LanguagesOf(provider), packs);
+        var spoken = LanguagePacks.Spoken(_session.LanguagesOf(provider), packs).Where(code => !_dropped.Contains(code)).ToArray();
         var state = _session.RegistryModelDownload.State;
         var available = !_working && !_reading && !state.IsBusy && !state.IsClosing && _session.CanStartPluginSettingsAction;
         var refusal = LocalDictationSession.ModelDownloadRefusal();
-        _languageHint.Text = spoken.Count > 1 ? Loc.T("{0} recognizes which one you speak, once for each dictation.", provider.Name)
-            : spoken.Count == 1 ? Loc.T("Add another one if you switch between languages.") : Loc.T("Add your language to download it.");
+        _languageHint.Text = spoken.Length > 1 ? Loc.T("{0} recognizes which one you speak, once for each dictation.", provider.Name)
+            : spoken.Length == 1 ? Loc.T("Add another one if you switch between languages.") : Loc.T("Add your language to download it.");
 
         foreach (var gone in _languageRows.Keys.Except(spoken, StringComparer.OrdinalIgnoreCase).ToArray()) _languageRows.Remove(gone);
         foreach (var code in spoken)
@@ -94,8 +93,8 @@ internal sealed partial class LivePortableModelSettings
             var lost = _languageCard.Children.OfType<LanguageRow>().Any(Look.HasFocus);
             _languageCard.Children.Clear();
             foreach (var row in rows) _languageCard.Children.Add(row);
-            for (var index = 0; index < spoken.Count; index++) _languageRows[spoken[index]].Divided = index > 0;
-            _addRow.Divider = spoken.Count > 0;
+            for (var index = 0; index < spoken.Length; index++) _languageRows[spoken[index]].Divided = index > 0;
+            _addRow.Divider = spoken.Length > 0;
             if (lost) { UpdateLayout(); (FocusManager.FindFirstFocusableElement(_addLanguage) as Control)?.Focus(FocusState.Programmatic); }
         }
 
@@ -135,13 +134,12 @@ internal sealed partial class LivePortableModelSettings
     {
         if (_working || _reading || _lifetime is not { } lifetime || LanguagePackProvider is not { } provider
             || LanguagePacks.For(code, Packs(provider)) is not { Downloaded: false } pack || provider.ModelStates.FirstOrDefault(model => model.ModelId == pack.ModelId) is not { } model) return;
-        _working = true; _downloadingLanguage = code; _dropLanguage = false; _failedLanguage = null;
+        _working = true; _dropped.Clear(); _failedLanguage = null;
         UpdateButtons();
         try
         {
             var error = await _session.DownloadRegistryModelAsync(model);
-            if (_dropLanguage) DropLanguage(code);
-            else if (error is not null)
+            if (error is not null && !_dropped.Contains(code))
             {
                 _failedLanguage = code;
                 if (Current(lifetime) && _session.RegistryModelDownload.State.Message != error) _status.Text = error;
@@ -149,13 +147,24 @@ internal sealed partial class LivePortableModelSettings
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { if (Current(lifetime)) _status.Text = Loc.T("The download could not finish. Refresh the model status before retrying."); }
-        finally { _downloadingLanguage = null; _working = false; if (IsLoaded) { RequestRefresh(); ConfigurationChanged?.Invoke(); } }
+        finally
+        {
+            if (_dropped.Count > 0) await SaveLanguagesAsync(current => [.. SpokenLanguages(_session, current).Where(language => !_dropped.Contains(language))]);
+            _dropped.Clear(); _working = false;
+            if (IsLoaded) { RequestRefresh(); ConfigurationChanged?.Invoke(); }
+        }
     }
 
-    private void DropLanguage(string code)
+    // Right after a pack was downloaded or removed, the session is busy with it for a moment longer and saves nothing.
+    private async Task SaveLanguagesAsync(Func<PortableTranscriptionProvider, IReadOnlyList<string>> languages)
     {
-        if (LanguagePackProvider is { } provider)
-            _session.SelectPackLanguages(provider, [.. SpokenLanguages(_session, provider).Where(language => !language.Equals(code, StringComparison.OrdinalIgnoreCase))]);
+        for (var waited = 0; LanguagePackProvider is { } provider; waited++)
+        {
+            var wanted = languages(provider);
+            if (wanted.SequenceEqual(_session.LanguagesOf(provider)) || _session.SelectPackLanguages(provider, wanted) is not { } refused) return;
+            if (waited == 100) { _status.Text = refused; return; }
+            await Task.Delay(50);
+        }
     }
 
     private async Task RemoveLanguageAsync(string code)
@@ -163,21 +172,26 @@ internal sealed partial class LivePortableModelSettings
         if (LanguagePackProvider is not { } provider || _lifetime is not { } lifetime) return;
         if (_session.RegistryModelDownload.State.IsBusy)
         {
-            // Without the pack the language would stay in the list for nothing.
-            _dropLanguage = code.Equals(_downloadingLanguage, StringComparison.OrdinalIgnoreCase);
+            // Without the pack the language would stay in the list for nothing. Another language can still need the pack.
+            if (_working) _dropped.Add(code);
+            var needed = SpokenLanguages(_session, provider).Where(language => !_dropped.Contains(language)).Select(language => LanguagePacks.For(language, Packs(provider))?.ModelId);
+            if (_working && _session.ActiveRegistryModelDownload is { } running && needed.Contains(running.ModelId)) { ShowLanguages(); return; }
             if (_session.ActiveRegistryModelDownload is { } active && _items.GetValueOrDefault((active.SelectionId, active.ModelId)) is { } row) await CancelAsync(row);
             return;
         }
         if (_working || _reading) return;
         _working = true; _failedLanguage = null; UpdateButtons();
+        IReadOnlyList<string> before = SpokenLanguages(_session, provider), remaining = [];
+        var saved = false;
         try
         {
-            var remaining = SpokenLanguages(_session, provider).Where(language => !language.Equals(code, StringComparison.OrdinalIgnoreCase)).ToArray();
+            remaining = SpokenLanguages(_session, provider).Where(language => !language.Equals(code, StringComparison.OrdinalIgnoreCase)).ToArray();
             var name = SpokenLanguageEditor.LanguageName(code);
-            if (remaining.Length == 0 && Packs(provider).Any(pack => pack.Downloaded) && (!await Dialogs.ConfirmAsync(this, Loc.T("Remove {0}?", name),
+            if (remaining.Count == 0 && Packs(provider).Any(pack => pack.Downloaded) && (!await Dialogs.ConfirmAsync(this, Loc.T("Remove {0}?", name),
                     Loc.T("It is your last language. {0} cannot write until you add one again.", provider.Name), Loc.T("Remove"), destructive: true) || !Current(lifetime))) return;
             var unneeded = LanguagePacks.Unneeded(code, remaining, Packs(provider));
             if (_session.SelectPackLanguages(provider, remaining) is { } refused) { _status.Text = refused; return; }
+            saved = true;
             _status.Text = "";
             foreach (var pack in unneeded)
             {
@@ -188,7 +202,14 @@ internal sealed partial class LivePortableModelSettings
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { if (Current(lifetime)) _status.Text = Loc.T("The model could not be removed. Refresh its status before trying again."); }
-        finally { _working = false; if (IsLoaded) { RequestRefresh(); ConfigurationChanged?.Invoke(); } }
+        finally
+        {
+            // Without any language all packs on this PC would be used again. One that could not be removed keeps its languages.
+            if (saved && remaining.Count == 0)
+                await SaveLanguagesAsync(current => [.. before.Where(language => LanguagePacks.For(language, Packs(current)) is { Downloaded: true })]);
+            _working = false;
+            if (IsLoaded) { RequestRefresh(); ConfigurationChanged?.Invoke(); }
+        }
     }
 
     // A spoken language: its name, how it stands, and a cross that removes it.

@@ -42,6 +42,22 @@ public sealed class DeliveryBudgetTests
         Assert.All(transport.Delivered.GroupBy(path => path), group => Assert.Equal(2, group.Count()));
     }
 
+    [Fact]
+    public async Task AnotherDictationWithTheSameTextIsDeliveredEverywhere()
+    {
+        using var fixture = new PortableFixture();
+        using var cancel = new CancellationTokenSource();
+        var transport = new InterruptSecond(cancel);
+        using var plugin = new WebhookPlugin(new HttpClient(transport));
+        await ConfigureAsync(plugin, fixture, 2);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => plugin.ProcessAsync("same", new() { AudioDurationSeconds = 40 }, cancel.Token));
+        await plugin.ProcessAsync("same", new() { AudioDurationSeconds = 2 }, default);
+        Assert.Equal(3, transport.Delivered.Count);
+        // The recording goes on where it stopped.
+        await plugin.ProcessAsync("same", new() { AudioDurationSeconds = 40 }, default);
+        Assert.All(transport.Delivered.GroupBy(path => path), group => Assert.Equal(2, group.Count()));
+    }
+
     private sealed class InterruptSecond(CancellationTokenSource cancel) : HttpMessageHandler
     {
         internal List<string> Delivered { get; } = [];

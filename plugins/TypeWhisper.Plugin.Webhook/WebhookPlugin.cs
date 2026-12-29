@@ -19,7 +19,11 @@ public sealed partial class WebhookPlugin : IPostProcessorPlugin, IPluginProfile
     private IPluginHostServices? _host;
     private Endpoint[] _endpoints = [];
     private string? _editing;
-    private sealed record InterruptedDelivery(string Text, HashSet<Endpoint> Delivered);
+    private sealed record InterruptedDelivery(string Text, double Seconds, string? Workflow, HashSet<Endpoint> Delivered)
+    {
+        // Another dictation can have the same text, but hardly ever the same length to the sample as well.
+        internal bool Is(string text, PostProcessingContext context) => Text == text && Seconds == context.AudioDurationSeconds && Workflow == context.ProfileName;
+    }
     private InterruptedDelivery? _interrupted;
     private readonly Queue<string> _log = new();
     private readonly object _logLock = new();
@@ -285,9 +289,10 @@ public sealed partial class WebhookPlugin : IPostProcessorPlugin, IPluginProfile
         ct.ThrowIfCancellationRequested();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(_deliveryBudget);
-        // A dictation with different text can run before the recording resumes.
+        // Another dictation can run before the recording resumes.
         var pending = _interrupted;
-        var delivered = pending?.Text == text ? new HashSet<Endpoint>(pending.Delivered) : [];
+        var resumes = pending?.Is(text, context) == true;
+        var delivered = resumes ? new HashSet<Endpoint>(pending!.Delivered) : [];
         try
         {
             foreach (var endpoint in _endpoints.Where(e => e.Enabled).ToArray())
@@ -312,10 +317,10 @@ public sealed partial class WebhookPlugin : IPostProcessorPlugin, IPluginProfile
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            if (delivered.Count > 0) _interrupted = new(text, delivered);
+            if (delivered.Count > 0) _interrupted = new(text, context.AudioDurationSeconds, context.ProfileName, delivered);
             throw;
         }
-        if (pending?.Text == text) Interlocked.CompareExchange(ref _interrupted, null, pending);
+        if (resumes) Interlocked.CompareExchange(ref _interrupted, null, pending);
         return text;
     }
 

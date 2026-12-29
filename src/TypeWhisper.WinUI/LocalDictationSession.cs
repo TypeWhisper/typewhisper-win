@@ -191,9 +191,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     {
         await YieldLivePartAsync();
         if (providerId == "local") return await SelectModelAsync(modelId);
-        var error = await SelectRegistryModelAsync(providerId, modelId);
-        if (error is null) ForgetLoanBefore(providerId, modelId);
-        return error;
+        return await SelectRegistryModelAsync(providerId, modelId);
     }
     internal IReadOnlyList<string> SupportedLanguages => UsesRegistryProvider ? ActiveRegistryProvider?.SupportedLanguages ?? [] : Models.SupportedLanguages;
     /// <summary>Whether the spoken-language picker offers automatic detection for the active model.</summary>

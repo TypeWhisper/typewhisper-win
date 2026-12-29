@@ -86,6 +86,7 @@ internal sealed partial class LocalDictationSession
                 DenyProviderIfRefused(provider);
                 DenySelectionIfRefused(provider.Id, modelId ?? "");
                 if (provider.Id == "local") Models.SaveSelectedModel(modelId!);
+                else ForgetLoanBefore(provider.Id, modelId!);
                 _selection.SetSetting("Provider", provider.Id);
                 _selection.SetSetting("ProviderPluginId", provider.PluginId);
                 _selection.SetSetting("ProviderName", provider.Name);

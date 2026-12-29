@@ -120,6 +120,7 @@ internal sealed partial class LocalDictationSession
             try { await PluginRuntime.SelectModelAsync(model, ct); }
             catch (Exception ex) { ended?.Invoke(ex); throw; }
             ended?.Invoke(null);
+            ForgetLoanBefore(SessionProviderId(model.SelectionId), model.ModelId);
             await PluginRuntime.RefreshCapabilitiesAsync();
             if (_disposed || !dictate) return;
             DenyRegistrySelectionIfRefused(model.SelectionId);

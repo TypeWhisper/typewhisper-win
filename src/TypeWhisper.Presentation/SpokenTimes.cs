@@ -166,15 +166,24 @@ public sealed class SpokenTimes
         ArgumentNullException.ThrowIfNull(text);
         if (offset < 0 || offset >= text.Length || !Belongs(offset)) return (Math.Clamp(offset, 0, text.Length), 0);
         if (offset > 0 && char.IsSurrogatePair(text[offset - 1], text[offset])) offset--;
-        if (StandsAlone(text, offset)) return (offset, LetterAt(text, offset));
         var (start, end) = (offset, offset + 1);
+        if (StandsAlone(text, offset))
+        {
+            // The signs above and below a letter belong to it.
+            while (start > 0 && IsMark(start) && Belongs(start - 1)) start--;
+            if (start > 0 && char.IsSurrogatePair(text[start - 1], text[start])) start--;
+            end = start + Math.Max(1, LetterAt(text, start));
+            while (end < text.Length && IsMark(end)) end++;
+            return (start, end - start);
+        }
         while (start > 0 && Belongs(start - 1) && !StandsAlone(text, start - 1)) start--;
         while (end < text.Length && Belongs(end) && !StandsAlone(text, end)) end++;
         return (start, end - start);
 
         // What stands between two letters or digits belongs to them: don’t, 3.50, e-mail.
-        bool Belongs(int at) => char.IsLetterOrDigit(text[at]) || char.IsSurrogate(text[at]) || char.GetUnicodeCategory(text[at]) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark
+        bool Belongs(int at) => char.IsLetterOrDigit(text[at]) || char.IsSurrogate(text[at]) || IsMark(at)
             || text[at] is '\'' or '’' or '-' or '.' or ',' && at > 0 && at + 1 < text.Length && char.IsLetterOrDigit(text[at - 1]) && char.IsLetterOrDigit(text[at + 1]);
+        bool IsMark(int at) => char.GetUnicodeCategory(text[at]) is UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark;
     }
 
     /// <summary>The sentence around a place of the text.</summary>

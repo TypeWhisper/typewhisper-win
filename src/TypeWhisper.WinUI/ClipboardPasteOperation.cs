@@ -125,7 +125,8 @@ internal static class ClipboardPasteOperation
         {
             if (!platform.ClipboardIsOwned) return false;
             try { return preserve is null || Preserves(preserve) || await platform.KeepAsync(lease, text); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
+            // Another app can hold the clipboard open without changing it. The text then still is on it.
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return platform.ClipboardIsOwned; }
         }
     }
 

@@ -53,8 +53,8 @@ public sealed class RecorderSpool : IDisposable
         _id = Guid.NewGuid().ToString("N");
         AudioOnly = audioOnly;
         if (!audioOnly) return;
-        // Has to survive a crash. A mark that cannot be written must not keep the recording from starting.
-        try { Directory.CreateDirectory(_directory); File.WriteAllBytes(AudioOnlyMark, []); }
+        // Has to survive a crash. A mark that cannot be written must not keep the recording from starting; Flush tries again.
+        try { Mark(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
@@ -66,7 +66,15 @@ public sealed class RecorderSpool : IDisposable
             if (TryParse(path, out _, out var track))
                 _tracks[(int)track] = Track.Existing(path);
         SampleCount = (int)Math.Min(MaximumSamples, _tracks.Max(track => track?.Length ?? 0));
-        AudioOnly = File.Exists(AudioOnlyMark);
+        AudioOnly = _marked = File.Exists(AudioOnlyMark);
+    }
+
+    private bool _marked;
+    private void Mark()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllBytes(AudioOnlyMark, []);
+        _marked = true;
     }
 
     private string AudioOnlyMark => Path.Combine(_directory, _id + ".audio-only");
@@ -158,6 +166,8 @@ public sealed class RecorderSpool : IDisposable
 
     private void FlushTracks()
     {
+        // No audio reaches the disk without its mark, or it would become text after a crash. It stays in memory until then.
+        if (AudioOnly && !_marked) Mark();
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
         foreach (var track in _tracks)
         {

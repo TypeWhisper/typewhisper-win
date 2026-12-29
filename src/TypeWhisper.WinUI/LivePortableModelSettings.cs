@@ -189,10 +189,14 @@ internal sealed partial class LivePortableModelSettings : UserControl
     private void ShowLists()
     {
         ShowLanguages();
-        var rows = _cloudMode || LanguagePackProvider is not null ? [] : _items.OrderBy(item => Array.IndexOf(_order, item.Key) is >= 0 and var place ? place : int.MaxValue).Select(item => item.Value);
+        var rows = _cloudMode ? [] : _items.Where(item => !ShownAsLanguage(item.Value.Model)).OrderBy(item => Array.IndexOf(_order, item.Key) is >= 0 and var place ? place : int.MaxValue).Select(item => item.Value);
         _lists.Show(rows.Select(row => (row.View, !row.Model.SupportsDownload || row.Model.Downloaded)),
-            always: !_cloudMode && LanguagePackProvider is null && _refresh.Visibility == Visibility.Visible && _session.PluginRuntime.TranscriptionProviders.Any(provider => provider.PluginId == _pluginId));
+            always: !_cloudMode && _refresh.Visibility == Visibility.Visible && _session.PluginRuntime.TranscriptionProviders.Any(provider => provider.PluginId == _pluginId && !provider.ModelsAreLanguagePacks));
     }
+
+    // The list of languages stands for the packs of its provider. A pack that needs a token keeps its row, where the token is entered.
+    private bool ShownAsLanguage(PortableDownloadableModel model) => LanguagePackProvider is { } provider && provider.SelectionId == model.SelectionId
+        && !model.Requirements.Any(requirement => requirement.Kind == PluginModelDownloadRequirementKind.Credential);
 
     private void SetRow(PortableDownloadableModel model)
     {
