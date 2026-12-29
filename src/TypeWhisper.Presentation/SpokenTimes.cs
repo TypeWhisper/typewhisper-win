@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text;
 using TypeWhisper.Core.Models;
 
 namespace TypeWhisper.Presentation;
@@ -164,10 +165,11 @@ public sealed class SpokenTimes
     {
         ArgumentNullException.ThrowIfNull(text);
         if (offset < 0 || offset >= text.Length || !Belongs(offset)) return (Math.Clamp(offset, 0, text.Length), 0);
-        if (StandsAlone(text[offset])) return (offset, 1);
+        if (offset > 0 && char.IsSurrogatePair(text[offset - 1], text[offset])) offset--;
+        if (StandsAlone(text, offset)) return (offset, LetterAt(text, offset));
         var (start, end) = (offset, offset + 1);
-        while (start > 0 && Belongs(start - 1) && !StandsAlone(text[start - 1])) start--;
-        while (end < text.Length && Belongs(end) && !StandsAlone(text[end])) end++;
+        while (start > 0 && Belongs(start - 1) && !StandsAlone(text, start - 1)) start--;
+        while (end < text.Length && Belongs(end) && !StandsAlone(text, end)) end++;
         return (start, end - start);
 
         // What stands between two letters or digits belongs to them: don’t, 3.50, e-mail.
@@ -204,15 +206,24 @@ public sealed class SpokenTimes
         var words = new List<(int, string)>();
         for (var at = 0; at < text.Length;)
         {
-            if (!char.IsLetterOrDigit(text[at])) { at++; continue; }
-            var end = at + 1;
+            var letter = LetterAt(text, at);
+            if (letter == 0) { at++; continue; }
+            var end = at + letter;
             // Nothing separates the words of these languages.
-            if (!StandsAlone(text[at])) while (end < text.Length && char.IsLetterOrDigit(text[end]) && !StandsAlone(text[end])) end++;
+            if (!StandsAlone(text, at)) while (end < text.Length && (letter = LetterAt(text, end)) > 0 && !StandsAlone(text, end)) end += letter;
             words.Add((at, text[at..end].ToLower(CultureInfo.InvariantCulture)));
             at = end;
         }
         return words;
     }
+
+    // How many characters the letter or digit at this place takes, or 0 when there is none. Rare letters take two.
+    private static int LetterAt(string text, int at) => Rune.TryGetRuneAt(text, at, out var rune) && Rune.IsLetterOrDigit(rune) ? rune.Utf16SequenceLength : 0;
+
+    // At either half of a letter that takes two characters.
+    private static bool StandsAlone(string text, int at) => char.IsSurrogate(text[at])
+        ? Rune.TryGetRuneAt(text, char.IsLowSurrogate(text[at]) && at > 0 ? at - 1 : at, out var rune) && Rune.IsLetterOrDigit(rune) && rune.Value is >= 0x20000 and <= 0x3ffff
+        : StandsAlone(text[at]);
 
     private static bool StandsAlone(char letter) => letter is (>= '\u0e00' and <= '\u0eff') or (>= '\u1000' and <= '\u109f') or (>= '\u1780' and <= '\u17ff')
         or (>= '\u3040' and <= '\u30ff') or (>= '\u3400' and <= '\u4dbf') or (>= '\u4e00' and <= '\u9fff');

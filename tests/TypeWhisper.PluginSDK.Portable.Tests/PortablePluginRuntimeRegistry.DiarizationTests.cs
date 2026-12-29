@@ -113,9 +113,11 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         await registry.PrepareDiarizationModelsAsync(DiarizationId);
         Assert.Equal(1, Host(Id).GetSetting<int>("prepares"));
 
+        Host(Id).SetSetting("VoicesInstalled", true);
         await registry.DeleteDiarizationModelsAsync(DiarizationId);
         await registry.RefreshCapabilitiesAsync();
         Assert.False(Assert.Single(registry.DiarizationProviders).ModelsInstalled);
+        Assert.False(Host(Id).GetSetting<bool>("VoicesInstalled"));
     }
 
     [Theory]

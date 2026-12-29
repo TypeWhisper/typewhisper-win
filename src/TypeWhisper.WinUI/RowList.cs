@@ -63,17 +63,20 @@ internal sealed partial class RowList : UserControl
         var (removed, added) = (_places.Count - same - after, rows.Count - same - after);
         var kept = _places.Count > 0 && removed + added <= MostChanges;
         // A row that is drawn again is built at once when the one before it was. While its height is only guessed, the page
-        // could be shorter than where the user is reading, and would jump up.
+        // could be shorter than where the user is reading, and would jump up. Further down, and in a list that starts over, they wait.
         var built = _places.GetRange(same, removed).Where(place => place.Filled).Select(place => place.Key).OfType<object>().ToHashSet();
         foreach (var place in _places.GetRange(same, removed)) Remove(place.Frame);
         _places.RemoveRange(same, removed);
         var at = same < _places.Count ? _panel.Children.IndexOf(_places[same].Frame) : _panel.Children.Count;
+        var top = _places.Take(same).Sum(place => place.Tall);
+        var needed = _scroll.VerticalOffset + Math.Max(_scroll.ViewportHeight, 600) + Reach;
         for (var index = same; index < same + added; index++, at++)
         {
             var place = new Place(rows[index], index == 0, index == rows.Count - 1);
             _places.Insert(index, place);
             _panel.Children.Insert(at, place.Frame);
-            if (place.Key is { } key && built.Contains(key)) place.Fill();
+            if (kept && top <= needed && place.Key is { } key && built.Contains(key)) place.Fill();
+            top += place.Tall;
         }
         Fill();
         return kept;

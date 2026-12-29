@@ -174,6 +174,8 @@ public sealed partial class RecorderView
                 Width = 34, Height = 34, CornerRadius = Look.TileRadius, Background = Look.Brush("SurfaceBrush"), VerticalAlignment = VerticalAlignment.Center,
                 Child = new TypeWhisperGlyph { Kind = "signal", Width = 16, Height = 16, Foreground = Look.Brush("AccentBrush") }
             });
+            // The field or the question that is open in the row.
+            UIElement? open = null;
             Rest();
             return row;
 
@@ -196,6 +198,7 @@ public sealed partial class RecorderView
                 delete.Content = new TypeWhisperGlyph { Kind = "delete", Width = 16, Height = 16 };
                 AutomationProperties.SetName(delete, Loc.T("Delete the voice of {0}", voice.Name)); ToolTipService.SetToolTip(delete, Loc.T("Delete"));
                 Put(new StackPanel { Spacing = 2, Children = { name, Look.Caption(LearnedFrom(voice)) } }, rename, delete);
+                open = null;
                 if (focus) FocusOnce(rename);
             }
 
@@ -207,6 +210,7 @@ public sealed partial class RecorderView
                 save.Click += (_, _) => _ = SaveAsync();
                 name.KeyDown += (_, e) => { if (e.Key == VirtualKey.Enter) { e.Handled = true; _ = SaveAsync(); } else if (e.Key == VirtualKey.Escape) { e.Handled = true; Rest(focus: true); } };
                 Put(name, save, Look.Button(Loc.T("Cancel"), "SecondaryButtonStyle", () => Rest(focus: true)));
+                open = name;
                 name.Loaded += (_, _) => { name.Focus(FocusState.Programmatic); name.SelectAll(); };
 
                 async Task SaveAsync()
@@ -215,7 +219,12 @@ public sealed partial class RecorderView
                     if (wanted.Length == 0 || !save.IsEnabled) return;
                     if (wanted == voice.Name) { Rest(focus: true); return; }
                     save.IsEnabled = false;
-                    if (await DoAsync(() => speakers.RenameVoiceAsync(voice.Id, wanted))) { voice = voice with { Name = wanted }; Rest(focus: true); }
+                    if (await DoAsync(() => speakers.RenameVoiceAsync(voice.Id, wanted))) 
+                    {
+                        voice = voice with { Name = wanted };
+                        // The row can have been left meanwhile, and show something newer.
+                        if (open is null || open == name) Rest(focus: open == name);
+                    }
                     else save.IsEnabled = true;
                 }
             }
@@ -224,6 +233,7 @@ public sealed partial class RecorderView
             {
                 var keep = Look.Button(Loc.T("Cancel"), "SecondaryButtonStyle", () => Rest(focus: true));
                 Put(Look.Text(Loc.T("Delete the voice of {0}?", voice.Name)), Look.Button(Loc.T("Delete"), "DestructiveConfirmButtonStyle", () => _ = ForgetAsync(voice.Id)), keep);
+                open = keep;
                 FocusOnce(keep);
             }
         }

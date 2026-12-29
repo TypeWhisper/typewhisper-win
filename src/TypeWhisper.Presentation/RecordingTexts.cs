@@ -1,7 +1,8 @@
 namespace TypeWhisper.Presentation;
 
 /// <summary>The selected service must not receive this recording before the user has said so.</summary>
-public sealed class RecordingServiceNotAllowedException() : InvalidOperationException("The user has not allowed this service to receive the recording.");
+/// <param name="service">What the service is called.</param>
+public sealed class RecordingServiceNotAllowedException(string service) : InvalidOperationException(Loc.T("Not sent to {0}. Choose “Try again” to be asked.", service));
 
 /// <summary>
 /// Turns recordings into text one after another, in the background and across restarts. The recordings are only read; whatever
@@ -145,7 +146,8 @@ public sealed class RecordingTexts(RecordingTextStore store,
                 };
             }
             catch (Exception) when (run.IsCancellationRequested) { after = _closing ? text with { Status = RecordingTextStatus.Waiting } : null; }
-            catch (RecordingServiceNotAllowedException) { after = new() { Status = RecordingTextStatus.Asking, Earlier = text.Earlier }; }
+            // The open question is about the model for all recordings. One that was asked for once is asked about when it is chosen again.
+            catch (RecordingServiceNotAllowedException) when (text.With is null) { after = new() { Status = RecordingTextStatus.Asking, Earlier = text.Earlier }; }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             { error = ex.Message; }
             (Current, Progress) = (null, 0);

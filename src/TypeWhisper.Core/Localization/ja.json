@@ -3859,5 +3859,7 @@
   "Delete all voices?": "すべての声を削除しますか？",
   "Delete all voices…": "すべての声を削除…",
   "Delete all": "すべて削除",
-  "The voices could not be changed.": "声を変更できませんでした。"
+  "The voices could not be changed.": "声を変更できませんでした。",
+  "Send {0} files to {1}?": "{0} 個のファイルを {1} に送信しますか？",
+  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} はこれらのファイルの音声を、そこに含まれる全員の声とともに受け取ります。今回だけ有効です。"
 }
