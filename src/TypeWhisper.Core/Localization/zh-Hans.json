@@ -3772,6 +3772,7 @@
   "Hides recordings and added files": "隐藏录音和已添加的文件",
   "Stopped.": "已停止。",
   "The text is not saved in the folder: {0}": "文本未保存到文件夹：{0}",
+  "Check whether the text arrived. You copied something else meanwhile, so the clipboard was left alone.": "请检查文本是否已插入。你在此期间复制了其他内容，因此剪贴板保持不变。",
   "Check whether the text arrived. It is also on the clipboard.": "请检查文本是否已插入。文本也在剪贴板中。",
   "Check whether the text arrived. It is also in the history.": "请检查文本是否已插入。文本也在历史记录中。",
   "Check whether the text arrived. You can copy it from the review window.": "请检查文本是否已插入。您可以从审阅窗口复制文本。",

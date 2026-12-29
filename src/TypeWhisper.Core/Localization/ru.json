@@ -3772,6 +3772,7 @@
   "Hides recordings and added files": "Скрывает записи и добавленные файлы",
   "Stopped.": "Остановлено.",
   "The text is not saved in the folder: {0}": "Текст не сохранён в папке: {0}",
+  "Check whether the text arrived. You copied something else meanwhile, so the clipboard was left alone.": "Проверьте, вставился ли текст. Вы успели скопировать что-то ещё, поэтому содержимое буфера обмена осталось без изменений.",
   "Check whether the text arrived. It is also on the clipboard.": "Проверьте, вставился ли текст. Он также есть в буфере обмена.",
   "Check whether the text arrived. It is also in the history.": "Проверьте, вставился ли текст. Он также есть в истории.",
   "Check whether the text arrived. You can copy it from the review window.": "Проверьте, вставился ли текст. Его можно скопировать из окна проверки.",

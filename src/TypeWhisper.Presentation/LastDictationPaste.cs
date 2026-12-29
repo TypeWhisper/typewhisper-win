@@ -16,7 +16,9 @@ public enum LastDictationPasteResult
     /// <summary>Ctrl+V was sent, but nothing shows that the text arrived. It is on the clipboard.</summary>
     Unconfirmed,
     /// <summary>The target changed, kept modifier keys held, or the clipboard was unavailable.</summary>
-    NotPasted
+    NotPasted,
+    /// <summary>Ctrl+V was sent, arrival is unknown and the clipboard is no longer ours.</summary>
+    UnconfirmedClipboardChanged
 }
 
 /// <summary>Pastes only a completed session snapshot, and only while no capture or output is reserved.</summary>

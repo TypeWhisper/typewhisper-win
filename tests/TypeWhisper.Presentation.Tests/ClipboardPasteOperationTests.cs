@@ -1,3 +1,4 @@
+using TypeWhisper.Presentation;
 using TypeWhisper.Core.Models;
 using TypeWhisper.WinUI;
 using Xunit;
@@ -50,6 +51,7 @@ public class ClipboardPasteOperationTests
         var platform = new Fake();
         var text = "Grüße 👋\n" + new string('x', 10000);
         var result = await ClipboardPasteOperation.RunAsync(platform, text);
+        Assert.Equal(LastDictationPasteResult.Pasted, result.Insertion.Result);
         Assert.True(result.Inserted);
         await result.Restored;
         Assert.Equal(text, platform.Text);
@@ -166,6 +168,7 @@ public class ClipboardPasteOperationTests
     {
         var platform = new Fake { Arrival = Task.FromResult(default(PasteArrival)) };
         var result = await ClipboardPasteOperation.RunAsync(platform, "text", submit: true, preserveClipboard: () => true);
+        Assert.Equal(LastDictationPasteResult.Unconfirmed, result.Insertion.Result);
         Assert.False(result.Inserted);
         Assert.True(result.Sent);
         Assert.True(result.TextOnClipboard);
@@ -208,6 +211,7 @@ public class ClipboardPasteOperationTests
         platform.ClipboardIsOwned = false;
         arrival.SetResult(default);
         var result = await paste;
+        Assert.Equal(LastDictationPasteResult.UnconfirmedClipboardChanged, result.Insertion.Result);
         Assert.True(result.Sent);
         Assert.False(result.TextOnClipboard);
         Assert.Equal(new[] { "prepare", "capture", "settle", "paste", "arrive", "dispose" }, platform.Calls);
@@ -218,6 +222,7 @@ public class ClipboardPasteOperationTests
     {
         var platform = new Fake { Arrival = Task.FromResult(default(PasteArrival)), ReplacedWhileKeeping = true };
         var result = await ClipboardPasteOperation.RunAsync(platform, "text", preserveClipboard: () => false);
+        Assert.Equal(LastDictationPasteResult.UnconfirmedClipboardChanged, result.Insertion.Result);
         Assert.False(result.TextOnClipboard);
     }
 

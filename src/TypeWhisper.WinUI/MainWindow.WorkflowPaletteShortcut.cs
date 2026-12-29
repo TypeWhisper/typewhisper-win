@@ -122,13 +122,16 @@ public sealed partial class MainWindow
         if (string.IsNullOrEmpty(text)) { palette.ShowMessage(Loc.T("The workflow returned no text. Your selected text was not changed.")); return; }
         if (target is { } destination)
         {
-            try
-            {
-                var result = await _dictation.InsertIntoAsync(text, destination, palette.HideForInsertion);
-                if (result == LastDictationPasteResult.Pasted) { palette.Dismiss(); return; }
-                if (result == LastDictationPasteResult.Unconfirmed) { palette.ShowMessage(Loc.T("Check whether the text arrived. It is also on the clipboard.")); return; }
-            }
+            var result = LastDictationPasteResult.NotPasted;
+            try { result = await _dictation.InsertIntoAsync(text, destination, palette.HideForInsertion); }
             catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("palette.insert.failed", ex); }
+            if (result == LastDictationPasteResult.Pasted) { palette.Dismiss(); return; }
+            if (result == LastDictationPasteResult.UnconfirmedClipboardChanged)
+            {
+                palette.ShowMessage(Loc.T("Check whether the text arrived. You copied something else meanwhile, so the clipboard was left alone."), text);
+                return;
+            }
+            if (result == LastDictationPasteResult.Unconfirmed) { palette.ShowMessage(Loc.T("Check whether the text arrived. It is also on the clipboard.")); return; }
         }
         try
         {

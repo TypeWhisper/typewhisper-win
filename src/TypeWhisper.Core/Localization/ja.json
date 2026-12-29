@@ -3772,6 +3772,7 @@
   "Hides recordings and added files": "録音と追加したファイルを隠します",
   "Stopped.": "停止しました。",
   "The text is not saved in the folder: {0}": "テキストはフォルダーに保存されていません: {0}",
+  "Check whether the text arrived. You copied something else meanwhile, so the clipboard was left alone.": "テキストが入力されたか確認してください。その間に別の内容をコピーしたため、クリップボードは変更していません。",
   "Check whether the text arrived. It is also on the clipboard.": "テキストが入力されたか確認してください。クリップボードにもあります。",
   "Check whether the text arrived. It is also in the history.": "テキストが入力されたか確認してください。履歴にもあります。",
   "Check whether the text arrived. You can copy it from the review window.": "テキストが入力されたか確認してください。確認ウインドウからコピーできます。",
