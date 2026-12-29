@@ -69,7 +69,7 @@ public sealed partial class RecorderView
             {
                 var now = session.TranscriptionService;
                 if (!MaySend(now)) throw new RecordingServiceNotAllowedException(now!.Value.Name);
-                return await session.TranscribeMediaFileAsync(path, stage, new Progress<double>(watcher.Report), ct);
+                return await session.TranscribeMediaFileAsync(path, stage, new Progress<double>(watcher.Report), ct, watched: true);
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.watch.failed", ex); }

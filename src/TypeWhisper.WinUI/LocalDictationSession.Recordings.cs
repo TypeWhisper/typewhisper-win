@@ -24,25 +24,26 @@ internal sealed partial class LocalDictationSession
         UsesRegistryProvider && ActiveRegistryProvider is { } provider && !PackageIsLocal(provider.PluginId) ? (provider.PluginId, provider.Name) : null;
 
     /// <param name="allowedService">The service that may receive the sound.</param>
-    /// <param name="file">Whether it is a file of the user instead of a recording of the recorder.</param>
+    /// <param name="source">Where the sound comes from.</param>
     /// <param name="with">The model for this one time, or null for the one of dictation.</param>
-    internal async Task<FileTranscriptionOutput> TranscribeRecordingAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, bool file = false, RecordingModel? with = null)
+    internal async Task<FileTranscriptionOutput> TranscribeRecordingAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, SpokenSource source = SpokenSource.Recording, RecordingModel? with = null)
     {
         await _recordingTurn.WaitAsync(ct);
-        try { return await TranscribeInPartsAsync(path, allowedService, progress, ct, file, with); }
+        try { return await TranscribeInPartsAsync(path, allowedService, progress, ct, source, with); }
         finally { _recordingTurn.Release(); }
     }
 
     /// <summary>Transcribes a file of the user with the selected model, for the list of recordings and the watched folder.</summary>
-    internal Task<FileTranscriptionOutput> TranscribeMediaFileAsync(string path, Action<string> stage, IProgress<double>? progress, CancellationToken ct, RecordingModel? with = null)
+    internal Task<FileTranscriptionOutput> TranscribeMediaFileAsync(string path, Action<string> stage, IProgress<double>? progress, CancellationToken ct, RecordingModel? with = null, bool watched = false)
     {
         var engine = EngineFor(with);
         stage(Loc.T("Transcribing with {0}…", engine.ModelName));
-        return TranscribeRecordingAsync(path, engine.Service?.Id, progress, ct, file: true, with);
+        return TranscribeRecordingAsync(path, engine.Service?.Id, progress, ct, watched ? SpokenSource.WatchedFile : SpokenSource.ChosenFile, with);
     }
 
-    private async Task<FileTranscriptionOutput> TranscribeInPartsAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, bool file, RecordingModel? with)
+    private async Task<FileTranscriptionOutput> TranscribeInPartsAsync(string path, string? allowedService, IProgress<double>? progress, CancellationToken ct, SpokenSource source, RecordingModel? with)
     {
+        var file = source != SpokenSource.Recording;
         ObjectDisposedException.ThrowIf(_disposed, this);
         using var cancellation = _recordingCancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ct = cancellation.Token;
@@ -135,8 +136,7 @@ internal sealed partial class LocalDictationSession
                 using var turn = _recordingProcessing = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 try
                 {
-                    // Nobody chose the clipboard of this moment for a recording that ended some time ago.
-                    processed = await lexicon.ProcessAsync(result.Text, textPreferences, language, spoken, boostVocabulary && !refined, file ? ReadSnippetClipboardAsync : _ => Task.FromResult(""), turn.Token,
+                    processed = await lexicon.ProcessAsync(result.Text, textPreferences, language, spoken, boostVocabulary && !refined, SnippetClipboard.For(source, ReadSnippetClipboardAsync), turn.Token,
                         task, null, engineId, modelId, textProcessors: recordingProcessors);
                     turn.Token.ThrowIfCancellationRequested();
                     ObjectDisposedException.ThrowIf(_disposed, this);
