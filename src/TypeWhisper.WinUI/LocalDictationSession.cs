@@ -822,7 +822,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         // A stop that arrives while the start is still running decides this recording: a later Enter only reaches the app.
         if (!_disposed && _audio.IsRecording) _submit.Close();
         if (_disposed || !_audio.IsRecording || !_earlyCapture || _earlyStopSamples is not null) return;
-        _earlyStopSamples = _audio.SampleCountAfterStopDrain;
+        _earlyStopSamples = _audio.LimitRecoveryAfterStopDrain();
         AppDiagnostics.Write("dictation.early-stop");
         Changed?.Invoke();
     }

@@ -48,6 +48,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     private IAudioInputCapture? _previewWaveIn;
     private MicrophoneTestDiagnostics? _previewDiagnostics;
     internal MicrophoneTestSnapshot? MicrophoneTest => _previewDiagnostics?.Snapshot();
+    private readonly TypeWhisper.Presentation.RecoverySampleLimit _recoveryLimit = new();
     private List<float>? _sampleBuffer;
     // Samples of a recording that lost its microphone, until TakeRecordedSamples returns them.
     private float[]? _interruptedSamples;
@@ -235,12 +236,14 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// Gets the recording duration.
     /// </summary>
     public TimeSpan RecordingDuration => _isRecording ? DateTime.UtcNow - _recordingStartTime : TimeSpan.Zero;
-    /// <summary>
-    /// Gets the number of samples a stop requested now would return at most, including its longest drain.
-    /// </summary>
-    public int SampleCountAfterStopDrain
+    internal int LimitRecoveryAfterStopDrain()
     {
-        get { lock (_bufferLock) return (_sampleBuffer?.Count ?? 0) + (int)(SpeechDrainDuration.TotalSeconds * SampleRate); }
+        lock (_bufferLock)
+        {
+            var end = (_sampleBuffer?.Count ?? 0) + (int)(SpeechDrainDuration.TotalSeconds * SampleRate);
+            _recoveryLimit.StopAt(end);
+            return end;
+        }
     }
 
     /// <summary>
@@ -486,6 +489,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
             _currentRmsLevel = 0;
             lock (_bufferLock)
             {
+                _recoveryLimit.Reset();
                 _recentChunks.Clear();
                 _lastSamplesAvailableUtc = null;
                 ResetStopDrain();
@@ -802,6 +806,11 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
 
         lock (_bufferLock)
         {
+            if (_sampleBuffer is { } buffer && _activeRecoveryRecordingId is { } recoveryRecordingId)
+            {
+                var recovery = _recoveryLimit.Trim(buffer.Count, chunkBuffer);
+                if (recovery.Length != 0) _recoveryStore?.AppendSamples(recoveryRecordingId, recovery);
+            }
             _sampleBuffer?.AddRange(chunkBuffer);
             _lastSamplesAvailableUtc = DateTime.UtcNow;
             _recentChunks.Enqueue(new AudioChunkTelemetry(
@@ -814,9 +823,6 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
                 _recentChunks.Dequeue();
             quietAfterStop = ObserveInputForStopDrain(decodedSamples);
         }
-
-        if (_activeRecoveryRecordingId is { } recoveryRecordingId)
-            _recoveryStore?.AppendSamples(recoveryRecordingId, chunkBuffer);
 
         _currentRmsLevel = rms;
         if (rms > _peakRmsLevel) _peakRmsLevel = rms;
