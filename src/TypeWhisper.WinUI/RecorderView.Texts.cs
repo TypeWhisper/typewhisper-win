@@ -66,7 +66,7 @@ public sealed partial class RecorderView
         // The answer is for this service only. When another one is selected meanwhile, it is asked about before it gets anything.
         var service = with is null ? TextService : _session.ServiceOf(with);
         if (service is { } asked && !(preferences.Current.AskedService == asked.Id && preferences.Current.ServiceAllowed)
-            && !(with is null ? await AskAsync(asked) == true : await AskOnceAsync(path, asked))) return;
+            && !(with is null ? await AskAsync(asked) == true : await AskOnceAsync([path], asked))) return;
         if (!_libraryClosing) _texts.Add(path, service?.Id, with);
     }
 
@@ -127,8 +127,10 @@ public sealed partial class RecorderView
         finally { _asking = false; }
     }
 
-    // Asks for this recording only. What the user said about the service for dictation stays as it is.
-    private Task<bool> AskOnceAsync(string path, (string Id, string Name) service) => ConfirmAsync(Loc.T("Send this recording to {0}?", service.Name),
+    // Asks for these recordings or files only, and names each of them. What the user said about the service for dictation stays as it is.
+    private Task<bool> AskOnceAsync(IReadOnlyList<string> paths, (string Id, string Name) service) => paths is not [var path] ? ConfirmAsync(Loc.T("Send {0} files to {1}?", paths.Count, service.Name),
+        Loc.T("{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.", service.Name) + "\n\n" + string.Join("\n", paths.Select(System.IO.Path.GetFileName)))
+        : ConfirmAsync(Loc.T("Send this recording to {0}?", service.Name),
         Loc.T("{0} receives the sound of “{1}”, with the voices of everyone in it. This applies only this time.", service.Name, NameOf(path)));
 
     private void TextChanged(string path)

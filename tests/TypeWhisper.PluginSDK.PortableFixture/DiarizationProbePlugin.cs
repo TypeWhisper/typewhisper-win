@@ -65,7 +65,7 @@ public sealed class DiarizationProbePlugin : IAudioDiarizationProvider
         return _host.GetSetting<bool>("IgnoreCancellation") ? release : release.WaitAsync(cancellationToken);
     }
     /// <inheritdoc />
-    public Task DeleteDiarizationModelsAsync(CancellationToken cancellationToken) { _host.SetSetting("Installed", false); return Task.CompletedTask; }
+    public Task DeleteDiarizationModelsAsync(CancellationToken cancellationToken) { _host.SetSetting("Installed", false); _host.SetSetting("VoicesInstalled", false); return Task.CompletedTask; }
     /// <inheritdoc />
     public Task UnloadDiarizationModelsAsync() { _host.SetSetting("unloads", _host.GetSetting<int>("unloads") + 1); return Task.CompletedTask; }
     /// <inheritdoc />

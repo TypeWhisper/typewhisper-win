@@ -80,7 +80,7 @@ internal sealed partial class LocalDictationSession
                 {
                     var engineNow = EngineFor(with);
                     // Judged for every part, right before its sound leaves this PC.
-                    if (engineNow.Service is { } service && service.Id != allowedService) throw new RecordingServiceNotAllowedException();
+                    if (engineNow.Service is { } service && service.Id != allowedService) throw new RecordingServiceNotAllowedException(service.Name);
                     if (engineNow.Refusal is { } refusal) throw new InvalidOperationException(refusal);
                     if (!engineNow.Ready) throw new InvalidOperationException(with is null ? Loc.T("No model is ready. Choose one under All models, then try again.")
                         : Loc.T("This model is not ready. Choose another one, or set it up under All models."));

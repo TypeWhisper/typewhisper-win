@@ -3859,5 +3859,7 @@
   "Delete all voices?": "Удалить все голоса?",
   "Delete all voices…": "Удалить все голоса…",
   "Delete all": "Удалить все",
-  "The voices could not be changed.": "Не удалось изменить голоса."
+  "The voices could not be changed.": "Не удалось изменить голоса.",
+  "Send {0} files to {1}?": "Отправить файлы ({0}) в {1}?",
+  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} получит звук этих файлов с голосами всех участников. Это действует только один раз."
 }

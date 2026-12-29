@@ -3859,5 +3859,7 @@
   "Delete all voices?": "Alle Stimmen löschen?",
   "Delete all voices…": "Alle Stimmen löschen …",
   "Delete all": "Alle löschen",
-  "The voices could not be changed.": "Die Stimmen konnten nicht geändert werden."
+  "The voices could not be changed.": "Die Stimmen konnten nicht geändert werden.",
+  "Send {0} files to {1}?": "{0} Dateien an {1} senden?",
+  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} erhält den Ton dieser Dateien mit den Stimmen aller Beteiligten. Das gilt nur dieses eine Mal."
 }

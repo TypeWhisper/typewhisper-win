@@ -55,10 +55,12 @@ public sealed record RecordingItem(string Path, string Title, DateTimeOffset At,
     public string Text { get; init; } = "";
     /// <summary>The timed segments, if the engine returned any.</summary>
     public IReadOnlyList<TranscriptionSegment> Segments { get; init; } = [];
+    /// <summary>The single words with their times, if the engine returned any. They belong to <see cref="Text"/>.</summary>
+    public IReadOnlyList<TranscriptionSegment> Words { get; init; } = [];
     /// <summary>The times of its words as they were saved, or empty.</summary>
     public IReadOnlyList<int> Times { get; init; } = [];
     /// <summary>When the words of the text were said, as precisely as anybody knows.</summary>
-    public SpokenTimes SpokenTimes => Times.Count > 0 ? SpokenTimes.Read(Times) : SpokenTimes.Of(Text, File?.Result is { Words.Count: > 0 } result ? result.Words : Segments);
+    public SpokenTimes SpokenTimes => Times.Count > 0 ? SpokenTimes.Read(Times) : SpokenTimes.Of(Text, Words.Count > 0 ? Words : Segments);
     /// <summary>Why there is no text, or what did not work although there is one.</summary>
     public string? Problem { get; init; }
     /// <summary>The model that wrote the text.</summary>
@@ -135,7 +137,7 @@ public static partial class RecordingList
         return new(job.Path, job.Name, job.AddedAt, kind, state)
         {
             File = job, Length = job.Result is { Duration: > 0 } known && double.IsFinite(known.Duration) ? TimeSpan.FromSeconds(known.Duration) : null, Text = job.Result?.Text ?? "",
-            Segments = job.Result?.Segments ?? [], Model = job.Result?.DisplayName, RecordId = job.Result?.RecordId, Problem = state == RecordingState.Failed ? job.Stage : Remark(job.RepeatError, job.Result?.Warning)
+            Segments = job.Result?.Segments ?? [], Words = job.Result?.Words ?? [], Model = job.Result?.DisplayName, RecordId = job.Result?.RecordId, Problem = state == RecordingState.Failed ? job.Stage : Remark(job.RepeatError, job.Result?.Warning)
         };
     }
 

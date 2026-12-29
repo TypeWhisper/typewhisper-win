@@ -39,6 +39,26 @@ public sealed class RecordingListTests : IDisposable
     }
 
     [Fact]
+    public async Task TheTimesOfAFileBelongToTheTextThatIsShown()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".wav");
+        File.WriteAllBytes(path, [1]);
+        try
+        {
+            var queue = new FileTranscriptionQueue();
+            Assert.Null(queue.Add(path));
+            var job = queue.Jobs[0];
+            await queue.RunAsync((_, _, _) => Task.FromResult(Output("first text") with { Words = [new("first", 1, 2), new("text", 2, 3)] }), _ => null, job);
+            var shown = RecordingList.Of(job);
+            Assert.True(queue.Repeat(job));
+            await queue.RunAsync((_, _, _) => Task.FromResult(Output("text first") with { Words = [new("text", 8, 9), new("first", 9, 10)] }), _ => null, job);
+            Assert.Equal("text first", job.Result!.Text);
+            Assert.Equal(1, shown.SpokenTimes.At(0)!.Value.TotalSeconds);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void WhatWindowsDoesNotAcceptInAFileNameStaysInTheTitle() =>
         Assert.Equal("Call: 10/12", Item(Entry("recording-Call_ 10_12-20261226-112000-" + Id, info: new("Call: 10/12", true, true))).Title);
 

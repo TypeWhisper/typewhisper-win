@@ -77,6 +77,7 @@ public sealed partial class RecorderView
     /// <summary>Words that were said. A click goes to their sound, and what is heard is marked in them.</summary>
     private sealed class SpokenBlock
     {
+        private static readonly global::Windows.UI.ViewManagement.UISettings Mouse = new();
         // Hands are not still while they click.
         private const double Steady = 8;
         private readonly RecorderView _view;
@@ -86,6 +87,7 @@ public sealed partial class RecorderView
         private readonly TimeSpan? _start;
         private (int Start, int Length) _sentence, _word, _over;
         private (uint Pointer, Point At, long Time)? _pressed;
+        private (Point At, long Time)? _lastPress;
         private long _looked;
 
         internal TextBlock Text { get; }
@@ -99,12 +101,16 @@ public sealed partial class RecorderView
             Text.AddHandler(PointerPressedEvent, new PointerEventHandler((_, e) =>
             {
                 var point = e.GetCurrentPoint(Text);
+                if (!point.Properties.IsLeftButtonPressed) { _pressed = null; _lastPress = null; return; }
+                var again = IsAgain(point.Position);
+                // Two clicks select a word, so the sound goes back to where the first one took it from. Only here is it certain
+                // which click this is: the event for two clicks comes before the second one is released, or after it.
+                if (again) { _pressed = null; _view._jumpAsked++; _view.JumpBack(_path); return; }
                 // With Shift a selection is made longer.
-                _pressed = point.Properties.IsLeftButtonPressed && !e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Shift) ? (e.Pointer.PointerId, point.Position, Environment.TickCount64) : null;
+                _pressed = !e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Shift) ? (e.Pointer.PointerId, point.Position, Environment.TickCount64) : null;
             }), true);
             Text.AddHandler(PointerReleasedEvent, new PointerEventHandler(Released), true);
             Text.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => _pressed = null), true);
-            Text.AddHandler(DoubleTappedEvent, new DoubleTappedEventHandler((_, _) => { _view._jumpAsked++; _view.JumpBack(_path); }), true);
             Text.PointerMoved += (_, e) => { if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch) Over(e.GetCurrentPoint(Text)); };
             Text.PointerExited += (_, _) => Show(ref _over, default);
         }
@@ -123,6 +129,14 @@ public sealed partial class RecorderView
             (_sentence, _word) = (around, spoken);
             Draw();
             if ((word?.Last ?? sentence) is { } heard && heard < _shown.Length) _view.Follow(Text, heard);
+        }
+
+        // Whether this press follows the one before it as the second one of a double click, or as a further one.
+        private bool IsAgain(Point at)
+        {
+            var (before, now) = (_lastPress, Environment.TickCount64);
+            _lastPress = (at, now);
+            return before is { } last && now - last.Time <= Mouse.DoubleClickTime && Math.Abs(at.X - last.At.X) <= Steady && Math.Abs(at.Y - last.At.Y) <= Steady;
         }
 
         // Selecting stays as it is. A hand that moves a little while it clicks has not selected anything.

@@ -3859,5 +3859,7 @@
   "Delete all voices?": "要删除所有声音吗？",
   "Delete all voices…": "删除所有声音…",
   "Delete all": "全部删除",
-  "The voices could not be changed.": "无法更改声音。"
+  "The voices could not be changed.": "无法更改声音。",
+  "Send {0} files to {1}?": "将 {0} 个文件发送到 {1}？",
+  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} 将收到这些文件的声音，包括其中所有人的声音。仅此次有效。"
 }
