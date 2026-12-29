@@ -3861,5 +3861,7 @@
   "Recordings become text by themselves": "录音自动转为文字",
   "Record calls and videos or add files. The text comes after stopping, and a click on a word plays that place.": "录制通话和视频，或添加文件。停止后即可得到文字，点击某个词会播放对应位置。",
   "Who said what": "谁说了什么",
-  "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "录音可以区分说话人，并为您保存的声音建议姓名。声音数据保留在这台电脑上。Premium 功能。"
+  "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "录音可以区分说话人，并为您保存的声音建议姓名。声音数据保留在这台电脑上。Premium 功能。",
+  "Send {0} files to {1}?": "将 {0} 个文件发送到 {1}？",
+  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} 将收到这些文件的声音，包括其中所有人的声音。仅此次有效。"
 }

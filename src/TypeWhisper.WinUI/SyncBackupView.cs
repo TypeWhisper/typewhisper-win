@@ -115,7 +115,7 @@ internal sealed class SyncBackupView : UserControl
     {
         InvalidatePreview();
         var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId)
-        { Title = Loc.T("Export TypeWhisper backup"), SuggestedFileName = "typewhisper-backup-" + DateTime.Now.ToString("yyyy-MM-dd") };
+        { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, Title = Loc.T("Export TypeWhisper backup"), SuggestedFileName = "typewhisper-backup-" + DateTime.Now.ToString("yyyy-MM-dd") };
         picker.FileTypeChoices.Add(Loc.T("TypeWhisper backup"), new List<string> { ".json" });
         var file = await picker.PickSaveFileAsync();
         _lifetime.Token.ThrowIfCancellationRequested();
@@ -172,7 +172,7 @@ internal sealed class SyncBackupView : UserControl
     {
         InvalidatePreview();
         var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId)
-        { Title = Loc.T("Export all TypeWhisper data"), SuggestedFileName = "typewhisper-data-" + DateTime.Now.ToString("yyyy-MM-dd") };
+        { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, Title = Loc.T("Export all TypeWhisper data"), SuggestedFileName = "typewhisper-data-" + DateTime.Now.ToString("yyyy-MM-dd") };
         picker.FileTypeChoices.Add(Loc.T("ZIP archive"), new List<string> { ".zip" });
         var file = await picker.PickSaveFileAsync();
         _lifetime.Token.ThrowIfCancellationRequested();

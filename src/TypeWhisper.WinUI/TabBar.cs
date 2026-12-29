@@ -80,8 +80,7 @@ public sealed class TabBar : UserControl
                 button.Foreground = Look.Brush(selected ? "OnNavigationSelectedBrush" : "MutedBrush");
             }
             else button.Style = (Style)Application.Current.Resources[selected ? "PrimaryButtonStyle" : "IconButtonStyle"];
-            AutomationProperties.SetName(button, selected ? Loc.T("{0}, selected", button.Content) : (string)button.Content);
-            AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
+            Look.SetChosen(button, (string)button.Content, selected);
         }
     }
     private void Activate(HandCursorButton button)

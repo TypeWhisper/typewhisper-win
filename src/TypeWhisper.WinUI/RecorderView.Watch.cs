@@ -68,14 +68,11 @@ public sealed partial class RecorderView
             await watcher.PollAsync(session.CanTranscribeFile && MaySend(service), async (path, stage, ct) =>
             {
                 var now = session.TranscriptionService;
-                if (!MaySend(now)) throw NotAllowed(now!.Value.Name);
-                try { return await session.TranscribeMediaFileAsync(path, stage, new Progress<double>(watcher.Report), ct); }
-                catch (RecordingServiceNotAllowedException) { throw NotAllowed(session.TranscriptionService?.Name ?? ""); }
+                if (!MaySend(now)) throw new RecordingServiceNotAllowedException(now!.Value.Name);
+                return await session.TranscribeMediaFileAsync(path, stage, new Progress<double>(watcher.Report), ct);
             });
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.watch.failed", ex); }
-
-        static InvalidOperationException NotAllowed(string name) => new(Loc.T("Not sent to {0}. Choose “Try again” to be asked.", name));
     }
 
     private bool MaySend((string Id, string Name)? service) => service is not { } receiver || Watch?.Service == receiver.Id;

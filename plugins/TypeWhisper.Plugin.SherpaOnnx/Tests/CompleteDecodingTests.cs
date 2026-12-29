@@ -92,6 +92,20 @@ public sealed class CompleteDecodingTests
         Assert.Equal(Words((0, 28)), recording.Transcribe().Text);
     }
 
+    // The second pass over a long gap has several parts, and the graphics card path marks no first word.
+    [Fact]
+    public void PartsOfALongGapAreWordsOfTheirOwn()
+    {
+        var samples = Enumerable.Repeat(.5f, 70 * Rate).ToArray();
+        var (passes, first) = (0, CompleteDecoding.Parts(samples).Count);
+        var decoded = CompleteDecoding.Transcribe(samples, part => ++passes == 1 ? new("Hello", [new("▁Hello", 0, .3)])
+            : passes < first ? new("", [])
+            : passes == first ? new("world", [new("▁world", part.Length / (double)Rate - .5, part.Length / (double)Rate)])
+            : new("again", [new("again", 2, 2.4)]), SherpaOnnxPlugin.AppendTranscript, default);
+        Assert.True(passes - first > 1);
+        Assert.Equal("Hello " + string.Join(' ', Enumerable.Repeat("again", passes - first)) + " world", decoded.Text);
+    }
+
     // The gap begins with a comma, which replaces the full stop before it.
     [Theory]
     [InlineData(".", ",")]

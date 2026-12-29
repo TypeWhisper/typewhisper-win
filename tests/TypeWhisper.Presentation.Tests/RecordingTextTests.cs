@@ -231,13 +231,25 @@ public sealed class RecordingTextTests : IAsyncLifetime
     [Fact]
     public async Task AServiceTheUserDidNotAllowLeadsToTheQuestion()
     {
-        var texts = Texts((_, service, _, _) => service == "new" ? Task.FromResult(Output("text")) : throw new RecordingServiceNotAllowedException());
+        var texts = Texts((_, service, _, _) => service == "new" ? Task.FromResult(Output("text")) : throw new RecordingServiceNotAllowedException("Cloud"));
         texts.Add("one.wav", "old"); texts.Add("two.wav", null);
         await Until(() => texts.Of("two.wav")?.Status == RecordingTextStatus.Asking);
         texts.Answer(["one.wav"], "new", transcribe: true);
         texts.Answer(["two.wav"], null, transcribe: false);
         await Until(() => texts.Of("one.wav")?.Status == RecordingTextStatus.Ready);
         Assert.Null(texts.Of("two.wav"));
+    }
+
+    [Fact]
+    public async Task AModelAskedForOnceIsNotReplacedWhenItsServiceIsNotAllowed()
+    {
+        var texts = Texts((_, _, _, _) => throw new RecordingServiceNotAllowedException("Cloud"));
+        texts.Add("one.wav", null, new("provider", "model"));
+        await Until(() => texts.Of("one.wav")?.Status == RecordingTextStatus.Failed);
+        Assert.Contains("Cloud", texts.Of("one.wav")!.Error, StringComparison.Ordinal);
+        // The answer about the model for all recordings does not start it.
+        texts.Answer(["one.wav"], "other", transcribe: true);
+        Assert.Equal(RecordingTextStatus.Failed, texts.Of("one.wav")!.Status);
     }
 
     [Fact]

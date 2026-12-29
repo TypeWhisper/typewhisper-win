@@ -10,7 +10,7 @@ namespace TypeWhisper.WinUI;
 public sealed partial class SetupWizard
 {
     private readonly ScrollViewer _welcome = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    private readonly Grid _welcomePage = new();
+    private readonly WelcomeStage _welcomePage = new();
     private readonly LogoBars _logo = new(150, Look.Color("OnStageBrush"));
     private readonly TextBlock _microphone = Look.Text("", 14, "OnStageBrush");
     private readonly TextBlock _welcomeMessage = Look.Text("", 14, "OnStageBrush");
@@ -21,9 +21,8 @@ public sealed partial class SetupWizard
     // The logo stands in the middle of the window; the words and the button share the lower half.
     private void BuildWelcome()
     {
-        _welcomePage.RowDefinitions.Add(new()); _welcomePage.RowDefinitions.Add(new() { Height = GridLength.Auto }); _welcomePage.RowDefinitions.Add(new());
         _logo.HorizontalAlignment = HorizontalAlignment.Center;
-        Grid.SetRow(_logo, 1); _welcomePage.Children.Add(_logo);
+        _welcomePage.Children.Add(_logo);
 
         var lower = new Grid { Padding = new Thickness(24, 26, 24, 26) };
         lower.RowDefinitions.Add(new()); lower.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -37,7 +36,7 @@ public sealed partial class SetupWizard
         words.Children.Add(title); words.Children.Add(subtitle); words.Children.Add(_microphone); words.Children.Add(_welcomeMessage);
         lower.Children.Add(words);
 
-        var actions = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        var actions = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0) };
         _start = Look.Button(Loc.T("Get started"), "StageButtonStyle", () => { if (!_closing) _startAction?.Invoke(); });
         AutomationProperties.SetAutomationId(_start, "SetupStart");
         _start.MinWidth = 260; _start.HorizontalAlignment = HorizontalAlignment.Center;
@@ -62,7 +61,7 @@ public sealed partial class SetupWizard
             words.Children.Add(copied);
         }
         Grid.SetRow(actions, 1); lower.Children.Add(actions);
-        Grid.SetRow(lower, 2); _welcomePage.Children.Add(lower);
+        _welcomePage.Children.Add(lower);
         _welcome.Content = _welcomePage;
         Grid.SetColumnSpan(_welcome, 2); Grid.SetRowSpan(_welcome, 2);
         _shell.Children.Add(_welcome);
@@ -70,8 +69,34 @@ public sealed partial class SetupWizard
 
     private void ArrangeWelcome(global::Windows.Foundation.Size size)
     {
-        // A window too low for the centered logo scrolls instead of cutting off the button.
-        _welcomePage.Height = Math.Max(size.Height, 560);
+        // A window too low for the logo, the words and the button scrolls.
+        _welcomePage.MinHeight = size.Height;
+    }
+
+    // The logo in the middle and everything else below it. A notice that needs more room than the lower half has moves
+    // the logo up, because in a low window it would otherwise be cut off.
+    private sealed partial class WelcomeStage : Microsoft.UI.Xaml.Controls.Panel
+    {
+        protected override global::Windows.Foundation.Size MeasureOverride(global::Windows.Foundation.Size availableSize)
+        {
+            double width = 0, height = 0;
+            foreach (var child in Children)
+            {
+                child.Measure(new(availableSize.Width, double.PositiveInfinity));
+                width = Math.Max(width, child.DesiredSize.Width); height += child.DesiredSize.Height;
+            }
+            return new(width, height);
+        }
+
+        protected override global::Windows.Foundation.Size ArrangeOverride(global::Windows.Foundation.Size finalSize)
+        {
+            var (logo, words) = (Children[0], Children[1]);
+            var top = Math.Max(0, Math.Min((finalSize.Height - logo.DesiredSize.Height) / 2, finalSize.Height - logo.DesiredSize.Height - words.DesiredSize.Height));
+            logo.Arrange(new(0, top, finalSize.Width, logo.DesiredSize.Height));
+            var below = top + logo.DesiredSize.Height;
+            words.Arrange(new(0, below, finalSize.Width, Math.Max(0, finalSize.Height - below)));
+            return finalSize;
+        }
     }
 
     private static string AccessBlockedText => Loc.T("Windows does not let TypeWhisper use the microphone. Turn on microphone access for desktop apps.");

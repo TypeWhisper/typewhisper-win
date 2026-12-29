@@ -87,16 +87,17 @@ public sealed partial class RecorderView : UserControl
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { AppDiagnostics.WriteFailure("recorder.unsaved.find-failed", ex); return []; }
     }
-    // A recording the app could not finish, because it ended or crashed, is still on disk; it is saved like any other.
+    // A recording the app could not finish, because it ended or crashed, is still on disk; it is saved and transcribed like any other.
     private async Task PublishUnpublishedRecordingsAsync(IReadOnlyList<RecorderSpool> recordings)
     {
+        var saved = new List<string>();
         foreach (var recording in recordings)
         {
             try
             {
                 // The app may have ended after publishing but before removing the track files; then only they go.
                 if (recording.SampleCount > 0 && !await _folders!.IsPublishedAsync(recording))
-                    await RecorderWavStore.SaveAsync(_folders.Default, recording, "recovered", _recorderPreferences?.Current.SeparateTracks == true);
+                    saved.Add(await RecorderWavStore.SaveAsync(_folders.Default, recording, "recovered", _recorderPreferences?.Current.SeparateTracks == true));
                 recording.Delete();
                 AppDiagnostics.Write("recorder.unsaved.recovered");
             }
@@ -107,6 +108,10 @@ public sealed partial class RecorderView : UserControl
             }
         }
         if (_presented) BeginLibraryRefresh();
+        if (saved.Count == 0) return;
+        // Which service would receive them, and so whether the user has to be asked, is only known once the models are.
+        await _modelsKnown.Task;
+        if (!_libraryClosing) foreach (var path in saved) TranscribeStopped(path);
     }
     // The limit is announced on screen and in the tray, because a meeting usually hides the window.
     private void ReportLimitReached()

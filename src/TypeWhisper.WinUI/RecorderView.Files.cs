@@ -158,7 +158,7 @@ public sealed partial class RecorderView
         if (_session is not { } session || _recorderPreferences is not { } preferences) return;
         try
         {
-            if (with is not null) { if (session.ServiceOf(with) is { } once && !Allowed(once.Id) && !await AskOnceAsync(jobs[0].Path, once)) return; }
+            if (with is not null) { if (session.ServiceOf(with) is { } once && !Allowed(once.Id) && !await AskOnceAsync([.. jobs.Select(job => job.Path)], once)) return; }
             else if (session.TranscriptionService is { } service && !Allowed(service.Id))
             {
                 // The question is one for recordings and files, and somebody may already be answering it.
@@ -215,11 +215,8 @@ public sealed partial class RecorderView
         var preferences = _recorderPreferences!.Current;
         // The user was asked about this service when choosing the model.
         var with = _queue.Jobs.FirstOrDefault(job => job.Path == path && job.Status == FileTranscriptionStatus.Processing)?.With;
-        if (with is null && session.TranscriptionService is { } service && !preferences.AllowsDictationService(service.Id)) throw NotAllowed(service.Name);
-        try { return await session.TranscribeMediaFileAsync(path, stage, new Progress<double>(share => _queue.Report(path, share)), ct, with); }
-        catch (RecordingServiceNotAllowedException) { throw NotAllowed(session.TranscriptionService?.Name ?? ""); }
-
-        static InvalidOperationException NotAllowed(string name) => new(Loc.T("Not sent to {0}. Choose “Try again” to be asked.", name));
+        if (with is null && session.TranscriptionService is { } service && !preferences.AllowsDictationService(service.Id)) throw new RecordingServiceNotAllowedException(service.Name);
+        return await session.TranscribeMediaFileAsync(path, stage, new Progress<double>(share => _queue.Report(path, share)), ct, with);
     }
 
     private string? AcceptFile(FileTranscriptionOutput result)
@@ -256,7 +253,7 @@ public sealed partial class RecorderView
         try
         {
             var text = item.Export;
-            var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedFileName = TranscriptFileExport.FileName(text.Name), Title = Loc.T("Export transcript") };
+            var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId) { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = TranscriptFileExport.FileName(text.Name), Title = Loc.T("Export transcript") };
             picker.FileTypeChoices.Add(Loc.T("Plain text · TXT"), new List<string> { ".txt" });
             if (item.HasSubtitles)
             {

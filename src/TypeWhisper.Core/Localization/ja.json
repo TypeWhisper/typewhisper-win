@@ -3861,5 +3861,7 @@
   "Recordings become text by themselves": "録音が自動でテキストに",
   "Record calls and videos or add files. The text comes after stopping, and a click on a word plays that place.": "通話や動画を録音したり、ファイルを追加したりできます。停止するとテキストになり、単語をクリックするとその箇所が再生されます。",
   "Who said what": "誰が何を話したか",
-  "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "録音で話者を区別し、保存した声の名前を提案できます。声のデータはこの PC 内に留まります。Premium の機能です。"
+  "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "録音で話者を区別し、保存した声の名前を提案できます。声のデータはこの PC 内に留まります。Premium の機能です。",
+  "Send {0} files to {1}?": "{0} 個のファイルを {1} に送信しますか？",
+  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} はこれらのファイルの音声を、そこに含まれる全員の声とともに受け取ります。今回だけ有効です。"
 }

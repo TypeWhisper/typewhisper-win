@@ -173,7 +173,7 @@ internal sealed class StartPage : UserControl
             Background = Look.Brush("SurfaceBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0),
             HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(button, name.Text);
-        AutomationProperties.SetItemStatus(button, place.Detail.Length == 0 ? "" : state.Text);
+        Look.SetStatus(button, place.Detail.Length == 0 ? "" : state.Text);
         AutomationProperties.SetAutomationId(button, "Start." + place.Pages[0]);
         button.Click += (_, _) => Requested?.Invoke(place.Pages[0]);
         _tiles.Add(new(place.Pages[0], button, state)); Tiles.Children.Add(button);
@@ -197,7 +197,7 @@ internal sealed class StartPage : UserControl
         {
             if (!counts.TryGetValue(tile.Page, out var text) || tile.State.Text == text) continue;
             tile.State.Text = text;
-            AutomationProperties.SetItemStatus(tile.Button, text);
+            Look.SetStatus(tile.Button, text);
         }
     }
 

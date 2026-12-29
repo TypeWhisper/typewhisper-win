@@ -58,19 +58,34 @@ internal sealed partial class LocalDictationSession
     {
         if (_modelLoan is not null) return;
         _shownDuringLoan = (ActiveRegistryProvider, ActiveModelId, ActiveModelName, [.. SelectedLanguages]);
-        if (with.Provider != "local" && Registered(with.Provider)?.SelectedModelId is { } before) _selection.SetSetting(LentFrom, with.Provider + "\n" + before);
+        var before = with.Provider == "local" ? null : Registered(with.Provider)?.SelectedModelId;
+        if (before is not null) _selection.SetSetting(LentFrom, with.Provider + "\n" + before);
         try { _modelLoan = await BeginApiModelOverrideAsync(with.Provider, with.Model, awaitDownload: false, ct, lent: true); }
         catch (Exception ex) when (ex is LocalApiRequestException)
         {
             AppDiagnostics.WriteFailure("recording-text.model-failed", ex);
             throw new InvalidOperationException(Loc.T("This model is not ready. Choose another one, or set it up under All models."));
         }
-        finally { if (_modelLoan is null) { _shownDuringLoan = null; ForgetLoan(); } }
+        finally
+        {
+            if (_modelLoan is null)
+            {
+                _shownDuringLoan = null;
+                // When the model before could not be put back either, the next start tries again.
+                if (before is null || Registered(with.Provider)?.SelectedModelId == before) ForgetLoan();
+            }
+        }
     }
 
     // A plugin can save the model that is only lent to it. Should the app end meanwhile, the next start puts the one before back.
     private const string LentFrom = "LentFromModel";
     private void ForgetLoan() { if (_selection.GetSetting<string>(LentFrom) is { Length: > 0 }) _selection.SetSetting(LentFrom, ""); }
+
+    // The user chose a model of this provider, so an older one is not put back any more.
+    private void ForgetLoanBefore(string provider, string model)
+    {
+        if (_selection.GetSetting<string>(LentFrom)?.Split('\n', 2) is [var lender, var before] && lender == provider && before != model) ForgetLoan();
+    }
 
     private async Task EndLoanOfLastSessionAsync()
     {

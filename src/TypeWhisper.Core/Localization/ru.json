@@ -3861,5 +3861,7 @@
   "Recordings become text by themselves": "Записи сами превращаются в текст",
   "Record calls and videos or add files. The text comes after stopping, and a click on a word plays that place.": "Записывайте разговоры и видео или добавляйте файлы. Текст появляется после остановки, а щелчок по слову воспроизводит это место.",
   "Who said what": "Кто что сказал",
-  "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "Записи могут различать говорящих и предлагать имена для сохранённых голосов. Голоса остаются на этом ПК. Входит в Premium."
+  "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "Записи могут различать говорящих и предлагать имена для сохранённых голосов. Голоса остаются на этом ПК. Входит в Premium.",
+  "Send {0} files to {1}?": "Отправить файлы ({0}) в {1}?",
+  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} получит звук этих файлов с голосами всех участников. Это действует только один раз."
 }

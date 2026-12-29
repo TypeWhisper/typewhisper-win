@@ -47,6 +47,23 @@ public sealed class SpokenTimesTests
     }
 
     [Fact]
+    public void LettersOutsideTheBasicPlaneHaveTimes()
+    {
+        const string text = "𠮷𠮷田";
+        var times = SpokenTimes.Of(text, [new("𠮷", 5, 6), new("𠮷", 7, 8), new("田", 9, 10)]);
+        Assert.Equal([5, 5, 7, 7, 9], Enumerable.Range(0, text.Length).Select(at => times.At(at)!.Value.TotalSeconds));
+        Assert.Equal(times.Saved, SpokenTimes.Read(times.Saved).Saved);
+        Assert.Equal((0, 2), SpokenTimes.Word(text, 1));
+        Assert.Equal((2, 2), SpokenTimes.Word(text, 2));
+        Assert.Equal((4, 1), SpokenTimes.Word(text, 4));
+        // Letters of an alphabet stay together, also when each takes two characters.
+        Assert.Equal((0, 4), SpokenTimes.Word("𐐀𐐁 a", 3));
+        Assert.Equal(3, SpokenTimes.Of("𐐀𐐁 a", [new("𐐀𐐁", 3, 4)]).At(2)!.Value.TotalSeconds);
+        // Half a letter is none.
+        Assert.True(SpokenTimes.Of("\ud842", [new("a", 1, 2)]).IsEmpty);
+    }
+
+    [Fact]
     public void TheTimesComeBackAsTheyWereSaved()
     {
         const string text = "Good morning. Shall we start?";
