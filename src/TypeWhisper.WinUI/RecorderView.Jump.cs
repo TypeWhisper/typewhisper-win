@@ -101,12 +101,13 @@ public sealed partial class RecorderView
             Text.AddHandler(PointerPressedEvent, new PointerEventHandler((_, e) =>
             {
                 var point = e.GetCurrentPoint(Text);
+                if (!point.Properties.IsLeftButtonPressed) { _pressed = null; _lastPress = null; return; }
                 var again = IsAgain(point.Position);
                 // Two clicks select a word, so the sound goes back to where the first one took it from. Only here is it certain
                 // which click this is: the event for two clicks comes before the second one is released, or after it.
                 if (again) { _pressed = null; _view._jumpAsked++; _view.JumpBack(_path); return; }
                 // With Shift a selection is made longer.
-                _pressed = point.Properties.IsLeftButtonPressed && !e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Shift) ? (e.Pointer.PointerId, point.Position, Environment.TickCount64) : null;
+                _pressed = !e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Shift) ? (e.Pointer.PointerId, point.Position, Environment.TickCount64) : null;
             }), true);
             Text.AddHandler(PointerReleasedEvent, new PointerEventHandler(Released), true);
             Text.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => _pressed = null), true);
