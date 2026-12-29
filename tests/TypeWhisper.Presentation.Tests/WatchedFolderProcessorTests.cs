@@ -53,10 +53,10 @@ public sealed class WatchedFolderProcessorTests : IDisposable
         Source(); var watcher = Create();
         await watcher.PollAsync(false, Decode); Assert.Empty(watcher.Files);
         await watcher.PollAsync(true, Decode);
-        var release = new TaskCompletionSource<FileTranscriptionOutput>();
-        var run = watcher.PollAsync(true, (_, _, _) => release.Task);
-        // Discovery runs asynchronously; wait until it reaches the provider.
-        for (var i = 0; i < 100 && watcher.Files.Count == 0; i++) await Task.Delay(10);
+        var entered = new TaskCompletionSource(); var release = new TaskCompletionSource<FileTranscriptionOutput>();
+        var run = watcher.PollAsync(true, (_, _, _) => { entered.SetResult(); return release.Task; });
+        // The file is in the list before its state is saved, so wait for the provider. Two saves at once would fail.
+        await entered.Task;
         Assert.True(watcher.Busy);
         await watcher.PollAsync(true, (_, _, _) => throw new Exception("Duplicate request"));
         // Another format is for the next file. This one is finished as it began.
