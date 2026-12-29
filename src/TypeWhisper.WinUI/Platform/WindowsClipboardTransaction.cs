@@ -38,12 +38,32 @@ internal sealed class WindowsClipboardTransaction : IDisposable
     private bool _disposed;
 
 
-    public Task<IClipboardLease> BeginTemporaryTextAsync(
-        string text,
-        CancellationToken cancellationToken) =>
-        WithOpenClipboardAsync<IClipboardLease>(
-            () => BeginTemporaryTextCore(text),
-            cancellationToken);
+    /// <summary>Saves the clipboard and replaces it with the text. The app that copied last may hand over its content only
+    /// now, and may hang, so this runs on another thread and gives up after a while. A save that ends later changes
+    /// nothing.</summary>
+    /// <exception cref="TimeoutException">The app that copied last did not hand over its content in time.</exception>
+    public async Task<IClipboardLease> BeginTemporaryTextAsync(string text, CancellationToken cancellationToken)
+    {
+        ThrowIfDisposed();
+        RequireOwnerThread();
+        cancellationToken.ThrowIfCancellationRequested();
+        var saving = new ClipboardSaving();
+        var work = Task.Run<IClipboardLease>(() =>
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try { return ExecuteWithOpenClipboardCore(() => BeginTemporaryTextCore(text, saving)); }
+                catch (ClipboardBusyException) when (attempt < MaxClipboardOpenAttempts && !saving.Abandoned) { Thread.Sleep(ClipboardRetryDelay); }
+            }
+        }, CancellationToken.None);
+        if (await Task.WhenAny(work, Task.Delay(ClipboardSaving.Limit, cancellationToken)) != work && saving.TryAbandon())
+        {
+            _ = work.ContinueWith(late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new TimeoutException("The app that owns the clipboard did not hand over its content in time.");
+        }
+        return await work;
+    }
 
     public Task SetPersistentTextAsync(string text, CancellationToken cancellationToken) =>
         WithOpenClipboardAsync<object?>(() =>
@@ -177,8 +197,7 @@ internal sealed class WindowsClipboardTransaction : IDisposable
 
     internal bool TryAcceptCopiedSequence(IClipboardLease lease, uint sequenceNumber, Func<IntPtr, bool> verifyOwner)
     {
-        if (Environment.CurrentManagedThreadId != _ownerThread)
-            throw new InvalidOperationException("Clipboard operations must run on the owning UI thread.");
+        RequireOwnerThread();
         ObjectDisposedException.ThrowIf(_disposed, this);
         var current = RequireLease(lease);
         return ExecuteWithOpenClipboardCore(() =>
@@ -217,7 +236,7 @@ internal sealed class WindowsClipboardTransaction : IDisposable
         _disposed = true;
     }
 
-    private WindowsClipboardLease BeginTemporaryTextCore(string text)
+    private WindowsClipboardLease BeginTemporaryTextCore(string text, ClipboardSaving saving)
     {
         var excludeFormat = NativeMethods.RegisterClipboardFormat(
             ExcludeClipboardContentFromMonitorProcessing);
@@ -232,6 +251,8 @@ internal sealed class WindowsClipboardTransaction : IDisposable
         var clipboardCleared = false;
         try
         {
+            // The caller went on without this text, so the clipboard has to stay as it is.
+            if (!saving.TryReplace()) throw new OperationCanceledException("Saving the clipboard took too long.");
             if (!NativeMethods.EmptyClipboard())
                 throw LastClipboardError("Could not clear the clipboard for temporary text insertion.");
 
@@ -586,6 +607,12 @@ internal sealed class WindowsClipboardTransaction : IDisposable
         }
     }
 
+    private void RequireOwnerThread()
+    {
+        if (Environment.CurrentManagedThreadId != _ownerThread)
+            throw new InvalidOperationException("Clipboard operations must run on the owning UI thread.");
+    }
+
     private async Task<T> WithOpenClipboardAsync<T>(
         Func<T> action,
         CancellationToken cancellationToken)
@@ -597,8 +624,7 @@ internal sealed class WindowsClipboardTransaction : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                if (Environment.CurrentManagedThreadId != _ownerThread)
-                    throw new InvalidOperationException("Clipboard operations must run on the owning UI thread.");
+                RequireOwnerThread();
                 return ExecuteWithOpenClipboardCore(action);
             }
             catch (ClipboardBusyException) when (attempt < MaxClipboardOpenAttempts - 1)
