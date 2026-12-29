@@ -76,7 +76,7 @@ internal sealed class LivePortablePluginSettings : UserControl
         _showEnableAction = showEnableAction;
         _engineSettingsOnly = engineSettings is not null;
         _models = new(session, id);
-        var content = new Grid { RowSpacing = 6 };
+        var content = new Grid();
         content.RowDefinitions.Add(new() { Height = GridLength.Auto });
         content.RowDefinitions.Add(new() { Height = GridLength.Auto });
         content.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -85,10 +85,12 @@ internal sealed class LivePortablePluginSettings : UserControl
         AutomationProperties.SetLiveSetting(_status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         _enable = Button(Loc.T("Enable plugin"), () => session.SetRegistryPluginEnabledAsync(id, true));
         Grid.SetRow(_enable, 1); Grid.SetRow(_textSettings, 3);
+        // Only the parts that are shown take up space above the settings.
+        _status.Margin = _enable.Margin = new Thickness(0, 0, 0, 6);
         content.Children.Add(_enable);
         if (engineSettings is not null)
         {
-            var engine = new ContentControl { Content = engineSettings, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var engine = new ContentControl { Content = engineSettings, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6) };
             Grid.SetRow(engine, 2);
             content.Children.Add(engine);
         }
@@ -137,7 +139,7 @@ internal sealed class LivePortablePluginSettings : UserControl
             : Loc.T("Enable this plugin to configure its providers."));
         _status.Visibility = string.IsNullOrEmpty(_status.Text) ? Visibility.Collapsed : Visibility.Visible;
         _enable.Visibility = _showEnableAction && state?.Enabled != true ? Visibility.Visible : Visibility.Collapsed;
-        _key.PlaceholderText = state?.ApiKeyConfigured == true ? Loc.T("Key saved - enter a replacement") : Loc.T("Enter an API key");
+        _key.PlaceholderText = state?.ApiKeyConfigured == true ? Loc.T("Key saved. Enter a new one to replace it.") : Loc.T("Enter an API key");
         _remove.Visibility = state?.ApiKeyConfigured == true ? Visibility.Visible : Visibility.Collapsed;
         _credentials.Visibility = state?.HasApiKeySettings == true ? Visibility.Visible : Visibility.Collapsed;
         if (state?.Enabled == true && !_engineSettingsOnly)

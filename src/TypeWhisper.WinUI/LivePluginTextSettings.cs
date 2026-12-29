@@ -57,14 +57,12 @@ internal sealed partial class LivePluginTextSettings : UserControl
     private CancellationTokenSource _lifetime = new();
     private readonly Dictionary<string, string> _drafts = new();
     private bool _busy;
-    // Redraws the help of the processing device, which can change while the page is open.
+    // Shows the processing device in use, which can change while the page is open.
     private Action? _showDevice;
     private void OnSessionChanged() => DispatcherQueue.Enqueue(() => { if (IsLoaded) _showDevice?.Invoke(); });
 
     // A worker process runs the engine, so the in-process plugin cannot tell which device it uses.
-    private string Help(PluginTextSetting field) =>
-        field.Id == "acceleration" && _session.PluginRuntime.IsolatedAccelerationStatus(_id) is { } running
-            ? field.Description + " " + TranscriptionDeviceText.InUse(running, running.Detail) : field.Description;
+    private string DeviceInUse() => _session.PluginRuntime.IsolatedAccelerationStatus(_id) is { } running ? TranscriptionDeviceText.InUse(running, running.Detail) : "";
 
     private bool _refreshRequested;
 

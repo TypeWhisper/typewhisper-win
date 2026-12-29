@@ -9,7 +9,7 @@ namespace TypeWhisper.WinUI;
 internal sealed class LiveModelsView : UserControl
 {
     private readonly LocalDictationSession _session;
-    private readonly StackPanel _panel = new() { Spacing = 12 };
+    private readonly StackPanel _panel = new() { Spacing = 12, Margin = new Thickness(0, 0, 14, 12) };
     private readonly PluginModelLists _lists = new();
     private readonly TextBlock _vocabulary = Copy("", 12, true);
     private readonly HandCursorButton _setupAction = Button(Loc.T("Retry setup"), Loc.T("Retry dictionary boosting setup"));

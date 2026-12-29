@@ -220,7 +220,7 @@ internal sealed class LivePortableModelSettings : UserControl
                 credential.Save.Click += async (_, _) => await SaveCredentialAsync(capturedRow, id, capturedCredential, clear: false);
                 credential.Clear.Click += async (_, _) => await SaveCredentialAsync(capturedRow, id, capturedCredential, clear: true);
             }
-            credential.Input.PlaceholderText = requirement.IsSatisfied ? Loc.T("Saved securely; enter a replacement") : Loc.T("Enter download token");
+            credential.Input.PlaceholderText = requirement.IsSatisfied ? Loc.T("Saved. Enter a new one to replace it.") : Loc.T("Enter download token");
             credential.Clear.Visibility = requirement.IsSatisfied ? Visibility.Visible : Visibility.Collapsed;
         }
         row.View.Name(model.DisplayName);

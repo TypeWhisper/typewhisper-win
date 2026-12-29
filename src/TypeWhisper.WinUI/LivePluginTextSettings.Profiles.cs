@@ -239,13 +239,29 @@ internal sealed partial class LivePluginTextSettings
             previousSection = field.Section;
             var group = new StackPanel { Spacing = 5 };
             fieldGroups.Add(field.Id, group);
-            var help = Help(field);
-            group.Children.Add(SettingsHelp.Label(field.Title, help));
+            group.Children.Add(SettingsHelp.Label(field.Title, field.Description));
             Control input;
             if (_id == "com.typewhisper.webhook" && field.Id.EndsWith(":workflows", StringComparison.Ordinal))
             {
                 input = new WebhookWorkflowPicker(values[field.Id], field.MaxLength, value =>
                 { values[field.Id] = value; _drafts[field.Id] = value; UpdateDirty(); });
+            }
+            else if (field.Id == "acceleration" && field.Choices.Count > 0)
+            {
+                // As on the page of the built-in engine: a card with the value on the right.
+                var device = new ChoicePicker();
+                device.Configure(field.Title, "chip", Loc.T("{0} for “{1}”", field.Title, name));
+                var card = new SettingsCard(); var row = new SettingsRow();
+                card.Children.Add(row); group.Children.Clear(); group.Children.Add(card);
+                void ShowOptions() => device.SetOptions([.. field.Choices.Select(choice => new Choice(choice.Value, choice.Title, ""))], values[field.Id]);
+                ShowOptions();
+                row.Set(field.Title, DeviceInUse(), field.Description, device);
+                device.SelectionChanged += value => { values[field.Id] = value; _drafts[field.Id] = value; ShowOptions(); UpdateDirty(); };
+                device.GotFocus += (_, _) => _lastInput = field.Id;
+                _inputs[field.Id] = device;
+                _showDevice = () => row.Description = DeviceInUse();
+                panel.Children.Add(group);
+                continue;
             }
             else if (field.Choices.Count > 0)
             {
@@ -320,15 +336,7 @@ internal sealed partial class LivePluginTextSettings
                 input = text;
             }
             AutomationProperties.SetName(input, Loc.T("{0} for “{1}”", field.Title, name));
-            AutomationProperties.SetHelpText(input, help);
-            if (field.Id == "acceleration")
-                _showDevice = () =>
-                {
-                    if (Help(field) is var current && current == help) return;
-                    help = current;
-                    group.Children[0] = SettingsHelp.Label(field.Title, help);
-                    AutomationProperties.SetHelpText(input, help);
-                };
+            AutomationProperties.SetHelpText(input, field.Description);
             var border = new Border { Child = input is TextBox { AcceptsReturn: false } hinted && !string.IsNullOrEmpty(field.Placeholder)
                     ? WithPlaceholder(hinted, field.Placeholder) : input, CornerRadius = new(8), BorderThickness = new(1),
                 Background = (Brush)Application.Current.Resources["SurfaceBrush"],
