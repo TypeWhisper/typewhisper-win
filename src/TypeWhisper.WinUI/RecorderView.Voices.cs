@@ -219,7 +219,7 @@ public sealed partial class RecorderView
                     if (wanted.Length == 0 || !save.IsEnabled) return;
                     if (wanted == voice.Name) { Rest(focus: true); return; }
                     save.IsEnabled = false;
-                    if (await DoAsync(() => speakers.RenameVoiceAsync(voice.Id, wanted))) 
+                    if (await DoAsync(() => speakers.RenameVoiceAsync(voice.Id, wanted)))
                     {
                         voice = voice with { Name = wanted };
                         // The row can have been left meanwhile, and show something newer.
