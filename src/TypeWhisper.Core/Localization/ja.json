@@ -3878,5 +3878,13 @@
   "Load": "読み込む",
   "Save or discard your changes first.": "先に変更を保存するか破棄してください。",
   "A model loads right after its download, so you can choose it in a workflow or as the default text model. Your text stays on this PC. A model that is not in use leaves the memory as set under Memory and reading aloud, and loads again when needed.": "モデルはダウンロード後すぐに読み込まれ、ワークフローや既定のテキストモデルとして選べます。テキストはこのPCに残ります。使っていないモデルは「メモリと読み上げ」の設定に従って解放され、必要になると再び読み込まれます。",
-  "Download complete. Press Use to dictate with it.": "ダウンロードが完了しました。「使用する」を押すとディクテーションに使えます。"
+  "Download complete. Press Use to dictate with it.": "ダウンロードが完了しました。「使用する」を押すとディクテーションに使えます。",
+  "Which languages do you speak?": "どの言語を話しますか？",
+  "{0} recognizes which one you speak, once for each dictation.": "{0} は音声入力ごとに一度、どの言語を話しているかを認識します。",
+  "Add another one if you switch between languages.": "複数の言語を使い分ける場合は追加してください。",
+  "Add your language to download it.": "言語を追加するとダウンロードされます。",
+  "Add a language": "言語を追加",
+  "{0} MB on this PC. Your voice stays here.": "この PC に {0} MB。音声は外部に送信されません。",
+  "It is your last language. {0} cannot write until you add one again.": "これが最後の言語です。もう一度追加するまで {0} は文字起こしできません。",
+  "Writes while you speak": "話している間に入力"
 }

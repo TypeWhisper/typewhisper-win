@@ -57,7 +57,7 @@ internal sealed partial class ModelsView
             }
             var registered = Registered(provider);
             var locality = LocalityOf(provider, registered);
-            if (registered?.ModelStates.Any(model => model.SupportsDownload) == true)
+            if (registered is { ModelsAreLanguagePacks: false } && registered.ModelStates.Any(model => model.SupportsDownload))
             {
                 var download = _session.RegistryModelDownload.State;
                 entries.AddRange(registered.ModelStates.Select(model =>
@@ -73,17 +73,21 @@ internal sealed partial class ModelsView
                 }));
                 continue;
             }
-            // A service has one row. Which of its models is used says the line below the name.
+            // A service has one row, and so has a plugin whose models are language packs. Which of its models is used says the line below the name.
             var key = "speech:" + provider.Id;
             // The page names the model on top, so without a known one nothing is in use.
             var standing = ModelTexts.Standing(provider.Id == _session.ActiveProviderId, provider.SelectedModelId is { } used && provider.Models.Any(model => model.Ready && model.IsNamed(used)));
             entries.Add(new(key, provider.Id, provider.PluginId, null, PluginTexts.Name(provider.PluginId, provider.Name), provider.Name,
-                new(true, locality, Model: provider.Ready ? provider.Models.FirstOrDefault(model => model.Id == provider.PreferredModelId)?.Name : null),
+                new(true, locality, Model: provider.Ready && registered?.ModelsAreLanguagePacks != true ? provider.Models.FirstOrDefault(model => model.Id == provider.PreferredModelId)?.Name : null)
+                    { Languages = provider.Ready && registered?.ModelsAreLanguagePacks == true ? 1 : 0, Language = provider.Ready && registered?.ModelsAreLanguagePacks == true ? PackLanguages(registered) : null },
                 provider.Refusal is not null ? ModelState.Refused : _working is { } work && work.Key == key ? work.State : provider.Ready ? standing : Setup(provider.PluginId))
             { Note = provider.Refusal ?? _notes.GetValueOrDefault(key), UsedModelId = provider.PreferredModelId });
         }
         return entries;
     }
+
+    private string? PackLanguages(PortableTranscriptionProvider provider) =>
+        LivePortableModelSettings.SpokenLanguages(_session, provider) is { Count: > 0 } languages ? string.Join(", ", languages.Select(SpokenLanguageEditor.LanguageName)) : null;
 
     private string SpeechName(DictationProviderOption provider, string id, string name) => SpeechModels.Name(_session, provider, id, name);
 

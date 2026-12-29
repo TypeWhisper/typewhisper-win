@@ -154,7 +154,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     }
     private readonly VocabularyHostServices _selection = new(WinUIProfile.DataPath("Dictation"));
     internal string ActiveModelName => _shownDuringLoan is { } shown ? shown.ModelName : UsesRegistryProvider ? ActiveRegistryProvider is { } provider
-        ? provider.Name + " · " + (provider.Models.FirstOrDefault(model => model.Id == provider.SelectedModelId)?.DisplayName ?? Loc.T("No model selected"))
+        ? provider.ModelsAreLanguagePacks ? provider.Name : provider.Name + " · " + (provider.Models.FirstOrDefault(model => model.Id == provider.SelectedModelId)?.DisplayName ?? Loc.T("No model selected"))
         : Loc.T("Selected provider unavailable") : Models.ActiveModelName;
     internal string? ActiveModelId => _shownDuringLoan is { } shown ? shown.ModelId : UsesRegistryProvider ? ActiveRegistryProvider?.SelectedModelId : Models.ActiveModelId;
     internal string ActiveChoiceId => UsesRegistryProvider ? _providerId + ":" + ActiveModelId : Models.ActiveModelId ?? "";
@@ -171,7 +171,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     { Refusal = LocalTranscriptionRefusal() }
             }.Where(provider => Packages.Store.IsInstalled(provider.PluginId)).Concat(PluginRuntime.TranscriptionProviders
                 .Select(provider => new DictationProviderOption(SessionProviderId(provider.SelectionId), provider.PluginId, provider.Name, true, provider.Ready, !PackageIsLocal(provider.PluginId),
-                    provider.SelectedModelId, provider.ModelStates.Select(model => new DictationModelOption(model.ModelId, model.DisplayName,
+                    provider.SelectedModelId, provider.ModelsAreLanguagePacks ? OnePack(provider) : provider.ModelStates.Select(model => new DictationModelOption(model.ModelId, model.DisplayName,
                         model.SupportsDownload ? model.Downloaded : provider.Ready)
                     { FormerIds = provider.Models.FirstOrDefault(info => info.Id == model.ModelId)?.FormerIds ?? [] }).ToArray())
                     { Refusal = PluginRuntime.TranscriptionRefusal(provider.SelectionId) })).ToList();
@@ -183,6 +183,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             return providers;
         }
     }
+    // Language packs work together, so they are one model to choose. Whichever pack was saved somewhere means the same.
+    private static DictationModelOption[] OnePack(PortableTranscriptionProvider provider) =>
+        (provider.ModelStates.FirstOrDefault(model => model.Downloaded && model.ModelId == provider.SelectedModelId) ?? provider.ModelStates.FirstOrDefault(model => model.Downloaded) ?? provider.ModelStates.FirstOrDefault()) is { } pack
+            ? [new(pack.ModelId, provider.Name, pack.Downloaded) { FormerIds = [.. provider.ModelStates.Select(model => model.ModelId)] }] : [];
     internal async Task<string?> SelectProviderModelAsync(string providerId, string modelId)
     {
         await YieldLivePartAsync();
@@ -200,7 +204,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     internal IReadOnlyList<string> SelectableLanguages => AcceptsLanguageHints ? SpokenLanguageChoices.For(SupportedLanguages) : LanguageChoices;
     /// <summary>The ordered spoken languages selected for the active provider; empty for automatic detection.</summary>
     internal IReadOnlyList<string> SelectedLanguages => _shownDuringLoan is { } shown ? shown.Languages : !UsesRegistryProvider ? Models.SelectedLanguages : ActiveRegistryProvider is { } provider
-        ? SpokenLanguageSelection.Read(WinUIPluginPackages.CreateServices(provider.PluginId), AcceptsLanguageHints ? EarlierLanguageHints : null) : [];
+        ? LanguagesOf(provider) : [];
+    /// <summary>The ordered spoken languages selected for a provider, whether it dictates or not.</summary>
+    internal IReadOnlyList<string> LanguagesOf(PortableTranscriptionProvider provider) =>
+        SpokenLanguageSelection.Read(WinUIPluginPackages.CreateServices(provider.PluginId), provider.SupportsLanguageHints ? EarlierLanguageHints : null);
     // Preferred languages saved before each provider had its own selection. They applied only to providers that accept hints.
     private IReadOnlyList<string> EarlierLanguageHints => TextPreferences.Current.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries);
     /// <summary>What a transcription asks the active model for.</summary>
@@ -397,6 +404,16 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return Loc.T("Could not save language: {0}", ex.Message); }
         finally { _gate.Release(); }
+    }
+    /// <summary>Saves the spoken languages of a provider whose models are language packs, also of one that does not dictate or has no pack yet.</summary>
+    internal string? SelectPackLanguages(PortableTranscriptionProvider provider, IReadOnlyList<string> languages)
+    {
+        if (!CanChangeProvider || !_gate.Wait(0)) return Loc.T("Finish dictation before changing the language.");
+        try { SpokenLanguageSelection.Save(WinUIPluginPackages.CreateServices(provider.PluginId), languages); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return Loc.T("Could not save language: {0}", ex.Message); }
+        finally { _gate.Release(); }
+        Changed?.Invoke();
+        return null;
     }
     internal float CurrentLevel => _audio.CurrentRmsLevel;
     internal ManagedPluginBinding? GetPluginBinding(string id) => id switch

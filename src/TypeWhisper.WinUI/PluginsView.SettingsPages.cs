@@ -88,6 +88,9 @@ public sealed partial class PluginsView
     // How many languages the models of the plugin know.
     private string Languages(string id)
     {
+        // Its page asks for the languages.
+        if (_runtime!.PluginRuntime.TranscriptionProviders.FirstOrDefault(provider => provider.PluginId == id) is { ModelsAreLanguagePacks: true } packs)
+            return packs.SupportsStreaming ? Loc.T("Writes while you speak") : "";
         var counts = (id == LocalTranscriptionPlugin.PluginId ? _runtime!.Models.Models.Select(state => state.Model)
             : _runtime!.PluginRuntime.TranscriptionProviders.Where(provider => provider.PluginId == id).SelectMany(provider => provider.Models))
             .Select(model => model.LanguageCount).Where(count => count > 1).Distinct().ToArray();

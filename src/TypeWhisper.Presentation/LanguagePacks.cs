@@ -1,0 +1,54 @@
+namespace TypeWhisper.Presentation;
+
+/// <summary>A model that holds a few languages of an engine whose models are language packs.</summary>
+/// <param name="ModelId">The model of the engine.</param>
+/// <param name="Languages">The codes of its languages.</param>
+/// <param name="Downloaded">Whether it is on this PC.</param>
+public sealed record LanguagePack(string ModelId, IReadOnlyList<string> Languages, bool Downloaded);
+
+/// <summary>
+/// The list of spoken languages of an engine whose models are language packs. The user chooses languages, and this says
+/// which packs they need. All of it follows the order of the engine, which lists the pack it prefers first.
+/// </summary>
+public static class LanguagePacks
+{
+    /// <summary>
+    /// The languages the user speaks: those chosen, or while the engine detects the language on its own, all of the packs
+    /// on this PC, because those are the ones it tells apart.
+    /// </summary>
+    public static IReadOnlyList<string> Spoken(IReadOnlyList<string> selected, IReadOnlyList<LanguagePack> packs) =>
+        selected.Count > 0 ? selected : [.. packs.Where(pack => pack.Downloaded).SelectMany(Names).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>The languages that can still be added.</summary>
+    /// <param name="spoken">The languages in the list.</param>
+    /// <param name="packs">All packs of the engine.</param>
+    /// <param name="download">Whether packs may be downloaded; without that only those on this PC count.</param>
+    public static IReadOnlyList<string> Offered(IReadOnlyList<string> spoken, IReadOnlyList<LanguagePack> packs, bool download) =>
+        [.. packs.Where(pack => download || pack.Downloaded).SelectMany(Names).Distinct(StringComparer.OrdinalIgnoreCase).Except(spoken, StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>The pack that transcribes a language: one on this PC, otherwise the preferred one, or null when none knows it.</summary>
+    public static LanguagePack? For(string language, IReadOnlyList<LanguagePack> packs)
+    {
+        var knowing = packs.Where(pack => Knows(pack, language)).ToArray();
+        return knowing.FirstOrDefault(pack => pack.Downloaded) ?? knowing.FirstOrDefault();
+    }
+
+    /// <summary>
+    /// The packs on this PC that only served a language the user no longer speaks. A pack the removed language had nothing
+    /// to do with stays, unless no language is left at all.
+    /// </summary>
+    public static IReadOnlyList<LanguagePack> Unneeded(string removed, IReadOnlyList<string> remaining, IReadOnlyList<LanguagePack> packs)
+    {
+        var needed = remaining.Select(language => For(language, packs)).ToHashSet();
+        return [.. packs.Where(pack => pack.Downloaded && !needed.Contains(pack)
+            && (remaining.Count == 0 || Knows(pack, removed)))];
+    }
+
+    // "en-US" is transcribed by a pack that lists "en", as everywhere a language is asked for.
+    private static bool Knows(LanguagePack pack, string language) =>
+        pack.Languages.Contains(language, StringComparer.OrdinalIgnoreCase) || pack.Languages.Contains(language.Split('-', '_')[0], StringComparer.OrdinalIgnoreCase);
+
+    // A script of a language that is listed on its own needs no second entry.
+    private static IEnumerable<string> Names(LanguagePack pack) =>
+        pack.Languages.Where(code => code.Split('-') is not [var language, _, ..] || !pack.Languages.Contains(language, StringComparer.OrdinalIgnoreCase));
+}

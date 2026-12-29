@@ -3878,5 +3878,13 @@
   "Load": "Laden",
   "Save or discard your changes first.": "Speichere oder verwirf zuerst deine Änderungen.",
   "A model loads right after its download, so you can choose it in a workflow or as the default text model. Your text stays on this PC. A model that is not in use leaves the memory as set under Memory and reading aloud, and loads again when needed.": "Ein Modell wird gleich nach dem Herunterladen geladen. Dann kannst du es in einem Workflow oder als Standard-Textmodell auswählen. Dein Text bleibt auf diesem PC. Ein unbenutztes Modell wird so entladen, wie du es unter „Speicher und Vorlesen“ eingestellt hast, und bei Bedarf wieder geladen.",
-  "Download complete. Press Use to dictate with it.": "Fertig heruntergeladen. Mit „Benutzen“ diktierst du damit."
+  "Download complete. Press Use to dictate with it.": "Fertig heruntergeladen. Mit „Benutzen“ diktierst du damit.",
+  "Which languages do you speak?": "Welche Sprachen sprichst du?",
+  "{0} recognizes which one you speak, once for each dictation.": "{0} erkennt bei jedem Diktat einmal, welche davon du sprichst.",
+  "Add another one if you switch between languages.": "Füge weitere hinzu, wenn du zwischen Sprachen wechselst.",
+  "Add your language to download it.": "Füge deine Sprache hinzu, um sie herunterzuladen.",
+  "Add a language": "Sprache hinzufügen",
+  "{0} MB on this PC. Your voice stays here.": "{0} MB auf diesem PC. Deine Stimme bleibt hier.",
+  "It is your last language. {0} cannot write until you add one again.": "Es ist deine letzte Sprache. {0} kann erst wieder schreiben, wenn du eine hinzufügst.",
+  "Writes while you speak": "Schreibt, während du sprichst"
 }

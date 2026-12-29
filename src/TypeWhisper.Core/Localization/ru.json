@@ -3878,5 +3878,13 @@
   "Load": "Загрузить в память",
   "Save or discard your changes first.": "Сначала сохраните или отмените изменения.",
   "A model loads right after its download, so you can choose it in a workflow or as the default text model. Your text stays on this PC. A model that is not in use leaves the memory as set under Memory and reading aloud, and loads again when needed.": "Модель загружается в память сразу после скачивания, и её можно выбрать в сценарии или как текстовую модель по умолчанию. Ваш текст остаётся на этом ПК. Неиспользуемая модель выгружается согласно настройке в разделе «Память и озвучивание» и при необходимости загружается снова.",
-  "Download complete. Press Use to dictate with it.": "Загрузка завершена. Нажмите «Использовать», чтобы диктовать с этой моделью."
+  "Download complete. Press Use to dictate with it.": "Загрузка завершена. Нажмите «Использовать», чтобы диктовать с этой моделью.",
+  "Which languages do you speak?": "На каких языках вы говорите?",
+  "{0} recognizes which one you speak, once for each dictation.": "{0} один раз за диктовку определяет, на каком из них вы говорите.",
+  "Add another one if you switch between languages.": "Добавьте ещё один, если говорите на разных языках.",
+  "Add your language to download it.": "Добавьте свой язык, чтобы скачать его.",
+  "Add a language": "Добавить язык",
+  "{0} MB on this PC. Your voice stays here.": "{0} МБ на этом компьютере. Ваш голос остаётся здесь.",
+  "It is your last language. {0} cannot write until you add one again.": "Это последний язык. {0} не сможет писать, пока вы не добавите новый.",
+  "Writes while you speak": "Пишет, пока вы говорите"
 }

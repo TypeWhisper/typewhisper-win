@@ -9,7 +9,7 @@ using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
-internal sealed class LivePortableModelSettings : UserControl
+internal sealed partial class LivePortableModelSettings : UserControl
 {
     private readonly LiveLocalTtsModelSettings _localTts;
     private readonly LiveDiarizationModelSettings _diarization;
@@ -75,7 +75,7 @@ internal sealed class LivePortableModelSettings : UserControl
         _refresh.HorizontalAlignment = HorizontalAlignment.Left;
         _lists.Below(_refresh);
         _hold = new(session, QueueUpdate);
-        content.Children.Add(_status); content.Children.Add(_hold); content.Children.Add(_cloudPanel); content.Children.Add(_lists); content.Children.Add(_llm);
+        content.Children.Add(_status); content.Children.Add(_hold); content.Children.Add(_cloudPanel); content.Children.Add(CreateLanguages()); content.Children.Add(_lists); content.Children.Add(_llm);
         Content = content;
         AutomationProperties.SetLiveSetting(_status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         _refresh.Click += (_, _) => RequestRefresh();
@@ -188,9 +188,10 @@ internal sealed class LivePortableModelSettings : UserControl
     // The button to read the list again stays while a provider has no models yet or a read failed.
     private void ShowLists()
     {
-        var rows = _cloudMode ? [] : _items.OrderBy(item => Array.IndexOf(_order, item.Key) is >= 0 and var place ? place : int.MaxValue).Select(item => item.Value);
+        ShowLanguages();
+        var rows = _cloudMode || LanguagePackProvider is not null ? [] : _items.OrderBy(item => Array.IndexOf(_order, item.Key) is >= 0 and var place ? place : int.MaxValue).Select(item => item.Value);
         _lists.Show(rows.Select(row => (row.View, !row.Model.SupportsDownload || row.Model.Downloaded)),
-            always: !_cloudMode && _refresh.Visibility == Visibility.Visible && _session.PluginRuntime.TranscriptionProviders.Any(provider => provider.PluginId == _pluginId));
+            always: !_cloudMode && LanguagePackProvider is null && _refresh.Visibility == Visibility.Visible && _session.PluginRuntime.TranscriptionProviders.Any(provider => provider.PluginId == _pluginId));
     }
 
     private void SetRow(PortableDownloadableModel model)

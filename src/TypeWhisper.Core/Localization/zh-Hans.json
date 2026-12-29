@@ -3878,5 +3878,13 @@
   "Load": "加载",
   "Save or discard your changes first.": "请先保存或放弃更改。",
   "A model loads right after its download, so you can choose it in a workflow or as the default text model. Your text stays on this PC. A model that is not in use leaves the memory as set under Memory and reading aloud, and loads again when needed.": "模型下载后会立即加载，你可以在工作流中选择它，或将其设为默认文本模型。你的文本会留在这台电脑上。未使用的模型会按“内存与朗读”中的设置从内存中卸载，并在需要时重新加载。",
-  "Download complete. Press Use to dictate with it.": "下载完成。按“使用”即可用它听写。"
+  "Download complete. Press Use to dictate with it.": "下载完成。按“使用”即可用它听写。",
+  "Which languages do you speak?": "你说哪些语言？",
+  "{0} recognizes which one you speak, once for each dictation.": "{0} 会在每次听写时识别一次你说的是哪种语言。",
+  "Add another one if you switch between languages.": "如果你会切换语言，请再添加一种。",
+  "Add your language to download it.": "添加你的语言即可下载。",
+  "Add a language": "添加语言",
+  "{0} MB on this PC. Your voice stays here.": "此电脑上占用 {0} MB。你的语音不会离开这里。",
+  "It is your last language. {0} cannot write until you add one again.": "这是最后一种语言。重新添加之前，{0} 无法转写。",
+  "Writes while you speak": "边说边写"
 }
