@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using TypeWhisper.Core.Models;
 using Xunit;
 
@@ -25,6 +27,91 @@ public sealed class FileTranscriptionQueueStoreTests : IDisposable
         Assert.True(store.TrySetEnabled(true));
         Assert.True(store.TrySave(entries), store.Error);
         return store;
+    }
+
+    private string MetadataPath => StorePath + ".metadata.json";
+    private sealed record LegacyDocument(int Version, bool Enabled, LegacyEntry[] Jobs);
+    private sealed record LegacyEntry(Guid Id, string SourcePath, FileTranscriptionSourceFingerprint? Source,
+        FileTranscriptionRecoveryStatus Status, LegacyResult? Result, FileTranscriptionAcceptanceReceipt Receipt, string? Stage);
+    private sealed record LegacyResult(string Text, string Provider, string Model, double Duration,
+        TranscriptionSegment[] Segments, string? Warning, string? DisplayName);
+
+    private FileTranscriptionRecoveryEntry WithMetadata()
+    {
+        var entry = Entry(FileTranscriptionRecoveryStatus.Ready, FileTranscriptionAcceptanceReceipt.Completed);
+        return entry with { AddedAt = DateTimeOffset.UtcNow, Result = entry.Result! with { RecordId = "history-id" } };
+    }
+
+    [Fact]
+    public void Version131CanReadQueueAndNewVersionRestoresMetadataById()
+    {
+        var entry = WithMetadata();
+        var store = Save(Entry(), entry);
+        var legacy = JsonSerializer.Deserialize<LegacyDocument>(File.ReadAllBytes(StorePath), new JsonSerializerOptions
+        {
+            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+            Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
+        })!;
+        Assert.Equal(1, legacy.Version);
+        Assert.True(legacy.Enabled);
+        Assert.Equal(entry.Id, legacy.Jobs[1].Id);
+        Assert.Equal(entry.Result!.Text, legacy.Jobs[1].Result!.Text);
+        var jobs = new FileTranscriptionQueueStore(StorePath).Entries;
+        Assert.Null(jobs[0].AddedAt);
+        Assert.Equal(entry.AddedAt, jobs[1].AddedAt);
+        Assert.Equal(entry.Result.RecordId, jobs[1].Result!.RecordId);
+        Assert.True(File.Exists(MetadataPath));
+        Assert.True(store.TrySetEnabled(false));
+        Assert.False(File.Exists(MetadataPath));
+    }
+
+    [Fact]
+    public void InlineMetadataMigratesOnNextSave()
+    {
+        var entry = WithMetadata();
+        File.WriteAllText(StorePath, JsonSerializer.Serialize(new { Version = 1, Enabled = true, Jobs = new[] { entry } },
+            new JsonSerializerOptions { Converters = { new JsonStringEnumConverter() } }));
+        var store = new FileTranscriptionQueueStore(StorePath);
+        Assert.True(store.TrySave(store.Entries), store.Error);
+        var json = File.ReadAllText(StorePath);
+        Assert.DoesNotContain("AddedAt", json);
+        Assert.DoesNotContain("RecordId", json);
+        var restored = Assert.Single(new FileTranscriptionQueueStore(StorePath).Entries);
+        Assert.Equal(entry.AddedAt, restored.AddedAt);
+        Assert.Equal(entry.Result!.RecordId, restored.Result!.RecordId);
+    }
+
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("broken")]
+    [InlineData("stale")]
+    [InlineData("unwritable")]
+    public void MetadataFailureLeavesLatestQueueReadable(string fault)
+    {
+        var entry = WithMetadata();
+        var store = Save(entry);
+        var updated = entry with { Result = entry.Result! with { Text = "Updated", RecordId = "new-id" } };
+        if (fault == "unwritable")
+        {
+            File.Delete(MetadataPath);
+            Directory.CreateDirectory(MetadataPath);
+        }
+        var previous = File.Exists(MetadataPath) ? File.ReadAllBytes(MetadataPath) : [];
+        Assert.True(store.TrySave([updated]), store.Error);
+        switch (fault)
+        {
+            case "missing": File.Delete(MetadataPath); break;
+            case "broken": File.WriteAllText(MetadataPath, "{"); break;
+            // Simulate a crash after replacing the queue but before replacing its metadata.
+            case "stale": File.WriteAllBytes(MetadataPath, previous); break;
+        }
+        var restored = new FileTranscriptionQueueStore(StorePath);
+        Assert.True(restored.Enabled);
+        var job = Assert.Single(restored.Entries);
+        Assert.Equal(entry.Id, job.Id);
+        Assert.Equal("Updated", job.Result!.Text);
+        Assert.Null(job.Result.RecordId);
+        Assert.Null(job.AddedAt);
     }
 
     [Fact]
