@@ -3395,7 +3395,6 @@
   "Reading aloud": "Vorlesen",
   "Pasting": "Einfügen",
   "Uses text-based matching. Manage words and Term packs under Words. Acoustic vocabulary support depends on the selected plugin.": "Verwendet textbasierten Abgleich. Wörter und Begriff-Pakete verwaltest du unter „Wörter“. Akustische Vokabularunterstützung hängt vom ausgewählten Plugin ab.",
-  "Vocabulary boosting is off. Turn it on under Text and pasting to use term packs.": "Vokabular-Boosting ist aus. Schalte es unter „Text und Einfügen“ ein, um Begriff-Pakete zu verwenden.",
   "The microphone uses the priority list under Sound and silence. This output selection controls which system audio is recorded, independently of feedback sounds.": "Das Mikrofon folgt der Prioritätenliste unter „Ton und Stille“. Diese Ausgabeauswahl legt fest, welches Systemaudio aufgenommen wird, unabhängig von den Feedback-Tönen.",
   "Plugin settings": "Einstellungen des Plugins",
   "{0} does not work": "{0} funktioniert nicht",
@@ -3863,5 +3862,8 @@
   "Who said what": "Wer hat was gesagt",
   "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "Aufnahmen können die Sprecher unterscheiden und Namen gespeicherter Stimmen vorschlagen. Die Stimmen bleiben auf diesem PC. Teil von Premium.",
   "Send {0} files to {1}?": "{0} Dateien an {1} senden?",
-  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} erhält den Ton dieser Dateien mit den Stimmen aller Beteiligten. Das gilt nur dieses eine Mal."
+  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} erhält den Ton dieser Dateien mit den Stimmen aller Beteiligten. Das gilt nur dieses eine Mal.",
+  "1 spelling · 1 variant": "1 Schreibweise · 1 Variante",
+  "This deletes the only variant in this group. This cannot be undone.": "Dadurch wird die einzige Variante dieser Gruppe gelöscht. Dies kann nicht rückgängig gemacht werden.",
+  "{0} does not get the words from term packs. Turn on Vocabulary boosting under Text and pasting to use them.": "{0} bekommt die Wörter aus Begriff-Paketen nicht. Schalte unter „Text und Einfügen“ das Vokabular-Boosting ein, um sie zu verwenden."
 }

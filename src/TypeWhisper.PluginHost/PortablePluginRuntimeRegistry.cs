@@ -19,6 +19,8 @@ public sealed record PortableTranscriptionProvider(string PluginId, string Selec
     public bool SupportsLocalLivePreview { get; init; }
     /// <summary>Live audio with an awaited, complete final transcript.</summary>
     public bool SupportsStreaming { get; init; }
+    /// <summary>Whether the engine takes dictionary terms along with the audio.</summary>
+    public bool SupportsDictionaryTerms { get; init; }
     /// <summary>Downloaded asset snapshots.</summary>
     public IReadOnlyList<PortableDownloadableModel> ModelStates { get; init; } = [];
     /// <summary>Where the owning package processes audio, as declared by its manifest.</summary>
@@ -1098,7 +1100,8 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
                 transcriptionSnapshots.Add(new(slot.Id, id, engine.ProviderDisplayName, engine.IsConfigured,
                     engine.SelectedModelId, Array.AsReadOnly(engine.TranscriptionModels.ToArray()), engine.SupportsTranslation, engine is IPcmTranscriptionEnginePlugin,
                     Array.AsReadOnly(engine.SupportedLanguages.ToArray()), engine.ProviderId, LanguageHintTranscription.AcceptsLanguageHints(engine))
-                    { ModelStates = CaptureModelStates(slot, id, engine), SupportsLocalLivePreview = engine.SupportsLocalLivePreview, SupportsStreaming = engine.SupportsStreaming && engine.SupportsStreamingCompletion, Locality = slot.Locality });
+                    { ModelStates = CaptureModelStates(slot, id, engine), SupportsLocalLivePreview = engine.SupportsLocalLivePreview, SupportsStreaming = engine.SupportsStreaming && engine.SupportsStreamingCompletion,
+                      SupportsDictionaryTerms = engine.SupportsDictionaryTerms, Locality = slot.Locality });
             }
             var providers = (plugin is ILlmProviderPlugin directLlm ? new[] { directLlm } : [])
                 .Concat(plugin is IAdditionalLlmProvidersProvider additionalLlm ? additionalLlm.AdditionalLlmProviders : [])

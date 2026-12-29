@@ -273,6 +273,18 @@ public sealed partial class PortablePluginRuntimeRegistryTests
     }
 
     [Fact]
+    public async Task PublishedProviderSaysWhetherItsEngineTakesDictionaryTerms()
+    {
+        await using var registry = await LocalModelRegistry();
+        Assert.False(Assert.Single(registry.TranscriptionProviders).SupportsDictionaryTerms);
+
+        Host(Id).SetSetting("TakesTerms", true);
+        await registry.RefreshCapabilitiesAsync();
+
+        Assert.True(Assert.Single(registry.TranscriptionProviders).SupportsDictionaryTerms);
+    }
+
+    [Fact]
     public async Task PublishedModelStatesRemainDetachedAndDoNotUseProviderReadinessAsAssetStatus()
     {
         await using var registry = await LocalModelRegistry();
