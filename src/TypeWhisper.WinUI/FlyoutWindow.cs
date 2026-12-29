@@ -95,6 +95,7 @@ internal sealed partial class FlyoutWindow : Window
         }
         _notice.Child = new StackPanel { Spacing = 8, Children = { _noticeText, _resultText } };
         AutomationProperties.SetLiveSetting(_noticeText, AutomationLiveSetting.Assertive);
+        AutomationProperties.SetLabeledBy(_resultText, _noticeText);
         _top.Children.Add(_stage); _top.Children.Add(tiles); _top.Children.Add(_notice);
         var body = new StackPanel();
         body.Children.Add(_top); body.Children.Add(_rows);

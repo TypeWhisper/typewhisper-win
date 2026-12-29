@@ -68,6 +68,7 @@ internal sealed class WorkflowPaletteWindow : Window
         statusPanel.Children.Add(_progress);
         _statusText.TextAlignment = TextAlignment.Center;
         AutomationProperties.SetLiveSetting(_statusText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+        AutomationProperties.SetLabeledBy(_resultText, _statusText);
         statusPanel.Children.Add(_statusText);
         statusPanel.Children.Add(_resultText);
         _statusClose.Style = (Style)Application.Current.Resources["SecondaryButtonStyle"];
