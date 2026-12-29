@@ -63,7 +63,7 @@ public sealed partial class RecorderView : UserControl
         _folders = new(WinUIProfile.DataPath("recordings"), _recorderPreferences);
         _capture = session.CreateRecorderCapture();
         var unpublished = FindUnpublishedRecordings();
-        _recorder = new(() => session.BeginRecording(_preferencesAtStart.SystemAudioEnabled), () => _spool = new RecorderSpool(SpoolDirectory),
+        _recorder = new(() => session.BeginRecording(_preferencesAtStart.SystemAudioEnabled), () => _spool = new RecorderSpool(SpoolDirectory, _startedByApi),
             async (spool, microphone, system) =>
             {
                 await session.SilenceSpeechAsync();
@@ -90,14 +90,14 @@ public sealed partial class RecorderView : UserControl
     // A recording the app could not finish, because it ended or crashed, is still on disk; it is saved and transcribed like any other.
     private async Task PublishUnpublishedRecordingsAsync(IReadOnlyList<RecorderSpool> recordings)
     {
-        var saved = new List<string>();
+        var saved = new List<(string Path, bool AudioOnly)>();
         foreach (var recording in recordings)
         {
             try
             {
                 // The app may have ended after publishing but before removing the track files; then only they go.
                 if (recording.SampleCount > 0 && !await _folders!.IsPublishedAsync(recording))
-                    saved.Add(await RecorderWavStore.SaveAsync(_folders.Default, recording, "recovered", _recorderPreferences?.Current.SeparateTracks == true));
+                    saved.Add((await RecorderWavStore.SaveAsync(_folders.Default, recording, "recovered", _recorderPreferences?.Current.SeparateTracks == true), recording.AudioOnly));
                 recording.Delete();
                 AppDiagnostics.Write("recorder.unsaved.recovered");
             }
@@ -111,7 +111,7 @@ public sealed partial class RecorderView : UserControl
         if (saved.Count == 0) return;
         // Which service would receive them, and so whether the user has to be asked, is only known once the models are.
         await _modelsKnown.Task;
-        if (!_libraryClosing) foreach (var path in saved) TranscribeStopped(path);
+        if (!_libraryClosing) foreach (var (path, audioOnly) in saved) TranscribeStopped(path, audioOnly);
     }
     // The limit is announced on screen and in the tray, because a meeting usually hides the window.
     private void ReportLimitReached()

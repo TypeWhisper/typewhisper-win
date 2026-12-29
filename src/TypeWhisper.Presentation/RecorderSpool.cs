@@ -44,11 +44,18 @@ public sealed class RecorderSpool : IDisposable
     private bool _disposed;
 
     /// <summary>Starts an empty recording whose track files are created in <paramref name="directory"/> when first written.</summary>
-    public RecorderSpool(string directory)
+    /// <param name="directory">Where the track files are kept.</param>
+    /// <param name="audioOnly">Whether the recording never becomes text by itself.</param>
+    public RecorderSpool(string directory, bool audioOnly = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         _directory = Path.GetFullPath(directory);
         _id = Guid.NewGuid().ToString("N");
+        AudioOnly = audioOnly;
+        if (!audioOnly) return;
+        // Has to survive a crash. A mark that cannot be written must not keep the recording from starting.
+        try { Directory.CreateDirectory(_directory); File.WriteAllBytes(AudioOnlyMark, []); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     private RecorderSpool(string directory, string id, IEnumerable<string> paths)
@@ -59,7 +66,12 @@ public sealed class RecorderSpool : IDisposable
             if (TryParse(path, out _, out var track))
                 _tracks[(int)track] = Track.Existing(path);
         SampleCount = (int)Math.Min(MaximumSamples, _tracks.Max(track => track?.Length ?? 0));
+        AudioOnly = File.Exists(AudioOnlyMark);
     }
+
+    private string AudioOnlyMark => Path.Combine(_directory, _id + ".audio-only");
+    /// <summary>Whether the recording never becomes text by itself, also when it is found again after a crash.</summary>
+    public bool AudioOnly { get; }
 
     /// <summary>The active samples of all ended segments.</summary>
     public int SampleCount { get; private set; }
@@ -304,7 +316,9 @@ public sealed class RecorderSpool : IDisposable
                 try { track.Delete(); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { (failures ??= []).Add(ex); }
             }
+            // As long as audio is left, the mark still has to be there.
             if (failures is not null) throw new AggregateException(failures);
+            if (AudioOnly) File.Delete(AudioOnlyMark);
         }
     }
 
