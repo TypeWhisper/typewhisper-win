@@ -188,7 +188,7 @@ public sealed class ActivityView : UserControl
             var metric = new StackPanel { Spacing = 2, Children = { number, Text(label, 12, true) } };
             AutomationProperties.SetName(metric, $"{label}: {value}"); grid.Children.Add(metric);
         }
-        ResponsiveColumns(grid, 4, 600); return Card(grid);
+        ResponsiveColumns(grid, 4, 860); return Card(grid);
     }
     private void ResponsiveColumns(Grid grid, int wideColumns, double breakpoint)
     {
