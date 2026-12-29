@@ -119,7 +119,7 @@ public sealed partial class SettingsWindow
         BackButton.Visibility = start ? Visibility.Collapsed : Visibility.Visible;
         if (_trail.Previous(page) is { } previous)
         {
-            BackName.Text = SettingsPlaces.Name(NextStep == BackStep.Page ? previous : page);
+            BackName.Text = SettingsPlaces.Title(NextStep == BackStep.Page ? previous : page);
             AutomationProperties.SetName(BackButton, Loc.T("Back to {0}", BackName.Text));
             ToolTipService.SetToolTip(BackButton, Loc.T("Back to {0}", BackName.Text) + "\n" + ShortcutKeys.Display("Alt+Left", ShortcutKeys.LayoutCharacter));
         }
