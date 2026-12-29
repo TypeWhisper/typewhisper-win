@@ -369,7 +369,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
             Feedback = null;
             // When the previous model could not be loaded again either, no model is ready for dictation.
             Error = model is not null && ActiveModelId is null
-                ? Loc.T("Could not change the processing device: {0} The model is not loaded; choose Use model to load it again.", ex.Message)
+                ? Loc.T("Could not change the processing device: {0} The model is not loaded. Press Use to load it again.", ex.Message)
                 : Loc.T("Could not change the processing device: {0}", ex.Message);
             throw;
         }
@@ -543,7 +543,7 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
             }), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             if (!engine.IsModelDownloaded(modelId)) throw new IOException(Loc.T("The download did not produce a complete model."));
-            Feedback = Loc.T("Download complete. Choose Use model to activate it.");
+            Feedback = Loc.T("Download complete. Press Use to dictate with it.");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         { Feedback = Loc.T("Download canceled. Your active model is unchanged."); if (propagateErrors) throw; }

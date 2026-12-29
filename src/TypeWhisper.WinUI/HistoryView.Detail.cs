@@ -30,6 +30,7 @@ public sealed partial class HistoryView
     // What the detail shows, so that a refresh with nothing new leaves the page, its place and a marked text alone.
     private object? _shownDetail;
 
+    internal bool HasUnsavedEdit => Dirty;
     private bool Dirty => Editing && _editor is not null && _editor.Text.ReplaceLineEndings("\n") != _savedText.ReplaceLineEndings("\n");
     private TranscriptionRecord? Opened => _selection is [var id] ? Find(id) : null;
 

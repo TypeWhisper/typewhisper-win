@@ -105,6 +105,9 @@ public sealed class PluginBrandIcon : UserControl
 
     private void ShowFallback() => Content = new TypeWhisperGlyph
     {
-        Kind = PluginId switch { "com.typewhisper.whisper-cpp" => "chip", "com.typewhisper.script" => "terminal", "com.typewhisper.file-memory" => "file", "com.typewhisper.webhook" => "webhook", _ => "plugin" }
+        Kind = PluginId switch { "com.typewhisper.whisper-cpp" => "chip", "com.typewhisper.script" => "terminal", "com.typewhisper.file-memory" => "file", "com.typewhisper.webhook" => "webhook",
+            "com.typewhisper.local-llm-llamacpp" => "text", "com.typewhisper.filler-words" => "edit", "com.typewhisper.nemotron-diarization" => "people",
+            "com.typewhisper.obsidian" => "text-file", "com.typewhisper.openai-compatible" => "drive", "com.typewhisper.authenticated-cli" => "terminal",
+            "com.typewhisper.qwen3-local" or "com.typewhisper.tinyasr" => "microphone", _ => "plugin" }
     };
 }

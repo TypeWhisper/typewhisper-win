@@ -211,7 +211,7 @@ internal sealed class SetupInstallation
             model = await FindModelAsync(ct) ?? model;
         }
         Move(Stage.Loading);
-        return await _session.UseRegistryModelAsync(model, ct);
+        return await _session.UseRegistryModelAsync(model, cancellation: ct);
     }
 
     private async Task<PortableDownloadableModel?> FindModelAsync(CancellationToken ct)

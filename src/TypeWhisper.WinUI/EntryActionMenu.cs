@@ -15,6 +15,8 @@ internal static class EntryActionMenu
         internal IReadOnlyList<Action>? Choices { get; init; }
         /// <summary>Said beside a choice, such as where a model runs.</summary>
         internal string? Hint { get; init; }
+        /// <summary>Says something instead of doing something, at the end of the menu.</summary>
+        internal bool Information { get; init; }
         /// <summary>Marks a choice as the one in use.</summary>
         internal bool Chosen { get; init; }
     }
@@ -123,10 +125,13 @@ internal static class EntryActionMenu
             // Separator and icon follow the English wording, whatever language the label is shown in.
             var english = Loc.English(action.Label);
             if (english == action.Label) english = Loc.English(label);
-            if (menu.Items.Count > 0 && english.StartsWith("Delete", StringComparison.Ordinal))
+            if (menu.Items.Count > 0 && (action.Information || english.StartsWith("Delete", StringComparison.Ordinal)))
                 menu.Items.Add(new MenuFlyoutSeparator());
             var glyph = english switch
             {
+                _ when action.Information => "\uE946",
+                "Disable" => "\uE7E8",
+                var text when text.StartsWith("Uninstall", StringComparison.Ordinal) => "\uE74D",
                 var text when text.StartsWith("Set shortcut", StringComparison.Ordinal) => "\uE765",
                 var text when text.StartsWith("Copy", StringComparison.Ordinal) => "\uE8C8",
                 var text when text.StartsWith("Edit", StringComparison.Ordinal) => "\uE70F",
@@ -156,7 +161,7 @@ internal static class EntryActionMenu
             }
             var item = new MenuFlyoutItem
             {
-                Text = label, IsEnabled = action.Enabled,
+                Text = label, IsEnabled = action.Enabled && !action.Information,
                 KeyboardAcceleratorTextOverride = parts.Length > 1 ? parts[1] : "",
                 Icon = new FontIcon { Glyph = glyph, FontFamily = new FontFamily("Segoe Fluent Icons"), FontSize = 14 }
             };

@@ -35,6 +35,9 @@ internal static class SettingsPlaces
     /// <summary>The page with the settings of a plugin.</summary>
     internal static string PluginPage(string pluginId) => PluginPrefix + pluginId;
 
+    /// <summary>The plugin whose page this is, or null for any other page.</summary>
+    internal static string? PluginOf(string page) => page.StartsWith(PluginPrefix, StringComparison.Ordinal) ? page[PluginPrefix.Length..] : null;
+
     internal static IReadOnlyList<SettingsPlace> Tiles { get; } =
     [
         new(Loc.Mark("History"), "", "history", "Home"),
@@ -100,6 +103,7 @@ internal static class SettingsPlaces
         "Appearance" => Loc.T("Display while dictating"),
         "Account & about" => Loc.T("Account and updates"),
         TextModels => Loc.T("Models"),
+        _ when PluginOf(page) is not null => Loc.T("Plugins"),
         _ => Of(page) is { Pages: [var only] } place && only == page ? Loc.T(place.Name) : Loc.T(page)
     };
 

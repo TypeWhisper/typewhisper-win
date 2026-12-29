@@ -10,9 +10,11 @@ public sealed partial class PluginsView
     private string? _selectedSettingsPlugin;
     private bool _profileLayout;
     private readonly Dictionary<string, SettingsRow> _settingsRows = [];
-    internal Task<bool> CanLeaveSettingsAsync() => _settingsRows.Values
-        .Select(row => row.Settings.Content).OfType<LivePortablePluginSettings>().FirstOrDefault()?.CanLeaveAsync()
-        ?? Task.FromResult(true);
+    private LivePortablePluginSettings? OpenSettings => _settingsRows.Values.Select(row => row.Settings.Content).OfType<LivePortablePluginSettings>().FirstOrDefault();
+    internal Task<bool> CanLeaveSettingsAsync() => OpenSettings?.CanLeaveAsync() ?? Task.FromResult(true);
+
+    /// <summary>Whether something was typed on the open page that is not saved.</summary>
+    internal bool HasUnsavedSettings => OpenSettings?.HasUnsavedInput == true;
 
     private void RefreshSettingsPages()
     {
@@ -31,16 +33,15 @@ public sealed partial class PluginsView
                 SettingsPages.Children.Add(row.Page);
             }
             row.Plugin = plugin;
-            row.Status.Text = plugin.Status;
-            row.Toggle.Content = plugin.Enabled ? Loc.T("Disable") : Loc.T("Enable");
-            AutomationProperties.SetName(row.Toggle, plugin.Enabled ? Loc.T("Disable {0}", plugin.Title) : Loc.T("Enable {0}", plugin.Title));
-            row.Toggle.IsEnabled = plugin.RuntimeCanToggle && !_changingPlugin && !_runtime.CtcVocabulary.Busy && _runtime.CanChangeProvider;
-            ToolTipService.SetToolTip(row.Toggle, plugin.Enabled ? null : plugin.Refusal);
-            AutomationProperties.SetHelpText(row.Toggle, plugin.Enabled ? "" : plugin.Refusal ?? "");
-            row.Remove.IsEnabled = !_changingPlugin && _runtime.CanChangeProvider && !_runtime.Models.Busy && !_runtime.CtcVocabulary.Busy;
+            row.Enable.Visibility = plugin.Enabled ? Visibility.Collapsed : Visibility.Visible;
+            AutomationProperties.SetName(row.Enable, Loc.T("Enable {0}", plugin.Title));
+            row.Enable.IsEnabled = CanToggle(plugin);
+            ToolTipService.SetToolTip(row.Enable, plugin.Refusal);
+            AutomationProperties.SetHelpText(row.Enable, plugin.Refusal ?? "");
+            AutomationProperties.SetName(row.More, Loc.T("More for {0}", plugin.Title));
+            AutomationProperties.SetHelpText(row.More, Origin(plugin) ?? "");
             var id = Path.GetFileName(plugin.Id);
-            // A module's engine is part of TypeWhisper: it can be turned off, not uninstalled.
-            row.Remove.Visibility = _runtime.PluginRuntime.IsBuiltIn(id) ? Visibility.Collapsed : Visibility.Visible;
+            row.Used.Visibility = Dictates(id) ? Visibility.Visible : Visibility.Collapsed;
             row.Update.Visibility = _runtime.Packages.Updates.HasUpdate(id) ? Visibility.Visible : Visibility.Collapsed;
             row.Update.IsEnabled = !_changingPlugin && !_runtime.Packages.Updates.Busy && _runtime.CanChangeProvider;
             var selected = Path.GetFileName(plugin.Id) == _selectedSettingsPlugin;
@@ -54,7 +55,8 @@ public sealed partial class PluginsView
                 var moduleEngine = _runtime.ModuleEngine(id);
                 PluginIconTile.Visibility = Visibility.Visible;
                 // Above an engine's own settings, the general description of an engine that has none says nothing new.
-                PluginDescription.Visibility = moduleEngine is { HasOwnDescription: false } ? Visibility.Collapsed : Visibility.Visible;
+                // The page of a plugin that only recognizes speech says it with its models.
+                PluginDescription.Visibility = moduleEngine is { HasOwnDescription: false } || moduleEngine is null && plugin.Purposes is ["speech"] ? Visibility.Collapsed : Visibility.Visible;
                 SettingsPluginActions.Content = row.Options;
                 row.Settings.Content ??= CreatePluginSettings(plugin);
                 ShowSummary(plugin);
@@ -65,22 +67,43 @@ public sealed partial class PluginsView
         {
             CloseSettingsPage();
             PluginPageTitle.Text = Loc.T("Plugin unavailable");
+            PluginSummary.Visibility = Visibility.Visible;
             PluginSummary.Text = Loc.T("It may have been removed. Go back to see your plugins.");
             PluginIconTile.Visibility = PluginDescription.Visibility = Visibility.Collapsed;
         }
     }
 
-    // How the plugin stands, where it works, and what it is. The page and the disabled button carry a full reason.
+    private bool CanToggle(Plugin plugin) => plugin.RuntimeCanToggle && !_changingPlugin && !_runtime!.CtcVocabulary.Busy && _runtime.CanChangeProvider;
+    private bool CanUninstall => !_changingPlugin && _runtime!.CanChangeProvider && !_runtime.Models.Busy && !_runtime.CtcVocabulary.Busy;
+
+    // The plugin whose model hears the user when a dictation starts now.
+    private bool Dictates(string id) => _runtime is { ActiveModelId: not null } runtime
+        && (runtime.UsesRegistryProvider ? runtime.PluginRuntime.TranscriptionProviders.FirstOrDefault(provider => LocalDictationSession.SessionProviderId(provider.SelectionId) == runtime.ActiveProviderId)?.PluginId
+            : LocalTranscriptionPlugin.PluginId) == id;
+
+    // The version and who made it. A module's engine is part of the app; the app's version would only repeat the app's own.
+    private string? Origin(Plugin plugin) => _runtime!.ModuleEngine(Path.GetFileName(plugin.Id)) is not null ? null
+        : string.IsNullOrWhiteSpace(plugin.Author) ? Loc.T("Version {0}", plugin.Version) : Loc.T("Version {0}", plugin.Version) + " · " + plugin.Author;
+
+    // How many languages the models of the plugin know.
+    private string Languages(string id)
+    {
+        var counts = (id == LocalTranscriptionPlugin.PluginId ? _runtime!.Models.Models.Select(state => state.Model)
+            : _runtime!.PluginRuntime.TranscriptionProviders.Where(provider => provider.PluginId == id).SelectMany(provider => provider.Models))
+            .Select(model => model.LanguageCount).Where(count => count > 1).Distinct().ToArray();
+        return counts.Length switch { 0 => "", 1 => Loc.T("{0} languages", counts[0]), _ => Loc.T("Up to {0} languages", counts.Max()) };
+    }
+
+    // How the plugin stands when it does not just work, where it works, and its languages. The page carries a full reason.
     private void ShowSummary(Plugin plugin)
     {
-        // A module's engine is part of the app; the app's version would only repeat the app's own.
-        var package = _runtime!.ModuleEngine(Path.GetFileName(plugin.Id)) is null;
         PluginSummary.Text = string.Join(" · ", new[]
         {
             // While a profile is edited, the status would describe the default provider instead.
-            _profileLayout ? "" : plugin.Status, PluginTexts.Place(plugin.Locality),
-            package ? Loc.T("Version {0}", plugin.Version) : "", package ? plugin.Author : ""
+            OpenSettings?.EditsProfiles == true || plugin.Enabled && plugin.Status == Loc.T("Ready") ? "" : plugin.Status,
+            PluginTexts.Place(plugin.Locality), Languages(Path.GetFileName(plugin.Id))
         }.Where(part => !string.IsNullOrWhiteSpace(part)));
+        PluginSummary.Visibility = PluginSummary.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private UIElement CreatePluginSettings(Plugin plugin)
@@ -103,24 +126,27 @@ public sealed partial class PluginsView
 
     private SettingsRow CreateSettingsRow(Plugin plugin)
     {
-        var status = new TextBlock { FontSize = 12, Foreground = (Brush)Application.Current.Resources["MutedBrush"] };
         var page = new Border { HorizontalAlignment = HorizontalAlignment.Stretch };
         var body = new Grid { RowSpacing = 8 };
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });
         body.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
         var options = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var toggle = SettingsButton(Loc.T("Enable"));
-        var update = SettingsButton(Loc.T("Update"));
-        var remove = SettingsButton(Loc.T("Uninstall…"));
+        var used = PluginMarks.Used(Loc.T("Used for dictation"));
+        used.Margin = new Thickness(0, 0, 4, 0);
+        var enable = Look.Button(Loc.T("Enable"), "PrimaryButtonStyle");
+        var update = Look.Button(Loc.T("Update"), "SecondaryButtonStyle");
         AutomationProperties.SetName(update, Loc.T("Update plugin"));
-        options.Children.Add(update); options.Children.Add(toggle); options.Children.Add(remove);
+        Func<IEnumerable<EntryActionMenu.Action>>? menu = null;
+        var more = PluginMarks.More(() => menu?.Invoke() ?? []);
+        AutomationProperties.SetAutomationId(more, "PluginActions");
+        foreach (var part in new UIElement[] { used, update, enable, more }) options.Children.Add(part);
         var message = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Visibility = Visibility.Collapsed };
         AutomationProperties.SetLiveSetting(message, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         body.Children.Add(message);
         var settings = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch };
         Grid.SetRow(settings, 1);
         body.Children.Add(settings); page.Child = body;
-        var row = new SettingsRow(plugin, page, status, toggle, update, remove, settings, options);
+        var row = new SettingsRow(plugin, page, used, enable, update, more, settings, options);
         async Task Run(Func<Task<string?>> operation)
         {
             if (_changingPlugin || _runtime?.CanChangeProvider != true) return;
@@ -139,14 +165,28 @@ public sealed partial class PluginsView
             }
             finally { _changingPlugin = false; await RefreshRuntimeAsync(); }
         }
-        toggle.Click += async (_, _) => await Run(() => _management!.SetEnabledAsync(row.Plugin.Id, !row.Plugin.Enabled));
+        Task Toggle() => Run(() => _management!.SetEnabledAsync(row.Plugin.Id, !row.Plugin.Enabled));
+        enable.Click += async (_, _) =>
+        {
+            var state = enable.FocusState;
+            await Toggle();
+            if (state != FocusState.Unfocused && enable.Visibility == Visibility.Collapsed) more.Focus(state);
+        };
         update.Click += async (_, _) => await Run(async () => { await _runtime!.Packages.Updates.UpdateAsync(Path.GetFileName(row.Plugin.Id)); return PluginUpdateStatus.Text(_runtime.Packages.Updates); });
-        remove.Click += async (_, _) =>
+        menu = () => MenuOf(row.Plugin);
+        IEnumerable<EntryActionMenu.Action> MenuOf(Plugin current)
+        {
+            if (current.Enabled) yield return new(Loc.T("Disable"), async () => await Toggle(), CanToggle(current));
+            // A module's engine is part of TypeWhisper: it can be turned off, not uninstalled.
+            if (!_runtime!.PluginRuntime.IsBuiltIn(Path.GetFileName(current.Id))) yield return new(Loc.T("Uninstall…"), async () => await Uninstall(), CanUninstall);
+            if (Origin(current) is { } origin) yield return new(origin, () => { }) { Information = true };
+        }
+        async Task Uninstall()
         {
             if (await Dialogs.ConfirmAsync(this, Loc.T("Uninstall {0}?", row.Plugin.Title),
                 Loc.T("Your API key, preferences and downloaded models will be kept."), Loc.T("Uninstall"), destructive: true))
                 await Run(() => _runtime!.UninstallPluginAsync(Path.GetFileName(row.Plugin.Id)));
-        };
+        }
         return row;
     }
 
@@ -166,16 +206,13 @@ public sealed partial class PluginsView
         foreach (var row in _settingsRows.Values) row.Settings.Content = null;
     }
 
-    private static HandCursorButton SettingsButton(string title) => new() { Content = title,
-        Style = (Style)Application.Current.Resources["SecondaryButtonStyle"], HorizontalAlignment = HorizontalAlignment.Left };
-
-    private sealed class SettingsRow(Plugin plugin, Border page, TextBlock status, HandCursorButton toggle,
-        HandCursorButton update, HandCursorButton remove, ContentControl settings, StackPanel options)
+    private sealed class SettingsRow(Plugin plugin, Border page, StackPanel used, HandCursorButton enable,
+        HandCursorButton update, HandCursorButton more, ContentControl settings, StackPanel options)
     {
         internal Plugin Plugin = plugin;
         internal readonly Border Page = page;
-        internal readonly TextBlock Status = status;
-        internal readonly HandCursorButton Toggle = toggle, Update = update, Remove = remove;
+        internal readonly StackPanel Used = used;
+        internal readonly HandCursorButton Enable = enable, Update = update, More = more;
         internal readonly ContentControl Settings = settings;
         internal readonly StackPanel Options = options;
     }

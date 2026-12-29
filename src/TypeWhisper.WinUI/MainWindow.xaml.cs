@@ -207,6 +207,14 @@ public sealed partial class MainWindow : Window
     }
     private bool _closing;
     private readonly TypeWhisper.Presentation.AsyncShutdownCoordinator _shutdown = new();
+    /// <summary>Asks before the app ends with something typed that is not saved. False keeps the app running.</summary>
+    internal async Task<bool> CanExitAsync()
+    {
+        if (_closing || _settingsWindow is not { } window || !PluginsView.HasUnsavedSettings && _history?.HasUnsavedEdit != true) return true;
+        // The question is on the page, which can be behind other windows.
+        OpenSettings();
+        return await window.ConfirmLeaveIntegrationAsync();
+    }
     internal async Task ShutdownDictationAsync()
     {
         _hotkeyRecovery?.Dispose();
@@ -653,6 +661,7 @@ public sealed partial class MainWindow : Window
             _settingsWindow.ShowsStep = SettingsPageStep;
             _settingsWindow.NavigateIntegrationBack = NavigateIntegrationSettingsBack;
             _settingsWindow.CanLeaveIntegrationAsync = async () => await PluginsView.CanLeaveSettingsAsync() && (_history is null || await _history.CanLeaveAsync());
+            _settingsWindow.PluginTitle = id => PluginsView.Installed.FirstOrDefault(plugin => plugin.Id == id).Title;
             _settingsWindow.SearchOf = SearchOf;
             _settingsWindow.HeadActionsOf = category => category == "Recorder" ? RecorderView.HeadActions : null;
             _settingsWindow.IntegrationRequested += ShowIntegrationPage;

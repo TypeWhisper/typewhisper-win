@@ -6,7 +6,7 @@ namespace TypeWhisper.WinUI;
 
 internal sealed partial class LocalDictationSession
 {
-    private static string SessionProviderId(string selectionId) =>
+    internal static string SessionProviderId(string selectionId) =>
         selectionId == CloudTranscriptionPlugin.PluginId ? "groq" : selectionId;
 
     internal bool IsRegistryModelSelected(PortableDownloadableModel model) =>
@@ -104,7 +104,8 @@ internal sealed partial class LocalDictationSession
         }
     }
 
-    internal async Task<string?> UseRegistryModelAsync(PortableDownloadableModel model, CancellationToken cancellation = default)
+    /// <param name="dictate">Whether to dictate with the model from now on. Otherwise the plugin only remembers it.</param>
+    internal async Task<string?> UseRegistryModelAsync(PortableDownloadableModel model, bool dictate = true, CancellationToken cancellation = default)
     {
         if (SelectionRefusal(SessionProviderId(model.SelectionId), model.ModelId) is { } refused) return refused;
         string? saveError = null;
@@ -120,7 +121,7 @@ internal sealed partial class LocalDictationSession
             catch (Exception ex) { ended?.Invoke(ex); throw; }
             ended?.Invoke(null);
             await PluginRuntime.RefreshCapabilitiesAsync();
-            if (_disposed) return;
+            if (_disposed || !dictate) return;
             DenyRegistrySelectionIfRefused(model.SelectionId);
             try
             {
@@ -133,7 +134,7 @@ internal sealed partial class LocalDictationSession
             {
                 saveError = Loc.T("The plugin selected the model, but saving the dictation provider failed. Check the active provider under All models before recording.");
             }
-        }, loadingModel: ModelTexts.Name(model.DisplayName, model.SupportsDownload));
+        }, loadingModel: dictate ? ModelTexts.Name(model.DisplayName, model.SupportsDownload) : null);
         return error ?? saveError;
     }
 }

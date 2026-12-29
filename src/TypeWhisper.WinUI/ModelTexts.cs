@@ -243,7 +243,12 @@ internal static partial class ModelTexts
     /// <summary>What the card of the model in use says below its name: its service or its languages, and where it works.</summary>
     internal static string InUse(ModelEntry entry) => Detail(entry.Facts with { Model = entry.Facts.Model is null ? null : entry.Name, Size = null, Recommended = false });
 
-    private static string? Languages(ModelFacts facts) => facts.Languages switch { 0 => null, 1 => facts.Language ?? Loc.T("one language"), var count => Loc.T("{0} languages", count) };
+    private static string? Languages(ModelFacts facts) => LanguageCount(facts.Languages, facts.Language);
+
+    /// <summary>How many languages a model knows, or the name of the only one.</summary>
+    internal static string? LanguageCount(int count, IReadOnlyList<string> codes) => LanguageCount(count, OnlyLanguage(count, codes));
+
+    private static string? LanguageCount(int count, string? only) => count switch { 0 => null, 1 => only ?? Loc.T("one language"), _ => Loc.T("{0} languages", count) };
 
     /// <summary>The button of a row, or null when it has none.</summary>
     internal static string? Action(ModelState state) => state switch

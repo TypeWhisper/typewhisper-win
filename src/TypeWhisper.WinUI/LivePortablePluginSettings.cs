@@ -9,8 +9,17 @@ namespace TypeWhisper.WinUI;
 internal sealed class LivePortablePluginSettings : UserControl
 {
     internal event Action<bool>? ProfileLayoutChanged;
-    internal Task<bool> CanLeaveAsync() => _textSettings.Content is LivePluginTextSettings editor
-        ? editor.CanLeaveAsync() : Task.FromResult(true);
+    /// <summary>Whether the page edits one of several profiles, so that the state of the plugin says nothing about what is shown.</summary>
+    internal bool EditsProfiles => _textSettings.Content is LivePluginTextSettings { EditsProfiles: true };
+    /// <summary>Whether something was typed that is not saved: a setting, an API key or a token for a download.</summary>
+    internal bool HasUnsavedInput => _key.Password.Length > 0 || _models.HasUnsavedInput || _textSettings.Content is LivePluginTextSettings { HasUnsavedInput: true };
+    internal async Task<bool> CanLeaveAsync()
+    {
+        if (_textSettings.Content is LivePluginTextSettings { IsBusy: true } editor) return editor.RefuseToLeave();
+        return !HasUnsavedInput || await Dialogs.ConfirmAsync(this, EditsProfiles ? Loc.T("Discard unsaved profile changes?") : Loc.T("Discard unsaved changes?"),
+            Loc.T("Your edits and any entered API key have not been saved. Stay here to save them, or discard them and leave."),
+            Loc.T("Discard changes"), destructive: true, closeText: Loc.T("Keep editing"));
+    }
     private readonly LocalDictationSession _session;
     private readonly string _id;
     private readonly bool _showEnableAction;
@@ -67,7 +76,7 @@ internal sealed class LivePortablePluginSettings : UserControl
         _showEnableAction = showEnableAction;
         _engineSettingsOnly = engineSettings is not null;
         _models = new(session, id);
-        var content = new Grid { RowSpacing = 6 };
+        var content = new Grid();
         content.RowDefinitions.Add(new() { Height = GridLength.Auto });
         content.RowDefinitions.Add(new() { Height = GridLength.Auto });
         content.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -76,10 +85,12 @@ internal sealed class LivePortablePluginSettings : UserControl
         AutomationProperties.SetLiveSetting(_status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         _enable = Button(Loc.T("Enable plugin"), () => session.SetRegistryPluginEnabledAsync(id, true));
         Grid.SetRow(_enable, 1); Grid.SetRow(_textSettings, 3);
+        // Only the parts that are shown take up space above the settings.
+        _status.Margin = _enable.Margin = new Thickness(0, 0, 0, 6);
         content.Children.Add(_enable);
         if (engineSettings is not null)
         {
-            var engine = new ContentControl { Content = engineSettings, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var engine = new ContentControl { Content = engineSettings, HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 0, 0, 6) };
             Grid.SetRow(engine, 2);
             content.Children.Add(engine);
         }
@@ -128,7 +139,7 @@ internal sealed class LivePortablePluginSettings : UserControl
             : Loc.T("Enable this plugin to configure its providers."));
         _status.Visibility = string.IsNullOrEmpty(_status.Text) ? Visibility.Collapsed : Visibility.Visible;
         _enable.Visibility = _showEnableAction && state?.Enabled != true ? Visibility.Visible : Visibility.Collapsed;
-        _key.PlaceholderText = state?.ApiKeyConfigured == true ? Loc.T("Key saved - enter a replacement") : Loc.T("Enter an API key");
+        _key.PlaceholderText = state?.ApiKeyConfigured == true ? Loc.T("Key saved. Enter a new one to replace it.") : Loc.T("Enter an API key");
         _remove.Visibility = state?.ApiKeyConfigured == true ? Visibility.Visible : Visibility.Collapsed;
         _credentials.Visibility = state?.HasApiKeySettings == true ? Visibility.Visible : Visibility.Collapsed;
         if (state?.Enabled == true && !_engineSettingsOnly)

@@ -40,6 +40,8 @@ public sealed partial class SettingsWindow : Window
     internal void DetachIntegrationsContent() => IntegrationsHost.Child = _integrationsContent = null;
     internal Func<bool>? NavigateIntegrationBack { get; set; }
     internal Func<Task<bool>>? CanLeaveIntegrationAsync { get; set; }
+    /// <summary>What the user calls the plugin with this ID, or null when it is not installed.</summary>
+    internal Func<string, string?>? PluginTitle { get; set; }
     private bool _checkingNavigation;
     private bool _allowClose;
     // The category to show: the plugins, the catalog, or "plugin:" and the ID of one.
@@ -249,7 +251,7 @@ public sealed partial class SettingsWindow : Window
         if (await TryShowCategoryAsync(category) && rowKey is { Length: > 0 }) RevealRow(SettingsPlaces.RowOf(rowKey), category, deepLink: true);
     }
 
-    private async Task<bool> ConfirmLeaveIntegrationAsync()
+    internal async Task<bool> ConfirmLeaveIntegrationAsync()
     {
         if (_checkingNavigation) return false;
         _checkingNavigation = true;
