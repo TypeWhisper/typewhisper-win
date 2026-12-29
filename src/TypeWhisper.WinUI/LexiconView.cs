@@ -99,7 +99,7 @@ public sealed partial class LexiconView : UserControl
     }
 
     /// <summary>What the search field in the title bar finds here. The term packs are a short list without a search.</summary>
-    internal PageSearch? Search => _showPacks ? null : new((_kind switch { LexiconKind.Word => Loc.T("Search words"), LexiconKind.Correction => Loc.T("Search corrections"), _ => Loc.T("Search snippets") }) + "…",
+    internal PageSearch? Search => _showPacks ? null : new(_kind switch { LexiconKind.Word => Loc.T("Search words…"), LexiconKind.Correction => Loc.T("Search corrections…"), _ => Loc.T("Search snippets…") },
         () => _query, text => { _query = text; RenderRows(); });
 
     internal void GoBack() => ExitRequested?.Invoke();

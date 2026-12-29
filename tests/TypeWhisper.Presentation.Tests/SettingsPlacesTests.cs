@@ -43,6 +43,8 @@ public sealed class SettingsPlacesTests
         Assert.Equal(["Models", SettingsPlaces.TextModels], SettingsPlaces.Tabs("Models"));
         Assert.Equal(["Dictation", "Workflows"], SettingsPlaces.Tabs("Models").Select(SettingsPlaces.Tab));
         Assert.All(SettingsPlaces.Tabs("Models"), page => Assert.Equal("Models", SettingsPlaces.Name(page)));
+        // The window and its back button name the page as its head does, whichever tab is open.
+        Assert.All(SettingsPlaces.Tabs("Dictionary"), page => Assert.Equal("Words", SettingsPlaces.Title(page)));
         // Links from before name the page that had both.
         Assert.Equal(SettingsPlaces.TextModels, SettingsPlaces.PageOfRow("Models", "DefaultTextModel"));
         // Other tabs keep the names of their pages.
