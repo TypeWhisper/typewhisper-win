@@ -20,6 +20,23 @@ public sealed class WatchedFolderProcessorTests : IDisposable
     private static Task<FileTranscriptionOutput> Decode(string path, Action<string> stage, CancellationToken ct) =>
         Task.FromResult(new FileTranscriptionOutput("Grüße, 世界!", "test", "model", 1, []));
 
+    private sealed record LegacySettings(string Input, string Output, string Format, bool StartWithApp);
+    private sealed record LegacyState(int Version, LegacySettings Settings, List<WatchedFile> Files);
+
+    [Fact]
+    public async Task OlderVersionsOnlyStartWhenThereAreNoSkippedFiles()
+    {
+        Source();
+        var watcher = Create();
+        Assert.True(watcher.Switch(true));
+        LegacyState ReadLegacy() => JsonSerializer.Deserialize<LegacyState>(File.ReadAllText(State))!;
+        Assert.True(ReadLegacy().Settings.StartWithApp);
+        Assert.True(watcher.Skip(await watcher.FindNewAsync(Input)));
+        Assert.Equal(1, ReadLegacy().Version);
+        Assert.False(ReadLegacy().Settings.StartWithApp);
+        Assert.True(new WatchedFolderProcessor(State).Settings!.StartWithApp);
+    }
+
     [Fact]
     public async Task RequiresExplicitStartAndStableRevisionThenPublishesOnlyOnceAcrossRestart()
     {
