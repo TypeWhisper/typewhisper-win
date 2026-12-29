@@ -60,6 +60,19 @@ internal static class Look
         return button;
     }
 
+    /// <summary>What a control stands at, such as the microphone in use. Narrator reads the help text, but never the item status.</summary>
+    internal static void SetStatus(FrameworkElement control, string text)
+    {
+        AutomationProperties.SetItemStatus(control, text); AutomationProperties.SetHelpText(control, text);
+    }
+
+    /// <summary>One of several choices that stand side by side. The name says which one is chosen, because Narrator does not read the item status.</summary>
+    internal static void SetChosen(FrameworkElement control, string name, bool chosen)
+    {
+        AutomationProperties.SetName(control, chosen ? Loc.T("{0}, selected", name) : name);
+        AutomationProperties.SetItemStatus(control, chosen ? Loc.T("Selected") : Loc.T("Not selected"));
+    }
+
     /// <summary>Lets Narrator read a text that changed while the user works elsewhere on the page.</summary>
     internal static void Announce(FrameworkElement element) =>
         (FrameworkElementAutomationPeer.FromElement(element) ?? FrameworkElementAutomationPeer.CreatePeerForElement(element))

@@ -222,7 +222,7 @@ internal sealed class DisplayPage : UserControl
             button.Padding = selected ? new Thickness(8, 8, 8, 9) : new Thickness(9, 9, 9, 10);
             name.Foreground = Look.Brush(selected ? "TextBrush" : "MutedBrush");
             name.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-            AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
+            Look.SetChosen(button, name.Text, selected);
         }
         var minimal = preferences.Mode == OverlayMode.Minimal;
         // A choice that Minimal does not use is kept for the overlay, and says so.

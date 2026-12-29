@@ -131,7 +131,7 @@ public sealed class ChoicePicker : UserControl
     {
         _label.Text = label;
         // The value is part of what the control is, so a screen reader reads both.
-        AutomationProperties.SetItemStatus(_button, label);
+        Look.SetStatus(_button, label);
         ToolTipService.SetToolTip(_button, _inRow && label.Length > 28 || _tile && label.Length > 11 ? label : null);
         if (_inRow) return;
         var pluginId = _options.FirstOrDefault(option => option.Id == SelectedId)?.PluginId;

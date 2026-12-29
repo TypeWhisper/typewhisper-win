@@ -120,7 +120,7 @@ internal sealed class LiveModelsView : UserControl
             row.Progress.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
             row.Fill.Width = row.Progress.ActualWidth * models.Progress;
             AutomationProperties.SetName(row.Action, $"{row.Action.Content} {row.Model.DisplayName}");
-            AutomationProperties.SetItemStatus(row.Action, row.Status.Text);
+            Look.SetStatus(row.Action, row.Status.Text);
         }
     }
 

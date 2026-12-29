@@ -128,7 +128,7 @@ public sealed class ActivityView : UserControl
             {
                 var label = period switch { UsagePeriod.Week => Loc.T("Week"), UsagePeriod.Month => Loc.T("Month"), _ => Loc.T("All history") };
                 var button = Button(label, () => { _period = period; Render(); }, period == _period);
-                AutomationProperties.SetItemStatus(button, period == _period ? Loc.T("Selected") : Loc.T("Not selected")); _periods.Children.Add(button);
+                Look.SetChosen(button, label, period == _period); _periods.Children.Add(button);
             }
             _rangePicker = new DateRangePicker(_rangeStart, _rangeEnd, _period == UsagePeriod.Custom);
             _rangePicker.Applied += (start, end) => { _rangeStart = start; _rangeEnd = end; _period = UsagePeriod.Custom; Render(); };

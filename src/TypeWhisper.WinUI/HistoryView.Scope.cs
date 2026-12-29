@@ -69,7 +69,7 @@ public sealed partial class HistoryView
         var filtered = _range != HistoryDateRange.AllTime || _app is not null || _sort != HistorySort.NewestFirst;
         _filterName.Text = _app ?? (_range != HistoryDateRange.AllTime ? RangeName(_range) : _sort != HistorySort.NewestFirst ? SortName(_sort) : Loc.T("All Apps"));
         _filterName.Foreground = Look.Brush(filtered ? "AccentBrush" : "MutedBrush");
-        AutomationProperties.SetName(_filterButton, Loc.T("Filter history")); AutomationProperties.SetItemStatus(_filterButton, _filterName.Text);
+        AutomationProperties.SetName(_filterButton, Loc.T("Filter history")); Look.SetStatus(_filterButton, _filterName.Text);
         ToolTipService.SetToolTip(_filterButton, Loc.T("Filter history"));
         _filterButton.Visibility = _group is null ? Visibility.Visible : Visibility.Collapsed;
         _newButton.Visibility = _group?.CreateNew is null ? Visibility.Collapsed : Visibility.Visible;

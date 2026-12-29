@@ -36,7 +36,7 @@ public sealed partial class SetupWizard
         words.Children.Add(title); words.Children.Add(subtitle); words.Children.Add(_microphone); words.Children.Add(_welcomeMessage);
         lower.Children.Add(words);
 
-        var actions = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center };
+        var actions = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 14, 0, 0) };
         _start = Look.Button(Loc.T("Get started"), "StageButtonStyle", () => { if (!_closing) _startAction?.Invoke(); });
         AutomationProperties.SetAutomationId(_start, "SetupStart");
         _start.MinWidth = 260; _start.HorizontalAlignment = HorizontalAlignment.Center;
