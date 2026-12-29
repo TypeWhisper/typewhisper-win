@@ -28,6 +28,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/AutomationElementWindow.cs" Link="AutomationElementWindow.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/NativeMethods.WindowTree.cs" Link="NativeMethods.WindowTree.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/WindowsClipboardTransaction.cs" Link="WindowsClipboardTransaction.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/Platform/ClipboardSaving.cs" Link="ClipboardSaving.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/NativeMethods.Clipboard.cs" Link="NativeMethods.Clipboard.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/NativeMethods.Input.cs" Link="NativeMethods.Input.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/OwnKeyboardInput.cs" Link="OwnKeyboardInput.cs" />
