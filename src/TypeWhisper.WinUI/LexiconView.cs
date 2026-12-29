@@ -254,8 +254,9 @@ public sealed partial class LexiconView : UserControl
         var groups = _store.Entries.Where(entry => entry.Kind == LexiconKind.Correction && matchingTargets.Contains(entry.Value))
             .GroupBy(entry => entry.Value, StringComparer.Ordinal)
             .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase).ToArray();
-        _count.Text = groups.Length == 1 ? Loc.T("{0} spelling · {1} variants", groups.Length, groups.Sum(group => group.Count()))
-            : Loc.T("{0} spellings · {1} variants", groups.Length, groups.Sum(group => group.Count()));
+        var variants = groups.Sum(group => group.Count());
+        _count.Text = groups.Length != 1 ? Loc.T("{0} spellings · {1} variants", groups.Length, variants)
+            : variants == 1 ? Loc.T("1 spelling · 1 variant") : Loc.T("{0} spelling · {1} variants", groups.Length, variants);
         ShowRows(groups.Select(group => new LongListRow([.. group], (first, last) => CorrectionGroup(group, first, last))));
     }
 
@@ -325,7 +326,8 @@ public sealed partial class LexiconView : UserControl
             {
                 if (_closing) return;
                 if (!await Dialogs.ConfirmAsync(this, Loc.T("Delete corrections for {0}?", group.Key),
-                    Loc.T("This deletes all {0} variants in this group. This cannot be undone.", group.Count()), Loc.T("Delete group"), destructive: true) || _closing) return;
+                    group.Count() == 1 ? Loc.T("This deletes the only variant in this group. This cannot be undone.")
+                        : Loc.T("This deletes all {0} variants in this group. This cannot be undone.", group.Count()), Loc.T("Delete group"), destructive: true) || _closing) return;
                 if (!_store.RemoveCorrectionGroup(group.Key))
                 { _notice.Text = _store.LastError ?? Loc.T("Could not delete correction group."); return; }
                 _expandedCorrections.Remove(group.Key);
@@ -537,8 +539,8 @@ public sealed partial class LexiconView : UserControl
     {
         _actions.Children.Clear();
         _actions.Children.Add(Button(Loc.T("Back to Dictionary"), () => { _showPacks = false; _kind = LexiconKind.Word; Render(); }));
-        _notice.Text = _store.LastError ?? (DictionaryBoostingPreferences.Load() ? ""
-            : Loc.T("Vocabulary boosting is off. Turn it on under Text and pasting to use term packs."));
+        _notice.Text = _store.LastError ?? (_trainingSession is not { TermsReachModel: false } session || DictionaryBoostingPreferences.Load() ? ""
+            : Loc.T("{0} does not get the words from term packs. Turn on Vocabulary boosting under Text and pasting to use them.", session.ActiveModelName));
         _body.Children.Add(Text(Loc.T("Add specialist vocabulary from the existing TypeWhisper packs. Personal words stay untouched when you turn a pack off."), 13, true));
         var packs = new SettingsCard();
         _body.Children.Add(packs);

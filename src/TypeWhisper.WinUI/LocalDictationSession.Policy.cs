@@ -38,6 +38,15 @@ internal sealed partial class LocalDictationSession
     private IReadOnlyList<string>? PromptTermsFor(string selectionId, IReadOnlyList<string>? terms) =>
         terms is null || PluginRuntime.TranscriptionPromptRefusal(selectionId) is not null ? null : terms;
 
+    /// <summary>
+    /// Whether the active model gets the dictionary terms by itself, with the audio or in the check after it. Without a
+    /// chosen model nothing is known, and that counts as yes.
+    /// </summary>
+    internal bool TermsReachModel => UsesRegistryProvider
+        ? ActiveRegistryProvider is not { SelectedModelId: not null } provider
+            || provider.SupportsDictionaryTerms && PluginRuntime.TranscriptionPromptRefusal(provider.SelectionId) is null
+        : Models.ActiveModelId is null || LocalModelIsRescored && CtcVocabulary.Enabled;
+
     private void DenyLocalTranscriptionIfRefused()
     {
         if (LocalTranscriptionRefusal(Models.ActiveModelId) is { } refused) throw new ManagedPolicyDeniedException("transcription", refused);

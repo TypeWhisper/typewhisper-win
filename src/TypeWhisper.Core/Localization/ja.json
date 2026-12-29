@@ -3395,7 +3395,6 @@
   "Reading aloud": "読み上げ",
   "Pasting": "貼り付け",
   "Uses text-based matching. Manage words and Term packs under Words. Acoustic vocabulary support depends on the selected plugin.": "テキストベースの照合を使用します。単語と用語パックは「単語」で管理します。音響的な語彙対応は選択したプラグインによって異なります。",
-  "Vocabulary boosting is off. Turn it on under Text and pasting to use term packs.": "語彙ブーストはオフです。用語パックを使うには「テキストと貼り付け」でオンにしてください。",
   "The microphone uses the priority list under Sound and silence. This output selection controls which system audio is recorded, independently of feedback sounds.": "マイクは「サウンドと無音」の優先順位リストに従います。この出力の選択は、フィードバック音とは別に、録音するシステム音声を決めます。",
   "Plugin settings": "プラグインの設定",
   "{0} does not work": "{0}が動作していません",
@@ -3863,5 +3862,8 @@
   "Who said what": "誰が何を話したか",
   "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "録音で話者を区別し、保存した声の名前を提案できます。声のデータはこの PC 内に留まります。Premium の機能です。",
   "Send {0} files to {1}?": "{0} 個のファイルを {1} に送信しますか？",
-  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} はこれらのファイルの音声を、そこに含まれる全員の声とともに受け取ります。今回だけ有効です。"
+  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} はこれらのファイルの音声を、そこに含まれる全員の声とともに受け取ります。今回だけ有効です。",
+  "1 spelling · 1 variant": "1件の表記 · 1件のバリエーション",
+  "This deletes the only variant in this group. This cannot be undone.": "このグループの唯一のバリエーションが削除されます。この操作は取り消せません。",
+  "{0} does not get the words from term packs. Turn on Vocabulary boosting under Text and pasting to use them.": "{0} には用語パックの単語が渡されません。使うには「テキストと貼り付け」で語彙ブーストをオンにしてください。"
 }

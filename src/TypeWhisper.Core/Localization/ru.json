@@ -3395,7 +3395,6 @@
   "Reading aloud": "Озвучивание",
   "Pasting": "Вставка",
   "Uses text-based matching. Manage words and Term packs under Words. Acoustic vocabulary support depends on the selected plugin.": "Использует текстовое сопоставление. Слова и наборы терминов находятся в разделе «Слова». Акустическая поддержка словаря зависит от выбранного плагина.",
-  "Vocabulary boosting is off. Turn it on under Text and pasting to use term packs.": "Усиление словаря выключено. Включите его в разделе «Текст и вставка», чтобы использовать наборы терминов.",
   "The microphone uses the priority list under Sound and silence. This output selection controls which system audio is recorded, independently of feedback sounds.": "Микрофон выбирается по списку приоритетов в разделе «Звук и тишина». Этот выбор вывода определяет, какой системный звук записывается, независимо от звуковых сигналов.",
   "Plugin settings": "Настройки плагина",
   "{0} does not work": "{0} не работает",
@@ -3863,5 +3862,8 @@
   "Who said what": "Кто что сказал",
   "Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.": "Записи могут различать говорящих и предлагать имена для сохранённых голосов. Голоса остаются на этом ПК. Входит в Premium.",
   "Send {0} files to {1}?": "Отправить файлы ({0}) в {1}?",
-  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} получит звук этих файлов с голосами всех участников. Это действует только один раз."
+  "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} получит звук этих файлов с голосами всех участников. Это действует только один раз.",
+  "1 spelling · 1 variant": "Написание 1 · вариантов: 1",
+  "This deletes the only variant in this group. This cannot be undone.": "Будет удалён единственный вариант в этой группе. Отменить это невозможно.",
+  "{0} does not get the words from term packs. Turn on Vocabulary boosting under Text and pasting to use them.": "{0} не получает слова из наборов терминов. Чтобы использовать их, включите усиление словаря в разделе «Текст и вставка»."
 }

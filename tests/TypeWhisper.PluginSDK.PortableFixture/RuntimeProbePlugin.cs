@@ -100,6 +100,7 @@ public class RuntimeProbePlugin : ITranscriptionEnginePlugin, ILlmProviderPlugin
     { ct.ThrowIfCancellationRequested(); if (!_host!.GetSetting<bool>("IgnoreCredentialClear")) _host.SetSetting<string?>("downloadCredential", null); return Task.CompletedTask; }
     /// <inheritdoc />
     public bool SupportsTranslation => false;
+    public bool SupportsDictionaryTerms => _host?.GetSetting<bool>("TakesTerms") == true;
     /// <inheritdoc />
     public IReadOnlyList<ITranscriptionEnginePlugin> AdditionalTranscriptionEngines => _host?.GetSetting<bool>("ExtraRole") == true ? [_extra] : [];
     /// <inheritdoc />
