@@ -577,6 +577,7 @@ public partial class App : Application
 
     private async Task<string?> ExitOrRestartAsync(bool restart, Func<bool>? applyUpdate = null)
     {
+        if (!_exiting && _window is not null && !await _window.CanExitAsync()) return Loc.T("Save or discard your changes first.");
         if (_exiting) return Loc.T("The app is already shutting down.");
         _exiting = true;
         _tray?.SetShutdownState(Loc.T("Finishing shutdown…"));

@@ -298,7 +298,7 @@ internal sealed partial class ModelsView : UserControl
             _name.FontWeight = FontWeights.SemiBold; _state.FontWeight = FontWeights.SemiBold; _state.TextWrapping = TextWrapping.NoWrap;
             AutomationProperties.SetLiveSetting(_state, AutomationLiveSetting.Polite); AutomationProperties.SetLiveSetting(_note, AutomationLiveSetting.Polite);
             language.UseRowHeight(); language.MinWidth = 130; language.MaxWidth = 220; language.VerticalAlignment = VerticalAlignment.Center;
-            _menu = MenuButton(() => _entry is { } entry ? view.MenuOf(entry) : []);
+            _menu = PluginMarks.More(() => _entry is { } entry ? view.MenuOf(entry) : []);
             _right.Children.Add(_errors); _right.Children.Add(language);
             _right.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _check, _state } });
             _right.Children.Add(_menu);
@@ -342,15 +342,6 @@ internal sealed partial class ModelsView : UserControl
             AutomationProperties.SetName(_menu, Loc.T("More for {0}", _name.Text));
             AutomationProperties.SetName(this, string.Join(", ", new[] { _name.Text, state, _detail.Text, ModelAccuracy.Text(_view.ErrorsOf(entry)), _note.Text }.Where(text => text.Length > 0)));
         }
-    }
-
-    private static HandCursorButton MenuButton(Func<IEnumerable<EntryActionMenu.Action>> actions)
-    {
-        var button = Look.Button("", "QuietButtonStyle");
-        button.Content = new TypeWhisperGlyph { Kind = "more", Width = 16, Height = 16, Foreground = Look.Brush("MutedBrush") };
-        button.Padding = new Thickness(8, 5, 8, 5); button.MinHeight = 36;
-        button.Click += (_, _) => EntryActionMenu.Create(actions()).ShowAt(button, new FlyoutShowOptions { Placement = FlyoutPlacementMode.BottomEdgeAlignedRight });
-        return button;
     }
 
     /// <summary>A place with its models on a card, divided by lines.</summary>
@@ -451,7 +442,7 @@ internal sealed partial class ModelsView : UserControl
             var recommended = Look.Text(Loc.T("Recommended"), 12, "AccentBrush"); recommended.FontWeight = FontWeights.SemiBold; recommended.TextWrapping = TextWrapping.NoWrap;
             _recommended.Child = recommended;
             _action = Look.Button("", "SecondaryButtonStyle", () => _view.Act(this));
-            _menu = MenuButton(() => _view.MenuOf(Entry));
+            _menu = PluginMarks.More(() => _view.MenuOf(Entry));
             // Beside the name, which wraps before the mark is cut off.
             var title = new Grid { ColumnSpacing = 10, HorizontalAlignment = HorizontalAlignment.Left, ColumnDefinitions = { new(), new() { Width = GridLength.Auto } }, Children = { _name, _recommended } };
             Grid.SetColumn(_recommended, 1);

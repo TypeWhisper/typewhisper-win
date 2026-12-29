@@ -107,7 +107,7 @@ public sealed partial class PluginsView : UserControl
                 "plugin", "", "", manifest?.Version ?? "Unknown", manifest?.MinHostVersion ?? "0.0.0")
             {
                 OwnName = manifest?.Name ?? "", Enabled = enabled, RuntimeCanToggle = state.CanToggle && (enabled || refusal is null), Author = manifest?.Author, IsLocal = manifest?.ResolvedLocality == TypeWhisper.PluginSDK.Models.PluginLocality.Local,
-                Refusal = refusal, Locality = locality, NeedsAttention = enabled && (error is not null || setupRequired),
+                Refusal = refusal, Locality = locality, Purposes = [.. (manifest?.ResolvedCategories ?? []).Select(PluginTexts.Purpose).Distinct()], NeedsAttention = enabled && (error is not null || setupRequired),
                 Status = RuntimeUpdateStatus(manifest?.Id) ?? (state.Busy ? Loc.T("Getting ready…") : refusal is not null && !enabled ? Loc.T("Not allowed") : error is not null ? Loc.T("Needs attention") : setupRequired ? Loc.T("Setup required") : enabled ? Loc.T("Ready") : Loc.T("Disabled"))
             });
         }

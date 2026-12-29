@@ -35,6 +35,7 @@ internal sealed partial class LivePluginTextSettings : UserControl
         _connectionActions = connectionActions;
         AutomationProperties.SetLiveSetting(_status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         _content.Children.Add(_status); Content = _content;
+        credentials.GotFocus += (_, _) => _lastInput = null;
         Unloaded += (_, _) => { _generation++; _lifetime.Cancel(); _loaded = false; };
         Loaded += async (_, _) =>
         {
@@ -112,6 +113,7 @@ internal sealed partial class LivePluginTextSettings : UserControl
             DetachHostControls();
             if (_status.Parent is Panel statusParent) statusParent.Children.Remove(_status);
             _content.Children.Clear(); _content.Children.Add(_status);
+            EditsProfiles = selector is not null;
             ProfileLayoutChanged?.Invoke(true);
             if (selector is not null)
             {
@@ -137,5 +139,6 @@ internal sealed partial class LivePluginTextSettings : UserControl
     {
         _status.Text = message;
         _status.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;
+        _footerChanged?.Invoke();
     }
 }

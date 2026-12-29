@@ -2855,7 +2855,7 @@
   "Could not change the processing device: {0}": "Das Verarbeitungsgerät konnte nicht geändert werden: {0}",
   "Finish recording or the current model operation before changing the processing device.": "Beende die Aufnahme oder den laufenden Modellvorgang, bevor du das Verarbeitungsgerät änderst.",
   "Switching the processing device… Wait until the model is ready before dictating.": "Verarbeitungsgerät wird gewechselt … Warte mit dem Diktieren, bis das Modell bereit ist.",
-  "Could not change the processing device: {0} The model is not loaded; choose Use model to load it again.": "Das Verarbeitungsgerät konnte nicht geändert werden: {0} Das Modell ist nicht geladen; wähle „Modell verwenden“, um es erneut zu laden.",
+  "Could not change the processing device: {0} The model is not loaded. Press Use to load it again.": "Das Gerät für die Verarbeitung konnte nicht geändert werden: {0} Das Modell ist nicht geladen. Mit „Benutzen“ lädst du es wieder.",
   "TypeWhisper {0} is available": "TypeWhisper {0} ist verfügbar",
   "Click to install it now, later or skip this version.": "Klicke, um die Version jetzt oder später zu installieren oder sie zu überspringen.",
   "Version {0} is available. You have version {1}.": "Version {0} ist verfügbar. Du hast Version {1}.",
@@ -3865,5 +3865,18 @@
   "{0} receives the sound of these files, with the voices of everyone in them. This applies only this time.": "{0} erhält den Ton dieser Dateien mit den Stimmen aller Beteiligten. Das gilt nur dieses eine Mal.",
   "1 spelling · 1 variant": "1 Schreibweise · 1 Variante",
   "This deletes the only variant in this group. This cannot be undone.": "Dadurch wird die einzige Variante dieser Gruppe gelöscht. Dies kann nicht rückgängig gemacht werden.",
-  "{0} does not get the words from term packs. Turn on Vocabulary boosting under Text and pasting to use them.": "{0} bekommt die Wörter aus Begriff-Paketen nicht. Schalte unter „Text und Einfügen“ das Vokabular-Boosting ein, um sie zu verwenden."
+  "{0} does not get the words from term packs. Turn on Vocabulary boosting under Text and pasting to use them.": "{0} bekommt die Wörter aus Begriff-Paketen nicht. Schalte unter „Text und Einfügen“ das Vokabular-Boosting ein, um sie zu verwenden.",
+  "Your models": "Deine Modelle",
+  "{0} more models to download": "{0} weitere Modelle zum Herunterladen",
+  "Used for dictation": "Wird zum Diktieren benutzt",
+  "Use for dictation": "Zum Diktieren benutzen",
+  "Dictation uses {0} now.": "Diktiert wird gerade mit {0}.",
+  "For rewriting text: {0}": "Zum Umschreiben: {0}",
+  "Up to {0} languages": "Bis zu {0} Sprachen",
+  "{0} is on this PC now. Press Use to dictate with it.": "{0} ist jetzt auf diesem PC. Mit „Benutzen“ diktierst du damit.",
+  "Parakeet also listens for the words in your dictionary.": "Parakeet achtet auch auf die Wörter in deinem Wörterbuch.",
+  "Load": "Laden",
+  "Save or discard your changes first.": "Speichere oder verwirf zuerst deine Änderungen.",
+  "A model loads right after its download, so you can choose it in a workflow or as the default text model. Your text stays on this PC. A model that is not in use leaves the memory as set under Memory and reading aloud, and loads again when needed.": "Ein Modell wird gleich nach dem Herunterladen geladen. Dann kannst du es in einem Workflow oder als Standard-Textmodell auswählen. Dein Text bleibt auf diesem PC. Ein unbenutztes Modell wird so entladen, wie du es unter „Speicher und Vorlesen“ eingestellt hast, und bei Bedarf wieder geladen.",
+  "Download complete. Press Use to dictate with it.": "Fertig heruntergeladen. Mit „Benutzen“ diktierst du damit."
 }

@@ -15,6 +15,8 @@ public sealed record Plugin(string Id, string Title, string Description, string 
     public bool IsLocal { get; init; }
     /// <summary>Why machine policy refuses this package as a whole, or null.</summary>
     public string? Refusal { get; init; }
+    /// <summary>What it is for, one of the purposes of <see cref="PluginTexts"/> each.</summary>
+    internal IReadOnlyList<string> Purposes { get; init; } = [];
     /// <summary>Where the package processes content, as its manifest declares it.</summary>
     public TypeWhisper.Core.Models.ContentLocality Locality { get; init; }
 

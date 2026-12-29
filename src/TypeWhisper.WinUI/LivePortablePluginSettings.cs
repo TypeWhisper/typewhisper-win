@@ -9,8 +9,17 @@ namespace TypeWhisper.WinUI;
 internal sealed class LivePortablePluginSettings : UserControl
 {
     internal event Action<bool>? ProfileLayoutChanged;
-    internal Task<bool> CanLeaveAsync() => _textSettings.Content is LivePluginTextSettings editor
-        ? editor.CanLeaveAsync() : Task.FromResult(true);
+    /// <summary>Whether the page edits one of several profiles, so that the state of the plugin says nothing about what is shown.</summary>
+    internal bool EditsProfiles => _textSettings.Content is LivePluginTextSettings { EditsProfiles: true };
+    /// <summary>Whether something was typed that is not saved: a setting, an API key or a token for a download.</summary>
+    internal bool HasUnsavedInput => _key.Password.Length > 0 || _models.HasUnsavedInput || _textSettings.Content is LivePluginTextSettings { HasUnsavedInput: true };
+    internal async Task<bool> CanLeaveAsync()
+    {
+        if (_textSettings.Content is LivePluginTextSettings { IsBusy: true } editor) return editor.RefuseToLeave();
+        return !HasUnsavedInput || await Dialogs.ConfirmAsync(this, EditsProfiles ? Loc.T("Discard unsaved profile changes?") : Loc.T("Discard unsaved changes?"),
+            Loc.T("Your edits and any entered API key have not been saved. Stay here to save them, or discard them and leave."),
+            Loc.T("Discard changes"), destructive: true, closeText: Loc.T("Keep editing"));
+    }
     private readonly LocalDictationSession _session;
     private readonly string _id;
     private readonly bool _showEnableAction;

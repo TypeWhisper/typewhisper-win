@@ -13,10 +13,10 @@
             </Border>
             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
                 <TextBlock x:Name="PluginPageTitle" Text="Plugins" FontFamily="{StaticResource DisplayFont}" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="PluginSummary" Text="Loading installed plugins…" FontSize="12" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
+                <TextBlock x:Name="PluginSummary" Text="Loading installed plugins…" FontSize="13" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" />
             </StackPanel>
             <ContentControl x:Name="SettingsPluginActions" Grid.Column="2" VerticalAlignment="Center" />
-            <TextBlock x:Name="PluginDescription" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,16,0,0" FontSize="16" LineHeight="24" TextWrapping="Wrap" Visibility="Collapsed" />
+            <TextBlock x:Name="PluginDescription" Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" FontSize="14" LineHeight="21" Foreground="{ThemeResource MutedBrush}" TextWrapping="Wrap" Visibility="Collapsed" />
         </Grid>
         <ScrollViewer x:Name="PluginContentScroll" Grid.Row="1" Margin="0,4,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
             <Grid x:Name="SettingsPages" Margin="12,4,4,0" />

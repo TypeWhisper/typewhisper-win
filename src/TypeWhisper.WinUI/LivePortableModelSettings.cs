@@ -16,18 +16,22 @@ internal sealed class LivePortableModelSettings : UserControl
     internal event Action? ConfigurationChanged;
     private readonly LocalDictationSession _session;
     private readonly string _pluginId;
-    private readonly StackPanel _rows = new();
-    private readonly Border _modelCard;
+    private readonly PluginModelLists _lists = new();
+    // The order of the plugin, which the lists keep.
+    private (string Provider, string Model)[] _order = [];
     private readonly TextBlock _status = Label("");
     private readonly TextBlock _llm = Label("");
     private readonly HandCursorButton _refresh;
     private readonly StackPanel _cloudPanel = new() { Spacing = 8 };
+    private readonly TextBlock _cloudTitle = Label(Loc.T("Transcription model"), 14);
     private readonly ComboBox _cloudModel = new() { DisplayMemberPath = nameof(PortableDownloadableModel.DisplayName), HorizontalAlignment = HorizontalAlignment.Stretch, MinHeight = 40 };
     private readonly TextBlock _cloudStatus = Label("");
-    private readonly HandCursorButton _cloudUse = Button(Loc.T("Use selected model"));
+    private readonly HandCursorButton _cloudUse = Button(Loc.T("Use for dictation"));
     private readonly LiveLocalLlmModelSettings _localLlm;
     internal bool HasLocalLlmModels { get; set; }
     private bool _cloudMode;
+    // Whether the plugin brings a setting of its own for the model, which then takes the place of the list here.
+    private bool _hasModelSetting;
     private bool _settingCloudModel;
     internal bool HasLocalTtsModels { get; set; }
     internal bool ShowLlmSummary { get; set; } = true;
@@ -49,16 +53,18 @@ internal sealed class LivePortableModelSettings : UserControl
         _status.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) => _status.Visibility = string.IsNullOrWhiteSpace(_status.Text) ? Visibility.Collapsed : Visibility.Visible);
         _status.Visibility = Visibility.Collapsed;
         var content = new StackPanel { Spacing = 10 };
-        _cloudPanel.Children.Add(new TextBlock { Text = Loc.T("Transcription model"), FontSize = 16 });
+        _cloudPanel.Children.Add(_cloudTitle);
         _cloudPanel.Children.Add(_cloudModel); _cloudPanel.Children.Add(_cloudStatus); _cloudPanel.Children.Add(_cloudUse);
         _cloudPanel.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(_cloudStatus, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         AutomationProperties.SetName(_cloudModel, Loc.T("Transcription model"));
         _cloudUse.Click += async (_, _) =>
         { if (_cloudModel.SelectedItem is PortableDownloadableModel model && _items.TryGetValue((model.SelectionId, model.ModelId), out var row)) await UseAsync(row); };
         _cloudModel.SelectionChanged += async (_, _) =>
         {
             if (_settingCloudModel || !_cloudModel.IsLoaded || _cloudModel.SelectedItem is not PortableDownloadableModel model) return;
-            if (_items.TryGetValue((model.SelectionId, model.ModelId), out var row)) await UseAsync(row);
+            // Another model of the service that dictates is used at once. On any other page the choice only counts for this plugin.
+            if (_items.TryGetValue((model.SelectionId, model.ModelId), out var row)) await UseAsync(row, dictate: Dictates);
         };
         _localTts = new(session, pluginId);
         content.Children.Add(_localTts);
@@ -66,23 +72,10 @@ internal sealed class LivePortableModelSettings : UserControl
         content.Children.Add(_diarization);
         _localLlm = new(session, pluginId) { Visibility = Visibility.Collapsed };
         content.Children.Add(_localLlm);
-        // One card for all models, as on the NVIDIA Parakeet page; Refresh sits in its heading.
-        var heading = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 0, 0, 12) };
-        heading.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        heading.Children.Add(new TextBlock { Text = Loc.T("Models"), FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        Grid.SetColumn(_refresh, 1); heading.Children.Add(_refresh);
-        var list = new StackPanel();
-        list.Children.Add(heading); list.Children.Add(_rows);
-        _modelCard = new Border { Child = list, Padding = new Thickness(18, 12, 18, 2), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Visibility = Visibility.Collapsed };
-        void Theme()
-        {
-            _modelCard.Background = (Brush)Application.Current.Resources["SurfaceBrush"];
-            _modelCard.BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"];
-        }
-        _modelCard.ActualThemeChanged += (_, _) => Theme(); Theme();
+        _refresh.HorizontalAlignment = HorizontalAlignment.Left;
+        _lists.Below(_refresh);
         _hold = new(session, QueueUpdate);
-        content.Children.Add(_status); content.Children.Add(_hold); content.Children.Add(_cloudPanel); content.Children.Add(_modelCard); content.Children.Add(_llm);
+        content.Children.Add(_status); content.Children.Add(_hold); content.Children.Add(_cloudPanel); content.Children.Add(_lists); content.Children.Add(_llm);
         Content = content;
         AutomationProperties.SetLiveSetting(_status, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         _refresh.Click += (_, _) => RequestRefresh();
@@ -147,22 +140,14 @@ internal sealed class LivePortableModelSettings : UserControl
             var keys = models.Select(m => (m.SelectionId, m.ModelId)).ToHashSet();
             if (_session.RegistryModelDownload.State.IsBusy && _session.ActiveRegistryModelDownload is { } active && active.PluginId == _pluginId)
                 keys.Add((active.SelectionId, active.ModelId));
-            foreach (var key in _items.Keys.Where(key => !keys.Contains(key)).ToArray())
-            { _rows.Children.Remove(_items[key].Panel); _items.Remove(key); }
+            foreach (var key in _items.Keys.Where(key => !keys.Contains(key)).ToArray()) _items.Remove(key);
             foreach (var model in models) SetRow(model);
-            for (var index = 0; index < models.Count; index++)
-            {
-                var model = models[index];
-                var panel = _items[(model.SelectionId, model.ModelId)].Panel;
-                if (_rows.Children.IndexOf(panel) == index) continue;
-                _rows.Children.Remove(panel);
-                _rows.Children.Insert(index, panel);
-            }
+            _order = [.. models.Select(model => (model.SelectionId, model.ModelId))];
             _cloudMode = models.Count > 0 && models.All(m => !m.SupportsDownload && !m.SupportsRemoval)
                 && models.Select(m => m.SelectionId).Distinct().Count() == 1;
-            var hasModelSetting = _cloudMode && TranscriptionModelSettingChoices.Any(choices =>
+            _hasModelSetting = _cloudMode && TranscriptionModelSettingChoices.Any(choices =>
                 choices.SetEquals(models.Select(model => model.ModelId)));
-            _cloudPanel.Visibility = _cloudMode && !hasModelSetting ? Visibility.Visible : Visibility.Collapsed;
+            _cloudTitle.Visibility = _cloudModel.Visibility = _hasModelSetting ? Visibility.Collapsed : Visibility.Visible;
             // Local plugins ship a fixed model list and report download changes themselves; only provider catalogs
             // that are fetched from an account can change on request.
             var localCatalog = models.Count > 0 && models.All(m => m.SupportsDownload);
@@ -181,7 +166,7 @@ internal sealed class LivePortableModelSettings : UserControl
             var llms = _session.LlmProviders.Where(p => p.PluginId == _pluginId).ToArray();
             var diarization = _session.PluginRuntime.DiarizationProviders.Any(p => p.PluginId == _pluginId);
             _llm.Text = models.Count == 0 && llms.Length == 0 && !localTts && !HasLocalLlmModels && !diarization ? Loc.T("No model providers are currently enabled.") :
-                string.Join("\n", llms.Select(p => Loc.T("{0} · Text processing: {1}", p.Name, string.Join(", ", p.Models.Select(m => m.DisplayName)))));
+                string.Join("\n", llms.Select(p => Loc.T("For rewriting text: {0}", string.Join(", ", p.Models.Select(m => m.DisplayName)))));
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -189,14 +174,24 @@ internal sealed class LivePortableModelSettings : UserControl
         finally
         {
             _reading = false;
-            if (Current(lifetime)) { UpdateButtons(); UpdateModelCard(); }
+            if (Current(lifetime)) UpdateButtons();
             if (IsLoaded && _reloadRequested) QueueUpdate();
         }
     }
 
-    // Refresh sits in the card, so the card stays while a provider has no rows yet or a read failed.
-    private void UpdateModelCard() => _modelCard.Visibility = !_cloudMode && (_rows.Children.Count > 0
-        || _session.PluginRuntime.TranscriptionProviders.Any(p => p.PluginId == _pluginId)) ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Whether a token was typed that is not saved.</summary>
+    internal bool HasUnsavedInput => _items.Values.Any(row => row.Credentials.Values.Any(credential => credential.Input.Password.Length > 0));
+
+    // The plugin dictates now, with whichever of its models.
+    private bool Dictates => _items.Values.Any(row => _session.UsesRegistryProvider && _session.ActiveProviderId == LocalDictationSession.SessionProviderId(row.Model.SelectionId));
+
+    // The button to read the list again stays while a provider has no models yet or a read failed.
+    private void ShowLists()
+    {
+        var rows = _cloudMode ? [] : _items.OrderBy(item => Array.IndexOf(_order, item.Key) is >= 0 and var place ? place : int.MaxValue).Select(item => item.Value);
+        _lists.Show(rows.Select(row => (row.View, !row.Model.SupportsDownload || row.Model.Downloaded)),
+            always: !_cloudMode && _refresh.Visibility == Visibility.Visible && _session.PluginRuntime.TranscriptionProviders.Any(provider => provider.PluginId == _pluginId));
+    }
 
     private void SetRow(PortableDownloadableModel model)
     {
@@ -204,25 +199,23 @@ internal sealed class LivePortableModelSettings : UserControl
         if (!_items.TryGetValue(key, out var row))
         {
             row = new Row(model);
-            _items.Add(key, row); _rows.Children.Add(row.Panel);
-            UpdateModelCard();
+            _items.Add(key, row);
             var captured = row;
-            row.Download.Click += async (_, _) => await DownloadAsync(captured);
-            row.Use.Click += async (_, _) => await UseAsync(captured);
-            row.Remove.Click += async (_, _) => await RemoveAsync(captured);
-            row.Cancel.Click += async (_, _) => await CancelAsync(captured);
+            row.View.Pressed += async () => { if (captured.CanDownload) await DownloadAsync(captured); else await UseAsync(captured); };
+            row.View.Cancelled += async () => await CancelAsync(captured);
+            row.View.Menu = () => [new(Loc.T("Remove from this PC…"), async () => await RemoveAsync(captured), captured.CanRemove)];
         }
         if (!SameOwner(row.Model, model)) foreach (var credential in row.Credentials.Values) credential.Input.Password = "";
         row.Model = model;
         var requirements = model.Requirements.Where(r => r.Kind == PluginModelDownloadRequirementKind.Credential).ToArray();
         foreach (var old in row.Credentials.Keys.Where(id => !requirements.Any(r => r.Id == id)).ToArray())
-        { row.CredentialPanel.Children.Remove(row.Credentials[old].Panel); row.Credentials.Remove(old); }
+        { row.View.Extra.Children.Remove(row.Credentials[old].Panel); row.Credentials.Remove(old); }
         foreach (var requirement in requirements)
         {
             if (!row.Credentials.TryGetValue(requirement.Id, out var credential))
             {
                 credential = new CredentialRow(ModelDownloadRequirementTitle.For(requirement.Title, requirement.IsRequired));
-                row.Credentials.Add(requirement.Id, credential); row.CredentialPanel.Children.Add(credential.Panel);
+                row.Credentials.Add(requirement.Id, credential); row.View.Extra.Children.Add(credential.Panel);
                 var capturedRow = row; var capturedCredential = credential; var id = requirement.Id;
                 credential.Save.Click += async (_, _) => await SaveCredentialAsync(capturedRow, id, capturedCredential, clear: false);
                 credential.Clear.Click += async (_, _) => await SaveCredentialAsync(capturedRow, id, capturedCredential, clear: true);
@@ -230,14 +223,7 @@ internal sealed class LivePortableModelSettings : UserControl
             credential.Input.PlaceholderText = requirement.IsSatisfied ? Loc.T("Saved securely; enter a replacement") : Loc.T("Enter download token");
             credential.Clear.Visibility = requirement.IsSatisfied ? Visibility.Visible : Visibility.Collapsed;
         }
-        row.Title.Text = model.DisplayName;
-        row.Size.Text = model.SizeDescription ?? Loc.T("Local model");
-        row.Requirements.Text = string.Join("\n", model.Requirements.Where(r => r.IsRequired && !r.IsSatisfied).Select(r =>
-            Loc.T("{0} required · {1}", r.Title, r.Description)));
-        row.Requirements.Visibility = string.IsNullOrEmpty(row.Requirements.Text) ? Visibility.Collapsed : Visibility.Visible;
-        row.RemovalNote.Text = model.RemovalBlockedReason ?? "";
-        row.RemovalNote.Visibility = model.SupportsRemoval && model.Downloaded && model.RemovalBlockedReason is not null
-            ? Visibility.Visible : Visibility.Collapsed;
+        row.View.Name(model.DisplayName);
     }
 
     private bool Current(CancellationTokenSource lifetime) => IsLoaded && ReferenceEquals(_lifetime, lifetime) && !lifetime.IsCancellationRequested;
@@ -270,9 +256,9 @@ internal sealed class LivePortableModelSettings : UserControl
         finally { _session.RecordingStarting -= CancelForRecording; _working = false; if (IsLoaded) RequestRefresh(); }
     }
 
-    private async Task UseAsync(Row row)
+    private async Task UseAsync(Row row, bool dictate = true)
     {
-        if (_working || _reading || _lifetime is not { } lifetime || !row.Use.IsEnabled) return;
+        if (_working || _reading || _lifetime is not { } lifetime || !row.CanUse) return;
         var expected = row.Model;
         _loadingRow = row;
         _working = true; UpdateButtons();
@@ -280,8 +266,9 @@ internal sealed class LivePortableModelSettings : UserControl
         {
             if (!Current(lifetime)) return;
             await SetupInstallation.GiveWayAsync();
-            var error = await _session.UseRegistryModelAsync(expected);
-            if (Current(lifetime)) _status.Text = error ?? Loc.T("Model selected for dictation.");
+            var error = await _session.UseRegistryModelAsync(expected, dictate);
+            // The row or the head of the page says that the model is in use.
+            if (Current(lifetime)) _status.Text = error ?? "";
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -291,12 +278,12 @@ internal sealed class LivePortableModelSettings : UserControl
 
     private async Task DownloadAsync(Row row)
     {
-        if (_working || _reading || _lifetime is not { } lifetime || !row.Download.IsEnabled) return;
+        if (_working || _reading || _lifetime is not { } lifetime || !row.CanDownload) return;
         _working = true; UpdateButtons();
         try
         {
             var error = await _session.DownloadRegistryModelAsync(row.Model);
-            if (Current(lifetime)) _status.Text = error ?? Loc.T("Model downloaded. Choose Use model to select it.");
+            if (Current(lifetime)) _status.Text = error ?? Loc.T("{0} is on this PC now. Press Use to dictate with it.", row.Model.DisplayName);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { if (Current(lifetime)) _status.Text = Loc.T("The download could not finish. Refresh the model status before retrying."); }
@@ -305,9 +292,9 @@ internal sealed class LivePortableModelSettings : UserControl
 
     private async Task CancelAsync(Row row)
     {
-        if (_canceling || _lifetime is not { } lifetime || !row.Cancel.IsEnabled || !IsActive(row.Model)) return;
+        if (_canceling || _lifetime is not { } lifetime || !IsActive(row.Model)) return;
         _canceling = true;
-        row.Cancel.IsEnabled = false;
+        UpdateButtons();
         try
         {
             await _session.CancelRegistryModelDownloadAsync();
@@ -320,7 +307,7 @@ internal sealed class LivePortableModelSettings : UserControl
 
     private async Task RemoveAsync(Row row)
     {
-        if (_working || _reading || _lifetime is not { } lifetime || !row.Remove.IsEnabled) return;
+        if (_working || _reading || _lifetime is not { } lifetime || !row.CanRemove) return;
         var expected = row.Model;
         _working = true; UpdateButtons();
         try
@@ -353,67 +340,64 @@ internal sealed class LivePortableModelSettings : UserControl
         _refresh.IsEnabled = available;
         // The models of the other cards say it themselves.
         _hold.Applies = !_working && !_reading && !(state.IsBusy && _session.ActiveRegistryModelDownload?.PluginId == _pluginId) && _items.Count > 0;
+        // The head of the page says how many languages all of the models know.
+        var sameLanguages = _session.PluginRuntime.TranscriptionProviders.Where(p => p.PluginId == _pluginId).SelectMany(p => p.Models).Select(m => m.LanguageCount).Distinct().Count() == 1;
         foreach (var row in _items.Values)
         {
-            row.CredentialPanel.IsHitTestVisible = available;
+            row.View.Extra.IsHitTestVisible = available;
             foreach (var credential in row.Credentials.Values) foreach (var control in credential.Panel.Children.OfType<Control>()) control.IsEnabled = available;
             var model = row.Model;
             var provider = _session.PluginRuntime.TranscriptionProviders.FirstOrDefault(p => p.PluginId == _pluginId && p.SelectionId == model.SelectionId);
+            var info = provider?.Models.FirstOrDefault(m => m.Id == model.ModelId);
             var active = IsActive(model);
-            var selected = _session.IsRegistryModelSelected(model) && provider?.Ready == true;
-            var required = model.Requirements.Any(r => r.IsRequired && !r.IsSatisfied);
-            row.Download.Visibility = model.SupportsDownload && !model.Downloaded && !(active && state.IsBusy) ? Visibility.Visible : Visibility.Collapsed;
-            var downloadRefusal = model.SupportsDownload && !model.Downloaded ? LocalDictationSession.ModelDownloadRefusal() : null;
-            row.Download.IsEnabled = available && provider is not null && !required && downloadRefusal is null;
-            ToolTipService.SetToolTip(row.Download, downloadRefusal);
-            // The badge marks the selected model, so its button is not shown.
-            row.Use.Visibility = selected || model.SupportsDownload && !model.Downloaded ? Visibility.Collapsed : Visibility.Visible;
+            var running = active && state.IsBusy;
             var loading = ReferenceEquals(_loadingRow, row);
-            var recommended = provider?.Models.FirstOrDefault(m => m.Id == model.ModelId)?.IsRecommended == true;
-            row.SetBadge(selected ? Loc.T("Active") : recommended && !model.Downloaded ? Loc.T("Recommended") : "");
-            row.Use.IsEnabled = available && provider is not null && !selected &&
-                (model.SupportsDownload ? model.Downloaded : provider.Ready);
-            row.Remove.Visibility = model.SupportsRemoval && model.Downloaded ? Visibility.Visible : Visibility.Collapsed;
+            var selected = _session.IsRegistryModelSelected(model) && provider?.Ready == true;
+            var missing = model.SupportsDownload && !model.Downloaded;
+            var required = string.Join("\n", model.Requirements.Where(r => r.IsRequired && !r.IsSatisfied).Select(r => Loc.T("{0} required · {1}", r.Title, r.Description)));
+            var refusal = missing ? LocalDictationSession.ModelDownloadRefusal() : null;
+            row.CanDownload = available && missing && !running && provider is not null && required.Length == 0 && refusal is null;
+            row.CanUse = available && !missing && provider is not null && !selected && (model.SupportsDownload || provider.Ready);
             // A selected or loaded model is unloaded before its files are removed.
-            row.Remove.IsEnabled = available && provider is not null && model.RemovalBlockedReason is null;
-            ToolTipService.SetToolTip(row.Remove, model.RemovalBlockedReason ?? Loc.T("Remove downloaded files for this model."));
-            AutomationProperties.SetHelpText(row.Remove, model.RemovalBlockedReason ?? Loc.T("Remove downloaded files for this model."));
-            row.Cancel.Visibility = active && state.IsBusy ? Visibility.Visible : Visibility.Collapsed;
-            row.Cancel.Content = state.IsRemoval ? Loc.T("Cancel removal") : Loc.T("Cancel download");
-            row.Cancel.IsEnabled = !_canceling && active && state.IsBusy && !state.IsClosing;
-            row.Progress.Visibility = loading || active && state.IsBusy ? Visibility.Visible : Visibility.Collapsed;
-            row.Percent.Text = active && state.IsBusy && state.Progress is { } fraction ? $"{fraction:P0}" : "";
-            row.Percent.Visibility = row.ProgressLine.Visibility = row.Progress.Visibility;
-            row.Progress.IsIndeterminate = loading || state.Progress is null;
-            row.Progress.Value = (state.Progress ?? 0) * 100;
-            row.State.Text = loading ? Loc.T("Loading model into memory…") : active && state.Message is not null ? state.Message : provider is null
-                ? Loc.T("Provider unavailable. Refresh after enabling the plugin.") : model.SupportsDownload
-                    ? selected ? Loc.T("Downloaded · 100%. Selected for dictation.") : model.Downloaded ? Loc.T("Downloaded · 100%. Choose Use model to load it.") : downloadRefusal ?? Loc.T("Not downloaded.")
-                    : provider.Ready ? Loc.T("Provider ready.") : Loc.T("Complete provider configuration before selecting a model.");
-            // Shown only when it says more than the badge and buttons do.
-            row.State.Visibility = downloadRefusal is not null || loading || active && state.Message is not null || provider is null || !model.SupportsDownload && !provider.Ready
-                ? Visibility.Visible : Visibility.Collapsed;
+            row.CanRemove = available && model.SupportsRemoval && model.Downloaded && provider is not null && model.RemovalBlockedReason is null;
+            var note = loading ? Loc.T("Loading model into memory…") : active && state.Message is not null ? state.Message
+                : provider is null ? Loc.T("Provider unavailable. Refresh after enabling the plugin.")
+                : refusal ?? (!model.SupportsDownload && !provider.Ready ? Loc.T("Complete provider configuration before selecting a model.") : null);
+            row.View.Show(new()
+            {
+                Detail = string.Join(" · ", new[] { model.SizeDescription, info is null || sameLanguages && info.LanguageCount > 1 ? null : ModelTexts.LanguageCount(info.LanguageCount, info.LanguageCodes) }.Where(text => !string.IsNullOrWhiteSpace(text))),
+                Note = string.Join("\n", new[] { note, required, model.SupportsRemoval && model.Downloaded ? model.RemovalBlockedReason : null }.Where(text => !string.IsNullOrEmpty(text))),
+                Action = running || loading || selected ? null : missing ? Loc.T("Download") : Loc.T("Use"),
+                ActionName = missing ? Loc.T("Download {0}", model.DisplayName) : Loc.T("Use {0}", model.DisplayName),
+                Enabled = row.CanDownload || row.CanUse, Tip = refusal,
+                Used = selected && !loading ? Loc.T("In use") : null,
+                Cancel = !running ? null : state.IsRemoval ? Loc.T("Cancel removal") : Loc.T("Cancel download"), CancelEnabled = !_canceling && !state.IsClosing,
+                Busy = running || loading, Progress = loading ? null : state.Progress,
+                Recommended = info?.IsRecommended == true && missing,
+                HasMenu = model.SupportsRemoval && model.Downloaded
+            });
         }
-        if (_cloudMode)
-        {
-            var currentModel = _cloudModel.SelectedItem as PortableDownloadableModel;
-            var selectionId = currentModel?.SelectionId ?? _items.Values.FirstOrDefault()?.Model.SelectionId;
-            var currentProvider = _session.PluginRuntime.TranscriptionProviders.FirstOrDefault(p => p.SelectionId == selectionId);
-            _cloudModel.IsEnabled = available && currentProvider?.Ready == true;
-            _cloudUse.IsEnabled = false;
-            _cloudUse.Visibility = Visibility.Collapsed;
-            _cloudStatus.Text = currentProvider?.Ready == true ? Loc.T("Choose a transcription model.") : Loc.T("Complete provider configuration before selecting a model.");
-        }
-        if (_cloudMode && _cloudModel.SelectedItem is PortableDownloadableModel selectedModel && _items.TryGetValue((selectedModel.SelectionId, selectedModel.ModelId), out var selectedRow))
-        {
-            var provider = _session.PluginRuntime.TranscriptionProviders.FirstOrDefault(p => p.SelectionId == selectedModel.SelectionId);
-            _cloudModel.IsEnabled = available && provider?.Ready == true;
-            _cloudUse.IsEnabled = selectedRow.Use.IsEnabled;
-            _cloudUse.Visibility = _session.IsRegistryModelSelected(selectedModel) ? Visibility.Collapsed : Visibility.Visible;
-            _cloudStatus.Text = provider?.Ready == true
-                ? _session.IsRegistryModelSelected(selectedModel) ? Loc.T("Selected for dictation.") : Loc.T("Choose this model to use it for dictation.")
-                : Loc.T("An API key is required for transcription.");
-        }
+        ShowLists();
+        ShowCloud(available);
+    }
+
+    // Which model of a service is chosen, and whether it is the one that dictates.
+    private void ShowCloud(bool available)
+    {
+        _cloudPanel.Visibility = _cloudMode ? Visibility.Visible : Visibility.Collapsed;
+        if (!_cloudMode) return;
+        var row = _cloudModel.SelectedItem is PortableDownloadableModel chosen ? _items.GetValueOrDefault((chosen.SelectionId, chosen.ModelId)) : null;
+        var selectionId = row?.Model.SelectionId ?? _items.Values.FirstOrDefault()?.Model.SelectionId;
+        var ready = _session.PluginRuntime.TranscriptionProviders.FirstOrDefault(p => p.SelectionId == selectionId)?.Ready == true;
+        _cloudModel.IsEnabled = available && ready;
+        var used = row is not null && _session.IsRegistryModelSelected(row.Model);
+        _cloudUse.IsEnabled = row?.CanUse == true;
+        _cloudUse.Visibility = ready && row is not null && !used ? Visibility.Visible : Visibility.Collapsed;
+        _cloudStatus.Text = !ready ? Loc.T("An API key is required for transcription.") : used ? "" : row is null ? Loc.T("Choose a transcription model.")
+            : _session.IsReady && _session.DictationProviders.FirstOrDefault(provider => provider.Id == _session.ActiveProviderId) is { } other && other.PluginId != _pluginId
+                ? Loc.T("Dictation uses {0} now.", PluginTexts.Name(other.PluginId, other.Name)) : "";
+        _cloudStatus.Visibility = _cloudStatus.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (_hasModelSetting && _cloudStatus.Visibility == Visibility.Collapsed && _cloudUse.Visibility == Visibility.Collapsed) _cloudPanel.Visibility = Visibility.Collapsed;
     }
 
     private sealed class CredentialRow
@@ -429,85 +413,14 @@ internal sealed class LivePortableModelSettings : UserControl
         }
     }
 
-    private sealed class Row
+    private sealed class Row(PortableDownloadableModel model)
     {
-        internal PortableDownloadableModel Model;
-        // A hairline separates each row from the heading or the row above.
-        internal readonly Border Panel = new() { Padding = new Thickness(0, 14, 0, 14), BorderThickness = new Thickness(0, 1, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
-        internal readonly StackPanel CredentialPanel = new() { Spacing = 8 };
+        internal PortableDownloadableModel Model = model;
+        internal readonly PluginModelRow View = new(model.DisplayName);
         internal readonly Dictionary<string, CredentialRow> Credentials = [];
-        internal readonly TextBlock Title = Label("");
-        internal readonly TextBlock Size = Label("");
-        internal readonly TextBlock Badge = Label("");
-        internal readonly TextBlock Percent = Label("");
-        internal readonly TextBlock Requirements = Label("");
-        internal readonly TextBlock State = Label("");
-        internal readonly TextBlock RemovalNote = Label("");
-        internal readonly ProgressBar Progress = new() { Minimum = 0, Maximum = 100, Height = 6, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center };
-        internal readonly Grid ProgressLine = new() { ColumnSpacing = 12, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
-        internal readonly HandCursorButton Download = Button(Loc.T("Download model"));
-        internal readonly HandCursorButton Use = Button(Loc.T("Use model"));
-        internal readonly HandCursorButton Remove = Button(Loc.T("Remove"));
-        internal readonly HandCursorButton Cancel = Button(Loc.T("Cancel operation"));
-        private readonly Border _badge;
-        // An empty badge is hidden; the buttons already say whether a model is downloaded.
-        internal void SetBadge(string text)
-        {
-            Badge.Text = text;
-            _badge.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        }
-        internal Row(PortableDownloadableModel model)
-        {
-            Model = model;
-            Download.Style = Use.Style = (Style)Application.Current.Resources["PrimaryButtonStyle"];
-            Title.FontSize = 15; Title.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-            Badge.FontSize = 11; Badge.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
-            var layout = new Grid { ColumnSpacing = 14 };
-            layout.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-            layout.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            var copy = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-            _badge = new Border { Child = Badge, Padding = new Thickness(8, 2, 8, 3), CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
-            // Left-aligned, the star column is as wide as the name but still wraps a long one.
-            var title = new Grid { ColumnSpacing = 8, HorizontalAlignment = HorizontalAlignment.Left };
-            title.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-            title.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            title.Children.Add(Title); Grid.SetColumn(_badge, 1); title.Children.Add(_badge);
-            // Collapsed with its bar, so an idle row keeps no gap for it.
-            var progressLine = ProgressLine;
-            progressLine.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-            progressLine.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            progressLine.Children.Add(Progress); Grid.SetColumn(Percent, 1); progressLine.Children.Add(Percent);
-            copy.Children.Add(title); copy.Children.Add(Size); copy.Children.Add(Requirements); copy.Children.Add(CredentialPanel);
-            copy.Children.Add(State); copy.Children.Add(RemovalNote); copy.Children.Add(progressLine);
-            layout.Children.Add(copy);
-            var actions = new StackPanel { Spacing = 8, Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            actions.Children.Add(Download); actions.Children.Add(Use); actions.Children.Add(Cancel); actions.Children.Add(Remove);
-            Grid.SetColumn(actions, 1); layout.Children.Add(actions);
-            Panel.Child = layout;
-            Panel.SizeChanged += (_, e) =>
-            {
-                var narrow = e.NewSize.Width < 480;
-                Grid.SetColumnSpan(copy, narrow ? 2 : 1);
-                Grid.SetColumn(actions, narrow ? 0 : 1); Grid.SetRow(actions, narrow ? 1 : 0);
-                actions.Margin = narrow ? new Thickness(0, 12, 0, 0) : new Thickness(0);
-                // Three buttons can show at once; stacked, none is cut off in a narrow window.
-                actions.Orientation = narrow ? Orientation.Vertical : Orientation.Horizontal;
-                actions.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
-            };
-            void Theme() {
-                Panel.BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"];
-                Size.Foreground = State.Foreground = RemovalNote.Foreground = (Brush)Application.Current.Resources["MutedBrush"];
-                _badge.Background = (Brush)Application.Current.Resources["ElevatedBrush"];
-                Badge.Foreground = Progress.Foreground = (Brush)Application.Current.Resources["AccentBrush"];
-            }
-            Panel.ActualThemeChanged += (_, _) => Theme(); Theme();
-            AutomationProperties.SetName(Progress, Loc.T("{0} model operation progress", model.DisplayName));
-            AutomationProperties.SetName(Remove, Loc.T("Remove {0}", model.DisplayName));
-        }
+        internal bool CanDownload, CanUse, CanRemove;
     }
-    private static TextBlock Label(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+    private static TextBlock Label(string text, double size = 13) => new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = size };
     private static HandCursorButton Button(string text) => new() { Content = text,
         Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };
 }
