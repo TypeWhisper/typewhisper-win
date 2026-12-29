@@ -3887,5 +3887,7 @@
   "Add a language": "添加语言",
   "{0} MB on this PC. Your voice stays here.": "此电脑上占用 {0} MB。你的语音不会离开这里。",
   "It is your last language. {0} cannot write until you add one again.": "这是最后一种语言。重新添加之前，{0} 无法转写。",
-  "Writes while you speak": "边说边写"
+  "Writes while you speak": "边说边写",
+  "Windows takes screenshots with this combination. Press another one.": "Windows 使用此组合截屏。请按其他组合。",
+  "Windows uses this combination itself. Press another one.": "此组合由 Windows 使用。请按其他组合。"
 }

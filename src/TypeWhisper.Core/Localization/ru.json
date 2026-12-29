@@ -3887,5 +3887,7 @@
   "Add a language": "Добавить язык",
   "{0} MB on this PC. Your voice stays here.": "{0} МБ на этом компьютере. Ваш голос остаётся здесь.",
   "It is your last language. {0} cannot write until you add one again.": "Это последний язык. {0} не сможет писать, пока вы не добавите новый.",
-  "Writes while you speak": "Пишет, пока вы говорите"
+  "Writes while you speak": "Пишет, пока вы говорите",
+  "Windows takes screenshots with this combination. Press another one.": "Этой комбинацией Windows делает снимки экрана. Нажмите другую.",
+  "Windows uses this combination itself. Press another one.": "Эту комбинацию использует сама Windows. Нажмите другую."
 }

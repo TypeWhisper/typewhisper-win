@@ -330,6 +330,7 @@ public sealed class ShortcutRecorder : UserControl
     private string? Validate(string candidate) => ShortcutRules.Validate(candidate, allowModifiersOnly: _key is not ("CancelProcessingHotkeys" or "WorkflowSelectedTextHotkeys" or "RecentTranscriptionsHotkeys" or "CopyLastTranscriptionHotkeys" or "PasteLastTranscriptionHotkeys" or "ReadLastTranscriptionHotkeys" or "WorkflowPaletteHotkeys" or "RecorderToggleHotkeys")
         && !ModuleHotkeys.TryActionId(_key, out _))
         ?? ShortcutRules.Duplicate(candidate, Current, _editingIndex)
+        ?? ShortcutRules.WindowsConflict(candidate)
         ?? ShortcutRules.AltGrConflict(candidate, ShortcutKeys.AltGrCharacter)
         ?? ShortcutRules.Conflict(candidate, _key, _bindings());
     private void Candidate(string candidate)

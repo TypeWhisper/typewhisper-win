@@ -60,6 +60,32 @@ internal static class ShortcutRules
             : Loc.T("Without Ctrl, Alt or Shift, this key no longer types or works as usual in any app while TypeWhisper runs. Choose Use shortcut or press Enter to use it anyway.");
     }
 
+    // The combinations Windows uses itself, by their modifiers, after Microsoft's list of keyboard shortcuts. Combinations
+    // with Ctrl + Alt + Win stay free: many people put their own shortcuts there.
+    private const string Digits = "0 1 2 3 4 5 6 7 8 9", Arrows = "UP DOWN LEFT RIGHT";
+    private static readonly Dictionary<string, HashSet<string>> WindowsKeys = new()
+    {
+        ["WIN"] = Keys("A B C D E F G H I J K L M N O P Q R S T U V W X Y Z", Digits, Arrows,
+            "TAB SPACE ESC HOME PAUSE PRINTSCREEN COMMA . ; / - = NUMADD NUMSUBTRACT"),
+        ["SHIFT+WIN"] = Keys("A C M R S T V SPACE ENTER -", Digits, Arrows),
+        ["CTRL+WIN"] = Keys("C D F N O Q V F4 LEFT RIGHT SPACE ENTER", Digits),
+        ["ALT+WIN"] = Keys("B D G H K R UP DOWN ENTER PRINTSCREEN", Digits),
+        ["CTRL+SHIFT+WIN"] = Keys("B", Digits),
+        ["CTRL"] = Keys("ESC"), ["CTRL+SHIFT"] = Keys("ESC"),
+        ["ALT"] = Keys("ESC"), ["ALT+SHIFT"] = Keys("TAB ESC"), ["CTRL+ALT"] = Keys("TAB")
+    };
+    private static HashSet<string> Keys(params string[] lists) => [.. lists.SelectMany(list => list.Split(' '))];
+
+    // Only checked while recording, so shortcuts saved earlier keep working.
+    internal static string? WindowsConflict(string candidate)
+    {
+        var parts = Normalize(candidate).Split('+');
+        if (!WindowsKeys.TryGetValue(string.Join("+", parts[..^1]), out var keys) || !keys.Contains(parts[^1])) return null;
+        return string.Join("+", parts) is "SHIFT+WIN+S" or "WIN+PRINTSCREEN" or "ALT+WIN+PRINTSCREEN"
+            ? Loc.T("Windows takes screenshots with this combination. Press another one.")
+            : Loc.T("Windows uses this combination itself. Press another one.");
+    }
+
     // Only checked while recording, so shortcuts saved earlier keep working.
     internal static string? AltGrConflict(string candidate, Func<int, bool, char?> altGrCharacter)
     {

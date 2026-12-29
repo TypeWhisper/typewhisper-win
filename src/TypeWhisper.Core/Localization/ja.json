@@ -3887,5 +3887,7 @@
   "Add a language": "言語を追加",
   "{0} MB on this PC. Your voice stays here.": "この PC に {0} MB。音声は外部に送信されません。",
   "It is your last language. {0} cannot write until you add one again.": "これが最後の言語です。もう一度追加するまで {0} は文字起こしできません。",
-  "Writes while you speak": "話している間に入力"
+  "Writes while you speak": "話している間に入力",
+  "Windows takes screenshots with this combination. Press another one.": "Windowsはこの組み合わせでスクリーンショットを撮ります。別の組み合わせを押してください。",
+  "Windows uses this combination itself. Press another one.": "この組み合わせはWindowsが使用しています。別の組み合わせを押してください。"
 }

@@ -304,7 +304,7 @@ internal sealed class StartPage : UserControl
     {
         _languageHint.Text = _languages.Description;
         _languageHint.Visibility = _languages.Description.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (Session.AcceptsLanguageHints && Session.SelectedLanguages is [var first, var second])
+        if (Session.AcceptsLanguageHints && Session.SpokenLanguages is [var first, var second])
             _languages.Picker.ShowValue(Loc.T("{0} and {1}", SpokenLanguageEditor.LanguageName(first), SpokenLanguageEditor.LanguageName(second)));
         _language.Status = error ?? _languages.Notice;
     }

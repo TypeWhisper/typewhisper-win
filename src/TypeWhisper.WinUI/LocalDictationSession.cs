@@ -206,6 +206,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     internal IReadOnlyList<string> SelectedLanguages => _shownDuringLoan is { } shown ? shown.Languages : !UsesRegistryProvider ? Models.SelectedLanguages : ActiveRegistryProvider is { } provider
         ? LanguagesOf(provider) : [];
     /// <summary>The ordered spoken languages selected for a provider, whether it dictates or not.</summary>
+    // The languages the active model listens for: those selected, or with automatic detection those of the language packs
+    // on this PC. Empty when the model decides among all it knows.
+    internal IReadOnlyList<string> SpokenLanguages => SelectedLanguages is { Count: > 0 } selected ? selected
+        : UsesRegistryProvider && ActiveRegistryProvider is { ModelsAreLanguagePacks: true } provider ? LivePortableModelSettings.SpokenLanguages(this, provider) : [];
+
     internal IReadOnlyList<string> LanguagesOf(PortableTranscriptionProvider provider) =>
         SpokenLanguageSelection.Read(WinUIPluginPackages.CreateServices(provider.PluginId), provider.SupportsLanguageHints ? EarlierLanguageHints : null);
     // Preferred languages saved before each provider had its own selection. They applied only to providers that accept hints.

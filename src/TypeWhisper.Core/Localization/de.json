@@ -3887,5 +3887,7 @@
   "Add a language": "Sprache hinzufügen",
   "{0} MB on this PC. Your voice stays here.": "{0} MB auf diesem PC. Deine Stimme bleibt hier.",
   "It is your last language. {0} cannot write until you add one again.": "Es ist deine letzte Sprache. {0} kann erst wieder schreiben, wenn du eine hinzufügst.",
-  "Writes while you speak": "Schreibt, während du sprichst"
+  "Writes while you speak": "Schreibt, während du sprichst",
+  "Windows takes screenshots with this combination. Press another one.": "Mit dieser Kombination macht Windows Screenshots. Drücke eine andere.",
+  "Windows uses this combination itself. Press another one.": "Diese Kombination benutzt Windows selbst. Drücke eine andere."
 }

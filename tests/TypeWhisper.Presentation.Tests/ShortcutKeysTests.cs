@@ -226,6 +226,40 @@ public class ShortcutKeysTests
     }
 
     [Theory]
+    [InlineData("Shift+Win+S", "takes screenshots")]
+    [InlineData("Win+Shift+S", "takes screenshots")]
+    [InlineData("Win+PrintScreen", "takes screenshots")]
+    [InlineData("Win+L", "uses this combination")]
+    [InlineData("Win+V", "uses this combination")]
+    [InlineData("Win+1", "uses this combination")]
+    [InlineData("Win+Comma", "uses this combination")]
+    [InlineData("Win+Space", "uses this combination")]
+    [InlineData("Ctrl+Win+Left", "uses this combination")]
+    [InlineData("Ctrl+Win+F4", "uses this combination")]
+    [InlineData("Win+Alt+K", "uses this combination")]
+    [InlineData("Ctrl+Shift+Win+B", "uses this combination")]
+    [InlineData("Ctrl+Shift+Esc", "uses this combination")]
+    [InlineData("Alt+Shift+Tab", "uses this combination")]
+    [InlineData("Ctrl+Win", null)]
+    [InlineData("Shift+Win", null)]
+    [InlineData("Ctrl+Shift", null)]
+    [InlineData("Win+F9", null)]
+    [InlineData("Ctrl+Win+H", null)]
+    [InlineData("Ctrl+Alt+Win+S", null)]
+    [InlineData("Ctrl+Shift+S", null)]
+    [InlineData("Alt+Space", null)]
+    [InlineData("F9", null)]
+    [InlineData("Win+MouseBack", null)]
+    public void CombinationsOfWindowsAreRefusedOnlyWhileRecording(string candidate, string? reason)
+    {
+        var error = ShortcutRules.WindowsConflict(candidate);
+        if (reason is null) Assert.Null(error);
+        else Assert.Contains(reason, error);
+        // A shortcut saved earlier is still valid.
+        Assert.Null(ShortcutRules.Validate(candidate, allowModifiersOnly: true));
+    }
+
+    [Theory]
     [InlineData("Ctrl+Foo")]
     [InlineData("Ctrl+VK0")]
     [InlineData("Ctrl+300")]
