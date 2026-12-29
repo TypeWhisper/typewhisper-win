@@ -229,7 +229,7 @@ public sealed partial class RecorderView : UserControl
         {
             _savedPath = saved;
             _recordingTitle = "";
-            TranscribeStopped(saved);
+            TranscribeStopped(saved, _startedByApi);
             if (_presented) BeginLibraryRefresh();
         }
         RefreshCard();
@@ -279,7 +279,9 @@ public sealed partial class RecorderView : UserControl
         finally { Refresh(); }
     }
 
-    private async Task StartRecordingAsync(RecorderPreferences preferences)
+    private bool _startedByApi;
+
+    private async Task StartRecordingAsync(RecorderPreferences preferences, bool startedByApi = false)
     {
         if (_recorder is null) throw new InvalidOperationException("The recorder is unavailable.");
         // A new UI recording must not overwrite the previous API session's polling result.
@@ -287,13 +289,14 @@ public sealed partial class RecorderView : UserControl
         _recordingTitle = "";
         _name?.Text = "";
         _limitReached = false;
+        _startedByApi = startedByApi;
         _preferencesAtStart = preferences;
         _capture?.BeginSession();
         await _recorder.StartAsync(preferences.MicrophoneEnabled, preferences.SystemAudioEnabled);
         _automaticStop = false;
         FollowLevels(active: true, busy: false);
         // The recording already runs; the answer only decides about its text.
-        _ = AskAboutServiceAsync(starting: true);
+        if (!startedByApi) _ = AskAboutServiceAsync(starting: true);
     }
 
     private async Task StopAsync()

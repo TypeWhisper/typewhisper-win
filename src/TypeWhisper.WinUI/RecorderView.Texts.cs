@@ -48,11 +48,11 @@ public sealed partial class RecorderView
     }
 
     // A recording was just stopped and saved.
-    private void TranscribeStopped(string path)
+    private void TranscribeStopped(string path, bool startedByApi = false)
     {
         if (_texts is null || _session is null || _recorderPreferences is not { } preferences) return;
         var service = TextService;
-        switch (preferences.Current.PlanFor(service?.Id))
+        switch (preferences.Current.PlanFor(service?.Id, startedByApi))
         {
             case RecordingTextPlan.Transcribe: _texts.Add(path, service?.Id); break;
             case RecordingTextPlan.Ask: _texts.Ask(path); _ = AskAboutServiceAsync(); break;

@@ -57,7 +57,7 @@ public sealed partial class RecorderView
             var started = NewApiRecorderSession();
             try
             {
-                await StartRecordingAsync(preferences with { MicrophoneEnabled = microphone, SystemAudioEnabled = systemAudio });
+                await StartRecordingAsync(preferences with { MicrophoneEnabled = microphone, SystemAudioEnabled = systemAudio }, startedByApi: true);
                 started.Started = true;
                 Refresh();
                 // The recording runs at this point; a notification that cannot be shown must not report it as failed.

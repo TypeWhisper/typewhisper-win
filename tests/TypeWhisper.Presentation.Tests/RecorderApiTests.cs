@@ -20,7 +20,7 @@ namespace TypeWhisper.WinUI
             _recorder.Changed += Refresh;
         }
         private sealed class Reservation : IDisposable { public void Dispose() { } }
-        private Task StartRecordingAsync(RecorderPreferences preferences)
+        private Task StartRecordingAsync(RecorderPreferences preferences, bool startedByApi = false)
         {
             if (_apiRecorderSession is { Started: true }) _apiRecorderSession = null;
             return _recorder.StartAsync(preferences.MicrophoneEnabled, preferences.SystemAudioEnabled);
