@@ -256,7 +256,7 @@ public sealed partial class RecorderView
     {
         var name = NameOfFolder(folder);
         var content = new StackPanel { Spacing = 12, Children = { new TextBlock { TextWrapping = TextWrapping.Wrap, Text = service is { } receiver
-            ? Loc.T("{0} receives the sound of every new file in this folder, over the internet and without another question. Nothing is sent before you answer.", receiver.Name)
+            ? Loc.T("{0} receives the sound of every new file in the watched folder, over the internet and without another question. Nothing is sent before you answer.", receiver.Name)
             : Loc.T("New audio and video files in it become text by themselves, on this PC.") } } };
         // What costs nothing and stays here is done for all of them.
         CheckBox? all = there == 0 ? null : new CheckBox { IsChecked = service is null, Content = there == 1 ? Loc.T("Also transcribe the file that is already there") : Loc.T("Also transcribe the {0} files that are already there", there) };
@@ -268,7 +268,7 @@ public sealed partial class RecorderView
         if (service is null) dialog.DefaultButton = ContentDialogButton.Primary;
         if (service is not null)
         {
-            content.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Look.Brush("MutedBrush"), Text = Loc.T("You are asked again when you choose another service.") });
+            content.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = Look.Brush("MutedBrush"), Text = Loc.T("This also applies when you choose another folder. You are asked again when you choose another service.") });
             content.Children.Add(Look.Button(Loc.T("Use a model on this PC…"), "QuietButtonStyle", () => { models = true; dialog.Hide(); }));
         }
         try
