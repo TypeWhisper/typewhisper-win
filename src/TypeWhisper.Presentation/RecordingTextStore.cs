@@ -74,10 +74,13 @@ public sealed class RecordingTextStore(string directory)
 
     // Keep path keys separate so even a manually chosen name ending in a hash cannot claim another text.
     private const string ByPath = "by-path";
+    private const int LongestName = 120;
     internal static string Key(string recording)
     {
         var name = Path.GetFileNameWithoutExtension(recording);
         if (RecorderWavStore.IsRecordingName(recording)) return name;
+        // The hash alone tells recordings apart. A long name would leave no room for it in a file name.
+        if (name.Length > LongestName) name = name[..(char.IsHighSurrogate(name[LongestName - 1]) ? LongestName - 1 : LongestName)];
         var path = Path.GetFullPath(recording).ToUpperInvariant();
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(path));
         return Path.Combine(ByPath, name + "-" + Convert.ToHexString(hash.AsSpan(0, 12)));

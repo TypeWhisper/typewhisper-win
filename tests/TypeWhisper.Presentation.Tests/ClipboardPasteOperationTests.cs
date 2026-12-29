@@ -28,7 +28,8 @@ public class ClipboardPasteOperationTests
         public Task RestoreAsync(IDisposable lease) { Calls.Add("restore"); return Task.CompletedTask; }
         public string? Kept;
         public bool ReplacedWhileKeeping;
-        public Task<bool> KeepAsync(IDisposable lease, string text) { Calls.Add("keep"); Kept = text; return Task.FromResult(!ReplacedWhileKeeping); }
+        public bool KeepFails;
+        public Task<bool> KeepAsync(IDisposable lease, string text) { Calls.Add("keep"); Kept = text; return KeepFails ? Task.FromException<bool>(new InvalidOperationException("held open")) : Task.FromResult(!ReplacedWhileKeeping); }
         public bool LoseFocusBeforeSubmit;
         public uint SubmitSent = 2;
         public Task<PasteArrival>? Arrival;
@@ -224,6 +225,14 @@ public class ClipboardPasteOperationTests
         var result = await ClipboardPasteOperation.RunAsync(platform, "text", preserveClipboard: () => false);
         Assert.Equal(LastDictationPasteResult.UnconfirmedClipboardChanged, result.Insertion.Result);
         Assert.False(result.TextOnClipboard);
+    }
+
+    [Fact]
+    public async Task ClipboardHeldOpenByAnotherAppIsNotCalledACopy()
+    {
+        var platform = new Fake { Arrival = Task.FromResult(default(PasteArrival)), KeepFails = true };
+        var result = await ClipboardPasteOperation.RunAsync(platform, "text", preserveClipboard: () => false);
+        Assert.Equal(LastDictationPasteResult.Unconfirmed, result.Insertion.Result);
     }
 
     [Fact]

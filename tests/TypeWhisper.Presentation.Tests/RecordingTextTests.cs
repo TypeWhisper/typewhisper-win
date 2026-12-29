@@ -20,6 +20,20 @@ public sealed class RecordingTextTests : IAsyncLifetime
         if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
     }
 
+    [Fact]
+    public async Task LongNamesKeepTheirTextsApart()
+    {
+        var name = new string('a', 119) + "\U0001F600" + new string('b', 120);
+        var store = new RecordingTextStore(_directory);
+        store.Write(Path.Combine("one", name + ".wav"), new() { Status = RecordingTextStatus.Ready, Text = "first" });
+        store.Write(Path.Combine("two", name + ".wav"), new() { Status = RecordingTextStatus.Ready, Text = "second" });
+        var saved = await store.ReadAllAsync();
+        Assert.Equal(["first", "second"], saved.Values.Select(text => text.Text).Order());
+        Assert.All(saved.Keys, key => { Assert.True(Path.GetFileName(key).Length <= 145); Assert.DoesNotContain(key, char.IsSurrogate); });
+        store.Delete(Path.Combine("one", name + ".wav"));
+        Assert.Equal("second", Assert.Single(await store.ReadAllAsync()).Value.Text);
+    }
+
     // A part that takes a third of a second per minute lets the next one grow, and each cut is in the pause before a word.
     [Fact]
     public async Task ALongRecordingIsReadInPartsCutWhereNobodySpeaks()

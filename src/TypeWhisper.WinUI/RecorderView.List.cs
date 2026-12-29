@@ -186,7 +186,12 @@ public sealed partial class RecorderView
             }
         }
         var kept = _list.Show(rows);
-        if (reading is { } before) StayAt(_openedPath!, before);
+        if (reading is { } before)
+        {
+            // A list that starts over builds only what is visible. The entry being read may lie elsewhere now.
+            if (!kept && _index.TryGetValue(_openedPath!, out var place)) _list.Row(place);
+            StayAt(_openedPath!, before);
+        }
         else if (!kept) _listScroll.ChangeView(null, 0, null, true);
         ShowEmpty(days.Count == 0);
         // The head shows the search and where a step back leads, and an entry can open or vanish without a click on it.
