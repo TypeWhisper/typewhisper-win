@@ -480,13 +480,21 @@ public sealed partial class RecorderView
         if (item.Watched is { } watched)
         {
             if (Same(_playingPath, path)) StopAudioPlayback();
-            if (_watcher?.Remove(watched) == true) Notify(Loc.T("Removed from the list. The original file is unchanged."));
+            if (_watcher?.Remove(watched) == true)
+            {
+                _savedRecords.TryRemove(path, out _);
+                Notify(Loc.T("Removed from the list. The original file is unchanged."));
+            }
             return;
         }
         if (item.File is { } job)
         {
             if (Same(_playingPath, path)) StopAudioPlayback();
-            if (_queue.Remove(job)) Notify(Loc.T("Removed from the list. The original file is unchanged."));
+            if (_queue.Remove(job))
+            {
+                _savedRecords.TryRemove(path, out _);
+                Notify(Loc.T("Removed from the list. The original file is unchanged."));
+            }
             return;
         }
         _libraryMutation = DeleteAsync(item);
