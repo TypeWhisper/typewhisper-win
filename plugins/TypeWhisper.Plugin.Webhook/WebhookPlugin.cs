@@ -19,6 +19,8 @@ public sealed partial class WebhookPlugin : IPostProcessorPlugin, IPluginProfile
     private IPluginHostServices? _host;
     private Endpoint[] _endpoints = [];
     private string? _editing;
+    private sealed record InterruptedDelivery(string Text, HashSet<Endpoint> Delivered);
+    private InterruptedDelivery? _interrupted;
     private readonly Queue<string> _log = new();
     private readonly object _logLock = new();
     /// <summary>Creates an isolated transport; redirects and ambient cookies are disabled.</summary>
@@ -95,7 +97,7 @@ public sealed partial class WebhookPlugin : IPostProcessorPlugin, IPluginProfile
 
     private static string NewUrlSecretName(string endpointId) => "url-" + endpointId + "-" + Guid.NewGuid().ToString("N");
     /// <inheritdoc />
-    public Task DeactivateAsync() { _host = null; _endpoints = []; _editing = null; return Task.CompletedTask; }
+    public Task DeactivateAsync() { _host = null; _interrupted = null; _endpoints = []; _editing = null; return Task.CompletedTask; }
     private Endpoint? Selected => _endpoints.FirstOrDefault(e => e.Id == _editing) ?? _endpoints.FirstOrDefault();
     /// <inheritdoc />
     public string ProfileSelectorId => "webhook";
@@ -274,7 +276,7 @@ public sealed partial class WebhookPlugin : IPostProcessorPlugin, IPluginProfile
             headers ??= endpoint.Url == Selected!.Url ? await Host.LoadSecretAsync(endpoint.SecretName ?? "headers-" + endpoint.Id).ConfigureAwait(false) : "{}";
         }
         finally { _gate.Release(); }
-        return new(await DeliverAsync(endpoint, headers, "Hallo TypeWhisper!", new() { SourceLanguage = "de", ProfileName = "TypeWhisper test" }, ct).ConfigureAwait(false));
+        return new((await DeliverAsync(endpoint, headers, "Hallo TypeWhisper!", new() { SourceLanguage = "de", ProfileName = "TypeWhisper test" }, ct).ConfigureAwait(false)).Message);
     }
 
     /// <inheritdoc />
@@ -283,27 +285,41 @@ public sealed partial class WebhookPlugin : IPostProcessorPlugin, IPluginProfile
         ct.ThrowIfCancellationRequested();
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
         budget.CancelAfter(_deliveryBudget);
-        foreach (var endpoint in _endpoints.Where(e => e.Enabled).ToArray())
+        // A dictation with different text can run before the recording resumes.
+        var pending = _interrupted;
+        var delivered = pending?.Text == text ? new HashSet<Endpoint>(pending.Delivered) : [];
+        try
         {
-            ct.ThrowIfCancellationRequested();
-            if (budget.IsCancellationRequested) break;
-            var workflows = endpoint.Workflows.Split(['\r','\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (workflows.Length > 0 && !workflows.Contains(context.ProfileName, StringComparer.Ordinal)) continue;
-            try
+            foreach (var endpoint in _endpoints.Where(e => e.Enabled).ToArray())
             {
-                var stored = await Host.LoadSecretAsync(endpoint.SecretName ?? "headers-" + endpoint.Id).WaitAsync(budget.Token).ConfigureAwait(false);
-                await DeliverAsync(endpoint, stored, text, context, budget.Token).ConfigureAwait(false);
+                ct.ThrowIfCancellationRequested();
+                if (delivered.Contains(endpoint)) continue;
+                if (budget.IsCancellationRequested) break;
+                var workflows = endpoint.Workflows.Split(['\r','\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (workflows.Length > 0 && !workflows.Contains(context.ProfileName, StringComparer.Ordinal)) continue;
+                try
+                {
+                    var stored = await Host.LoadSecretAsync(endpoint.SecretName ?? "headers-" + endpoint.Id).WaitAsync(budget.Token).ConfigureAwait(false);
+                    if ((await DeliverAsync(endpoint, stored, text, context, budget.Token).ConfigureAwait(false)).Success)
+                        delivered.Add(endpoint);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (OperationCanceledException) when (budget.IsCancellationRequested)
+                { Log(endpoint.Name, L("Delivery timed out; remaining destinations were skipped and dictation was preserved.", "Zustellung abgelaufen; weitere Ziele wurden übersprungen und das Diktat bleibt erhalten.")); break; }
+                catch (Exception ex) when (ex is not OutOfMemoryException)
+                { Log(endpoint.Name, L("Delivery failed; dictation was preserved.", "Zustellung fehlgeschlagen; Diktat bleibt erhalten.")); }
             }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch (OperationCanceledException) when (budget.IsCancellationRequested)
-            { Log(endpoint.Name, L("Delivery timed out; remaining destinations were skipped and dictation was preserved.", "Zustellung abgelaufen; weitere Ziele wurden übersprungen und das Diktat bleibt erhalten.")); break; }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            { Log(endpoint.Name, L("Delivery failed; dictation was preserved.", "Zustellung fehlgeschlagen; Diktat bleibt erhalten.")); }
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            if (delivered.Count > 0) _interrupted = new(text, delivered);
+            throw;
+        }
+        if (pending?.Text == text) Interlocked.CompareExchange(ref _interrupted, null, pending);
         return text;
     }
 
-    private async Task<string> DeliverAsync(Endpoint endpoint, string? headers, string text, PostProcessingContext context, CancellationToken ct)
+    private async Task<(string Message, bool Success)> DeliverAsync(Endpoint endpoint, string? headers, string text, PostProcessingContext context, CancellationToken ct)
     {
         try
         {
@@ -315,13 +331,13 @@ public sealed partial class WebhookPlugin : IPostProcessorPlugin, IPluginProfile
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(TimeSpan.FromSeconds(10));
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             var message = (response.IsSuccessStatusCode ? L("Delivered", "Zugestellt") : L("Delivery failed", "Zustellung fehlgeschlagen")) + " (HTTP " + (int)response.StatusCode + ").";
-            Log(endpoint.Name, message); return message;
+            Log(endpoint.Name, message); return (message, response.IsSuccessStatusCode);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             var message = L("Delivery failed. Check the destination and authentication headers.", "Zustellung fehlgeschlagen. Ziel und Authentifizierungs-Header prüfen.");
-            Log(endpoint.Name, message); return message;
+            Log(endpoint.Name, message); return (message, false);
         }
     }
 

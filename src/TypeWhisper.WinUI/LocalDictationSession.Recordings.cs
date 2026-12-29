@@ -126,6 +126,7 @@ internal sealed partial class LocalDictationSession
             TranscriptionRecord? history;
             // Text processors can use a language model, which shares the runtime with dictation. They get the whole text at once
             // and can take long, so a dictation ends them, and they begin again after it.
+            var recordingProcessors = RecordingTextProcessors.Wrap(BindTextProcessors(processors, spoken, null, null, duration));
             for (var again = false; ; again = true)
             {
                 // Whoever waits for the engine takes it first.
@@ -136,7 +137,7 @@ internal sealed partial class LocalDictationSession
                 {
                     // Nobody chose the clipboard of this moment for a recording that ended some time ago.
                     processed = await lexicon.ProcessAsync(result.Text, textPreferences, language, spoken, boostVocabulary && !refined, file ? ReadSnippetClipboardAsync : _ => Task.FromResult(""), turn.Token,
-                        task, null, engineId, modelId, textProcessors: BindTextProcessors(processors, spoken, null, null, duration));
+                        task, null, engineId, modelId, textProcessors: recordingProcessors);
                     turn.Token.ThrowIfCancellationRequested();
                     ObjectDisposedException.ThrowIf(_disposed, this);
                     if (string.IsNullOrWhiteSpace(processed.Text)) throw new InvalidOperationException(Loc.T("Text processing produced an empty transcript."));
