@@ -21,6 +21,8 @@ public sealed record PortableTranscriptionProvider(string PluginId, string Selec
     public bool SupportsStreaming { get; init; }
     /// <summary>Whether the engine takes dictionary terms along with the audio.</summary>
     public bool SupportsDictionaryTerms { get; init; }
+    /// <summary>Whether the models are packs of languages that work together, so the user chooses languages instead.</summary>
+    public bool ModelsAreLanguagePacks { get; init; }
     /// <summary>Downloaded asset snapshots.</summary>
     public IReadOnlyList<PortableDownloadableModel> ModelStates { get; init; } = [];
     /// <summary>Where the owning package processes audio, as declared by its manifest.</summary>
@@ -1101,7 +1103,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
                     engine.SelectedModelId, Array.AsReadOnly(engine.TranscriptionModels.ToArray()), engine.SupportsTranslation, engine is IPcmTranscriptionEnginePlugin,
                     Array.AsReadOnly(engine.SupportedLanguages.ToArray()), engine.ProviderId, LanguageHintTranscription.AcceptsLanguageHints(engine))
                     { ModelStates = CaptureModelStates(slot, id, engine), SupportsLocalLivePreview = engine.SupportsLocalLivePreview, SupportsStreaming = engine.SupportsStreaming && engine.SupportsStreamingCompletion,
-                      SupportsDictionaryTerms = engine.SupportsDictionaryTerms, Locality = slot.Locality });
+                      SupportsDictionaryTerms = engine.SupportsDictionaryTerms, ModelsAreLanguagePacks = engine.ModelsAreLanguagePacks, Locality = slot.Locality });
             }
             var providers = (plugin is ILlmProviderPlugin directLlm ? new[] { directLlm } : [])
                 .Concat(plugin is IAdditionalLlmProvidersProvider additionalLlm ? additionalLlm.AdditionalLlmProviders : [])

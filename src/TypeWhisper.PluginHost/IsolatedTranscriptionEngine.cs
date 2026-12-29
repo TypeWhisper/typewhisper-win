@@ -83,6 +83,7 @@ public sealed partial class IsolatedTranscriptionEngine : IPcmTranscriptionEngin
     public bool SupportsModelDownload => _inner.SupportsModelDownload;
     public bool SupportsModelRemoval => _inner.SupportsModelRemoval;
     public bool SupportsLocalLivePreview => _inner.SupportsLocalLivePreview;
+    public bool ModelsAreLanguagePacks => _inner.ModelsAreLanguagePacks;
     public bool SupportsDictionaryTerms => _inner.SupportsDictionaryTerms;
     public DictionaryTermsBudget DictionaryTermsBudget => _inner.DictionaryTermsBudget;
     public bool SupportsStructuredDictionaryTerms => _inner.SupportsStructuredDictionaryTerms;
