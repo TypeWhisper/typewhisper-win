@@ -179,9 +179,9 @@ public sealed class FileTranscriptionQueueStore
             });
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new { Version = SchemaVersion, Enabled = enabled, Jobs = jobs }, Options);
             if (bytes.Length > MaximumBytes) throw new InvalidDataException("The recovery snapshot is too large.");
-            if (!enabled) DeleteMetadata();
             AtomicFileWriter.WriteAllBytes(_path, bytes);
-            if (enabled) SaveMetadata(bytes, owned);
+            // Only now: when the queue cannot be saved, the previous one still needs these fields.
+            SaveMetadata(bytes, owned);
             Enabled = enabled; Entries = owned; Error = null;
             return true;
         }

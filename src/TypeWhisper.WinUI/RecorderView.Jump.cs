@@ -136,17 +136,21 @@ public sealed partial class RecorderView
         {
             var (before, now) = (_lastPress, Environment.TickCount64);
             _lastPress = (at, now);
-            return before is { } last && now - last.Time <= Mouse.DoubleClickTime && Math.Abs(at.X - last.At.X) <= Steady && Math.Abs(at.Y - last.At.Y) <= Steady;
+            return before is { } last && now - last.Time <= Mouse.DoubleClickTime && IsNear(at, last.At);
         }
+
+        private static bool IsNear(Point at, Point other) => Math.Abs(at.X - other.X) <= Steady && Math.Abs(at.Y - other.Y) <= Steady;
 
         // Selecting stays as it is. A hand that moves a little while it clicks has not selected anything.
         private void Released(object sender, PointerRoutedEventArgs e)
         {
+            var at = e.GetCurrentPoint(Text).Position;
+            // What moved was no click, so the next one is not the second of two.
+            if (_lastPress is { } last && !IsNear(at, last.At)) _lastPress = null;
             if (_pressed is not { } pressed || pressed.Pointer != e.Pointer.PointerId) return;
             _pressed = null;
             _view._beforeJump = null;
-            var at = e.GetCurrentPoint(Text).Position;
-            if (Math.Abs(at.X - pressed.At.X) > Steady || Math.Abs(at.Y - pressed.At.Y) > Steady) return;
+            if (!IsNear(at, pressed.At)) return;
             // A finger that rests selects a word.
             if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch && Environment.TickCount64 - pressed.Time > 500) return;
             if (LetterAt(Text, pressed.At) is { } letter) _ = JumpAsync(++_view._jumpAsked, letter);

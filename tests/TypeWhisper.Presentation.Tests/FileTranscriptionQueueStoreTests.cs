@@ -274,6 +274,17 @@ public sealed class FileTranscriptionQueueStoreTests : IDisposable
     }
 
     [Fact]
+    public void FailedDisableKeepsTheMetadataOfTheQueueThatStays()
+    {
+        var store = Save(WithMetadata());
+        var metadata = File.ReadAllBytes(MetadataPath);
+        File.Move(StorePath, StorePath + ".backup");
+        Directory.CreateDirectory(StorePath);
+        Assert.False(store.TrySetEnabled(false));
+        Assert.Equal(metadata, File.ReadAllBytes(MetadataPath));
+    }
+
+    [Fact]
     public void FilesystemFailureKeepsLastSuccessfulOptionAndMemoryAndCleansTemporaryFile()
     {
         var entry = Entry();

@@ -47,6 +47,16 @@ public sealed class SpokenTimesTests
     }
 
     [Fact]
+    public void SignsAboveALetterAreMarkedWithIt()
+    {
+        const string text = "\u0e01\u0e49\u0e02";
+        Assert.Equal((0, 2), SpokenTimes.Word(text, 0));
+        Assert.Equal((0, 2), SpokenTimes.Word(text, 1));
+        Assert.Equal((2, 1), SpokenTimes.Word(text, 2));
+        Assert.Equal((0, 1), SpokenTimes.Word("\u0e49", 0));
+    }
+
+    [Fact]
     public void LettersOutsideTheBasicPlaneHaveTimes()
     {
         const string text = "𠮷𠮷田";
