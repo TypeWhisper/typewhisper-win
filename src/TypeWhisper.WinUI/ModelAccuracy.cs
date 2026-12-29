@@ -20,7 +20,10 @@ internal static class ModelAccuracy
     private static readonly Dictionary<string, int> Recordings = new() { ["de"] = 265, ["en"] = 340 };
 
     private const string Parakeet = "com.typewhisper.sherpa-onnx", CohereLocal = "com.typewhisper.cohere-transcribe",
-        Cohere = "com.typewhisper.cohere", ElevenLabs = "com.typewhisper.elevenlabs";
+        Cohere = "com.typewhisper.cohere", ElevenLabs = "com.typewhisper.elevenlabs",
+        Soniox = "com.typewhisper.soniox", Zoom = "com.typewhisper.zoom", FishAudio = "com.typewhisper.fish-audio",
+        MicrosoftAi = "com.typewhisper.microsoft-ai", Reson8 = "com.typewhisper.reson8", Speechify = "com.typewhisper.speechify",
+        Gemini = "com.typewhisper.gemini", Groq = "com.typewhisper.groq";
 
     private static readonly Dictionary<(string PluginId, string ModelId), (ModelErrors? German, ModelErrors? English)> Measured = new()
     {
@@ -34,12 +37,26 @@ internal static class ModelAccuracy
         [(CohereLocal, "cohere-transcribe-2-nano-q8_0")] = (new(8), new(5)),
         [(CohereLocal, "cohere-transcribe-03-2026-q8_0")] = (new(8), new(6)),
         [(CohereLocal, "cohere-transcribe-03-2026-q5_0")] = (new(8), new(6)),
-        // Services, the same on every computer. ElevenLabs hears a dictation live, and as a whole recording when the dictionary has words.
+        // Services, the same on every computer. Two numbers where the plugin can hear a dictation live and as a whole recording.
         [(ElevenLabs, "scribe_v3")] = (new(7, 9), new(5)),
         [(ElevenLabs, "scribe_v2")] = (new(7, 9), new(5, 7)),
         [(Cohere, "cohere-transcribe-2.0")] = (new(7), new(4)),
         [(Cohere, "cohere-transcribe-2.0-nano")] = (new(8), new(5)),
-        [(Cohere, "cohere-transcribe-03-2026")] = (new(8), new(5))
+        [(Cohere, "cohere-transcribe-03-2026")] = (new(8), new(5)),
+        [(Soniox, "default")] = (new(8), new(7)),
+        [(Zoom, "zoom-scribe-multilingual")] = (new(6), new(5, 6)),
+        [(FishAudio, "transcribe-2-pro")] = (new(6, 8), new(5, 6)),
+        [(MicrosoftAi, "MAI-Transcribe-2.5")] = (new(7), new(5)),
+        [(MicrosoftAi, "MAI-Transcribe-2")] = (new(7), new(6)),
+        [(Reson8, "rumble-2")] = (new(8), new(4, 5)),
+        [(Reson8, "rumble-2-flash")] = (new(11), new(5)),
+        [(Reson8, "resonant-1")] = (new(8), new(6, 7)),
+        [(Groq, "whisper-large-v3-turbo")] = (new(8), new(7)),
+        [(Groq, "whisper-large-v3")] = (new(8), new(6)),
+        // In Smart mode, the default, which writes spoken code and numbers in its own way. That is where most of the errors come from.
+        [(Gemini, "gemini-transcribe-1")] = (new(8), new(8)),
+        // English only. The higher number is the formatted text, the lower one the text word for word.
+        [(Speechify, "homer-1.0")] = (null, new(5, 7))
     };
 
     /// <summary>The language of the recordings that say something about this user, or null when there are none.</summary>

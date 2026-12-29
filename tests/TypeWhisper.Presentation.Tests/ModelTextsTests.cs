@@ -270,12 +270,15 @@ public sealed class ModelTextsTests : IDisposable
     [Fact]
     public void OnlyMeasuredModelsShowErrors()
     {
-        Assert.Equal("", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.groq", "whisper-large-v3-turbo", "de")));
+        Assert.Equal("", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.assemblyai", "assemblyai-stt-3-7", "de")));
         Assert.Equal("", ModelAccuracy.Short(null));
         Assert.Null(ModelAccuracy.Of("com.typewhisper.elevenlabs", null, "de"));
         // ElevenLabs hears a dictation live or as a whole.
         Assert.Equal("7 to 9 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.elevenlabs", "scribe_v3", "de")));
         Assert.Equal("11 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.sherpa-onnx", "parakeet-tdt-0.6b", "de")));
+        // The service hears only English.
+        Assert.Null(ModelAccuracy.Of("com.typewhisper.speechify", "homer-1.0", "de"));
+        Assert.Equal("5–7% errors", ModelAccuracy.Short(ModelAccuracy.Of("com.typewhisper.speechify", "homer-1.0", "en")));
         // Only measured on another system so far.
         Assert.Equal("8 errors in 100 words", ModelAccuracy.Text(ModelAccuracy.Of("com.typewhisper.cohere-transcribe", "cohere-transcribe-2-nano-q8_0", "de")));
         // This size was not measured, although others of the same model were.
