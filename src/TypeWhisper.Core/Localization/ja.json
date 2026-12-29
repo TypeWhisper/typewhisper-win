@@ -1900,12 +1900,10 @@
   "Session notification registration failed. Hotkey recovery after unlocking is unavailable until registration succeeds.": "セッション通知の登録に失敗しました。登録が成功するまで、ロック解除後のショートカットの復旧は利用できません。",
   "Session notification registration failed. Hotkey recovery after unlocking is unavailable.": "セッション通知の登録に失敗しました。ロック解除後のショートカットの復旧は利用できません。",
   "Session-only setting": "このセッションのみの設定",
-  "Set shortcut": "ショートカットを設定",
   "Set shortcut for dictation…": "ディクテーション用のショートカットを設定…",
   "Set shortcut for selected text…": "選択テキスト用のショートカットを設定…",
   "Set up iCloud Drive for Windows": "Windows 用 iCloud Drive を設定",
   "Set up voice typing in a few simple steps.": "いくつかの簡単なステップでディクテーションをセットアップします。",
-  "Set {0} shortcut": "{0}のショートカットを設定",
   "Settings": "設定",
   "Settings for “{0}”": "「{0}」の設定",
   "Settings import failed. Reopen TypeWhisper before retrying.": "設定の読み込みに失敗しました。TypeWhisperを開き直してから再試行してください。",
@@ -2723,7 +2721,7 @@
   "You have unsaved changes. Keep editing or discard them to leave.": "保存されていない変更があります。編集を続けるか、破棄して移動してください。",
   "Your API key, preferences and downloaded models will be kept.": "APIキー、設定、ダウンロード済みのモデルは保持されます。",
   "Your Premium features": "Premium機能",
-  "Your actions, your keys. Add alternatives with + or click a key to change it.": "操作ごとに好きなキーを設定できます。+で別のショートカットを追加、キーをクリックして変更します。",
+  "Your actions, your keys. Add alternatives with + or click a shortcut to change it.": "操作ごとに好きなキーを設定できます。+で別のショートカットを追加、ショートカットをクリックして変更します。",
   "Your changes are still here.": "変更内容はそのまま残っています。",
   "Your choice is saved, but the log could not be updated because another program is using it. TypeWhisper tries again with the next entry.": "選択内容は保存されましたが、別のプログラムがログを使用しているため更新できませんでした。次の項目の記録時にもう一度試みます。",
   "Your data was deleted, but not everything outside it could be undone. Reopen TypeWhisper and {0}.": "データは削除されましたが、データ以外の一部の変更を元に戻せませんでした。TypeWhisper を開き直し、{0}。",
@@ -3889,5 +3887,6 @@
   "It is your last language. {0} cannot write until you add one again.": "これが最後の言語です。もう一度追加するまで {0} は文字起こしできません。",
   "Writes while you speak": "話している間に入力",
   "Windows takes screenshots with this combination. Press another one.": "Windowsはこの組み合わせでスクリーンショットを撮ります。別の組み合わせを押してください。",
-  "Windows uses this combination itself. Press another one.": "この組み合わせはWindowsが使用しています。別の組み合わせを押してください。"
+  "Windows uses this combination itself. Press another one.": "この組み合わせはWindowsが使用しています。別の組み合わせを押してください。",
+  "Add shortcut": "ショートカットを追加"
 }

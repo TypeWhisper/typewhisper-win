@@ -1900,12 +1900,10 @@
   "Session notification registration failed. Hotkey recovery after unlocking is unavailable until registration succeeds.": "会话通知注册失败。注册成功之前，解锁后无法恢复快捷键。",
   "Session notification registration failed. Hotkey recovery after unlocking is unavailable.": "会话通知注册失败。解锁后无法恢复快捷键。",
   "Session-only setting": "仅本次会话有效的设置",
-  "Set shortcut": "设置快捷键",
   "Set shortcut for dictation…": "设置听写的快捷键…",
   "Set shortcut for selected text…": "设置所选文本的快捷键…",
   "Set up iCloud Drive for Windows": "设置 Windows 版 iCloud 云盘",
   "Set up voice typing in a few simple steps.": "只需几步，即可开始语音输入。",
-  "Set {0} shortcut": "设置{0}的快捷键",
   "Settings": "设置",
   "Settings for “{0}”": "“{0}”的设置",
   "Settings import failed. Reopen TypeWhisper before retrying.": "设置导入失败。请重新打开 TypeWhisper 后再试。",
@@ -2723,7 +2721,7 @@
   "You have unsaved changes. Keep editing or discard them to leave.": "你有未保存的更改。请继续编辑，或放弃更改后离开。",
   "Your API key, preferences and downloaded models will be kept.": "你的 API 密钥、偏好设置和已下载的模型将被保留。",
   "Your Premium features": "你的高级功能",
-  "Your actions, your keys. Add alternatives with + or click a key to change it.": "你的操作，你的按键。用 + 添加备选快捷键，或点按按键进行更改。",
+  "Your actions, your keys. Add alternatives with + or click a shortcut to change it.": "你的操作，你的按键。用 + 添加备选快捷键，或点按快捷键进行更改。",
   "Your changes are still here.": "你的更改仍在这里。",
   "Your choice is saved, but the log could not be updated because another program is using it. TypeWhisper tries again with the next entry.": "你的选择已保存，但由于其他程序正在使用日志，无法更新日志。TypeWhisper 会在写入下一条记录时重试。",
   "Your data was deleted, but not everything outside it could be undone. Reopen TypeWhisper and {0}.": "你的数据已删除，但数据之外的部分更改未能撤销。请重新打开 TypeWhisper，并{0}。",
@@ -3889,5 +3887,6 @@
   "It is your last language. {0} cannot write until you add one again.": "这是最后一种语言。重新添加之前，{0} 无法转写。",
   "Writes while you speak": "边说边写",
   "Windows takes screenshots with this combination. Press another one.": "Windows 使用此组合截屏。请按其他组合。",
-  "Windows uses this combination itself. Press another one.": "此组合由 Windows 使用。请按其他组合。"
+  "Windows uses this combination itself. Press another one.": "此组合由 Windows 使用。请按其他组合。",
+  "Add shortcut": "添加快捷键"
 }

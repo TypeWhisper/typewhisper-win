@@ -260,6 +260,14 @@ public class ShortcutKeysTests
     }
 
     [Theory]
+    [InlineData("Ctrl+Shift", "SHIFT+Control", true)]
+    [InlineData("", "", true)]
+    [InlineData("F3,Ctrl+Alt+D", "F3", false)]
+    [InlineData("F3", "", false)]
+    public void RestoringIsOfferedOnlyWhenItChangesSomething(string current, string standard, bool same) =>
+        Assert.Equal(same, ShortcutRules.Same(ShortcutRules.Split(current), ShortcutRules.Split(standard)));
+
+    [Theory]
     [InlineData("Ctrl+Foo")]
     [InlineData("Ctrl+VK0")]
     [InlineData("Ctrl+300")]

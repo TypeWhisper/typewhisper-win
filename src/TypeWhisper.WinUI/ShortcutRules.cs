@@ -21,6 +21,9 @@ internal static class ShortcutRules
     internal static string RemoveAt(IEnumerable<string> current, int index) =>
         string.Join(",", current.Where((_, itemIndex) => itemIndex != index));
 
+    /// <summary>Whether two lists hold the same shortcuts in the same order.</summary>
+    internal static bool Same(IEnumerable<string> first, IEnumerable<string> second) => first.Select(Normalize).SequenceEqual(second.Select(Normalize));
+
     internal static string Normalize(string value) => string.Join("+", value.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
         .Select(part => part.ToUpperInvariant() switch
         {
