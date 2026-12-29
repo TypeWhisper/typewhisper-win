@@ -8,6 +8,21 @@ public sealed class RecorderPreferencesStoreTests : IDisposable
     private string SettingsPath => Path.Combine(_directory, "recorder.json");
 
     [Fact]
+    public void OnlyAppRecordingsUseAutomaticTranscriptionAndServicePrompts()
+    {
+        foreach (var enabled in new[] { true, false })
+        foreach (var allowed in new[] { true, false })
+        {
+            var settings = new RecorderPreferences { TranscribeAfterStopping = enabled, AskedService = "cloud", ServiceAllowed = allowed };
+            Assert.Equal(enabled && allowed ? RecordingTextPlan.Transcribe : RecordingTextPlan.Nothing, settings.PlanFor("cloud"));
+            Assert.Equal(enabled ? RecordingTextPlan.Ask : RecordingTextPlan.Nothing, settings.PlanFor("other"));
+            Assert.Equal(enabled ? RecordingTextPlan.Transcribe : RecordingTextPlan.Nothing, settings.PlanFor(null));
+            foreach (var service in new[] { "cloud", "other", null })
+                Assert.Equal(RecordingTextPlan.Nothing, settings.PlanFor(service, startedByApi: true));
+        }
+    }
+
+    [Fact]
     public void MissingFileRecordsTheComputerWithoutWriting()
     {
         var store = new RecorderPreferencesStore(SettingsPath);

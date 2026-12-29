@@ -383,7 +383,9 @@ public sealed class HistoryService : IHistoryAudioService
     {
         if (retention is null) return;
         var cutoff = DateTime.UtcNow - retention.Value;
-        RemoveMatching(record => record.CreatedAt < cutoff);
+        RemoveMatching(record => (record.OriginSource == "textInput" && record.EngineUsed == "Own Text"
+            ? record.ContentUpdatedAt ?? record.Timestamp
+            : record.CreatedAt) < cutoff);
     }
 
     /// <summary>

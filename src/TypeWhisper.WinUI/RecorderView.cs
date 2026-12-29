@@ -63,7 +63,7 @@ public sealed partial class RecorderView : UserControl
         _folders = new(WinUIProfile.DataPath("recordings"), _recorderPreferences);
         _capture = session.CreateRecorderCapture();
         var unpublished = FindUnpublishedRecordings();
-        _recorder = new(() => session.BeginRecording(_preferencesAtStart.SystemAudioEnabled), () => _spool = new RecorderSpool(SpoolDirectory),
+        _recorder = new(() => session.BeginRecording(_preferencesAtStart.SystemAudioEnabled), () => _spool = new RecorderSpool(SpoolDirectory, _startedByApi),
             async (spool, microphone, system) =>
             {
                 await session.SilenceSpeechAsync();
@@ -90,14 +90,14 @@ public sealed partial class RecorderView : UserControl
     // A recording the app could not finish, because it ended or crashed, is still on disk; it is saved and transcribed like any other.
     private async Task PublishUnpublishedRecordingsAsync(IReadOnlyList<RecorderSpool> recordings)
     {
-        var saved = new List<string>();
+        var saved = new List<(string Path, bool AudioOnly)>();
         foreach (var recording in recordings)
         {
             try
             {
                 // The app may have ended after publishing but before removing the track files; then only they go.
                 if (recording.SampleCount > 0 && !await _folders!.IsPublishedAsync(recording))
-                    saved.Add(await RecorderWavStore.SaveAsync(_folders.Default, recording, "recovered", _recorderPreferences?.Current.SeparateTracks == true));
+                    saved.Add((await RecorderWavStore.SaveAsync(_folders.Default, recording, "recovered", _recorderPreferences?.Current.SeparateTracks == true), recording.AudioOnly));
                 recording.Delete();
                 AppDiagnostics.Write("recorder.unsaved.recovered");
             }
@@ -111,7 +111,7 @@ public sealed partial class RecorderView : UserControl
         if (saved.Count == 0) return;
         // Which service would receive them, and so whether the user has to be asked, is only known once the models are.
         await _modelsKnown.Task;
-        if (!_libraryClosing) foreach (var path in saved) TranscribeStopped(path);
+        if (!_libraryClosing) foreach (var (path, audioOnly) in saved) TranscribeStopped(path, audioOnly);
     }
     // The limit is announced on screen and in the tray, because a meeting usually hides the window.
     private void ReportLimitReached()
@@ -229,7 +229,7 @@ public sealed partial class RecorderView : UserControl
         {
             _savedPath = saved;
             _recordingTitle = "";
-            TranscribeStopped(saved);
+            TranscribeStopped(saved, _startedByApi);
             if (_presented) BeginLibraryRefresh();
         }
         RefreshCard();
@@ -279,7 +279,9 @@ public sealed partial class RecorderView : UserControl
         finally { Refresh(); }
     }
 
-    private async Task StartRecordingAsync(RecorderPreferences preferences)
+    private bool _startedByApi;
+
+    private async Task StartRecordingAsync(RecorderPreferences preferences, bool startedByApi = false)
     {
         if (_recorder is null) throw new InvalidOperationException("The recorder is unavailable.");
         // A new UI recording must not overwrite the previous API session's polling result.
@@ -287,13 +289,14 @@ public sealed partial class RecorderView : UserControl
         _recordingTitle = "";
         _name?.Text = "";
         _limitReached = false;
+        _startedByApi = startedByApi;
         _preferencesAtStart = preferences;
         _capture?.BeginSession();
         await _recorder.StartAsync(preferences.MicrophoneEnabled, preferences.SystemAudioEnabled);
         _automaticStop = false;
         FollowLevels(active: true, busy: false);
         // The recording already runs; the answer only decides about its text.
-        _ = AskAboutServiceAsync(starting: true);
+        if (!startedByApi) _ = AskAboutServiceAsync(starting: true);
     }
 
     private async Task StopAsync()

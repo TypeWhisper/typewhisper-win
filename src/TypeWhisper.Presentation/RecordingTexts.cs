@@ -41,16 +41,39 @@ public sealed class RecordingTexts(RecordingTextStore store,
         var saved = await store.ReadAllAsync();
         // What happened since the app started is newer.
         foreach (var (key, text) in saved) _texts.TryAdd(key, text);
-        if (!saved.Values.Any(text => text.Status is RecordingTextStatus.Waiting or RecordingTextStatus.Transcribing)) { Notify(""); return; }
+        var legacy = saved.Keys.Where(key => Path.GetFileName(key) == key && !RecorderWavStore.IsRecordingName(key + ".wav"))
+            .ToDictionary(key => key, _ => new HashSet<string>(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
+        var pending = saved.Values.Any(text => text.Status is RecordingTextStatus.Waiting or RecordingTextStatus.Transcribing);
+        if (!pending) Notify("");
+        if (!pending && legacy.Count == 0) return;
+
         await foreach (var found in recordings)
             foreach (var recording in found)
-                if (saved.ContainsKey(Key(recording)) && Of(recording) is { Status: RecordingTextStatus.Waiting or RecordingTextStatus.Transcribing } text
-                    && !IsQueued(recording))
-                {
-                    if (text.Attempts >= MaximumAttempts)
-                        Fail(recording, text with { Attempts = 0 }, Loc.T("The app ended twice while transcribing. The recording is saved."));
-                    else Queue(recording, text with { Status = RecordingTextStatus.Waiting });
-                }
+            {
+                if (legacy.TryGetValue(Path.GetFileNameWithoutExtension(recording), out var matches))
+                    matches.Add(Path.GetFullPath(recording));
+                if (pending && saved.ContainsKey(Key(recording))) Resume(recording);
+            }
+
+        // A later batch can contain a namesake, or repeat paths from the first batch.
+        foreach (var (name, matches) in legacy)
+        {
+            if (matches.Count != 1) continue;
+            var recording = matches.Single();
+            if (Of(recording) is not null || !store.TryMoveLegacy(name, recording)) continue;
+            _texts[Key(recording)] = saved[name];
+            Notify(recording);
+            Resume(recording);
+        }
+
+        void Resume(string recording)
+        {
+            if (Of(recording) is not { Status: RecordingTextStatus.Waiting or RecordingTextStatus.Transcribing } text
+                || IsQueued(recording)) return;
+            if (text.Attempts >= MaximumAttempts)
+                Fail(recording, text with { Attempts = 0 }, Loc.T("The app ended twice while transcribing. The recording is saved."));
+            else Queue(recording, text with { Status = RecordingTextStatus.Waiting });
+        }
     }
 
     /// <summary>Transcribes a recording when its turn comes.</summary>
@@ -193,7 +216,7 @@ public sealed class RecordingTexts(RecordingTextStore store,
 
     private bool IsQueued(string recording) => _waiting.Any(waiting => Same(waiting, recording)) || Current is { } current && Same(current, recording);
     private void Notify(string recording) => Changed?.Invoke(recording);
-    private static string Key(string recording) => Path.GetFileNameWithoutExtension(recording);
+    private static string Key(string recording) => RecordingTextStore.Key(recording);
     private static bool Same(string left, string right) => string.Equals(Key(left), Key(right), StringComparison.OrdinalIgnoreCase);
 
     private sealed class Report(Action<double> report) : IProgress<double>

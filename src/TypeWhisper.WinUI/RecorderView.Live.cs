@@ -69,7 +69,7 @@ public sealed partial class RecorderView
         }
         ShowLiveText();
 
-        bool Allowed(string? id) => preferences.Current.ShowsTextWhileRecording(TextService?.Id, id);
+        bool Allowed(string? id) => !_startedByApi && preferences.Current.ShowsTextWhileRecording(TextService?.Id, id);
     }
 
     private async Task RunLiveTextAsync(RecordingLiveText live, CancellationToken ct)

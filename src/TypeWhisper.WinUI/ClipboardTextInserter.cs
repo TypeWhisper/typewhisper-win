@@ -3,12 +3,6 @@ using TypeWhisper.WinUI.Platform;
 
 namespace TypeWhisper.WinUI;
 
-/// <summary>Whether the text arrived in the target and whether a requested Enter followed it. Ctrl+V can be
-/// <paramref name="Sent"/> without evidence that it arrived; <paramref name="TextOnClipboard"/> tells whether the text
-/// then still is on the clipboard. An insertion that is <paramref name="Unchecked"/> counts as inserted, because its app
-/// cannot tell and nothing went wrong.</summary>
-internal readonly record struct ClipboardInsertion(bool Inserted, bool Submitted, bool Sent, bool TextOnClipboard, bool Unchecked);
-
 internal sealed class ClipboardTextInserter(IntPtr owner) : IDisposable
 {
     private readonly WindowsClipboardTransaction _clipboard = new(owner);
@@ -35,7 +29,7 @@ internal sealed class ClipboardTextInserter(IntPtr owner) : IDisposable
             if (result.Sent && submit) AppDiagnostics.Write(result.Submitted ? "clipboard.submit.sent" : "clipboard.submit.skipped");
             _restored = ReleaseAfterRestoreAsync(result.Restored, dictation);
             releaseNow = false;
-            return new(result.Inserted, result.Submitted, result.Sent, result.TextOnClipboard, result.Unchecked);
+            return result.Insertion;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { AppDiagnostics.Write("clipboard.paste.exception", ex); throw; }

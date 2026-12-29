@@ -379,6 +379,61 @@ public sealed class RecordingTextTests : IAsyncLifetime
         Assert.Equal([new("groq", "large"), new("groq", "large"), null], asked);
     }
 
+    [Fact]
+    public async Task RenamedRecordingsKeepSeparateTextsAndPermissionsAcrossDeletion()
+    {
+        var first = Path.Combine(_directory, "a", "Meeting.wav");
+        var second = Path.Combine(_directory, "b", "Meeting.wav");
+        var texts = Texts((path, service, _, _) => Task.FromResult(Output(path + service)));
+        texts.Add(first, "cloud");
+        texts.Add(second, null);
+        await Until(() => texts.Of(second)?.Status == RecordingTextStatus.Ready);
+        await texts.ShutdownAsync();
+        var next = Texts((_, _, _, _) => throw new InvalidOperationException());
+        await next.ResumeAsync(Found(first, second));
+        Assert.Equal(first + "cloud", next.Of(first.ToUpperInvariant())?.Text);
+        Assert.Equal(second, next.Of(second)?.Text);
+        Assert.Equal("cloud", next.Of(first)?.AllowedService);
+        Assert.Null(next.Of(second)?.AllowedService);
+        await next.ForgetAsync(first);
+        Assert.Null(next.Of(first));
+        Assert.Equal(second, next.Of(second)?.Text);
+        Assert.Equal(second, Assert.Single(await new RecordingTextStore(_directory).ReadAllAsync()).Value.Text);
+    }
+
+    [Fact]
+    public async Task LegacyTextMovesOnlyForAUniqueNameAcrossAllFolders()
+    {
+        Directory.CreateDirectory(_directory);
+        var first = Path.Combine(_directory, "a", "Meeting.wav");
+        var second = Path.Combine(_directory, "b", "Meeting.wav");
+        var unique = Path.Combine(_directory, "a", "Notes.wav");
+        var own = $"recording-20260701-{Guid.NewGuid():N}.wav";
+        var store = new RecordingTextStore(_directory);
+        store.Write(own, new() { Status = RecordingTextStatus.Ready, Text = "own" });
+        foreach (var name in new[] { "Meeting", "Notes" })
+            File.WriteAllText(Path.Combine(_directory, name + ".json"), """{"Status":"Ready","Text":"old"}""");
+        async IAsyncEnumerable<IReadOnlyList<string>> Folders()
+        {
+            yield return [first, unique];
+            await Task.Yield();
+            yield return [first, second, unique, Path.Combine("moved", own)];
+        }
+        var texts = Texts((_, _, _, _) => throw new InvalidOperationException());
+        await texts.ResumeAsync(Folders());
+        Assert.Null(texts.Of(first));
+        Assert.Null(texts.Of(second));
+        await texts.ForgetAsync(first);
+        Assert.True(File.Exists(Path.Combine(_directory, "Meeting.json")));
+        Assert.Equal("old", texts.Of(unique)?.Text);
+        Assert.False(File.Exists(Path.Combine(_directory, "Notes.json")));
+        Assert.Equal("own", texts.Of(Path.Combine("moved", own))?.Text);
+        var again = Texts((_, _, _, _) => throw new InvalidOperationException());
+        await again.ResumeAsync(Found(unique));
+        Assert.Equal("old", again.Of(unique)?.Text);
+        Assert.Null(again.Of(Path.Combine("other", "Notes.wav")));
+    }
+
     private RecordingTexts Texts(Func<string, string?, IProgress<double>, CancellationToken, Task<FileTranscriptionOutput>> transcribe)
     {
         var texts = new RecordingTexts(new(_directory), (path, text, progress, ct) => transcribe(path, text.AllowedService, progress, ct), (_, _) => null);

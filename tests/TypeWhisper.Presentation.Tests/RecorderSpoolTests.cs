@@ -11,6 +11,22 @@ public sealed class RecorderSpoolTests : IDisposable
     private static float Level(params float[] sources) => sources.Sum(source => (int)(short)(source * short.MaxValue)) / 32767f;
 
     [Fact]
+    public void ARecordingWithoutTextIsStillKnownAfterACrash()
+    {
+        foreach (var audioOnly in new[] { true, false })
+        {
+            var spool = new RecorderSpool(_directory, audioOnly);
+            spool.Append(RecorderTrack.Microphone, new float[1600]);
+            spool.Flush();
+            spool.Dispose();
+            var found = Assert.Single(RecorderSpool.FindUnpublished(_directory));
+            Assert.Equal(audioOnly, found.AudioOnly);
+            found.Delete();
+            Assert.Empty(Directory.EnumerateFiles(_directory));
+        }
+    }
+
+    [Fact]
     public void SegmentEndClipsTheLongerSourceAndPadsTheShorterOneBeforeMixing()
     {
         using var spool = new RecorderSpool(_directory);

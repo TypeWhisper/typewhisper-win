@@ -1,3 +1,4 @@
+using TypeWhisper.Presentation;
 using TypeWhisper.Core.Models;
 
 namespace TypeWhisper.WinUI;
@@ -34,7 +35,21 @@ internal interface IClipboardPastePlatform
 /// reports a requested Enter that followed the paste, and <paramref name="TextOnClipboard"/> that a paste without
 /// evidence left its text there.</summary>
 internal readonly record struct ClipboardPasteResult(bool Inserted, Task Restored, bool Submitted = false, bool Sent = false, bool TextOnClipboard = false,
-    bool Unchecked = false);
+    bool Unchecked = false)
+{
+    internal ClipboardInsertion Insertion => new(Inserted, Submitted, Sent, TextOnClipboard, Unchecked);
+}
+
+/// <summary>Whether the text arrived in the target and whether a requested Enter followed it. Ctrl+V can be
+/// <paramref name="Sent"/> without evidence that it arrived; <paramref name="TextOnClipboard"/> tells whether the text
+/// then still is on the clipboard. An insertion that is <paramref name="Unchecked"/> counts as inserted, because its app
+/// cannot tell and nothing went wrong.</summary>
+internal readonly record struct ClipboardInsertion(bool Inserted, bool Submitted, bool Sent, bool TextOnClipboard, bool Unchecked)
+{
+    internal LastDictationPasteResult Result => Inserted ? LastDictationPasteResult.Pasted
+        : !Sent ? LastDictationPasteResult.NotPasted
+        : TextOnClipboard ? LastDictationPasteResult.Unconfirmed : LastDictationPasteResult.UnconfirmedClipboardChanged;
+}
 
 internal static class ClipboardPasteOperation
 {

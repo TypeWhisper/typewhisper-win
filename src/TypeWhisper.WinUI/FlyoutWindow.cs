@@ -55,6 +55,7 @@ internal sealed partial class FlyoutWindow : Window
     private readonly StackPanel _top = new() { Spacing = 10, Margin = new Thickness(14, 12, 14, 0) };
     private readonly FlyoutStage _stage;
     private readonly Border _notice = new() { Visibility = Visibility.Collapsed, CornerRadius = new CornerRadius(7), Padding = new Thickness(12, 8, 12, 9), Background = Look.Brush("SurfaceBrush") };
+    private readonly TextBox _resultText = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MaxHeight = 120, Visibility = Visibility.Collapsed };
     private readonly TextBlock _noticeText = Look.Text("", 13);
     private readonly StackPanel _rows = new() { Margin = new Thickness(8, 6, 8, 10), Spacing = 1 };
     private readonly ScrollViewer _scroll;
@@ -92,8 +93,9 @@ internal sealed partial class FlyoutWindow : Window
             tiles.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(tile, index); tiles.Children.Add(tile);
         }
-        _notice.Child = _noticeText;
+        _notice.Child = new StackPanel { Spacing = 8, Children = { _noticeText, _resultText } };
         AutomationProperties.SetLiveSetting(_noticeText, AutomationLiveSetting.Assertive);
+        AutomationProperties.SetLabeledBy(_resultText, _noticeText);
         _top.Children.Add(_stage); _top.Children.Add(tiles); _top.Children.Add(_notice);
         var body = new StackPanel();
         body.Children.Add(_top); body.Children.Add(_rows);
@@ -120,7 +122,7 @@ internal sealed partial class FlyoutWindow : Window
         _root.KeyUp += (_, args) => { if (_recorder is { IsCapturing: true } recorder) recorder.CaptureKeyUp(args); };
         this.WhenActivated((_, args) =>
         {
-            if (args.WindowActivationState != WindowActivationState.Deactivated || !IsOpen || _keepOpen) return;
+            if (args.WindowActivationState != WindowActivationState.Deactivated || !IsOpen || _keepOpen || _resultText.Visibility == Visibility.Visible) return;
             Hide();
             _services.LostFocus();
         });
@@ -170,13 +172,13 @@ internal sealed partial class FlyoutWindow : Window
         return new Border { Child = line, Background = Look.Brush("SidebarBrush"), BorderBrush = Look.Brush("HairlineBrush"), BorderThickness = new Thickness(0, 1, 0, 0), CornerRadius = new CornerRadius(0, 0, 7, 7) };
     }
 
-    internal void Open(Func<double, ScreenRect> place, string? message = null)
+    internal void Open(Func<double, ScreenRect> place, string? message = null, string? resultText = null)
     {
         _opening = Stopwatch.StartNew();
         _keepOpen = false;
         _records = _services.Records();
         _steps.Reset(); _search.Text = "";
-        ShowNotice(message ?? "");
+        ShowNotice(message ?? "", resultText);
         Render();
         _scroll.ChangeView(null, 0, null, true);
         // The window keeps the image it had when it was hidden. It stays out of sight until the new one is drawn.
@@ -214,7 +216,7 @@ internal sealed partial class FlyoutWindow : Window
             LastOpening = _opening.Elapsed.TotalMilliseconds;
             _opening = null;
             AppDiagnostics.Write($"flyout.opened delayMs={LastOpening:0}");
-            _search.Focus(FocusState.Programmatic);
+            (resultText is null ? _search : _resultText).Focus(FocusState.Programmatic);
         }
     }
 
@@ -235,9 +237,11 @@ internal sealed partial class FlyoutWindow : Window
     internal void Show(ReadinessView view) => _stage.Show(view);
 
     /// <summary>Says something above the dictations, or nothing for an empty text.</summary>
-    internal void ShowNotice(string text)
+    internal void ShowNotice(string text, string? resultText = null)
     {
         _noticeText.Text = text;
+        _resultText.Text = resultText ?? "";
+        _resultText.Visibility = resultText is null ? Visibility.Collapsed : Visibility.Visible;
         _notice.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         ShowTop();
         if (text.Length > 0 && _root.IsLoaded) Look.Announce(_noticeText);
@@ -448,6 +452,7 @@ internal sealed partial class FlyoutWindow : Window
         // An open list of choices handles its own keys.
         if (_keepOpen || Workflow.IsPopupOpen || Microphone.IsPopupOpen || _language.IsPopupOpen) return;
         if (_recorder is { } recorder) { RecorderKeys(recorder, e); return; }
+        if (Look.HasFocus(_resultText) && e.Key != VirtualKey.Escape) return;
         if (FlyoutKeys.InsertedRow((int)e.Key, control, alt, shift) is { } number)
         {
             e.Handled = true;

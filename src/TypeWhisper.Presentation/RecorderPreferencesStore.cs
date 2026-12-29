@@ -63,7 +63,8 @@ public sealed record RecorderPreferences
         ShowTextWhileRecording && PlanFor(textService) == RecordingTextPlan.Transcribe && AllowsDictationService(dictationService);
     /// <summary>What happens to a recording after it was stopped.</summary>
     /// <param name="service">The service that writes the finished text, or null when its model runs on this PC.</param>
-    public RecordingTextPlan PlanFor(string? service) => !TranscribeAfterStopping ? RecordingTextPlan.Nothing
+    /// <param name="startedByApi">Whether another app started the recording through HTTP.</param>
+    public RecordingTextPlan PlanFor(string? service, bool startedByApi = false) => startedByApi || !TranscribeAfterStopping ? RecordingTextPlan.Nothing
         : service is null ? RecordingTextPlan.Transcribe
         : service != AskedService ? RecordingTextPlan.Ask
         : ServiceAllowed ? RecordingTextPlan.Transcribe : RecordingTextPlan.Nothing;

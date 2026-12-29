@@ -205,10 +205,12 @@ public sealed partial class MainWindow
             catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("flyout.insert.failed", ex); }
         }
         if (_closing || _profileRestoreClosing || _flyoutPlace is not { } place) return;
-        var message = result == LastDictationPasteResult.Unconfirmed ? Loc.T("Check whether the text arrived. It is also on the clipboard.")
+        var changed = result == LastDictationPasteResult.UnconfirmedClipboardChanged;
+        var message = changed ? Loc.T("Check whether the text arrived. You copied something else meanwhile, so the clipboard was left alone.")
+            : result == LastDictationPasteResult.Unconfirmed ? Loc.T("Check whether the text arrived. It is also on the clipboard.")
             : !ClipboardText.TrySet(text) ? Loc.T("The text could not be inserted or copied. Try again.")
             : target is null ? Loc.T("Copied to the clipboard.") : Loc.T("The text could not be inserted, so it was copied to the clipboard.");
-        flyout.Open(place, message);
+        flyout.Open(place, message, changed ? text : null);
         ShowNavigationStatus();
     }
 

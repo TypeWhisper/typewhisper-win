@@ -33,6 +33,7 @@ public sealed class WatchedFolderProcessor
 {
     private sealed record State(int Version, WatchedFolderSettings? Settings, List<WatchedFile> Files)
     {
+        public bool? Watching { get; init; }
         public List<WatchedRevision>? Skipped { get; init; }
     }
     private const int MaximumFiles = 2000;
@@ -77,7 +78,8 @@ public sealed class WatchedFolderProcessor
                     || f.Status is not ("Processing" or "Failed" or "Export pending" or "Completed" or "Queued"))
                 || saved.Skipped is { } skipped && (skipped.Count > 2 * MaximumFiles || skipped.Any(f => f is null || string.IsNullOrEmpty(f.Path))))
                 throw new InvalidDataException();
-            Settings = saved.Settings;
+            Settings = saved.Settings is { } current
+                ? current with { StartWithApp = saved.Watching ?? current.StartWithApp } : null;
             _skipped = saved.Skipped ?? [];
             _files = saved.Files.Select(f => f.Status == "Processing"
                 ? f with { Status = Loc.Mark("Failed"), Message = Loc.T("Interrupted. Retry explicitly; the provider may already have processed this file.") } : f).ToList();
@@ -420,7 +422,12 @@ public sealed class WatchedFolderProcessor
     {
         try
         {
-            var serialized = JsonSerializer.SerializeToUtf8Bytes(new State(1, Settings, _files) { Skipped = _skipped.Count == 0 ? null : _skipped }, Json);
+            // Older versions ignore Skipped, so they must not start this folder automatically.
+            var state = new State(1, Settings, _files);
+            if (_skipped.Count > 0)
+                state = state with { Settings = Settings is null ? null : Settings with { StartWithApp = false },
+                    Watching = Settings?.StartWithApp, Skipped = _skipped };
+            var serialized = JsonSerializer.SerializeToUtf8Bytes(state, Json);
             if (serialized.Length > 32 * 1024 * 1024) throw new IOException("Saved folder progress is too large.");
             AtomicFileWriter.WriteAllBytes(_statePath, serialized);
             return true;

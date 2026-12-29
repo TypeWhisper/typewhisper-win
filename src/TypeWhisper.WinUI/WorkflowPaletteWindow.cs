@@ -26,6 +26,7 @@ internal sealed class WorkflowPaletteWindow : Window
     private readonly ScrollViewer _scroll;
     private readonly TextBlock _hint = Text("", 11, muted: true);
     private readonly Grid _status = new() { Visibility = Visibility.Collapsed, Padding = new Thickness(20) };
+    private readonly TextBox _resultText = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MaxHeight = 120, Visibility = Visibility.Collapsed };
     private readonly TextBlock _statusText = Text("", 14);
     private readonly ProgressRing _progress = new() { IsActive = true, Width = 28, Height = 28 };
     private readonly HandCursorButton _statusClose = new() { Content = Loc.T("Close"), HorizontalAlignment = HorizontalAlignment.Center };
@@ -67,10 +68,13 @@ internal sealed class WorkflowPaletteWindow : Window
         statusPanel.Children.Add(_progress);
         _statusText.TextAlignment = TextAlignment.Center;
         AutomationProperties.SetLiveSetting(_statusText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+        AutomationProperties.SetLabeledBy(_resultText, _statusText);
         statusPanel.Children.Add(_statusText);
+        statusPanel.Children.Add(_resultText);
         _statusClose.Style = (Style)Application.Current.Resources["SecondaryButtonStyle"];
         _statusClose.Click += (_, _) => Dismiss();
         statusPanel.Children.Add(_statusClose);
+        _status.Background = Brush("SurfaceBrush");
         _status.Children.Add(statusPanel);
         Grid.SetRowSpan(_status, 4); root.Children.Add(_status);
         Content = root;
@@ -81,7 +85,8 @@ internal sealed class WorkflowPaletteWindow : Window
         this.WhenActivated((_, args) =>
         {
             // A click outside hides the panel, as on macOS; a running workflow keeps it for its result.
-            if (args.WindowActivationState == WindowActivationState.Deactivated && !_busy && !_insertion.Running && !_closing) Dismiss();
+            if (args.WindowActivationState == WindowActivationState.Deactivated && !_busy && !_insertion.Running && !_closing
+                && _resultText.Visibility != Visibility.Visible) Dismiss();
         });
         NativeWindowAppearance.MakeFloatingPanel(this);
         // Without text, only recent transcriptions can be inserted, as on macOS.
@@ -121,7 +126,7 @@ internal sealed class WorkflowPaletteWindow : Window
         _statusText.Text = name + "…";
     }
 
-    internal void ShowMessage(string message)
+    internal void ShowMessage(string message, string? resultText = null)
     {
         if (_closing) return;
         _busy = false;
@@ -129,9 +134,12 @@ internal sealed class WorkflowPaletteWindow : Window
         _progress.Visibility = Visibility.Collapsed;
         _statusClose.Visibility = Visibility.Visible;
         _statusText.Text = message;
+        _resultText.Text = resultText ?? "";
+        _resultText.Visibility = resultText is null ? Visibility.Collapsed : Visibility.Visible;
         AppWindow.Show();
         Activate();
-        _statusClose.Focus(FocusState.Programmatic);
+        if (resultText is null) _statusClose.Focus(FocusState.Programmatic);
+        else _resultText.Focus(FocusState.Programmatic);
     }
 
     // Hides the panel so the source app can take the foreground for insertion.

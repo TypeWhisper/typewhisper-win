@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TypeWhisper.Core.Models;
@@ -70,30 +72,57 @@ public sealed class RecordingTextStore(string directory)
     private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };
     private readonly string _directory = Path.GetFullPath(directory);
 
-    // The names contain the recording's identity, so they stay unique when recordings are kept in another folder.
-    private string PathOf(string recording) => Path.Combine(_directory, Path.GetFileNameWithoutExtension(recording) + ".json");
+    // Keep path keys separate so even a manually chosen name ending in a hash cannot claim another text.
+    private const string ByPath = "by-path";
+    internal static string Key(string recording)
+    {
+        var name = Path.GetFileNameWithoutExtension(recording);
+        if (RecorderWavStore.IsRecordingName(recording)) return name;
+        var path = Path.GetFullPath(recording).ToUpperInvariant();
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(path));
+        return Path.Combine(ByPath, name + "-" + Convert.ToHexString(hash.AsSpan(0, 12)));
+    }
 
-    /// <summary>Reads all texts by the name of their recording, without its extension. A damaged file counts as no text.</summary>
+    private string PathOf(string recording) => Path.Combine(_directory, Key(recording) + ".json");
+
+    internal bool TryMoveLegacy(string name, string recording)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(_directory, ByPath));
+            File.Move(Path.Combine(_directory, name + ".json"), PathOf(recording));
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Reads all texts by recording key. A damaged file counts as no text.</summary>
     public Task<IReadOnlyDictionary<string, RecordingText>> ReadAllAsync() => Task.Run<IReadOnlyDictionary<string, RecordingText>>(() =>
     {
         var texts = new Dictionary<string, RecordingText>(StringComparer.OrdinalIgnoreCase);
-        if (Directory.Exists(_directory))
-            foreach (var path in Directory.EnumerateFiles(_directory, "*.json"))
-                if (ReadFile(path) is { } text) texts[Path.GetFileNameWithoutExtension(path)] = text;
+        foreach (var folder in new[] { "", ByPath })
+        {
+            var root = Path.Combine(_directory, folder);
+            if (!Directory.Exists(root)) continue;
+            foreach (var path in Directory.EnumerateFiles(root, "*.json"))
+                if (ReadFile(path) is { } text) texts[Path.Combine(folder, Path.GetFileNameWithoutExtension(path))] = text;
+        }
         return texts;
     });
 
     /// <summary>Saves the text of a recording.</summary>
     public void Write(string recording, RecordingText text)
     {
-        Directory.CreateDirectory(_directory);
-        AtomicFileWriter.WriteAllText(PathOf(recording), JsonSerializer.Serialize(text, Json));
+        var path = PathOf(recording);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        AtomicFileWriter.WriteAllText(path, JsonSerializer.Serialize(text, Json));
     }
 
     /// <summary>Removes the text of a recording.</summary>
     public void Delete(string recording)
     {
-        if (Directory.Exists(_directory)) File.Delete(PathOf(recording));
+        var path = PathOf(recording);
+        if (Directory.Exists(Path.GetDirectoryName(path))) File.Delete(path);
     }
 
     private static RecordingText? ReadFile(string path)

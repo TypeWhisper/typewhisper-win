@@ -47,7 +47,7 @@ public static class SpokenFeedbackPolicy
     public static bool ShouldSpeakAutomatically(bool enabled, bool processingSucceeded, DictationOutputResult outcome) =>
         ShouldSpeakAutomatically(enabled,
             processingSucceeded && outcome.Record.Status == TypeWhisper.Core.Models.TranscriptionRecordStatus.Succeeded,
-            !outcome.NeedsReview, outcome.NeedsReview);
+            !outcome.ArrivalUnknown && !outcome.NeedsReview, outcome.NeedsReview);
 
     /// <summary>Only explicitly enabled, successfully processed and delivered final output is spoken.</summary>
     public static bool ShouldSpeakAutomatically(bool enabled, bool processingSucceeded,
