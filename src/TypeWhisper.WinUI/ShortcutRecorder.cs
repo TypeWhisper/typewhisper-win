@@ -53,11 +53,12 @@ public sealed class ShortcutRecorder : UserControl
     private readonly HandCursorButton _record;
     private readonly HandCursorButton _apply;
     private readonly StackPanel _editActions;
-    private readonly StackPanel _normalActions;
-    private readonly ShortcutWrapPanel _shortcuts = new() { Spacing = 8 };
+    private readonly HandCursorButton _reset;
+    private readonly ShortcutWrapPanel _shortcuts = new() { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
     private readonly HandCursorButton _add;
-    private readonly Border _shell;
+    private readonly TextBlock _addText;
     private readonly bool _compact;
+    private bool _wide;
     private readonly Func<string, ShortcutProblem?>? _problem;
     private readonly string _label;
     private int _editingIndex = -1;
@@ -84,36 +85,34 @@ public sealed class ShortcutRecorder : UserControl
         bindingsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bindingsRow.Children.Add(_shortcuts);
         panel.Children.Add(bindingsRow);
-        var row = new Grid { ColumnSpacing = 12 };
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        row.Children.Add(new TypeWhisperGlyph { Kind = "keyboard", Width = 18, Height = 18 });
-        _value = Text("", 14); Grid.SetColumn(_value, 1); row.Children.Add(_value);
-        var action = Text(Loc.T("Record"), 12); Grid.SetColumn(action, 2); row.Children.Add(action);
-        _record = Button(row, "SecondaryButtonStyle", Loc.T("Record {0} shortcut", label));
-        _record.MinHeight = 44; _record.HorizontalAlignment = HorizontalAlignment.Stretch;
-        _record.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        if (compact) { _record.BorderThickness = new Thickness(2); _record.Padding = new Thickness(11, 6, 11, 6); }
-        _record.Click += (_, _) => Begin(_editingIndex); panel.Children.Add(_record);
+        // While recording, the new shortcut takes its place among the others.
+        _value = Text("", 13); _value.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold; _value.TextWrapping = TextWrapping.NoWrap;
+        _record = Button(new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 7,
+            Children = { new TypeWhisperGlyph { Kind = "keyboard", Width = 16, Height = 16, Foreground = Brush("AccentBrush"), VerticalAlignment = VerticalAlignment.Center }, _value }
+        }, "SecondaryButtonStyle", Loc.T("Record {0} shortcut", label));
+        _record.MinHeight = ChipHeight; _record.CornerRadius = new CornerRadius(ChipHeight / 2); _record.BorderThickness = new Thickness(2);
+        _record.Padding = new Thickness(11, 3, 13, 3); _record.Background = Brush("SelectionSurfaceBrush");
+        _record.Click += (_, _) => Begin(_editingIndex);
         _hint = Text("", 12, true);
         AutomationProperties.SetLiveSetting(_hint, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         panel.Children.Add(_hint);
-        _normalActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var reset = Button(new TypeWhisperGlyph
+        _reset = Button(new TypeWhisperGlyph { Kind = "restore", Width = 16, Height = 16, Foreground = Brush("MutedBrush") },
+            "IconButtonStyle", Loc.T("Reset {0} shortcuts", label));
+        ToolTipService.SetToolTip(_reset, Loc.T("Restore defaults"));
+        _reset.MinWidth = ChipHeight; _reset.MinHeight = ChipHeight; _reset.Padding = new Thickness(6); _reset.VerticalAlignment = VerticalAlignment.Top;
+        _reset.Click += (_, _) => { SetValue(_defaultValue); _add.Focus(FocusState.Keyboard); };
+        Grid.SetColumn(_reset, 1); bindingsRow.Children.Add(_reset);
+        _addText = Text(Loc.T("Add shortcut"), 13); _addText.Foreground = Brush("AccentBrush"); _addText.TextWrapping = TextWrapping.NoWrap;
+        _add = Button(new StackPanel
         {
-            Kind = "restore", Width = 16, Height = 16,
-            Foreground = (Brush)Application.Current.Resources["MutedBrush"]
-        }, "IconButtonStyle", Loc.T("Reset {0} shortcuts", label));
-        ToolTipService.SetToolTip(reset, Loc.T("Restore defaults"));
-        reset.MinWidth = 32; reset.Padding = new Thickness(6);
-        reset.Click += (_, _) => SetValue(_defaultValue);
-        _add = Button(new FontIcon { Glyph = "\uE710", FontSize = 14 }, "SecondaryButtonStyle", Loc.T("Add {0} shortcut", label));
-        _add.MinWidth = 34; _add.MinHeight = 34; _add.Padding = new Thickness(6);
-        ToolTipService.SetToolTip(_add, Loc.T("Add another shortcut"));
+            Orientation = Orientation.Horizontal, Spacing = 7,
+            Children = { new FontIcon { Glyph = "\uE710", FontSize = 14, Foreground = Brush("AccentBrush") }, _addText }
+        }, "QuietButtonStyle", Loc.T("Add {0} shortcut", label));
+        _add.MinHeight = ChipHeight; _add.Padding = new Thickness(8, 4, 8, 4);
         _add.Click += (_, _) => Begin();
-        _normalActions.Children.Add(_add); _normalActions.Children.Add(reset);
-        Grid.SetColumn(_normalActions, 1); bindingsRow.Children.Add(_normalActions);
+        _shortcuts.Children.Add(_add);
         _editActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Visibility = Visibility.Collapsed };
         _apply = Button(Loc.T("Use shortcut"), "PrimaryButtonStyle", Loc.T("Use {0} shortcut", label));
         _apply.Click += (_, _) => Apply();
@@ -157,22 +156,18 @@ public sealed class ShortcutRecorder : UserControl
             Loc.T("Saved global shortcut. Requests cancellation of final dictation processing or an active selected-text workflow without starting a recording. It does not cancel Recorder or file-transcription work. Use a main key; modifier-only shortcuts are unsupported."));
         Grid.SetColumn(copy, 1); layout.Children.Add(copy);
         Grid.SetColumn(panel, 2); layout.Children.Add(panel);
-        _shell = new Border
-        {
-            Child = layout, Padding = new Thickness(12, 14, 12, 14), CornerRadius = new CornerRadius(8),
-            BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(1)
-        };
-        Content = _shell;
+        var shell = new Border { Child = layout, Padding = new Thickness(13, 15, 13, 15) };
+        Content = shell;
         if (compact)
         {
             layout.Children.Clear(); layout.ColumnDefinitions.Clear();
             layout.Children.Add(panel); Grid.SetColumn(panel, 0);
-            _shell.Padding = new Thickness(0);
-            _shell.BorderThickness = new Thickness(0);
+            shell.Padding = new Thickness(0);
         }
         else SizeChanged += (_, args) =>
         {
             var narrow = args.NewSize.Width < 640;
+            _wide = !narrow; AlignShortcuts();
             Grid.SetRow(panel, narrow ? 1 : 0); Grid.SetColumn(panel, narrow ? 1 : 2);
             Grid.SetColumnSpan(panel, narrow ? 2 : 1); Grid.SetColumnSpan(copy, narrow ? 2 : 1);
             panel.Margin = narrow ? new Thickness(0, 12, 0, 0) : new Thickness(0);
@@ -195,69 +190,63 @@ public sealed class ShortcutRecorder : UserControl
         Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
         Foreground = (Brush)Application.Current.Resources[muted ? "MutedBrush" : "TextBrush"]
     };
+    private const double ChipHeight = 32;
+    private static Brush Brush(string name) => (Brush)Application.Current.Resources[name];
     private static HandCursorButton Button(object content, string style, string name)
     {
         var button = new HandCursorButton { Content = content, Style = (Style)Application.Current.Resources[style] };
         AutomationProperties.SetName(button, name); return button;
     }
     private string[] Current => ShortcutRules.Split(_values.GetValueOrDefault(_key, _defaultValue));
+    // Shortcuts end where the other values of a list do. While recording, they start above the hint and the buttons.
+    private void AlignShortcuts() => _shortcuts.AlignRight = _wide && !IsEditing;
     private void Refresh()
     {
-        _shortcuts.Children.Clear();
+        AlignShortcuts();
+        // The button to add one stays in place, so it keeps the keyboard focus.
+        while (_shortcuts.Children.Count > 1) _shortcuts.Children.RemoveAt(0);
         var current = Current;
-        if (current.Length == 0)
-        {
-            var empty = Button(Text(Loc.T("Set shortcut"), 12, true), "IconButtonStyle", Loc.T("Set {0} shortcut", _label));
-            empty.HorizontalAlignment = HorizontalAlignment.Stretch;
-            empty.HorizontalContentAlignment = HorizontalAlignment.Right;
-            empty.Click += (_, _) => Begin();
-            _shortcuts.Children.Add(empty);
-        }
-        for (var i = 0; i < current.Length; i++)
-        {
-            var index = i;
-            var chord = current[i];
-            var spoken = ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter);
-            var row = new Grid { ColumnSpacing = 8 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.HorizontalAlignment = HorizontalAlignment.Right;
-            var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            foreach (var keycap in chord.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-                content.Children.Add(new Border
-                {
-                    Background = (Brush)Application.Current.Resources["ElevatedBrush"],
-                    BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"], BorderThickness = new Thickness(1, 1, 1, 2),
-                    CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 4, 7, 4), MinWidth = 28,
-                    Child = Text(ShortcutKeys.Label(keycap, ShortcutKeys.LayoutCharacter), 12)
-                });
-            var edit = Button(content, "IconButtonStyle", Loc.T("Edit {0} shortcut {1}", _label, spoken));
-            edit.MinHeight = 34; edit.Padding = new Thickness(2);
-            edit.HorizontalAlignment = HorizontalAlignment.Right;
-            edit.HorizontalContentAlignment = HorizontalAlignment.Left;
-            edit.Click += (_, _) => Begin(index);
-            ToolTipService.SetToolTip(edit, Loc.T("Change this shortcut"));
-            row.Children.Add(edit);
-            var remove = Button(new FontIcon { Glyph = "\uE711", FontSize = 12, Foreground = (Brush)Application.Current.Resources["MutedBrush"] }, "IconButtonStyle", Loc.T("Remove {0} shortcut {1}", _label, spoken));
-            remove.MinWidth = 28; remove.MinHeight = 28; remove.Padding = new Thickness(6);
-            ToolTipService.SetToolTip(remove, Loc.T("Remove this shortcut"));
-            remove.Click += (_, _) =>
-            {
-                SetValue(ShortcutRules.RemoveAt(Current, index));
-                _add.Focus(FocusState.Keyboard);
-            };
-            Grid.SetColumn(remove, 1); row.Children.Add(remove);
-            _shortcuts.Children.Add(row);
-        }
-        _record.Visibility = Visibility.Collapsed;
+        for (var i = 0; i < current.Length; i++) _shortcuts.Children.Insert(i, Chip(current[i], i));
+        // Only where it would change something.
+        _reset.Visibility = ShortcutRules.Same(current, ShortcutRules.Split(_defaultValue)) ? Visibility.Collapsed : Visibility.Visible;
+        // Beside the shortcuts of a list row, the plus alone says enough.
+        _addText.Visibility = _compact || current.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(_add, current.Length == 0 ? null : Loc.T("Add another shortcut"));
         Hint(Problem?.Reason ?? "", problem: true);
-        _shell.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+    }
+
+    // One chip per shortcut: its text changes the shortcut, and the X inside removes it.
+    private Border Chip(string chord, int index)
+    {
+        var spoken = ShortcutKeys.Display(chord, ShortcutKeys.LayoutCharacter);
+        var text = Text(spoken, 13); text.FontWeight = Microsoft.UI.Text.FontWeights.SemiBold;
+        var edit = Button(text, "IconButtonStyle", Loc.T("Edit {0} shortcut {1}", _label, spoken));
+        edit.MinWidth = 0; edit.MinHeight = ChipHeight - 2; edit.Padding = new Thickness(12, 3, 5, 3);
+        edit.CornerRadius = new CornerRadius(ChipHeight / 2, 4, 4, ChipHeight / 2);
+        edit.Click += (_, _) => Begin(index);
+        ToolTipService.SetToolTip(edit, Loc.T("Change this shortcut"));
+        var remove = Button(new FontIcon { Glyph = "\uE711", FontSize = 11, Foreground = Brush("MutedBrush") }, "IconButtonStyle", Loc.T("Remove {0} shortcut {1}", _label, spoken));
+        remove.MinWidth = remove.MinHeight = 26; remove.Padding = new Thickness(0); remove.Margin = new Thickness(0, 0, 3, 0);
+        remove.CornerRadius = new CornerRadius(13);
+        ToolTipService.SetToolTip(remove, Loc.T("Remove this shortcut"));
+        remove.Click += (_, _) =>
+        {
+            SetValue(ShortcutRules.RemoveAt(Current, index));
+            _add.Focus(FocusState.Keyboard);
+        };
+        var content = new Grid { ColumnDefinitions = { new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } } };
+        content.Children.Add(edit); Grid.SetColumn(remove, 1); content.Children.Add(remove);
+        return new Border
+        {
+            Child = content, MinHeight = ChipHeight, CornerRadius = new CornerRadius(ChipHeight / 2),
+            Background = Brush("ElevatedBrush"), BorderBrush = Brush("ControlBorderBrush"), BorderThickness = new Thickness(1)
+        };
     }
     private ShortcutProblem? Problem => _problem?.Invoke(_key);
-    private void Hint(string text, bool problem = false)
+    private void Hint(string text, bool problem = false, bool refused = false)
     {
         _hint.Text = text; _hint.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        _hint.Foreground = (Brush)Application.Current.Resources[problem ? "DangerBrush" : "MutedBrush"];
+        _hint.Foreground = (Brush)Application.Current.Resources[problem ? "DangerBrush" : refused ? "WarningBrush" : "MutedBrush"];
     }
     // Of several shortcuts, the one that does not work is the one to change.
     internal void StartEditing() => Begin(Current.Length > 0 ? Math.Max(0, Array.FindIndex(Current, chord => ShortcutRules.Normalize(chord) == Problem?.Chord)) : -1);
@@ -273,15 +262,19 @@ public sealed class ShortcutRecorder : UserControl
         EditingChanged?.Invoke();
         _downModifiers.Clear();
         _value.Text = Loc.T("Press shortcut…");
-        _record.Visibility = Visibility.Visible;
-        // The field keeps its colors, and a blue frame shows that it records. Without a card around it, the field has the frame.
-        var accent = (Brush)Application.Current.Resources["AccentBrush"];
-        if (_compact) _record.BorderBrush = accent; else _shell.BorderBrush = accent;
-        _shortcuts.IsHitTestVisible = false;
-        foreach (var control in _shortcuts.Children.OfType<Grid>().SelectMany(row => row.Children).OfType<Control>().Concat(_shortcuts.Children.OfType<Control>())) control.IsEnabled = false;
+        if (!_shortcuts.Children.Contains(_record)) _shortcuts.Children.Insert(index < 0 ? _shortcuts.Children.Count - 1 : index, _record);
+        // The chip being changed gives its place to the recording one. The others wait.
+        var chips = _shortcuts.Children.OfType<Border>().ToArray();
+        for (var i = 0; i < chips.Length; i++)
+        {
+            if (i == index) chips[i].Visibility = Visibility.Collapsed;
+            foreach (var control in ((Grid)chips[i].Child).Children.OfType<Control>()) control.IsEnabled = false;
+        }
+        _record.BorderBrush = Brush("AccentBrush");
+        AlignShortcuts();
         Hint(Loc.T("Press keys or click here with the middle or a side mouse button, then choose Use shortcut. Esc cancels; Tab moves to the buttons."));
         _apply.IsEnabled = false;
-        _normalActions.Visibility = Visibility.Collapsed; _editActions.Visibility = Visibility.Visible;
+        _add.Visibility = _reset.Visibility = Visibility.Collapsed; _editActions.Visibility = Visibility.Visible;
         DispatcherQueue.Enqueue(() =>
         {
             if (IsEditing)
@@ -297,16 +290,14 @@ public sealed class ShortcutRecorder : UserControl
         if (!IsEditing) return;
         IsEditing = IsCapturing = false;
         EditingChanged?.Invoke();
-        _shortcuts.IsHitTestVisible = true;
-        foreach (var control in _shortcuts.Children.OfType<Grid>().SelectMany(row => row.Children).OfType<Control>().Concat(_shortcuts.Children.OfType<Control>())) control.IsEnabled = true;
-        _normalActions.Visibility = Visibility.Visible; _editActions.Visibility = Visibility.Collapsed;
+        _add.Visibility = Visibility.Visible; _editActions.Visibility = Visibility.Collapsed;
         Refresh(); if (focus) _add.Focus(FocusState.Keyboard);
     }
     private void SetValue(string value)
     {
         if (_commitRefreshQueued) return;
         var conflict = ShortcutRules.Split(value).Select(chord => ShortcutRules.Conflict(chord, _key, _bindings())).FirstOrDefault(error => error is not null);
-        if (conflict is not null) { Hint(conflict); return; }
+        if (conflict is not null) { Hint(conflict, refused: true); return; }
         var commitError = _commit?.Invoke(value);
         // Main may update _values to the actual native binding even on rollback failure.
         // Rebuild chips only after the current input callback has returned.
@@ -317,8 +308,8 @@ public sealed class ShortcutRecorder : UserControl
         {
             _commitRefreshQueued = false;
             if (!IsLoaded) return;
-            if (IsEditing) Cancel(false); else Refresh();
-            if (commitError is not null) Hint(commitError);
+            if (IsEditing) Cancel(); else Refresh();
+            if (commitError is not null) Hint(commitError, refused: true);
         });
     }
     private void Apply()
@@ -330,6 +321,7 @@ public sealed class ShortcutRecorder : UserControl
     private string? Validate(string candidate) => ShortcutRules.Validate(candidate, allowModifiersOnly: _key is not ("CancelProcessingHotkeys" or "WorkflowSelectedTextHotkeys" or "RecentTranscriptionsHotkeys" or "CopyLastTranscriptionHotkeys" or "PasteLastTranscriptionHotkeys" or "ReadLastTranscriptionHotkeys" or "WorkflowPaletteHotkeys" or "RecorderToggleHotkeys")
         && !ModuleHotkeys.TryActionId(_key, out _))
         ?? ShortcutRules.Duplicate(candidate, Current, _editingIndex)
+        ?? ShortcutRules.WindowsConflict(candidate)
         ?? ShortcutRules.AltGrConflict(candidate, ShortcutKeys.AltGrCharacter)
         ?? ShortcutRules.Conflict(candidate, _key, _bindings());
     private void Candidate(string candidate)
@@ -337,7 +329,8 @@ public sealed class ShortcutRecorder : UserControl
         _candidate = candidate;
         var error = Validate(candidate);
         _value.Text = ShortcutKeys.Display(candidate, ShortcutKeys.LayoutCharacter);
-        _hint.Text = error ?? ShortcutRules.LoneKeyWarning(candidate) ?? Loc.T("Ready to use. Choose Use shortcut or press Enter to confirm.");
+        _record.BorderBrush = Brush(error is null ? "AccentBrush" : "WarningBrush");
+        Hint(error ?? ShortcutRules.LoneKeyWarning(candidate) ?? Loc.T("Ready to use. Choose Use shortcut or press Enter to confirm."), refused: error is not null);
         _apply.IsEnabled = error is null;
     }
     private static bool Down(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);

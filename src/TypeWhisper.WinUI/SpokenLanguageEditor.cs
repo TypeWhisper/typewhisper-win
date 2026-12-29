@@ -60,8 +60,10 @@ internal sealed class SpokenLanguageEditor
             .Select(code => SpokenLanguageSelection.Listed(code, selectable) is not null ? new Choice(code, LanguageName(code), detail)
                 : new Choice(code, Loc.T("{0} (unavailable)", LanguageName(code)), Loc.T("Not supported by this provider."))));
         var choices = options.ToArray();
+        // With language packs, automatic means the languages of the packs on this PC, so they are named.
+        var shown = _session.SpokenLanguages;
         if (several) Picker.SetOptions(choices, selected.Count == 0 ? ["auto"] : selected,
-            selected.Count == 0 ? LanguageName("auto") : string.Join(", ", selected.Select(LanguageName)));
+            shown.Count == 0 ? LanguageName("auto") : string.Join(", ", shown.Select(LanguageName)));
         else Picker.SetOptions(choices, choices.Length > 0 ? _session.Language : "auto");
         Picker.IsEnabled = Order.IsEnabled = selectable.Count > 0 && _canChange()
             && (_session.UsesRegistryProvider ? _session.CanChangeProvider && _session.IsReady : _session.CanSelectModel);

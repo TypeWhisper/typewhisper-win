@@ -1900,12 +1900,10 @@
   "Session notification registration failed. Hotkey recovery after unlocking is unavailable until registration succeeds.": "Не удалось зарегистрировать уведомления сеанса. Восстановление горячих клавиш после разблокировки будет недоступно, пока регистрация не удастся.",
   "Session notification registration failed. Hotkey recovery after unlocking is unavailable.": "Не удалось зарегистрировать уведомления сеанса. Восстановление горячих клавиш после разблокировки недоступно.",
   "Session-only setting": "Настройка только для сеанса",
-  "Set shortcut": "Задать горячую клавишу",
   "Set shortcut for dictation…": "Задать горячую клавишу для диктовки…",
   "Set shortcut for selected text…": "Задать горячую клавишу для выделенного текста…",
   "Set up iCloud Drive for Windows": "Настроить iCloud Drive для Windows",
   "Set up voice typing in a few simple steps.": "Настройте голосовой ввод за несколько простых шагов.",
-  "Set {0} shortcut": "Задать горячую клавишу {0}",
   "Settings": "Настройки",
   "Settings for “{0}”": "Настройки для «{0}»",
   "Settings import failed. Reopen TypeWhisper before retrying.": "Не удалось импортировать настройки. Снова откройте TypeWhisper перед повторной попыткой.",
@@ -2723,7 +2721,7 @@
   "You have unsaved changes. Keep editing or discard them to leave.": "У вас есть несохранённые изменения. Продолжите редактирование или отклоните их, чтобы уйти.",
   "Your API key, preferences and downloaded models will be kept.": "Ваш ключ API, настройки и загруженные модели будут сохранены.",
   "Your Premium features": "Ваши возможности Premium",
-  "Your actions, your keys. Add alternatives with + or click a key to change it.": "Ваши действия, ваши клавиши. Добавляйте альтернативы с помощью + или щёлкните клавишу, чтобы изменить её.",
+  "Your actions, your keys. Add alternatives with + or click a shortcut to change it.": "Ваши действия, ваши клавиши. Добавляйте альтернативы с помощью + или щёлкните сочетание, чтобы изменить его.",
   "Your changes are still here.": "Ваши изменения по-прежнему здесь.",
   "Your choice is saved, but the log could not be updated because another program is using it. TypeWhisper tries again with the next entry.": "Ваш выбор сохранён, но журнал не удалось обновить, так как его использует другая программа. TypeWhisper повторит попытку при следующей записи в журнал.",
   "Your data was deleted, but not everything outside it could be undone. Reopen TypeWhisper and {0}.": "Ваши данные удалены, но не всё за их пределами удалось отменить. Снова откройте TypeWhisper и {0}.",
@@ -3887,5 +3885,8 @@
   "Add a language": "Добавить язык",
   "{0} MB on this PC. Your voice stays here.": "{0} МБ на этом компьютере. Ваш голос остаётся здесь.",
   "It is your last language. {0} cannot write until you add one again.": "Это последний язык. {0} не сможет писать, пока вы не добавите новый.",
-  "Writes while you speak": "Пишет, пока вы говорите"
+  "Writes while you speak": "Пишет, пока вы говорите",
+  "Windows takes screenshots with this combination. Press another one.": "Этой комбинацией Windows делает снимки экрана. Нажмите другую.",
+  "Windows uses this combination itself. Press another one.": "Эту комбинацию использует сама Windows. Нажмите другую.",
+  "Add shortcut": "Добавить сочетание клавиш"
 }

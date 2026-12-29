@@ -1900,12 +1900,10 @@
   "Session notification registration failed. Hotkey recovery after unlocking is unavailable until registration succeeds.": "Die Registrierung für Sitzungsbenachrichtigungen ist fehlgeschlagen. Die Wiederherstellung der Tastenkürzel nach dem Entsperren ist erst verfügbar, wenn die Registrierung gelingt.",
   "Session notification registration failed. Hotkey recovery after unlocking is unavailable.": "Die Registrierung für Sitzungsbenachrichtigungen ist fehlgeschlagen. Die Wiederherstellung der Tastenkürzel nach dem Entsperren ist nicht verfügbar.",
   "Session-only setting": "Gilt nur für diese Sitzung",
-  "Set shortcut": "Tastenkürzel festlegen",
   "Set shortcut for dictation…": "Tastenkürzel für Diktat festlegen …",
   "Set shortcut for selected text…": "Tastenkürzel für ausgewählten Text festlegen …",
   "Set up iCloud Drive for Windows": "iCloud Drive für Windows einrichten",
   "Set up voice typing in a few simple steps.": "Richte die Spracheingabe in wenigen einfachen Schritten ein.",
-  "Set {0} shortcut": "Tastenkürzel für {0} festlegen",
   "Settings": "Einstellungen",
   "Settings for “{0}”": "Einstellungen für „{0}“",
   "Settings import failed. Reopen TypeWhisper before retrying.": "Der Einstellungsimport ist fehlgeschlagen. Öffne TypeWhisper erneut, bevor du es wieder versuchst.",
@@ -2723,7 +2721,7 @@
   "You have unsaved changes. Keep editing or discard them to leave.": "Du hast ungespeicherte Änderungen. Bearbeite weiter oder verwirf sie, um die Seite zu verlassen.",
   "Your API key, preferences and downloaded models will be kept.": "Dein API-Schlüssel, deine Einstellungen und geladene Modelle bleiben erhalten.",
   "Your Premium features": "Deine Premium-Funktionen",
-  "Your actions, your keys. Add alternatives with + or click a key to change it.": "Deine Aktionen, deine Tasten. Füge mit + Alternativen hinzu oder klicke auf eine Taste, um sie zu ändern.",
+  "Your actions, your keys. Add alternatives with + or click a shortcut to change it.": "Deine Aktionen, deine Tasten. Füge mit + Alternativen hinzu oder klicke auf ein Tastenkürzel, um es zu ändern.",
   "Your changes are still here.": "Deine Änderungen sind noch hier.",
   "Your choice is saved, but the log could not be updated because another program is using it. TypeWhisper tries again with the next entry.": "Deine Auswahl ist gespeichert, aber das Protokoll konnte nicht aktualisiert werden, weil ein anderes Programm es verwendet. TypeWhisper versucht es beim nächsten Eintrag erneut.",
   "Your data was deleted, but not everything outside it could be undone. Reopen TypeWhisper and {0}.": "Deine Daten wurden gelöscht, aber nicht alles außerhalb davon konnte rückgängig gemacht werden. Öffne TypeWhisper erneut und {0}.",
@@ -3887,5 +3885,8 @@
   "Add a language": "Sprache hinzufügen",
   "{0} MB on this PC. Your voice stays here.": "{0} MB auf diesem PC. Deine Stimme bleibt hier.",
   "It is your last language. {0} cannot write until you add one again.": "Es ist deine letzte Sprache. {0} kann erst wieder schreiben, wenn du eine hinzufügst.",
-  "Writes while you speak": "Schreibt, während du sprichst"
+  "Writes while you speak": "Schreibt, während du sprichst",
+  "Windows takes screenshots with this combination. Press another one.": "Mit dieser Kombination macht Windows Screenshots. Drücke eine andere.",
+  "Windows uses this combination itself. Press another one.": "Diese Kombination benutzt Windows selbst. Drücke eine andere.",
+  "Add shortcut": "Tastenkürzel hinzufügen"
 }

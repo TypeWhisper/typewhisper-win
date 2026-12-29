@@ -47,7 +47,7 @@ internal static partial class SettingsCatalog
 
         if (category == "Shortcuts")
         {
-            var guide = Label(Loc.T("Your actions, your keys. Add alternatives with + or click a key to change it."), 13, true);
+            var guide = Label(Loc.T("Your actions, your keys. Add alternatives with + or click a shortcut to change it."), 13, true);
             ToolTipService.SetToolTip(guide, Loc.T("Main dictation and cancel processing shortcuts are global and saved automatically. Cancel processing requires a main key and cancels final dictation processing or an active selected-text workflow. Configure selected-text shortcuts in Workflows. Disabled actions here are unavailable."));
             target.Children.Add(guide);
             var list = new StackPanel { Spacing = 24 };

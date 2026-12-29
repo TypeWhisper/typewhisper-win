@@ -217,6 +217,8 @@ internal sealed class StartPage : UserControl
         // A saved shortcut that does not work stays visible, with the reason below it. Of several, one that works is shown.
         var problem = Problem;
         _keys.Show(problem is { Working.Length: 0 } ? problem.Chord : _status?.Readiness.Shortcut ?? "", "TextBrush");
+        // Opened, the row shows the shortcuts themselves.
+        _keys.Visibility = _recording ? Visibility.Collapsed : Visibility.Visible;
         // Startup reads the shortcut; until then nothing is known to be missing.
         var missing = _status is not null && !facts.HasShortcut && !facts.Busy;
         if (problem is not null) _shortcut.State(problem.Reason, problem: true);
@@ -256,17 +258,14 @@ internal sealed class StartPage : UserControl
 
     private void ShowRecorder(bool open)
     {
-        if (_recorder is null)
-            _recorderPlace.Child = _recorder = SettingsCatalog.MainShortcut(_services.Values, value =>
-            {
-                var error = _services.CommitShortcut(value);
-                if (error is null) DispatcherQueue.Enqueue(() => { if (_recording) { ShowRecorder(false); _change.Focus(FocusState.Programmatic); } });
-                return error;
-            }, _services.Problem);
+        _recorder?.Cancel(false);
+        // Made anew, because the shortcuts can also be changed elsewhere.
+        if (open) _recorderPlace.Child = _recorder = SettingsCatalog.MainShortcut(_services.Values, _services.CommitShortcut, _services.Problem);
         _recording = open;
-        if (!open) _recorder.Cancel(false);
-        // The keys can be pressed right away.
-        Unfold.Run(open ? _recorderPlace : null, open ? null : _recorderPlace, () => { if (_recording && _recorder.IsLoaded) _recorder.StartEditing(); });
+        // Without a shortcut that works, the keys can be pressed right away. Otherwise the shortcuts are shown first, so that
+        // no key is taken for a new one by accident.
+        var record = open && (Problem is not null || !Facts.HasShortcut);
+        Unfold.Run(open ? _recorderPlace : null, open ? null : _recorderPlace, () => { if (record && _recording && _recorder is { IsLoaded: true }) _recorder.StartEditing(); });
         ShowShortcut();
     }
 
@@ -304,7 +303,7 @@ internal sealed class StartPage : UserControl
     {
         _languageHint.Text = _languages.Description;
         _languageHint.Visibility = _languages.Description.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-        if (Session.AcceptsLanguageHints && Session.SelectedLanguages is [var first, var second])
+        if (Session.AcceptsLanguageHints && Session.SpokenLanguages is [var first, var second])
             _languages.Picker.ShowValue(Loc.T("{0} and {1}", SpokenLanguageEditor.LanguageName(first), SpokenLanguageEditor.LanguageName(second)));
         _language.Status = error ?? _languages.Notice;
     }
