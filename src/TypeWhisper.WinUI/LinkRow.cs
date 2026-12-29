@@ -57,7 +57,7 @@ internal sealed partial class LinkRow : Button
         _state.Text = text;
         _state.Visibility = text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         _state.Foreground = Look.Brush(problem ? "DangerBrush" : news ? "AccentBrush" : "MutedBrush");
-        AutomationProperties.SetItemStatus(this, text);
+        Look.SetStatus(this, text);
     }
 
     /// <summary>The icon of a plugin on a light tile, so that every brand color stays readable.</summary>

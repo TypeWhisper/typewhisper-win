@@ -22,7 +22,6 @@ public sealed partial class WorkflowsView
             var index = _iconChoices.Count;
             var button = new HandCursorButton { Width = 40, Height = 40, Padding = new Thickness(8),
                 Content = new TypeWhisperGlyph { Kind = id, Width = 22, Height = 22 }, Tag = id };
-            AutomationProperties.SetName(button, Loc.T(label));
             ToolTipService.SetToolTip(button, Loc.T(label));
             button.Click += (_, _) => { SetDraftIcon(id); flyout.Hide(); UpdateConfigurationState(); _iconPicker.Focus(FocusState.Keyboard); };
             button.KeyDown += (_, e) =>
@@ -61,7 +60,7 @@ public sealed partial class WorkflowsView
         {
             var selected = (string)button.Tag == _draftIcon;
             button.Style = (Style)Application.Current.Resources[selected ? "PrimaryButtonStyle" : "SecondaryButtonStyle"];
-            AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
+            Look.SetChosen(button, Loc.T(WorkflowIcons.All.First(choice => choice.Id == (string)button.Tag).Label), selected);
         }
     }
 }

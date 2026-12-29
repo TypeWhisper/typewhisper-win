@@ -600,7 +600,7 @@ internal sealed partial class RecordingRow : UserControl
         };
         Face.Click += (_, _) => Chosen?.Invoke();
         AutomationProperties.SetName(Face, item.Title + ", " + (transcribing ? Loc.T("Transcribing…") : known));
-        AutomationProperties.SetItemStatus(Face, open ? Loc.T("Open") : "");
+        Look.SetStatus(Face, open ? Loc.T("Open") : "");
 
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
         if (!open || item.State != RecordingState.Ready)

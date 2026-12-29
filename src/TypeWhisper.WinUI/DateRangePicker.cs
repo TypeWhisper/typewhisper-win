@@ -28,6 +28,7 @@ public sealed class DateRangePicker : UserControl
         _start = start; _end = end; _month = new(start.Year, start.Month, 1);
         _button = Button(active ? $"{Render(start)} – {Render(end)}" : Loc.T("Custom…"), () => _flyout!.ShowAt(_button!), active);
         AutomationProperties.SetName(_button, Loc.T("Choose custom date range"));
+        if (active) Look.SetStatus(_button, (string)_button.Content);
         ToolTipService.SetToolTip(_button, Loc.T("Choose an inclusive start and end date"));
         _flyout = new Flyout { Content = new ScrollViewer { Padding = (Thickness)Application.Current.Resources["VerticalScrollGutter"], Content = _panel, MaxHeight = 540, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
             Placement = FlyoutPlacementMode.BottomEdgeAlignedRight, FlyoutPresenterStyle = (Style)Application.Current.Resources["RangeFlyoutStyle"] };

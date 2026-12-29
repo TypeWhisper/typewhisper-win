@@ -42,7 +42,7 @@ public sealed class WorkflowTemplatePicker : UserControl
             var button = new HandCursorButton { Content = panel, Padding = new Thickness(12, 10, 12, 10), MinHeight = 88,
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
                 VerticalContentAlignment = VerticalAlignment.Top, CornerRadius = new CornerRadius(8), IsEnabled = choice.Enabled };
-            AutomationProperties.SetName(button, choice.Label + ". " + choice.Description);
+            AutomationProperties.SetHelpText(button, choice.Description);
             ToolTipService.SetToolTip(button, choice.Description);
             button.Click += (_, _) => Choose(choice.Id);
             button.KeyDown += (_, e) =>
@@ -81,7 +81,7 @@ public sealed class WorkflowTemplatePicker : UserControl
                     else if (child is TextBlock title && !ReferenceEquals(title, check)) title.Foreground = selected ? Look.Brush("OnSelectionBrush") : Brush("TextBrush");
                 }
             }
-            AutomationProperties.SetItemStatus(button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
+            Look.SetChosen(button, choice.Label, selected);
         }
     }
 
