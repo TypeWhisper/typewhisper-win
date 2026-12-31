@@ -48,7 +48,8 @@ internal sealed class MicrophonePriorityEditor : StackPanel
         AutomationProperties.SetName(refresh, Loc.T("Refresh microphones")); ToolTipService.SetToolTip(refresh, Loc.T("Refresh microphones"));
         refresh.Click += (_, _) => Refresh(); Grid.SetColumn(refresh, 1); addRow.Children.Add(refresh);
         Children.Add(addRow); Children.Add(_hint);
-        ViewSubscriptions.Attach(this, () => session.MicrophonesChanged += Refresh,
+        // While the app starts, the saved list can be read between building the page and showing it.
+        ViewSubscriptions.Attach(this, () => { session.MicrophonesChanged += Refresh; Refresh(); },
             () => session.MicrophonesChanged -= Refresh);
         Refresh();
     }

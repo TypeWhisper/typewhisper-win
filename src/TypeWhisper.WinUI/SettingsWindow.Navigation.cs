@@ -48,6 +48,9 @@ public sealed partial class SettingsWindow
     /// <summary>How much room a text gets, less when Windows shows larger text.</summary>
     internal static double TextRoom(double width) => width / TextSettings.TextScaleFactor;
 
+    /// <summary>How wide a column for a short text is, wider when Windows shows larger text.</summary>
+    internal static double TextColumn(double width) => width * TextSettings.TextScaleFactor;
+
     private void BuildNavigation(Func<float> level)
     {
         var bars = new LogoBars(16, Look.Color("AccentBrush"));

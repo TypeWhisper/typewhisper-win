@@ -676,7 +676,7 @@ internal sealed class HistoryRow : UserControl
         IsTabStop = false;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
         var line = new Grid { Padding = new Thickness(24, 12, 16, 13) };
-        line.ColumnDefinitions.Add(new() { Width = time.Length == 0 ? new GridLength(0) : new GridLength(66) }); line.ColumnDefinitions.Add(new());
+        line.ColumnDefinitions.Add(new() { Width = time.Length == 0 ? new GridLength(0) : new GridLength(SettingsWindow.TextColumn(52) + 14) }); line.ColumnDefinitions.Add(new());
         var when = Look.Text(time, 13, "MutedBrush"); when.TextWrapping = TextWrapping.NoWrap; when.Margin = new Thickness(0, 1, 0, 0);
         var words = new StackPanel { Spacing = 4 };
         var said = Look.Text(text); said.MaxLines = 2; said.TextTrimming = TextTrimming.CharacterEllipsis; said.FontWeight = Microsoft.UI.Text.FontWeights.Normal;

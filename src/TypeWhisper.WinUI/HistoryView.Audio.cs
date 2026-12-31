@@ -26,6 +26,8 @@ public sealed partial class HistoryView
         _playButton = Look.Button("", "PrimaryButtonStyle", () => _ = ToggleAudioAsync(record.Id));
         _playButton.Width = _playButton.Height = 40; _playButton.CornerRadius = new CornerRadius(20); _playButton.Padding = new Thickness(0);
         var wave = _wave = new WaveTimeline(Loc.T("Audio position"));
+        // The first key moves as far as the ones after it, before anything has played.
+        if (record.DurationSeconds is > 0 and < int.MaxValue) wave.Move(0, TimeSpan.FromSeconds(record.DurationSeconds));
         // Until the audio has opened, a click in it is the place to start from.
         wave.Sought += share =>
         {

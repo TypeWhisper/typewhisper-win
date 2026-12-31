@@ -79,9 +79,13 @@ internal static class Look
             ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
     /// <summary>Lets Narrator read this text whenever it changes and is shown.</summary>
-    internal static void AnnounceChanges(TextBlock text)
+    /// <param name="opensWindow">Whether its window can open to say this. Screen readers hear nothing from a window that
+    /// was only just made, so what it says then is read a moment later.</param>
+    internal static void AnnounceChanges(TextBlock text, bool opensWindow = false)
     {
         var waiting = false;
+        void Read() { if (text.IsLoaded && text.Text.Length > 0 && text.Visibility == Visibility.Visible) Announce(text); }
+        if (opensWindow) text.Loaded += async (_, _) => { await Task.Delay(500); opensWindow = false; Read(); };
         text.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) =>
         {
             if (waiting || text.Text.Length == 0) return;
@@ -90,7 +94,7 @@ internal static class Look
             text.DispatcherQueue.Enqueue(() =>
             {
                 waiting = false;
-                if (text.IsLoaded && text.Text.Length > 0 && text.Visibility == Visibility.Visible) Announce(text);
+                if (!opensWindow) Read();
             });
         });
     }

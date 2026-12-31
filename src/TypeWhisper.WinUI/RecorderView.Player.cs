@@ -35,6 +35,8 @@ public sealed partial class RecorderView
         _playButton = Look.Button("", "PrimaryButtonStyle", () => PlayFrom(item.Path));
         _playButton.Width = _playButton.Height = 38; _playButton.CornerRadius = new CornerRadius(19); _playButton.Padding = new Thickness(0);
         var timeline = _timeline = new WaveTimeline(Loc.T("Audio position"));
+        // The first key moves as far as the ones after it, before anything has played.
+        timeline.Move(0, item.Length);
         timeline.Sought += share =>
         {
             if (_player is { } player && Same(_playingPath, item.Path) && player.PlaybackSession.NaturalDuration > TimeSpan.Zero) Seek(player, player.PlaybackSession.NaturalDuration * share);
