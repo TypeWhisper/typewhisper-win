@@ -53,6 +53,11 @@ internal static class EnglishNumberWordParser
         ["hundredth"] = 100, ["thousandth"] = 1_000
     };
 
+    private static readonly Dictionary<string, int> OrdinalScales = new(StringComparer.Ordinal)
+    {
+        ["hundredth"] = 100, ["thousandth"] = 1_000, ["millionth"] = 1_000_000
+    };
+
     public static NumberWordNormalizer.ParsedWords? Parse(IReadOnlyList<string> words) =>
         words.Count == 0 ? null : ParseNormalized([.. words.Select(NumberWordNormalizer.NormalizeWord)]);
 
@@ -87,6 +92,15 @@ internal static class EnglishNumberWordParser
         }
 
         index = integer.Value.NextIndex;
+
+        // "two hundredth" is 200th, but "one hundredth" may also be a fraction.
+        if (index < normalizedWords.Length &&
+            OrdinalScales.TryGetValue(normalizedWords[index], out var ordinalScale) &&
+            integer.Value.Value >= 2 && integer.Value.Value <= (ordinalScale == 100 ? 19 : 999))
+        {
+            return Ordinal(integer.Value.Value * ordinalScale, isNegative, index + 1);
+        }
+
         if (index < normalizedWords.Length && OrdinalTail(normalizedWords[index], integer.Value.Value) is { } tail)
             return Ordinal(integer.Value.Value + tail, isNegative, index + 1);
 
