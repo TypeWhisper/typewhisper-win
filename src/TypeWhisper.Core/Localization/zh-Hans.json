@@ -3262,6 +3262,7 @@
   "There is not enough free space on this PC. Make room and try again.": "此电脑的可用空间不足。请腾出空间后重试。",
   "A file could not be saved. Another program may be using it. Close that program and try again.": "无法保存文件。其他程序可能正在使用该文件。请关闭该程序后重试。",
   "The plugin arrived incomplete or damaged. Try again.": "插件下载不完整或已损坏。请重试。",
+  "The update arrived incomplete or damaged. Try again.": "更新下载不完整或已损坏。请重试。",
   "Rewrite text": "改写文本",
   "Read aloud": "朗读",
   "Tell speakers apart": "识别说话人",

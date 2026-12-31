@@ -3262,6 +3262,7 @@
   "There is not enough free space on this PC. Make room and try again.": "На этом компьютере недостаточно свободного места. Освободите место и повторите попытку.",
   "A file could not be saved. Another program may be using it. Close that program and try again.": "Не удалось сохранить файл. Возможно, его использует другая программа. Закройте её и повторите попытку.",
   "The plugin arrived incomplete or damaged. Try again.": "Плагин загружен не полностью или повреждён. Повторите попытку.",
+  "The update arrived incomplete or damaged. Try again.": "Обновление загружено не полностью или повреждено. Повторите попытку.",
   "Rewrite text": "Переписывание текста",
   "Read aloud": "Чтение вслух",
   "Tell speakers apart": "Различение говорящих",

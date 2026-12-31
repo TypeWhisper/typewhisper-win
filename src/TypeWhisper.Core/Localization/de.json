@@ -3262,6 +3262,7 @@
   "There is not enough free space on this PC. Make room and try again.": "Auf diesem PC ist nicht genug Speicherplatz frei. Schaffe Platz und versuche es erneut.",
   "A file could not be saved. Another program may be using it. Close that program and try again.": "Eine Datei konnte nicht gespeichert werden. Vielleicht benutzt sie gerade ein anderes Programm. Schließe es und versuche es erneut.",
   "The plugin arrived incomplete or damaged. Try again.": "Das Plugin kam unvollständig oder beschädigt an. Versuche es erneut.",
+  "The update arrived incomplete or damaged. Try again.": "Das Update kam unvollständig oder beschädigt an. Versuche es erneut.",
   "Rewrite text": "Texte umschreiben",
   "Read aloud": "Vorlesen",
   "Tell speakers apart": "Sprecher erkennen",

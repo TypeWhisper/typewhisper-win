@@ -25,6 +25,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/NativeMethods.Registry.cs" Link="NativeMethods.Registry.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/AppDistribution.cs" Link="AppDistribution.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/AppReleaseGithubSource.cs" Link="AppReleaseGithubSource.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/Platform/AppUpdateDownload.cs" Link="AppUpdateDownload.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/AutomationElementWindow.cs" Link="AutomationElementWindow.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/NativeMethods.WindowTree.cs" Link="NativeMethods.WindowTree.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/Platform/WindowsClipboardTransaction.cs" Link="WindowsClipboardTransaction.cs" />
