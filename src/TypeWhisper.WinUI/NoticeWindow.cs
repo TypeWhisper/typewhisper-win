@@ -31,7 +31,6 @@ internal sealed class NoticeWindow : Window
 {
     private const int CardWidth = 420;
     internal const int EdgeMargin = 38;
-    private static readonly global::Windows.UI.Color ErrorColor = Microsoft.UI.ColorHelper.FromArgb(255, 255, 159, 10);
     private readonly Border _card;
     private readonly TextBlock _title = new() { FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock _text = new() { FontSize = 13, TextWrapping = TextWrapping.WrapWholeWords };
@@ -122,8 +121,8 @@ internal sealed class NoticeWindow : Window
     {
         if (_closed) return;
         _title.Text = notice.Title ?? "TypeWhisper";
-        _title.Foreground = notice.IsError ? new SolidColorBrush(ErrorColor) : (Brush)Application.Current.Resources["AccentBrush"];
-        _countdownBar.Background = notice.IsError ? new SolidColorBrush(ErrorColor) : (Brush)Application.Current.Resources["AccentBrush"];
+        // The orange for warnings is dark enough to read on a light notice.
+        _title.Foreground = _countdownBar.Background = Look.Brush(notice.IsError ? "WarningBrush" : "AccentBrush");
         _text.Text = notice.Text;
         _textScroll.ChangeView(null, 0, null, true);
         _announce = true;
