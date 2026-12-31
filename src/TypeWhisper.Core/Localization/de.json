@@ -995,7 +995,7 @@
   "Hotkey mode": "Tastenkürzel-Modus",
   "Hotkey recovery after sleep could not start. Restart TypeWhisper if dictation shortcuts stop responding.": "Die Wiederherstellung der Tastenkürzel nach dem Ruhezustand konnte nicht gestartet werden. Starte TypeWhisper neu, falls die Diktat-Tastenkürzel nicht mehr reagieren.",
   "Hotkeys could not be restored. Restart TypeWhisper to retry.": "Tastenkürzel konnten nicht wiederhergestellt werden. Starte TypeWhisper neu, um es erneut zu versuchen.",
-  "Hourly activity, Monday to Sunday, 00:00 to 23:00. Darker cells mean less activity.": "Aktivität pro Stunde, Montag bis Sonntag, 00:00 bis 23:00 Uhr. Dunklere Zellen bedeuten weniger Aktivität.",
+  "Hourly activity, Monday to Sunday, 00:00 to 23:00. The stronger the color, the more activity.": "Aktivität pro Stunde, Montag bis Sonntag, 00:00 bis 23:00 Uhr. Je kräftiger die Farbe, desto mehr Aktivität.",
   "Hugging Face token": "Hugging Face-Token",
   "Hybrid": "Hybrid",
   "I have read and accept the model license terms": "Ich habe die Lizenzbedingungen des Modells gelesen und akzeptiere sie",

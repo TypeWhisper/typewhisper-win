@@ -995,7 +995,7 @@
   "Hotkey mode": "快捷键模式",
   "Hotkey recovery after sleep could not start. Restart TypeWhisper if dictation shortcuts stop responding.": "睡眠后的快捷键恢复无法启动。如果听写快捷键不再响应，请重新启动 TypeWhisper。",
   "Hotkeys could not be restored. Restart TypeWhisper to retry.": "无法恢复快捷键。请重新启动 TypeWhisper 后重试。",
-  "Hourly activity, Monday to Sunday, 00:00 to 23:00. Darker cells mean less activity.": "周一至周日 00:00 到 23:00 的每小时活动。单元格颜色越深表示活动越少。",
+  "Hourly activity, Monday to Sunday, 00:00 to 23:00. The stronger the color, the more activity.": "周一至周日 00:00 到 23:00 的每小时活动。单元格颜色越鲜明表示活动越多。",
   "Hugging Face token": "Hugging Face 令牌",
   "Hybrid": "混合模式",
   "I have read and accept the model license terms": "我已阅读并接受模型许可条款",

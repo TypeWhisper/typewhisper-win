@@ -995,7 +995,7 @@
   "Hotkey mode": "Режим горячей клавиши",
   "Hotkey recovery after sleep could not start. Restart TypeWhisper if dictation shortcuts stop responding.": "Не удалось запустить восстановление горячих клавиш после сна. Перезапустите TypeWhisper, если сочетания клавиш диктовки перестанут реагировать.",
   "Hotkeys could not be restored. Restart TypeWhisper to retry.": "Не удалось восстановить горячие клавиши. Перезапустите TypeWhisper, чтобы повторить попытку.",
-  "Hourly activity, Monday to Sunday, 00:00 to 23:00. Darker cells mean less activity.": "Активность по часам, с понедельника по воскресенье, с 00:00 до 23:00. Более тёмные ячейки означают меньшую активность.",
+  "Hourly activity, Monday to Sunday, 00:00 to 23:00. The stronger the color, the more activity.": "Активность по часам, с понедельника по воскресенье, с 00:00 до 23:00. Чем насыщеннее цвет, тем выше активность.",
   "Hugging Face token": "Токен Hugging Face",
   "Hybrid": "Гибридный",
   "I have read and accept the model license terms": "Я прочитал и принимаю условия лицензии модели",

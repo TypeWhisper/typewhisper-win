@@ -995,7 +995,7 @@
   "Hotkey mode": "ホットキーモード",
   "Hotkey recovery after sleep could not start. Restart TypeWhisper if dictation shortcuts stop responding.": "スリープ後のショートカットの復旧を開始できませんでした。ディクテーションのショートカットが反応しなくなった場合は、TypeWhisper を再起動してください。",
   "Hotkeys could not be restored. Restart TypeWhisper to retry.": "ショートカットを復元できませんでした。TypeWhisperを再起動して再試行してください。",
-  "Hourly activity, Monday to Sunday, 00:00 to 23:00. Darker cells mean less activity.": "月曜日から日曜日、00:00 から 23:00 までの時間別アクティビティ。色が暗いセルほどアクティビティが少ないことを示します。",
+  "Hourly activity, Monday to Sunday, 00:00 to 23:00. The stronger the color, the more activity.": "月曜日から日曜日、00:00 から 23:00 までの時間別アクティビティ。色が鮮やかなセルほどアクティビティが多いことを示します。",
   "Hugging Face token": "Hugging Faceトークン",
   "Hybrid": "ハイブリッド",
   "I have read and accept the model license terms": "モデルのライセンス条項を読み、同意します",
