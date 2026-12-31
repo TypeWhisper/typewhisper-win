@@ -121,7 +121,7 @@ public static partial class HistoryFolderSync
         var exported = new Dictionary<string, string>(state.ExportedVersions, StringComparer.Ordinal);
         var known = records;
         records = DateAfterKnownChanges(records, folder, state);
-        Publish(package, outbox, state, records);
+        Publish(folder, outbox, state, records, now);
         // The recording of an entry that is on other devices already can go only after the merge, or it would stay in the
         // folder when the deletion of its entry just arrived.
         PublishAudio(package, outbox, state, records, audio, id => !exported.ContainsKey(ItemId(id) + "#content") && !folder.HasDeletion(id));
@@ -167,14 +167,17 @@ public static partial class HistoryFolderSync
         return dated ?? records;
     }
 
-    private static void Publish(string package, Outbox outbox, HistorySyncState state, IReadOnlyList<TranscriptionRecord> records)
+    private static void Publish(FolderContents folder, Outbox outbox, HistorySyncState state, IReadOnlyList<TranscriptionRecord> records, DateTime now)
     {
         foreach (var record in records.OrderBy(record => record.Id, StringComparer.Ordinal))
         {
             // Entries without their text wait for it and send nothing.
             if (AwaitsText(record)) continue;
             var id = SyncId(record);
-            outbox.Send(id, Content(record, id, state.HistoryDeviceId));
+            var content = Content(record, id, state.HistoryDeviceId);
+            // An edit here changes only the text, so what this version does not know about the entry still applies.
+            if (folder.Text(id)?.OtherFields is { } fields) content = WithoutUnusableDate(content with { OtherFields = fields }, now);
+            outbox.Send(id, content);
             // The originating device owns the Inbox state of its entries until someone here changes it.
             var local = record.OriginDeviceId is null || record.OriginDeviceId == state.HistoryDeviceId;
             if (!local && record.InboxUpdatedAt is null) continue;
