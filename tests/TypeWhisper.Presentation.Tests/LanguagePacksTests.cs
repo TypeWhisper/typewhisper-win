@@ -16,6 +16,30 @@ public sealed class LanguagePacksTests
         Assert.Empty(LanguagePacks.Spoken([], Packs()));
     }
 
+    [Theory]
+    // A pack for German and one for English on a German PC: French, Russian and Ukrainian only came along.
+    [InlineData("", "de en", "de en", "de en")]
+    [InlineData("", "en", "de en", "de fr en")]
+    [InlineData("", "pl", "de en", "")]
+    [InlineData("", "de en", "", "")]
+    [InlineData("", "zh", "zh", "zh")]
+    // Languages chosen in an earlier version come first, without those the engine does not have.
+    [InlineData("en-US xx it", "de", "de", "en-US it")]
+    [InlineData("xx", "de", "de", "de")]
+    public void Until_a_choice_only_the_languages_of_this_pc_count(string hints, string likely, string downloaded, string expected) =>
+        Assert.Equal(expected, string.Join(' ', LanguagePacks.Preset(Codes(hints), Codes(likely), Packs(Codes(downloaded)))));
+
+    [Fact]
+    public void The_languages_of_this_pc_are_those_of_windows_and_of_the_region()
+    {
+        var german = LanguagePacks.Likely(["en-US"], "DE");
+        Assert.Contains("en", german); Assert.Contains("de", german);
+        Assert.DoesNotContain("fr", german); Assert.DoesNotContain("ru", german); Assert.DoesNotContain("uk", german);
+        Assert.Equal(["de", "en"], LanguagePacks.Likely(["de-DE", "en_GB", "de"], ""));
+    }
+
+    private static string[] Codes(string codes) => codes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
     [Fact]
     public void A_choice_is_shown_as_made_also_without_its_pack() => Assert.Equal(["en", "it", "xx"], LanguagePacks.Spoken(["en", "it", "xx"], Packs("en")));
 

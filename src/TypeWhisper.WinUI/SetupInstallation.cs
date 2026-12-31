@@ -247,6 +247,8 @@ internal sealed class SetupInstallation
     {
         IReadOnlyList<string> languages = language == "auto" ? [] : [language];
         if (session.SelectedLanguages.SequenceEqual(languages)) return null;
+        // Such an engine has a list of the languages the user speaks. Automatic would add every other one its packs know.
+        if (languages.Count == 0 && session.UsesLanguagePacks) return null;
         if (languages.Count == 0 ? !session.DetectsLanguage : session.SelectableLanguages.Count == 0) return null;
         return languages.Count > 0 && !session.SelectableLanguages.Contains(language) ? Loc.T("This provider does not support that language.")
             : session.SelectLanguages(languages);

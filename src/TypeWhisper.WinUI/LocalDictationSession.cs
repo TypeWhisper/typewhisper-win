@@ -208,9 +208,24 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     internal IReadOnlyList<string> SpokenLanguages => SelectedLanguages is { Count: > 0 } selected ? selected
         : UsesRegistryProvider && ActiveRegistryProvider is { ModelsAreLanguagePacks: true } provider ? LivePortableModelSettings.SpokenLanguages(this, provider) : [];
 
-    /// <summary>The ordered spoken languages selected for a provider, whether it dictates or not.</summary>
-    internal IReadOnlyList<string> LanguagesOf(PortableTranscriptionProvider provider) =>
-        SpokenLanguageSelection.Read(WinUIPluginPackages.CreateServices(provider.PluginId), provider.SupportsLanguageHints ? EarlierLanguageHints : null);
+    /// <summary>The ordered spoken languages selected for a provider, whether it dictates or not. Until the user selects
+    /// some for one with language packs, the languages of this PC among those of its packs.</summary>
+    internal IReadOnlyList<string> LanguagesOf(PortableTranscriptionProvider provider)
+    {
+        var settings = WinUIPluginPackages.CreateServices(provider.PluginId);
+        var hints = provider.SupportsLanguageHints ? EarlierLanguageHints : null;
+        return SpokenLanguageSelection.Read(settings, !provider.ModelsAreLanguagePacks || SpokenLanguageSelection.IsSaved(settings) ? hints
+            : LanguagePacks.Preset(hints ?? [], LanguagesOfThisPc.Value, LivePortableModelSettings.Packs(provider)));
+    }
+    private static readonly Lazy<IReadOnlyList<string>> LanguagesOfThisPc = new(() =>
+    {
+        var profile = (Languages: (IEnumerable<string>)[], Region: "");
+        try { profile = (global::Windows.System.UserProfile.GlobalizationPreferences.Languages, global::Windows.System.UserProfile.GlobalizationPreferences.HomeGeographicRegion); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("languages.profile.failed", ex); }
+        return LanguagePacks.Likely(profile.Languages.Append(Loc.Language).Append(System.Globalization.CultureInfo.CurrentUICulture.Name), profile.Region);
+    });
+    /// <summary>Whether the models of the active provider are language packs, which have a list of languages of their own.</summary>
+    internal bool UsesLanguagePacks => UsesRegistryProvider && ActiveRegistryProvider is { ModelsAreLanguagePacks: true };
     // Preferred languages saved before each provider had its own selection. They applied only to providers that accept hints.
     private IReadOnlyList<string> EarlierLanguageHints => TextPreferences.Current.PreferredLanguageHints.Split(',', StringSplitOptions.RemoveEmptyEntries);
     /// <summary>What a transcription asks the active model for.</summary>

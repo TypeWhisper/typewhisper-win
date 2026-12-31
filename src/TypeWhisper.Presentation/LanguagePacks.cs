@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TypeWhisper.Presentation;
 
 /// <summary>A model that holds a few languages of an engine whose models are language packs.</summary>
@@ -18,6 +20,33 @@ public static class LanguagePacks
     /// </summary>
     public static IReadOnlyList<string> Spoken(IReadOnlyList<string> selected, IReadOnlyList<LanguagePack> packs) =>
         selected.Count > 0 ? selected : [.. packs.Where(pack => pack.Downloaded).SelectMany(Names).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>
+    /// The languages to start with while the user has chosen none for this engine. A pack brings languages along that
+    /// nobody asked for, so of each pack on this PC only those count that fit this PC. A pack without any of them was
+    /// downloaded for another reason and counts with all of its languages.
+    /// </summary>
+    /// <param name="hints">Languages chosen in an earlier version for all engines; those the engine knows come first.</param>
+    /// <param name="likely">The languages of this PC, see <see cref="Likely"/>.</param>
+    /// <param name="packs">All packs of the engine.</param>
+    /// <returns>The languages, or none when nothing speaks for some of them.</returns>
+    public static IReadOnlyList<string> Preset(IReadOnlyList<string> hints, IReadOnlyList<string> likely, IReadOnlyList<LanguagePack> packs)
+    {
+        var known = hints.Where(language => For(language, packs) is not null).ToArray();
+        if (known.Length > 0) return known;
+        var fitting = packs.Where(pack => pack.Downloaded)
+            .Select(pack => (All: Names(pack).ToArray(), Likely: Names(pack).Where(code => likely.Contains(code.Split('-')[0], StringComparer.OrdinalIgnoreCase)).ToArray())).ToArray();
+        return fitting.All(pack => pack.Likely.Length == 0) ? []
+            : [.. fitting.SelectMany(pack => pack.Likely.Length > 0 ? pack.Likely : pack.All).Distinct(StringComparer.OrdinalIgnoreCase)];
+    }
+
+    /// <summary>The languages that go with a PC: those set in Windows and those of its region.</summary>
+    /// <param name="tags">Language tags such as de-DE.</param>
+    /// <param name="region">The two letters of the region, such as DE.</param>
+    public static IReadOnlyList<string> Likely(IEnumerable<string> tags, string region) =>
+        [.. tags.Concat(CultureInfo.GetCultures(CultureTypes.SpecificCultures).Select(culture => culture.Name)
+                .Where(name => region.Length == 2 && name.EndsWith("-" + region, StringComparison.OrdinalIgnoreCase)))
+            .Select(tag => tag.Split('-', '_')[0].ToLowerInvariant()).Where(code => code.Length > 0).Distinct()];
 
     /// <summary>The languages that can still be added.</summary>
     /// <param name="spoken">The languages in the list.</param>

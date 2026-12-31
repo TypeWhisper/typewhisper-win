@@ -27,7 +27,7 @@ internal sealed partial class LivePortableModelSettings
 
     private PortableTranscriptionProvider? LanguagePackProvider => _session.PluginRuntime.TranscriptionProviders.FirstOrDefault(provider => provider.PluginId == _pluginId && provider.ModelsAreLanguagePacks);
 
-    private static LanguagePack[] Packs(PortableTranscriptionProvider provider) => [.. provider.ModelStates.Select(model =>
+    internal static LanguagePack[] Packs(PortableTranscriptionProvider provider) => [.. provider.ModelStates.Select(model =>
         new LanguagePack(model.ModelId, provider.Models.FirstOrDefault(info => info.Id == model.ModelId)?.LanguageCodes ?? [], model.Downloaded))];
 
     /// <summary>The languages the user speaks with a provider whose models are language packs.</summary>

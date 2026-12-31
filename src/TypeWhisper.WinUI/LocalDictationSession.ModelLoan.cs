@@ -50,7 +50,8 @@ internal sealed partial class LocalDictationSession
         var (supported, hints) = with.Provider == "local" ? (SpokenLanguageChoices.For(Models.SupportedLanguages), Models.AcceptsLanguageHints) : (registered?.SupportedLanguages ?? [], registered?.SupportsLanguageHints == true);
         var chosen = SpokenLanguageSelection.Resolve(SelectedLanguages, supported, hints);
         if (chosen != SpokenLanguageRequest.Automatic && !(SelectedLanguages.Count > 1 && supported.Count == 0 && !hints)) return chosen;
-        return registered is null ? Models.LanguageRequest : SpokenLanguageSelection.Resolve(SpokenLanguageSelection.Read(WinUIPluginPackages.CreateServices(registered.PluginId), null), supported, hints);
+        return registered is null ? Models.LanguageRequest : SpokenLanguageSelection.Resolve(registered.ModelsAreLanguagePacks ? LanguagesOf(registered)
+            : SpokenLanguageSelection.Read(WinUIPluginPackages.CreateServices(registered.PluginId), null), supported, hints);
     }
 
     // The caller holds the gate for a part. Nothing has to be lent when the model is the one in use anyway.

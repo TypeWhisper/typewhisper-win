@@ -55,9 +55,12 @@ public sealed class SpokenLanguageSelectionTests : IDisposable
         _settings.SetSetting("Language", "auto");
         Assert.Equal(["de", "en"], SpokenLanguageSelection.Read(_settings, ["de", "en"]));
         _settings.SetSetting("Language", "fr");
+        Assert.False(SpokenLanguageSelection.IsSaved(new VocabularyHostServices(_root + "-new")));
         Assert.Equal(["fr"], SpokenLanguageSelection.Read(_settings, ["de", "en"]));
+        Assert.True(SpokenLanguageSelection.IsSaved(_settings));
         SpokenLanguageSelection.Save(_settings, []);
         Assert.Empty(SpokenLanguageSelection.Read(_settings, ["de", "en"]));
+        Assert.True(SpokenLanguageSelection.IsSaved(_settings));
     }
 
     [Fact]
