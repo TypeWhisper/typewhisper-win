@@ -19,10 +19,12 @@ internal sealed class NumberWordAccumulator
     // A part below 100 was added since the last hundred or scale.
     private bool _hasLowPart;
     private long? _lastScale;
+    private long? _largestScale;
 
     // Where the number ends if the parts behind the last hundred or scale belong to the next number.
     private (long Value, int NextIndex)? _afterHundred;
     private (long Value, int NextIndex)? _afterScale;
+    private (long Value, int NextIndex)? _afterLargestScale;
     private Boundary _pendingBoundary;
     private (long Value, int NextIndex)? _rolledBack;
 
@@ -42,7 +44,12 @@ internal sealed class NumberWordAccumulator
         if (_pendingBoundary == Boundary.Hundred)
             _afterHundred = (_total + _current, index);
         else if (_pendingBoundary == Boundary.Scale)
+        {
             _afterScale = (_total + _current, index);
+            if (_lastScale == _largestScale)
+                _afterLargestScale = _afterScale;
+        }
+
         _pendingBoundary = Boundary.None;
     }
 
@@ -59,6 +66,7 @@ internal sealed class NumberWordAccumulator
             _total += value / 1_000 * 1_000;
             _current = value % 1_000;
             _lastScale = 1_000;
+            _largestScale ??= 1_000;
             _pendingBoundary = _current == 0 ? Boundary.Scale : Boundary.None;
         }
         else
@@ -105,6 +113,13 @@ internal sealed class NumberWordAccumulator
             return false;
         }
 
+        if (scale > _lastScale && scale <= _largestScale)
+        {
+            // "cinco mil millones seis mil millones": everything behind the first "millones" is the next number.
+            _rolledBack = _afterLargestScale;
+            return false;
+        }
+
         // "dos mil millones": the larger scale counts everything before it.
         if (scale > _lastScale)
             _total = (_total + _current) * scale;
@@ -112,6 +127,7 @@ internal sealed class NumberWordAccumulator
             _total += Math.Max(_current, 1) * scale;
 
         _lastScale = scale;
+        _largestScale = Math.Max(_largestScale ?? 0, scale);
         _current = 0;
         _hasLowPart = false;
         _afterHundred = null;
