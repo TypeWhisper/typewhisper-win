@@ -84,6 +84,7 @@ internal sealed class OverlayPanel : UserControl
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeAll);
         _message.TextWrapping = TextWrapping.Wrap; _message.TextTrimming = TextTrimming.CharacterEllipsis; _message.MaxLines = 8; _message.MaxHeight = MessageHeight; _message.FontWeight = FontWeights.Medium;
         AutomationProperties.SetLiveSetting(_message, AutomationLiveSetting.Assertive);
+        Look.AnnounceChanges(_message);
         AutomationProperties.SetName(_text, Loc.T("Live transcript text"));
         foreach (var text in new[] { _text, _details, _status, _message, _savedTitle, _savedText, _left.Text, _right.Text }) text.Foreground = _ink;
         _busy.Foreground = _savedTime.Background = _ink;
@@ -96,7 +97,8 @@ internal sealed class OverlayPanel : UserControl
         foreach (var part in new FrameworkElement[] { _mark, _left.Host, _details, _right.Host, _end, _message }) _bar.Children.Add(part);
         _savedTime.RenderTransform = _savedLeft;
         _savedText.TextTrimming = TextTrimming.CharacterEllipsis;
-        AutomationProperties.SetLiveSetting(_saved, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(_savedText, AutomationLiveSetting.Polite);
+        Look.AnnounceChanges(_savedText);
         _saved.Children.Add(_savedTitle); _saved.Children.Add(_savedText); _saved.Children.Add(_savedTime);
         _text.RenderTransform = _shift;
         _fading.Foreground = _faint; _fading.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -295,6 +297,7 @@ internal sealed class OverlayPanel : UserControl
     /// <summary>The corrections TypeWhisper learned, and how much of their time is left.</summary>
     internal void ShowSaved(string title, string text)
     {
+        AutomationProperties.SetName(_savedText, $"{title}: {text}");
         _savedTitle.Text = title; _savedText.Text = text; _savedLeft.ScaleX = 1;
         _shown = new(OverlayMark.None);
         _bar.Visibility = Visibility.Collapsed; _saved.Visibility = Visibility.Visible;

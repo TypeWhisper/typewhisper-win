@@ -97,6 +97,7 @@ public sealed class ShortcutRecorder : UserControl
         _record.Click += (_, _) => Begin(_editingIndex);
         _hint = Text("", 12, true);
         AutomationProperties.SetLiveSetting(_hint, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        Look.AnnounceChanges(_hint);
         panel.Children.Add(_hint);
         _reset = Button(new TypeWhisperGlyph { Kind = "restore", Width = 16, Height = 16, Foreground = Brush("MutedBrush") },
             "IconButtonStyle", Loc.T("Reset {0} shortcuts", label));

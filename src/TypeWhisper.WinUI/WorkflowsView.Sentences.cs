@@ -355,6 +355,7 @@ public sealed partial class WorkflowsView
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             WorkflowSummary.Text = Loc.T("Changes were not saved. {0}", ex.Message);
+            Look.Announce(WorkflowSummary);
             return;
         }
         Replace(workflow, updated, row => row);

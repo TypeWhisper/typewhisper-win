@@ -468,6 +468,7 @@ public sealed partial class WorkflowsView : UserControl
             // Rebuilding the list puts the switch back.
             Filter(_query);
             WorkflowSummary.Text = Loc.T("Enablement was not changed. {0}", ex.Message);
+            Look.Announce(WorkflowSummary);
         }
     }
 

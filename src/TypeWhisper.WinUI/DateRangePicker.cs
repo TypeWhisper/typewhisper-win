@@ -64,6 +64,7 @@ public sealed class DateRangePicker : UserControl
         _panel.Children.Add(Label(Loc.T("{0} · both dates are included", Pattern()), 11));
         _panel.Children.Add(_calendar); _panel.Children.Add(_message);
         AutomationProperties.SetLiveSetting(_message, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        Look.AnnounceChanges(_message);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 8 };
         actions.Children.Add(Button(Loc.T("Cancel"), Close)); _apply = Button(Loc.T("Apply"), Apply, true); actions.Children.Add(_apply); _panel.Children.Add(actions);
         _from.TextChanged += (_, _) => Validate(); _to.TextChanged += (_, _) => Validate();

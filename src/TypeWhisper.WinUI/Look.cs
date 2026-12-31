@@ -78,6 +78,23 @@ internal static class Look
         (FrameworkElementAutomationPeer.FromElement(element) ?? FrameworkElementAutomationPeer.CreatePeerForElement(element))
             ?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
+    /// <summary>Lets Narrator read this text whenever it changes and is shown.</summary>
+    internal static void AnnounceChanges(TextBlock text)
+    {
+        var waiting = false;
+        text.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) =>
+        {
+            if (waiting || text.Text.Length == 0) return;
+            // Some are shown only after they got their text.
+            waiting = true;
+            text.DispatcherQueue.Enqueue(() =>
+            {
+                waiting = false;
+                if (text.IsLoaded && text.Text.Length > 0 && text.Visibility == Visibility.Visible) Announce(text);
+            });
+        });
+    }
+
     private static object Resource(string key) => Application.Current.Resources[key];
 
     /// <summary>Whether the element with the keyboard focus is in this part of the window.</summary>
