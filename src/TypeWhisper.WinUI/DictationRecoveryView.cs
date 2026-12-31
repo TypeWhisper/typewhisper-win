@@ -73,7 +73,7 @@ internal sealed class DictationRecoveryView : UserControl
         _shown = preferences;
         _enabled.IsOn = preferences.Enabled;
         _retention.SetOptions(new[] { 1, 7, 30, 60, 90, 180, 0 }.Select(days => new Choice(days.ToString(),
-            days == 0 ? Loc.T("Keep until deleted") : Loc.T("{0} days", days), days == 0 ? Loc.T("No automatic expiry.") : Loc.T("Measured from when audio was recorded."))).ToArray(),
+            days switch { 0 => Loc.T("Keep until deleted"), 1 => Loc.T("1 day"), _ => Loc.T("{0} days", days) }, days == 0 ? Loc.T("No automatic expiry.") : Loc.T("Measured from when audio was recorded."))).ToArray(),
             preferences.RetentionDays.ToString());
     }
 
