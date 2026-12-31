@@ -6,7 +6,7 @@ namespace TypeWhisper.WinUI;
 
 internal sealed partial class LocalDictationSession
 {
-    internal TypeWhisper.Presentation.RecorderPreferencesStore RecorderPreferences { get; } = new(WinUIProfile.DataPath("recorder.json"));
+    internal TypeWhisper.Presentation.RecorderPreferencesStore RecorderPreferences { get; } = new(WinUIProfile.DataPath("recorder.json"), WinUIProfile.DataPath("recordings"));
     /// <summary>The outputs whose sound can be recorded.</summary>
     /// <param name="Devices">All that are connected.</param>
     /// <param name="Default">The ID of the one Windows uses.</param>
