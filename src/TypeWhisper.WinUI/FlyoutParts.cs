@@ -116,7 +116,7 @@ internal sealed class FlyoutRow : UserControl
         var time = Look.Text(when, 13, "MutedBrush"); time.TextWrapping = TextWrapping.NoWrap;
         var start = new StackPanel { Spacing = 5 };
         start.Children.Add(time); start.Children.Add(Bars(record));
-        var line = Line(start, 58);
+        var line = Line(start, SettingsWindow.TextColumn(54) + 4);
         if (number is { } digit)
         {
             var key = $"{ShortcutKeys.Label("Ctrl", ShortcutKeys.LayoutCharacter)} {digit + 1}";
@@ -252,8 +252,17 @@ internal sealed class FlyoutRow : UserControl
         ToolTipService.SetToolTip(open, ShortcutKeys.Display("Ctrl+Enter", ShortcutKeys.LayoutCharacter));
         var line = new Grid { ColumnSpacing = 8, Margin = new Thickness(12, 0, 12, 10) };
         line.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); line.ColumnDefinitions.Add(new()); line.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-        Grid.SetColumn(_copyButton, 1); Grid.SetColumn(open, 3);
+        line.RowDefinitions.Add(new() { Height = GridLength.Auto }); line.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        Grid.SetColumn(_copyButton, 1);
         line.Children.Add(insert); line.Children.Add(_copyButton); line.Children.Add(open);
+        void Place(bool beside)
+        {
+            Grid.SetRow(open, beside ? 0 : 1); Grid.SetColumn(open, beside ? 3 : 0); Grid.SetColumnSpan(open, beside ? 1 : 4);
+            open.Margin = new Thickness(0, beside ? 0 : 8, 0, 0);
+        }
+        Place(true);
+        // Large text or a language with long words leaves the third button no room beside the others.
+        line.SizeChanged += (_, _) => Place(insert.DesiredSize.Width + _copyButton.DesiredSize.Width + open.DesiredSize.Width + 3 * line.ColumnSpacing <= ActualWidth - 2 * line.Margin.Left - 2);
         return line;
     }
 
