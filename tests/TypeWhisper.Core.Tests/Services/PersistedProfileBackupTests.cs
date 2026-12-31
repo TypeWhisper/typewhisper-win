@@ -92,6 +92,42 @@ public sealed class PersistedProfileBackupTests : IDisposable
         Assert.Empty(Directory.EnumerateFileSystemEntries(targetRoot));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AHistoryThatCannotBeBackedUpDoesNotStandInTheWayOfTheOtherParts(bool isTooLarge)
+    {
+        var root = Profile("target"); Seed(root, "existing");
+        var path = Path.Combine(root, "history.json");
+        using (var history = File.Create(path))
+            if (isTooLarge) history.SetLength((PersistedProfileBackup.MaximumMegabytes + 1) * 1024L * 1024); else history.Write("[{ damaged"u8);
+        var helper = new PersistedProfileBackup(root);
+        Assert.Contains("existing expanded", await helper.ExportAsync(Selected));
+        var archive = await Archive();
+        var outdated = await helper.PreviewAsync(archive, Selected);
+        using (var history = File.OpenWrite(path)) history.Write("!"u8);
+        Assert.Contains("changed after preview", helper.Apply(outdated).Error);
+        Assert.True(helper.Apply(await helper.PreviewAsync(archive, Selected)).Applied);
+        Assert.Equal(2, new SnippetService(Path.Combine(root, "snippets.json")).Snippets.Count);
+        Assert.Equal((byte)'!', File.ReadAllBytes(path)[0]);
+        await Assert.ThrowsAnyAsync<Exception>(() => helper.ExportAsync(BackupCategory.History));
+    }
+
+    [Fact]
+    public async Task AHistoryOfMoreThan64MegabytesCanBeBackedUpAndRestored()
+    {
+        var source = Profile("source");
+        var text = new string('x', 1_000_000);
+        await File.WriteAllTextAsync(Path.Combine(source, "history.json"), JsonSerializer.Serialize(Enumerable.Range(0, 75).Select(number =>
+            new TranscriptionRecord { Id = "record " + number, Timestamp = DateTime.UtcNow, RawText = "raw", FinalText = text })));
+        var archive = await new PersistedProfileBackup(source).ExportAsync(BackupCategory.History);
+        var root = Profile("target"); var helper = new PersistedProfileBackup(root);
+        Assert.True(helper.Apply(await helper.PreviewAsync(archive, BackupCategory.History)).Applied);
+        var history = new HistoryService(Path.Combine(root, "history.json"));
+        await history.EnsureLoadedAsync();
+        Assert.Equal(75, history.Records.Count(record => record.FinalText == text));
+    }
+
     [Fact]
     public async Task ChangeToUnselectedCategoryInvalidatesPreviewWithoutLosingNewData()
     {

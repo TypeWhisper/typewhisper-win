@@ -133,7 +133,7 @@ internal sealed class SyncBackupView : UserControl
         _lifetime.Token.ThrowIfCancellationRequested();
         if (file is null) { _notice.Text = Loc.T("Restore canceled."); return; }
         await using var input = new FileStream(file.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        if (input.Length > 64 * 1024 * 1024) throw new InvalidDataException(Loc.T("Backups are limited to 64 MB."));
+        if (input.Length > PersistedProfileBackup.MaximumMegabytes * 1024L * 1024) throw new InvalidDataException(Loc.T("The backup exceeds the {0} MB size limit.", PersistedProfileBackup.MaximumMegabytes));
         using var reader = new StreamReader(input);
         var json = await reader.ReadToEndAsync(_lifetime.Token);
         var preview = await _store.PreviewAsync(json, _categories, _lifetime.Token);

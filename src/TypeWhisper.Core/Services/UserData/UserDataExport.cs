@@ -315,7 +315,7 @@ public static class UserDataExport
             text.Append(BackupEntryName).Append(": your dictionary, snippets, workflows and history text in TypeWhisper's backup format. ")
                 .Append("Extract it and choose it under Sync & backup > Choose backup to restore.\r\n");
         else
-            text.Append("The restorable backup file could not be created for this data (it may exceed the 64 MB backup limit). ")
+            text.Append("The restorable backup file could not be created for this data (it may exceed the ").Append(PersistedProfileBackup.MaximumMegabytes).Append(" MB backup limit). ")
                 .Append(result.Skipped.Count == 0 ? "The same data is in the profile folder.\r\n" : "The profile folder holds the same data except the items listed at the end.\r\n");
         text.Append(ProfileFolderName).Append("/: a copy of your TypeWhisper data folder, including history and its audio, recordings, ")
             .Append("dictionary, snippets, workflows, preferences and plugin settings.\r\n")

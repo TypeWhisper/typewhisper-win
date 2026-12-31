@@ -12,11 +12,13 @@ namespace TypeWhisper.Core.Services;
 /// <summary>An opaque, reviewed merge tied to the exact destination snapshot.</summary>
 public sealed class PersistedProfileBackupPreview
 {
-    internal PersistedProfileBackupPreview(Guid owner, Dictionary<string, byte[]?> originals,
+    internal PersistedProfileBackupPreview(Guid owner, Dictionary<string, byte[]?> originals, Dictionary<string, string?> others,
         Dictionary<string, byte[]> candidates, BackupImportResult merge)
-    { Owner = owner; Originals = originals; Candidates = candidates; Merge = merge; }
+    { Owner = owner; Originals = originals; Others = others; Candidates = candidates; Merge = merge; }
     internal Guid Owner { get; }
     internal Dictionary<string, byte[]?> Originals { get; }
+    // The files of the categories that are not restored, by their hash.
+    internal Dictionary<string, string?> Others { get; }
     internal Dictionary<string, byte[]> Candidates { get; }
     /// <summary>Per-category merge counts, conflicts, and warnings from the portable backup service.</summary>
     public BackupImportResult Merge { get; }
@@ -41,7 +43,9 @@ public sealed class PersistedProfileBackup
         [BackupCategory.Dictionary] = "dictionary.json", [BackupCategory.Snippets] = "snippets.json",
         [BackupCategory.Workflows] = "workflows.json", [BackupCategory.History] = "history.json"
     };
-    private const int MaximumBytes = 64 * 1024 * 1024;
+    /// <summary>How large a backup and each of its profile files may be. Twice as much would take about 3 GB of memory.</summary>
+    public const int MaximumMegabytes = 128;
+    private const int MaximumBytes = MaximumMegabytes * 1024 * 1024;
     private readonly string _root;
     private readonly Guid _owner = Guid.NewGuid();
     private readonly Action<string>? _checkpoint;
@@ -77,13 +81,14 @@ public sealed class PersistedProfileBackup
     {
         ct.ThrowIfCancellationRequested();
         ValidateCategories(categories);
-        var originals = CaptureProfile();
+        // Only what goes into the backup: a History that is too large or damaged is no reason to leave out the dictionary.
+        var originals = CaptureProfile(categories);
         var staging = CreateStage(originals);
         try
         {
             var json = await CreateService(staging).ExportAsync(new() { Categories = categories }, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
-            if (Encoding.UTF8.GetByteCount(json) > MaximumBytes) throw new InvalidDataException(Loc.T("The selected backup exceeds the 64 MiB limit."));
+            if (Encoding.UTF8.GetByteCount(json) > MaximumBytes) throw new InvalidDataException(Loc.T("The backup exceeds the {0} MB size limit.", MaximumMegabytes));
             return json;
         }
         finally { DeleteStage(staging); }
@@ -98,7 +103,8 @@ public sealed class PersistedProfileBackup
         var (document, unknown) = ParseBackup(Encoding.UTF8.GetBytes(json), categories);
         if (document.Format != SettingsBackupDocument.CurrentFormat || document.SchemaVersion != SettingsBackupDocument.CurrentSchemaVersion)
             throw new InvalidDataException(Loc.T("Unsupported TypeWhisper backup format or version."));
-        var originals = CaptureProfile();
+        var originals = CaptureProfile(categories);
+        var others = Names.Where(pair => !categories.HasFlag(pair.Key)).ToDictionary(pair => pair.Value, pair => HashOfFile(Target(pair.Value)));
         var staging = CreateStage(originals);
         try
         {
@@ -126,7 +132,7 @@ public sealed class PersistedProfileBackup
                 var named = string.Join(", ", unknown.Take(MaximumNamedFields)) + (unknown.Count > MaximumNamedFields ? ", …" : "");
                 merge = merge with { Warnings = merge.Warnings.Append(Loc.T("This backup contains data that this version of TypeWhisper does not know. It will not be restored: {0}. Keep the file to restore it with a newer version.", named)).ToArray() };
             }
-            return new(_owner, originals, candidates, merge);
+            return new(_owner, originals, others, candidates, merge);
         }
         finally { DeleteStage(staging); }
     }
@@ -144,8 +150,8 @@ public sealed class PersistedProfileBackup
             CheckRoot();
             if (HasPendingRecovery) throw new InvalidOperationException(Loc.T("Resolve the pending profile restore before continuing."));
             if (preview.Owner != _owner) throw new ArgumentException("The restore preview belongs to another profile session.", nameof(preview));
-            foreach (var pair in preview.Originals)
-                if (!BytesEqual(ReadOptional(Target(pair.Key)), pair.Value)) throw new InvalidOperationException(Loc.T("Profile data changed after preview. Review the backup again."));
+            if (preview.Originals.Any(pair => !BytesEqual(ReadOptional(Target(pair.Key)), pair.Value)) || preview.Others.Any(pair => HashOfFile(Target(pair.Key)) != pair.Value))
+                throw new InvalidOperationException(Loc.T("Profile data changed after preview. Review the backup again."));
             if (preview.Candidates.Count == 0) return new(false, false, null);
             Directory.CreateDirectory(TransactionDirectory);
             ownsPreparation = true;
@@ -229,13 +235,13 @@ public sealed class PersistedProfileBackup
         { return new(false, Loc.T("Profile restore recovery did not finish. Do not open profile stores: {0}", ex.Message)); }
     }
 
-    private Dictionary<string, byte[]?> CaptureProfile()
+    private Dictionary<string, byte[]?> CaptureProfile(BackupCategory categories)
     {
         using var mutation = ProfileMutationCoordinator.Enter();
         CheckRoot();
         if (HasPendingRecovery) throw new InvalidOperationException(Loc.T("Recover the pending profile restore before reading profile data."));
         var files = new Dictionary<string, byte[]?>();
-        foreach (var name in Names.Values)
+        foreach (var name in Names.Where(pair => categories.HasFlag(pair.Key)).Select(pair => pair.Value))
         {
             var bytes = ReadOptional(Target(name));
             if (bytes is not null) ValidateProfileFile(name, bytes);
@@ -249,7 +255,7 @@ public sealed class PersistedProfileBackup
         Directory.CreateDirectory(_root);
         var path = Path.Combine(_root, ".backup-preview-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(path);
-        try { foreach (var pair in files) File.WriteAllBytes(Path.Combine(path, pair.Key), pair.Value ?? "[]"u8.ToArray()); return path; }
+        try { foreach (var name in Names.Values) File.WriteAllBytes(Path.Combine(path, name), files.GetValueOrDefault(name) ?? "[]"u8.ToArray()); return path; }
         catch { DeleteStage(path); throw; }
     }
 
@@ -324,6 +330,13 @@ public sealed class PersistedProfileBackup
             throw new InvalidDataException("Invalid restore journal.");
     }
     private static bool ValidHash(string hash) => hash is { Length: 64 } && hash.All(char.IsAsciiHexDigit);
+    private static string? HashOfFile(string path)
+    {
+        if (!File.Exists(path)) return null;
+        RejectLink(path);
+        using var stream = UserData.ProfileDataEraser.OpenFileWithoutFollowing(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
     private static string? Hash(byte[]? bytes) => bytes is null ? null : Convert.ToHexString(SHA256.HashData(bytes));
     private static bool BytesEqual(byte[]? left, byte[]? right) => left is null ? right is null : right is not null && left.AsSpan().SequenceEqual(right);
     private void CheckRoot() { if (File.Exists(_root)) throw new IOException(Loc.T("The profile root is not a directory.")); if (Directory.Exists(_root)) RejectLink(_root); }
@@ -336,7 +349,7 @@ public sealed class PersistedProfileBackup
         RejectLink(path);
         // Opened without following a link, so a file swapped for one after the check is refused rather than read.
         using var stream = UserData.ProfileDataEraser.OpenFileWithoutFollowing(path);
-        if (stream.Length > MaximumBytes) throw new InvalidDataException(Loc.T("A backup or profile file exceeds the 64 MiB limit."));
+        if (stream.Length > MaximumBytes) throw new InvalidDataException(Loc.T("A backup or profile file exceeds the {0} MB size limit.", MaximumMegabytes));
         var bytes = new byte[checked((int)stream.Length)]; stream.ReadExactly(bytes); return bytes;
     }
     private static void AtomicWrite(string path, byte[] bytes)
