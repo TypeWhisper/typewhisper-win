@@ -98,13 +98,21 @@ public sealed class DateRangePicker : UserControl
         if (!Parse(_from.Text, out var start) || !Parse(_to.Text, out var end) || UsageData.ValidateRange(start, end) is not null) return;
         _start = start; _end = end; Close(); Applied?.Invoke(start, end);
     }
+    // The calendar is drawn again, and with it the button that was pressed, so the new one gets the focus.
+    private void Turn(int months)
+    {
+        _month = _month.AddMonths(months); RenderCalendar();
+        var heading = ((Grid)_calendar.Children[0]).Children.OfType<HandCursorButton>().ToArray();
+        var (pressed, other) = months < 0 ? (heading[0], heading[1]) : (heading[1], heading[0]);
+        if (!pressed.Focus(FocusState.Programmatic)) other.Focus(FocusState.Programmatic);
+    }
     private void RenderCalendar()
     {
         _calendar.Children.Clear();
         var heading = new Grid(); heading.ColumnDefinitions.Add(new() { Width = new GridLength(38) }); heading.ColumnDefinitions.Add(new()); heading.ColumnDefinitions.Add(new() { Width = new GridLength(38) });
-        var previous = Button("‹", () => { _month = _month.AddMonths(-1); RenderCalendar(); }); previous.IsEnabled = _month > new DateOnly(1900, 1, 1); AutomationProperties.SetName(previous, Loc.T("Previous month")); heading.Children.Add(previous);
+        var previous = Button("‹", () => Turn(-1)); previous.IsEnabled = _month > new DateOnly(1900, 1, 1); AutomationProperties.SetName(previous, Loc.T("Previous month")); heading.Children.Add(previous);
         var title = Label(_month.ToString("Y", Culture), 13); title.VerticalAlignment = VerticalAlignment.Center; title.HorizontalAlignment = HorizontalAlignment.Center; Grid.SetColumn(title, 1); heading.Children.Add(title);
-        var next = Button("›", () => { _month = _month.AddMonths(1); RenderCalendar(); }); next.IsEnabled = _month < new DateOnly(2100, 12, 1); AutomationProperties.SetName(next, Loc.T("Next month")); Grid.SetColumn(next, 2); heading.Children.Add(next); _calendar.Children.Add(heading);
+        var next = Button("›", () => Turn(1)); next.IsEnabled = _month < new DateOnly(2100, 12, 1); AutomationProperties.SetName(next, Loc.T("Next month")); Grid.SetColumn(next, 2); heading.Children.Add(next); _calendar.Children.Add(heading);
         _calendar.Children.Add(Label(_editingStart ? Loc.T("Selecting start date") : Loc.T("Selecting end date"), 11));
         var days = new Grid { ColumnSpacing = 3, RowSpacing = 3 };
         for (var col = 0; col < 7; col++) days.ColumnDefinitions.Add(new());
@@ -119,7 +127,9 @@ public sealed class DateRangePicker : UserControl
             var button = Button(day.ToString(), () =>
             {
                 (_editingStart ? _from : _to).Text = Render(date);
-                if (_editingStart) { _to.Focus(FocusState.Programmatic); _to.SelectAll(); } else RenderCalendar();
+                if (_editingStart) { _to.Focus(FocusState.Programmatic); _to.SelectAll(); return; }
+                RenderCalendar(); Validate();
+                if (!_apply.Focus(FocusState.Programmatic)) _to.Focus(FocusState.Programmatic);
             }, date == start || date == end);
             button.Padding = new Thickness(0); button.MinHeight = 28; button.MinWidth = 0; button.HorizontalAlignment = HorizontalAlignment.Stretch;
             if (date > start && date < end) button.Background = Brush("ElevatedBrush");
