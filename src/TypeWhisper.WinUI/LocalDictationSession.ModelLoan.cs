@@ -60,7 +60,7 @@ internal sealed partial class LocalDictationSession
         if (_modelLoan is not null) return;
         _shownDuringLoan = (ActiveRegistryProvider, ActiveModelId, ActiveModelName, [.. SelectedLanguages]);
         var before = with.Provider == "local" ? null : Registered(with.Provider)?.SelectedModelId;
-        if (before is not null) _selection.SetSetting(LentFrom, with.Provider + "\n" + before);
+        if (before is not null) LentModel.Remember(with.Provider, before);
         try { _modelLoan = await BeginApiModelOverrideAsync(with.Provider, with.Model, awaitDownload: false, ct, lent: true); }
         catch (Exception ex) when (ex is LocalApiRequestException)
         {
@@ -73,24 +73,17 @@ internal sealed partial class LocalDictationSession
             {
                 _shownDuringLoan = null;
                 // When the model before could not be put back either, the next start tries again.
-                if (before is null || Registered(with.Provider)?.SelectedModelId == before) ForgetLoan();
+                if (before is null || Registered(with.Provider)?.SelectedModelId == before) LentModel.Forget();
             }
         }
     }
 
     // A plugin can save the model that is only lent to it. Should the app end meanwhile, the next start puts the one before back.
-    private const string LentFrom = "LentFromModel";
-    private void ForgetLoan() { if (_selection.GetSetting<string>(LentFrom) is { Length: > 0 }) _selection.SetSetting(LentFrom, ""); }
-
-    // The user chose a model of this provider, so an older one is not put back any more.
-    private void ForgetLoanBefore(string provider, string model)
-    {
-        if (_selection.GetSetting<string>(LentFrom)?.Split('\n', 2) is [var lender, var before] && lender == provider && before != model) ForgetLoan();
-    }
+    private LentModel LentModel => field ??= new(() => _selection.GetSetting<string>("LentFromModel"), note => _selection.SetSetting("LentFromModel", note));
 
     private async Task EndLoanOfLastSessionAsync()
     {
-        if (_selection.GetSetting<string>(LentFrom)?.Split('\n', 2) is not [var provider, var model]) return;
+        if (LentModel.Before is not var (provider, model)) return;
         try
         {
             if (Registered(provider) is { } registered && registered.SelectedModelId != model && SelectionRefusal(provider, model) is null
@@ -100,7 +93,7 @@ internal sealed partial class LocalDictationSession
                 await PluginRuntime.RefreshCapabilitiesAsync();
                 AppDiagnostics.Write("recording-text.model-put-back");
             }
-            ForgetLoan();
+            LentModel.Forget();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recording-text.model-restore-failed", ex); }
     }
@@ -118,7 +111,7 @@ internal sealed partial class LocalDictationSession
     {
         var loan = _modelLoan;
         _modelLoan = null;
-        try { if (loan is not null) { await loan.DisposeAsync(); ForgetLoan(); } }
+        try { if (loan is not null) { await loan.DisposeAsync(); LentModel.Forget(); } }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             AppDiagnostics.WriteFailure("recording-text.model-restore-failed", ex);

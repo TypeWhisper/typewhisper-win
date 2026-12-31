@@ -174,8 +174,8 @@ internal sealed partial class LivePortableModelSettings
         {
             // Without the pack the language would stay in the list for nothing. Another language can still need the pack.
             if (_working) _dropped.Add(code);
-            var needed = SpokenLanguages(_session, provider).Where(language => !_dropped.Contains(language)).Select(language => LanguagePacks.For(language, Packs(provider))?.ModelId);
-            if (_working && _session.ActiveRegistryModelDownload is { } running && needed.Contains(running.ModelId)) { ShowLanguages(); return; }
+            var needed = SpokenLanguages(_session, provider).Where(language => !_dropped.Contains(language)).ToArray();
+            if (_working && _session.ActiveRegistryModelDownload is { } running && LanguagePacks.Need(needed, running.ModelId, Packs(provider))) { ShowLanguages(); return; }
             if (_session.ActiveRegistryModelDownload is { } active && _items.GetValueOrDefault((active.SelectionId, active.ModelId)) is { } row) await CancelAsync(row);
             return;
         }
@@ -204,9 +204,7 @@ internal sealed partial class LivePortableModelSettings
         { if (Current(lifetime)) _status.Text = Loc.T("The model could not be removed. Refresh its status before trying again."); }
         finally
         {
-            // Without any language all packs on this PC would be used again. One that could not be removed keeps its languages.
-            if (saved && remaining.Count == 0)
-                await SaveLanguagesAsync(current => [.. before.Where(language => LanguagePacks.For(language, Packs(current)) is { Downloaded: true })]);
+            if (saved && remaining.Count == 0) await SaveLanguagesAsync(current => LanguagePacks.AfterRemoval(before, remaining, Packs(current)));
             _working = false;
             if (IsLoaded) { RequestRefresh(); ConfigurationChanged?.Invoke(); }
         }

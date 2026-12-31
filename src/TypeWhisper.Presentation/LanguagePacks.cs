@@ -73,6 +73,20 @@ public static class LanguagePacks
             && (remaining.Count == 0 || Knows(pack, removed)))];
     }
 
+    /// <summary>
+    /// The languages that stay after one was removed with its packs. Without any language all packs on this PC would be used
+    /// again, so after the last one a pack that could not be removed keeps its languages.
+    /// </summary>
+    /// <param name="before">The languages before.</param>
+    /// <param name="remaining">Those the user keeps.</param>
+    /// <param name="packs">The packs as they are now.</param>
+    public static IReadOnlyList<string> AfterRemoval(IReadOnlyList<string> before, IReadOnlyList<string> remaining, IReadOnlyList<LanguagePack> packs) =>
+        remaining.Count > 0 ? remaining : [.. before.Where(language => For(language, packs) is { Downloaded: true })];
+
+    /// <summary>Whether one of the languages is transcribed by this pack, so its download goes on when another language is removed.</summary>
+    public static bool Need(IReadOnlyList<string> languages, string modelId, IReadOnlyList<LanguagePack> packs) =>
+        languages.Any(language => For(language, packs)?.ModelId == modelId);
+
     // "en-US" is transcribed by a pack that lists "en", as everywhere a language is asked for.
     private static bool Knows(LanguagePack pack, string language) =>
         pack.Languages.Contains(language, StringComparer.OrdinalIgnoreCase) || pack.Languages.Contains(language.Split('-', '_')[0], StringComparer.OrdinalIgnoreCase);

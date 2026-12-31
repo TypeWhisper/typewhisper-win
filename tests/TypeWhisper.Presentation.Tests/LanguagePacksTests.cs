@@ -60,6 +60,27 @@ public sealed class LanguagePacksTests
     }
 
     [Theory]
+    // The last language goes with its pack.
+    [InlineData("de", "", "", "")]
+    // The pack is still there, for example because a file is in use: its language stays in the list instead of all it knows.
+    [InlineData("de", "", "de", "de")]
+    [InlineData("en it", "", "en", "en")]
+    // Another language is left, so a pack that stayed behind is simply not used.
+    [InlineData("de en", "en", "de en", "en")]
+    public void A_pack_that_cannot_be_removed_keeps_its_language_only_after_the_last_one(string before, string remaining, string downloaded, string expected) =>
+        Assert.Equal(expected, string.Join(' ', LanguagePacks.AfterRemoval(Codes(before), Codes(remaining), Packs(Codes(downloaded)))));
+
+    [Fact]
+    public void A_download_goes_on_while_another_language_needs_the_pack()
+    {
+        Assert.True(LanguagePacks.Need(["ru", "de"], "en-pack", Packs()));
+        Assert.False(LanguagePacks.Need(["de"], "en-pack", Packs()));
+        // English is transcribed by the pack that is there already.
+        Assert.False(LanguagePacks.Need(["en"], "en-pack", Packs("es")));
+        Assert.False(LanguagePacks.Need([], "en-pack", Packs()));
+    }
+
+    [Theory]
     [InlineData("de", "en", "de-pack")]
     [InlineData("ru", "de en", "")]
     [InlineData("fr", "de en", "")]

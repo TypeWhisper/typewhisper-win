@@ -42,6 +42,27 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         Assert.Equal("fixture-only", Host(Id).GetSetting<string>("downloadCredential"));
     }
 
+    // The token is entered at the model, and the list of languages has no place for it.
+    [Fact]
+    public async Task ALanguagePackThatNeedsATokenKeepsItsOwnRow()
+    {
+        await using var registry = await LocalModelRegistry();
+        var provider = registry.TranscriptionProviders.First(item => item.SelectionId == Id) with { ModelsAreLanguagePacks = true };
+        var free = Assert.Single(await registry.GetModelStatesAsync(Id));
+        Assert.True(provider.ListsAsLanguage(free));
+        Assert.False((provider with { ModelsAreLanguagePacks = false }).ListsAsLanguage(free));
+        Assert.False(provider.ListsAsLanguage(free with { SelectionId = "another" }));
+
+        Host(Id).SetSetting("CredentialRequirement", true);
+        var gated = Assert.Single(await registry.GetModelStatesAsync(Id));
+        Assert.False(provider.ListsAsLanguage(gated));
+        // Saving the token does not take away the row, where it can be changed or removed.
+        Assert.True((await registry.UpdateModelDownloadCredentialAsync(gated, "token", "fixture-only")).Succeeded);
+        var saved = Assert.Single(await registry.GetModelStatesAsync(Id));
+        Assert.True(Assert.Single(saved.Requirements).IsSatisfied);
+        Assert.False(provider.ListsAsLanguage(saved));
+    }
+
     [Fact]
     public async Task DownloadCredentialUpdatesRequireTheCurrentModelAndCredentialRequirement()
     {

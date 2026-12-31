@@ -78,16 +78,13 @@ public sealed partial class RecorderView
     private sealed class SpokenBlock
     {
         private static readonly global::Windows.UI.ViewManagement.UISettings Mouse = new();
-        // Hands are not still while they click.
-        private const double Steady = 8;
         private readonly RecorderView _view;
         private readonly string _path, _shown;
         private readonly Lazy<SpokenTimes> _times;
         private readonly int _from;
         private readonly TimeSpan? _start;
         private (int Start, int Length) _sentence, _word, _over;
-        private (uint Pointer, Point At, long Time)? _pressed;
-        private (Point At, long Time)? _lastPress;
+        private readonly TextPresses _presses = new();
         private long _looked;
 
         internal TextBlock Text { get; }
@@ -101,16 +98,16 @@ public sealed partial class RecorderView
             Text.AddHandler(PointerPressedEvent, new PointerEventHandler((_, e) =>
             {
                 var point = e.GetCurrentPoint(Text);
-                if (!point.Properties.IsLeftButtonPressed) { _pressed = null; _lastPress = null; return; }
-                var again = IsAgain(point.Position);
+                if (!point.Properties.IsLeftButtonPressed) { _presses.Reset(); return; }
+                // With Shift a selection is made longer.
+                var again = _presses.Press(e.Pointer.PointerId, point.Position.X, point.Position.Y, Environment.TickCount64, Mouse.DoubleClickTime,
+                    extends: e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Shift));
                 // Two clicks select a word, so the sound goes back to where the first one took it from. Only here is it certain
                 // which click this is: the event for two clicks comes before the second one is released, or after it.
-                if (again) { _pressed = null; _view._jumpAsked++; _view.JumpBack(_path); return; }
-                // With Shift a selection is made longer.
-                _pressed = !e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Shift) ? (e.Pointer.PointerId, point.Position, Environment.TickCount64) : null;
+                if (again) { _view._jumpAsked++; _view.JumpBack(_path); }
             }), true);
             Text.AddHandler(PointerReleasedEvent, new PointerEventHandler(Released), true);
-            Text.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => _pressed = null), true);
+            Text.AddHandler(PointerCanceledEvent, new PointerEventHandler((_, _) => _presses.Reset()), true);
             Text.PointerMoved += (_, e) => { if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch) Over(e.GetCurrentPoint(Text)); };
             Text.PointerExited += (_, _) => Show(ref _over, default);
         }
@@ -131,29 +128,13 @@ public sealed partial class RecorderView
             if ((word?.Last ?? sentence) is { } heard && heard < _shown.Length) _view.Follow(Text, heard);
         }
 
-        // Whether this press follows the one before it as the second one of a double click, or as a further one.
-        private bool IsAgain(Point at)
-        {
-            var (before, now) = (_lastPress, Environment.TickCount64);
-            _lastPress = (at, now);
-            return before is { } last && now - last.Time <= Mouse.DoubleClickTime && IsNear(at, last.At);
-        }
-
-        private static bool IsNear(Point at, Point other) => Math.Abs(at.X - other.X) <= Steady && Math.Abs(at.Y - other.Y) <= Steady;
-
-        // Selecting stays as it is. A hand that moves a little while it clicks has not selected anything.
+        // Selecting stays as it is.
         private void Released(object sender, PointerRoutedEventArgs e)
         {
             var at = e.GetCurrentPoint(Text).Position;
-            // What moved was no click, so the next one is not the second of two.
-            if (_lastPress is { } last && !IsNear(at, last.At)) _lastPress = null;
-            if (_pressed is not { } pressed || pressed.Pointer != e.Pointer.PointerId) return;
-            _pressed = null;
+            if (!_presses.Release(e.Pointer.PointerId, at.X, at.Y, Environment.TickCount64, e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch, out var click)) return;
             _view._beforeJump = null;
-            if (!IsNear(at, pressed.At)) return;
-            // A finger that rests selects a word.
-            if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch && Environment.TickCount64 - pressed.Time > 500) return;
-            if (LetterAt(Text, pressed.At) is { } letter) _ = JumpAsync(++_view._jumpAsked, letter);
+            if (click is { } place && LetterAt(Text, new Point(place.X, place.Y)) is { } letter) _ = JumpAsync(++_view._jumpAsked, letter);
         }
 
         private async Task JumpAsync(int asked, int letter)

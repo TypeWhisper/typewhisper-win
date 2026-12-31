@@ -23,6 +23,9 @@ public sealed record PortableTranscriptionProvider(string PluginId, string Selec
     public bool SupportsDictionaryTerms { get; init; }
     /// <summary>Whether the models are packs of languages that work together, so the user chooses languages instead.</summary>
     public bool ModelsAreLanguagePacks { get; init; }
+    /// <summary>Whether the list of languages stands for this model. One that needs a token does not, because the token is entered at the model.</summary>
+    public bool ListsAsLanguage(PortableDownloadableModel model) => ModelsAreLanguagePacks && SelectionId == model.SelectionId
+        && !model.Requirements.Any(requirement => requirement.Kind == PluginModelDownloadRequirementKind.Credential);
     /// <summary>Downloaded asset snapshots.</summary>
     public IReadOnlyList<PortableDownloadableModel> ModelStates { get; init; } = [];
     /// <summary>Where the owning package processes audio, as declared by its manifest.</summary>

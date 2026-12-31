@@ -195,8 +195,7 @@ internal sealed partial class LivePortableModelSettings : UserControl
     }
 
     // The list of languages stands for the packs of its provider. A pack that needs a token keeps its row, where the token is entered.
-    private bool ShownAsLanguage(PortableDownloadableModel model) => LanguagePackProvider is { } provider && provider.SelectionId == model.SelectionId
-        && !model.Requirements.Any(requirement => requirement.Kind == PluginModelDownloadRequirementKind.Credential);
+    private bool ShownAsLanguage(PortableDownloadableModel model) => LanguagePackProvider?.ListsAsLanguage(model) == true;
 
     private void SetRow(PortableDownloadableModel model)
     {
