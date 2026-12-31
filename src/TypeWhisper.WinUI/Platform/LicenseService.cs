@@ -62,8 +62,11 @@ public sealed class LicenseService
     private readonly string _appVersion;
     private readonly Func<bool>? _automaticChecksAllowed;
 
-    /// <summary>The label Polar shows for an activation: machine name plus Windows user name, since seats are per user.</summary>
-    public static string ActivationLabel => $"{Environment.MachineName} ({Environment.UserName})";
+    /// <summary>The label Polar shows for an activation: the computer name, without the Windows user name.</summary>
+    public static string ActivationLabel => LabelFor(Environment.MachineName);
+
+    // Windows names have at most 15 characters and Polar sets no limit. It does require a label.
+    internal static string LabelFor(string? computerName) => string.IsNullOrWhiteSpace(computerName) ? "Windows PC" : computerName.Trim();
 
     /// <summary>Describes a local credential write failure without exposing the license key.</summary>
     public string? StorageError { get; private set; }
@@ -1048,7 +1051,7 @@ public sealed class LicenseService
         {
             key,
             organization_id = OrganizationId,
-            // Each Windows user holds their own activation; the label tells the seats of one device apart.
+            // Only for people reading the list in Polar. The app knows its activation by the ID Polar returns.
             label = ActivationLabel,
             meta = new
             {
