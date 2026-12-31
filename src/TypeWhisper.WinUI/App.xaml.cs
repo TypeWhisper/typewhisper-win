@@ -431,7 +431,7 @@ public partial class App : Application
     // "Delete all data" asks for confirmation in Sync & backup, then stops every writer the way a restore does,
     // deletes what this process no longer holds and restarts. Loaded models and other files still open until the
     // process ends are removed by the next launch, before any store opens the folder again.
-    private async Task DeleteAllDataAsync()
+    private async Task DeleteAllDataAsync(IReadOnlyList<string> recordingFolders)
     {
         if (_exiting || _window is null) return;
         _exiting = true;
@@ -455,7 +455,7 @@ public partial class App : Application
             // Modules stop what writes to their folders first; each one that fails is reported and the deletion goes on.
             var modulesSettled = await _window.EraseModuleDataAsync();
             // Recorded first, so the deletion resumes on the next launch if the app ends during the cleanup below.
-            ProfileDataEraser.RequestErasure(WinUIProfile.Root);
+            ProfileDataEraser.RequestErasure(WinUIProfile.Root, recordingFolders);
             // Start with Windows lives in the registration, not the profile; a new installation starts with it off.
             var startupError = await TurnOffStartupAsync();
             var cliError = await Task.Run(RemoveOwnCli);
@@ -540,7 +540,8 @@ public partial class App : Application
             : report.Remaining == 1
                 ? Loc.T("1 item of your TypeWhisper data could not be deleted, usually because another program is using them. Close other programs that may use these files, then retry.")
                 : Loc.T("{0:N0} items of your TypeWhisper data could not be deleted, usually because another program is using them. Close other programs that may use these files, then retry.", report.Remaining);
-        var folder = TypeWhisper.WinUI.Platform.AppDistribution.ResolveShellVisiblePath(WinUIProfile.Root);
+        var folder = string.Join(Environment.NewLine, [TypeWhisper.WinUI.Platform.AppDistribution.ResolveShellVisiblePath(WinUIProfile.Root),
+            .. ProfileDataEraser.RecordingFoldersOfPendingErasure(WinUIProfile.Root)]);
         ShowProfileFailure(message, folder, keepStartupPending: true);
         void Offer() => _profileOperation.OfferActions(
             Loc.T("Retry"), () => ContinueLaunchAsync(() => OpenProfileAsync(request, initialShare, skipLegacyImport)),

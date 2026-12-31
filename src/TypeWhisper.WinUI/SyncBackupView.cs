@@ -26,7 +26,7 @@ internal sealed class SyncBackupView : UserControl
     private BackupCategory _categories = BackupCategory.Dictionary | BackupCategory.Snippets | BackupCategory.Workflows;
     private PersistedProfileBackupPreview? _preview;
     private Func<PersistedProfileBackup, PersistedProfileBackupPreview, Task>? _restore;
-    private Func<Task>? _deleteAllData;
+    private Func<IReadOnlyList<string>, Task>? _deleteAllData;
     private bool _busy;
     private bool _unloaded;
     private ContentDialog? _dialog;
@@ -66,7 +66,7 @@ internal sealed class SyncBackupView : UserControl
     internal void ConnectRestore(Func<PersistedProfileBackup, PersistedProfileBackupPreview, Task>? restore)
     { _restore = restore; UpdateButtons(); }
 
-    internal void ConnectDeleteAllData(Func<Task>? deleteAllData)
+    internal void ConnectDeleteAllData(Func<IReadOnlyList<string>, Task>? deleteAllData)
     { _deleteAllData = deleteAllData; UpdateButtons(); }
 
     /// <summary>Whether a backup is being looked through before it is restored. A step back leaves that first.</summary>
@@ -177,7 +177,8 @@ internal sealed class SyncBackupView : UserControl
         _dataNotice.Text = Loc.T("Exporting your data…");
         var progress = new Progress<UserDataExportProgress>(value =>
         { if (!_unloaded) _dataNotice.Text = Loc.T("Exporting your data… {0:N0} files, {1}", value.Files, Size(value.Bytes)); });
-        var result = await Task.Run(() => UserDataExport.ExportAsync(WinUIProfile.Root, file.Path, UserDataDeletion.PreviousVersionData, progress, _lifetime.Token));
+        var result = await Task.Run(async () => await UserDataExport.ExportAsync(WinUIProfile.Root, file.Path, UserDataDeletion.PreviousVersionData, progress,
+            await RecordingsElsewhere.ForExportAsync(UserDataDeletion.RecordingFolders), _lifetime.Token));
         _lifetime.Token.ThrowIfCancellationRequested();
         var summary = Loc.T("Exported {0:N0} files ({1}) to {2}.", result.Files, Size(result.Bytes), file.Path);
         if (result.Skipped.Count > 0)
@@ -193,9 +194,15 @@ internal sealed class SyncBackupView : UserControl
     {
         if (_deleteAllData is null) return;
         InvalidatePreview();
+        var (recordingFolders, away) = await RecordingsElsewhere.LookAsync(UserDataDeletion.RecordingFolders);
+        if (_unloaded) return;
         var understood = new CheckBox { Content = Loc.T("I understand that this cannot be undone") };
         var content = new StackPanel { Spacing = 12, MaxWidth = 460 };
         content.Children.Add(Copy(Loc.T("This permanently deletes everything TypeWhisper stores on this PC: history and its audio, recordings, dictionary, snippets, workflows, settings, plugin settings and API keys, downloaded models, and the license and account sign-in saved on this PC."), 14));
+        if (recordingFolders.Count > 0)
+            content.Children.Add(Copy(Loc.T("TypeWhisper recordings in {0} are deleted too, including those from another PC that uses the same folder. All other files there stay, and so do recordings you renamed and files that are only online.", string.Join(", ", recordingFolders)), 13, true));
+        if (away.Count > 0)
+            content.Children.Add(Copy(Loc.T("Cannot be reached right now, so recordings there stay: {0}", string.Join(", ", away)), 13, true));
         content.Children.Add(Copy(Loc.T("Use Export all data first if you want to keep a copy. Files in your cloud sync folder, your TypeWhisper account and your license activations are not changed; to move a license to another PC, use Deactivate this device under Premium first."), 13, true));
         content.Children.Add(Copy(Loc.T("Active work stops, Start with Windows is turned off and the command line tool installed from this profile is removed, then TypeWhisper restarts and opens setup like a new installation."), 13, true));
         content.Children.Add(understood);
@@ -209,7 +216,7 @@ internal sealed class SyncBackupView : UserControl
         finally { _dialog = null; }
         if (_unloaded) return;
         if (choice != ContentDialogResult.Primary || understood.IsChecked != true) { _dataNotice.Text = Loc.T("Nothing was deleted."); return; }
-        await _deleteAllData();
+        await _deleteAllData(recordingFolders);
     }
 
     private static string Size(long bytes) => bytes switch

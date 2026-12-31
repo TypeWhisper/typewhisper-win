@@ -1,4 +1,5 @@
 using TypeWhisper.Core.Services.UserData;
+using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
@@ -40,15 +41,20 @@ internal static class UserDataDeletion
         ErasureTarget.Entry(WinUIProfile.LegacyErrorLogPath),
     ];
 
+    // Recordings in folders the user chose lie outside the profile.
+    internal static IReadOnlyList<string> RecordingFolders => RecordingsElsewhere.Folders(WinUIProfile.Root,
+        new RecorderPreferencesStore(WinUIProfile.DataPath("recorder.json")).Current);
+
     // The previous process lets go of its files a moment after it ends, so a few passes a moment apart.
     internal static ProfileErasureReport FinishPending()
     {
         ProfileErasureReport? report = null;
+        var recordings = ProfileDataEraser.RecordingFoldersOfPendingErasure(WinUIProfile.Root);
         for (var pass = 0; pass < Passes; pass++)
         {
             if (pass > 0) Thread.Sleep(PassDelay);
             // Import copies follow their own lease, so they are deleted by their owner; copies left keep the marker.
-            report = ProfileDataEraser.CompletePendingErasure(WinUIProfile.Root, () => StableImportCopy.DeleteCopies(), Targets);
+            report = ProfileDataEraser.CompletePendingErasure(WinUIProfile.Root, () => StableImportCopy.DeleteCopies() + RecordingsElsewhere.Delete(recordings), Targets);
             if (report is null or { Complete: true }) break;
         }
         return report ?? new(0, 0, false);
