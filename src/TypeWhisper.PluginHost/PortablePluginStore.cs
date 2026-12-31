@@ -451,7 +451,7 @@ public sealed class PortablePluginStore
     private void Commit(Dictionary<string, Receipt> next)
     {
         var path = Path.Combine(Root, "installed.json");
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(next, PortablePluginCatalog.Json));
+        FileReplacement.WriteToDisk(path + ".tmp", JsonSerializer.Serialize(next, PortablePluginCatalog.Json));
         FileReplacement.Move(path + ".tmp", path);
         lock (_sync) { _installed = next; Interlocked.Increment(ref _revision); }
     }

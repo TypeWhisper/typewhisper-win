@@ -293,7 +293,9 @@ public sealed class RecorderSpool : IDisposable
                     output.Write(bytes, 0, count * 2 * channels);
                 }
                 output.Write(info);
-                output.Flush();
+                // The track files are deleted next. A file that is only in the memory of Windows would be lost with the power.
+                if (output is FileStream file) file.Flush(flushToDisk: true);
+                else output.Flush();
             }
             finally { foreach (var reader in readers) reader.Dispose(); }
         }

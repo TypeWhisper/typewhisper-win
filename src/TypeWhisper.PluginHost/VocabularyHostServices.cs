@@ -75,7 +75,7 @@ public sealed class VocabularyHostServices(string dataDirectory, Action<string>?
             if (current.TryGetValue(key, out var saved) && saved.GetRawText() == element.GetRawText()) return;
             var settings = new Dictionary<string, JsonElement>(current) { [key] = element };
             Directory.CreateDirectory(PluginDataDirectory);
-            File.WriteAllText(SettingsPath + ".tmp", JsonSerializer.Serialize(settings));
+            FileReplacement.WriteToDisk(SettingsPath + ".tmp", JsonSerializer.Serialize(settings));
             // Moving the file keeps its time and size, so the stamp is read from the temporary file before it replaces the old one.
             var written = new FileInfo(SettingsPath + ".tmp");
             var stamp = (written.LastWriteTimeUtc, written.Length);

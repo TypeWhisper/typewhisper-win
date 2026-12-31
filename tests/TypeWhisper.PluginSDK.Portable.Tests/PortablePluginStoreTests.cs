@@ -45,6 +45,19 @@ public sealed class PortablePluginStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task TheListOfInstalledPluginsIsOnTheDiskBeforeItReplacesTheEarlierOne()
+    {
+        var list = Path.Combine(_root, "store", "installed.json");
+        var onDisk = new List<string>();
+        FileReplacement.WrittenToDisk = path => { Assert.False(File.Exists(list)); onDisk.Add(path); };
+        try { await Store().InitializeAsync(); }
+        finally { FileReplacement.WrittenToDisk = null; }
+
+        Assert.Equal([list + ".tmp"], onDisk);
+        Assert.True(File.Exists(list));
+    }
+
+    [Fact]
     public async Task UpdateAllContinuesWithOtherPackagesAfterOneFailure()
     {
         const string otherId = "com.test.other";
