@@ -17,7 +17,12 @@ public sealed partial class MainWindow
     private void InitializeWorkflowShortcuts()
     {
         if (_closing) return;
-        _workflowHotkeys = new HotkeyRegistration(this, (chord, stale) => BesideLiveText(() => RunWorkflowShortcut(chord, stale)), 0x7800);
+        _workflowHotkeys = new HotkeyRegistration(this, (chord, stale) =>
+        {
+            // A dictation opens its microphone beside the live text, so waiting for that would only cost the first words.
+            if (_workflowShortcuts?.Resolve(chord) is { } workflow && ManualWorkflowStore.IsDictationShortcut(workflow)) RunWorkflowShortcut(chord, stale);
+            else BesideLiveText(() => RunWorkflowShortcut(chord, stale));
+        }, 0x7800);
         _workflowShortcuts = new(new(WinUIProfile.DataPath("workflows.json")), _workflowHotkeys,
             chord => ShortcutConflict(GlobalShortcuts.Workflows, chord));
         WorkflowsView.Shortcuts = _workflowShortcuts;
@@ -56,8 +61,9 @@ public sealed partial class MainWindow
             return;
         }
         if (stale) return;
+        // A dictation can start beside a recording that is being transcribed. Its own condition below decides and logs a refusal.
         if (_closing || _profileRestoreClosing || _workflowShortcutsStopping || _workflowTask is { IsCompleted: false }
-            || ShortcutRecorder.AnyEditing || WorkflowsView.IsBusy || !_dictation.CanStartWorkflowShortcut
+            || ShortcutRecorder.AnyEditing || WorkflowsView.IsBusy || !ManualWorkflowStore.IsDictationShortcut(workflow) && !_dictation.CanStartWorkflowShortcut
             || _dictationInitialization is not { IsCompleted: true } || _dictationInput?.IsRecordingOrStarting == true) return;
         var usesDefault = workflow.Behavior.ProviderOverride == WorkflowLlmDefaults.Inherit;
         try { workflow = _dictation.WorkflowDefaults.Resolve(workflow); }
