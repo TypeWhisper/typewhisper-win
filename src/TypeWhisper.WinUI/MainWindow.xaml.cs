@@ -263,7 +263,7 @@ public sealed partial class MainWindow : Window
         if (RecorderView.NeedsSaveRetry)
         {
             OpenRecorder();
-            ShowNotice(new AppNotice(Loc.T("Recording could not be saved. Retry saving in Recorder, then choose Exit again."), Duration: TimeSpan.FromSeconds(30)));
+            ShowNotice(new AppNotice(Loc.T("Recording could not be saved. Retry saving under Recordings, then choose Exit again."), Duration: TimeSpan.FromSeconds(30)));
             return;
         }
         ShowNotice(new AppNotice(Loc.T("Shutdown could not complete cleanly. Work is stopped; see the diagnostic log for details."), Duration: TimeSpan.FromSeconds(30)));

@@ -177,7 +177,8 @@ public static partial class RecordingList
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(query);
         var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        return items.Where(item => words.All(word => item.Title.Contains(word, StringComparison.CurrentCultureIgnoreCase) || item.Text.Contains(word, StringComparison.CurrentCultureIgnoreCase)))
+        // By the rules of a language, a search through many long texts takes half a second for every key.
+        return items.Where(item => words.All(word => item.Title.Contains(word, StringComparison.OrdinalIgnoreCase) || item.Text.Contains(word, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(item => item.At).ThenBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase)
             .GroupBy(item => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(item.At, zone ?? TimeZoneInfo.Local).DateTime))
             .Select(day => new RecordingDay(day.Key, day.ToArray())).ToArray();
@@ -188,6 +189,16 @@ public static partial class RecordingList
     {
         ArgumentNullException.ThrowIfNull(text);
         return Spaces().Replace(text.Length > 300 ? text[..300] : text, " ").Trim();
+    }
+
+    /// <summary>
+    /// How far the keys move within a sound of this length, as shares of it: an arrow key five seconds, Page Up and Page
+    /// Down thirty. The finest step is one second or less.
+    /// </summary>
+    public static (double Finest, double Small, double Large) KeySteps(TimeSpan length)
+    {
+        var seconds = Math.Max(1, length.TotalSeconds);
+        return (Math.Min(0.001, 1 / seconds), Math.Min(0.1, 5 / seconds), Math.Min(0.25, 30 / seconds));
     }
 
     /// <summary>A length as a clock shows it.</summary>

@@ -330,7 +330,7 @@ public sealed class ActivityView : UserControl
                 cells.Add(cell); Grid.SetColumn(cell, hour + 1); Grid.SetRow(cell, day + 1); grid.Children.Add(cell);
             }
         }
-        AutomationProperties.SetName(grid, Loc.T("Hourly activity, Monday to Sunday, 00:00 to 23:00. Darker cells mean less activity."));
+        AutomationProperties.SetName(grid, Loc.T("Hourly activity, Monday to Sunday, 00:00 to 23:00. The stronger the color, the more activity."));
         body.Children.Add(grid); body.Children.Add(Text(Loc.T("Less  ░ ▒ ▓  More · local time"), 10, true)); return Card(body);
     }
     // The page has hundreds of bars and squares and hardly any of their tips is ever looked at, so each is made when it first opens.

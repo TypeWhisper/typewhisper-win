@@ -151,7 +151,7 @@ public sealed partial class SetupWizard
         else
         {
             Main(Loc.T("Start speaking"), ToggleTest);
-            Quiet(Loc.T("Skip"), Finish);
+            Quiet(Loc.T("Skip"), SkipDictation);
         }
     }
 

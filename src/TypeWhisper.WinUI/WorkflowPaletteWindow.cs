@@ -108,11 +108,12 @@ internal sealed class WorkflowPaletteWindow : Window
     private void Place()
     {
         if (_area is not { } area) return;
-        var work = area.WorkArea;
-        var scale = Math.Max(96u, NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this))) / 96d;
-        var width = (int)((_recentLevel ? RecentWidth : WorkflowWidth) * scale);
-        var height = (int)((_recentLevel ? RecentHeight : WorkflowHeight) * scale);
-        AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2 - (int)(60 * scale), width, height));
+        var work = NativeWindowAppearance.WorkArea(area);
+        double width = _recentLevel ? RecentWidth : WorkflowWidth, height = _recentLevel ? RecentHeight : WorkflowHeight;
+        var bounds = WindowPlacement.At(work, work.X + (int)(work.Width - width * work.Scale) / 2, work.Y + (int)(work.Height - (height + 120) * work.Scale) / 2, width, height);
+        // First on the display, because Windows resizes a window that comes to a display with another scaling.
+        AppWindow.Move(new PointInt32(bounds.X, bounds.Y));
+        AppWindow.MoveAndResize(new RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
     }
 
     internal void ShowRunning(string name)

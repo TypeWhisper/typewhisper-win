@@ -149,7 +149,7 @@ public sealed partial class RecorderView : UserControl
             RecorderState.Recording or RecorderState.Paused or RecorderState.Saving => null,
             RecorderState.Saved => Loc.T("The recording reached the {0}-hour limit and was saved. Start a new recording to continue.", hours),
             // A new recording cannot start until this one is saved.
-            RecorderState.SaveFailed => Loc.T("The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save in Recorder.", hours),
+            RecorderState.SaveFailed => Loc.T("The recording reached the {0}-hour limit and stopped, but could not be saved. Retry the save under Recordings.", hours),
             _ => Loc.T("The recording reached the {0}-hour limit and stopped. Start a new recording to continue.", hours)
         };
     }

@@ -113,7 +113,7 @@ public sealed partial class SettingsWindow
 
     private void LimitSize()
     {
-        var (width, height) = ((int)(MinimumWidth * Scale), (int)(MinimumHeight * Scale));
+        var (width, height) = WindowPlacement.Smallest(WorkArea(DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest)), MinimumWidth, MinimumHeight);
         if (Overlapped is not { } presenter || presenter.PreferredMinimumWidth == width && presenter.PreferredMinimumHeight == height) return;
         presenter.PreferredMinimumWidth = width;
         presenter.PreferredMinimumHeight = height;
@@ -136,8 +136,7 @@ public sealed partial class SettingsWindow
         if (_placement.Save(PlacementPath)) _savedPlacement = _placement;
     }
 
-    private static DisplayWorkArea WorkArea(DisplayArea area) =>
-        new(area.WorkArea.X, area.WorkArea.Y, area.WorkArea.Width, area.WorkArea.Height, NativeWindowAppearance.Scale(area));
+    private static DisplayWorkArea WorkArea(DisplayArea area) => NativeWindowAppearance.WorkArea(area);
 
     private static List<DisplayWorkArea> Displays()
     {

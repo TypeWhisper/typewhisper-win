@@ -412,7 +412,13 @@ public sealed partial class MarketplaceView : UserControl
             if (IsDetail) UpdateDetail();
             return;
         }
-        var entry = _entries.Single(entry => entry.Id == item.Plugin.Id);
+        // The catalog can be gone since this page opened, after it could not be loaded again.
+        if (_entries.FirstOrDefault(entry => entry.Id == item.Plugin.Id) is not { } entry)
+        {
+            _error = Loc.T("The plugin catalog could not be loaded. Your installed plugins remain available. Try again shortly.");
+            UpdateDetail();
+            return;
+        }
         using var operation = new CancellationTokenSource();
         _installation = operation; _error = null; _operationMessage = Loc.T("Preparing installation…"); SetProgress(0);
         // The button turns off, and Windows would send its focus to the start of the page.

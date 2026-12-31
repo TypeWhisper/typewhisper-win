@@ -354,6 +354,30 @@ public sealed class HistoryFolderSyncDeletionTests : IDisposable
         Assert.Equal((0, 0, true, files), (second.OperationsWritten, second.ChangesApplied, second.Records is null, Files.Length));
     }
 
+    [Fact]
+    public void FieldsOfNewerVersionsSurviveAnEditHere()
+    {
+        this["pc"].AudioSync = false;
+        ShareText("origin", "pc", json =>
+        {
+            json["historyContent"]!["llmUsage"] = new JsonObject { ["entries"] = new JsonArray(new JsonObject { ["model"] = "writer" }) };
+            json["historyContent"]!["writingModelID"] = "writer";
+            // Macs reject a file with a date this far ahead, and with it the edit.
+            json["historyContent"]!["alignmentResetAt"] = "2126-01-01T00:00:00Z";
+        });
+        foreach (var (minute, text) in new[] { (1, "first"), (2, "second") })
+        {
+            Edit("pc", minute, text);
+            Assert.Equal(1, Sync("pc", minute).OperationsWritten);
+            var sent = Files.Where(file => file.Contains($"{Path.DirectorySeparatorChar}pc{Path.DirectorySeparatorChar}") && Is(file, "content"))
+                .Select(file => JsonNode.Parse(File.ReadAllText(file))!["historyContent"]!).Single(content => content["finalText"]!.GetValue<string>() == text);
+            Assert.Equal("writer", sent["llmUsage"]?["entries"]![0]!["model"]!.GetValue<string>());
+            Assert.Equal("writer", sent["writingModelID"]?.GetValue<string>());
+            Assert.Null(sent["alignmentResetAt"]);
+        }
+        Assert.Equal(0, Sync("pc", 3).OperationsWritten);
+    }
+
     private void ShareText(string from, string to, Action<JsonObject> change, Func<string, string>? asText = null)
     {
         this[from].Entry = Dictation();

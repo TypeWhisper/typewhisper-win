@@ -44,8 +44,9 @@ PowerShell script that runs in the system context, or any other tool that writes
   several users uses one seat per user, as macOS does with per-user Keychain records.
   The direct download and the Microsoft Store build keep separate profiles, so a user
   who runs both side by side takes one seat per build. Polar labels each activation
-  with the machine name and the Windows user name, for example
-  `TYPEWHISPER (tw-user2)`, so the seats of one device can be told apart.
+  with the computer name, so several seats of one device have the same label.
+  Activations made before TypeWhisper 1.4 keep the label they have, which can also
+  contain the Windows user name.
 - Existing licenses keep their normal offline validation behavior. An initial
   activation needs internet access; failures can be retried from the License page or
   on the next launch. No background retry loop is installed.

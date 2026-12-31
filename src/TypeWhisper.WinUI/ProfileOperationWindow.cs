@@ -44,7 +44,7 @@ internal sealed class ProfileOperationWindow : Window
         _close.Click += (_, _) => exit(); body.Children.Add(_close);
         Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         NativeWindowAppearance.ApplyAppTitleBar(this);
-        AppWindow.Resize(new SizeInt32(620, 300));
+        NativeWindowAppearance.Resize(this, 620, 300);
         AppWindow.Closing += (_, args) => { if (_dismissed) return; args.Cancel = true; if (!_busy) exit(); };
         SetMessage(message, busy);
     }

@@ -36,12 +36,9 @@ internal sealed class SyncBackupView : UserControl
     internal SyncBackupView()
     {
         Content = _body;
-        foreach (var (category, label) in new[]
+        foreach (var category in BackupCategoryNames.All)
         {
-            (BackupCategory.Dictionary, Loc.T("Dictionary")), (BackupCategory.Snippets, Loc.T("Snippets")),
-            (BackupCategory.Workflows, Loc.T("Workflows")), (BackupCategory.History, Loc.T("History (text only)"))
-        })
-        {
+            var label = BackupCategoryNames.For(category);
             var toggle = new CheckBox { Content = label, IsChecked = _categories.HasFlag(category), MinWidth = 0, Margin = new Thickness(0, 0, 12, 0) };
             AutomationProperties.SetName(toggle, Loc.T("Include {0} in backup", label));
             toggle.Checked += (_, _) => { _categories |= category; InvalidatePreview(); };
@@ -145,7 +142,7 @@ internal sealed class SyncBackupView : UserControl
         _notice.Text = Loc.T("Review the merge from {0}. No profile data has changed.", Path.GetFileName(file.Path));
         _review.Children.Add(Copy(Loc.T("Restore preview"), 18));
         foreach (var pair in preview.Merge.Categories)
-            _review.Children.Add(Copy(Loc.T("{0}: {1} to add · {2} skipped · {3} conflicts", pair.Key, pair.Value.Imported, pair.Value.Skipped, pair.Value.Conflicts), 13));
+            _review.Children.Add(Copy(Loc.T("{0}: {1} to add · {2} skipped · {3} conflicts", BackupCategoryNames.For(pair.Key), pair.Value.Imported, pair.Value.Skipped, pair.Value.Conflicts), 13));
         foreach (var warning in preview.Merge.Warnings) _review.Children.Add(Copy(warning, 12, true));
         _review.Children.Add(Copy(preview.ChangedFileCount == 1 ? Loc.T("{0} profile file will change. Existing items are kept according to the merge rules. The app closes after restoring; reopen it to use the restored data.", preview.ChangedFileCount) : Loc.T("{0} profile files will change. Existing items are kept according to the merge rules. The app closes after restoring; reopen it to use the restored data.", preview.ChangedFileCount), 13, true));
         Actions.Children.Clear();

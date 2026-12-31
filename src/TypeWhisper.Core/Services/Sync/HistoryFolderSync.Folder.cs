@@ -58,6 +58,9 @@ public static partial class HistoryFolderSync
         /// <summary>Whether a deletion of the entry is in the folder, applied here or not.</summary>
         public bool HasDeletion(Guid id) => HeldDeletions.Contains(id) || _entries.TryGetValue(id, out var entry) && entry.Delete is not null;
 
+        /// <summary>The text of an entry that counts in the folder.</summary>
+        public HistorySyncContent? Text(Guid id) => _entries.TryGetValue(id, out var entry) ? entry.Content?.HistoryContent : null;
+
         /// <summary>The changes that count now.</summary>
         public List<HistorySyncOperation> Operations { get; } = [];
         public IEnumerable<KeyValuePair<Guid, FolderEntry>> Entries => _entries;

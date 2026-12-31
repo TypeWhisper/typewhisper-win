@@ -82,7 +82,8 @@ public sealed partial class SettingsWindow
         Grid.SetRow(GroupTabs, beside ? 0 : 2); Grid.SetColumn(GroupTabs, beside ? 1 : 0); Grid.SetColumnSpan(GroupTabs, beside ? 1 : 4);
         GroupTabs.Margin = new Thickness(0, beside ? 2 : 12, 0, 0);
         GroupTabs.VerticalAlignment = VerticalAlignment.Center;
-        SearchFrame.Margin = new Thickness(0, narrow ? 12 : 0, 0, 0);
+        // Without actions beside it, the search ends where the page ends: the grid keeps the distance to an empty column.
+        SearchFrame.Margin = new Thickness(0, narrow ? 12 : 0, narrow || actions ? 0 : -PageHead.ColumnSpacing, 0);
         SearchFrame.Width = narrow ? double.NaN : 260;
         SearchFrame.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
     }

@@ -79,7 +79,7 @@ public sealed partial class LexiconView : UserControl
         _scroll = new ScrollViewer { Content = _body, Margin = new Thickness(0, 0, -20, 0), Padding = new Thickness(0, 0, 20, 4), HorizontalContentAlignment = HorizontalAlignment.Stretch,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetRow(_scroll, 1); root.Children.Add(_scroll);
-        AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite); Grid.SetRow(_notice, 2); root.Children.Add(_notice);
+        AutomationProperties.SetLiveSetting(_notice, AutomationLiveSetting.Polite); Look.AnnounceChanges(_notice); Grid.SetRow(_notice, 2); root.Children.Add(_notice);
         var footer = new Grid { MinHeight = 52, ColumnSpacing = 10 }; footer.ColumnDefinitions.Add(new()); footer.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         Grid.SetColumn(_actions, 1); footer.Children.Add(_actions);
         var border = new Border { Child = footer, BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -286,6 +286,7 @@ public sealed partial class LexiconView : UserControl
             if (expanded && aliases.Children.Count == 0) Fill();
             aliases.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
             chevron.Text = expanded ? "⌄" : "›";
+            Look.SetStatus(expand!, expanded ? Loc.T("Expanded") : Loc.T("Collapsed"));
             headingRow.CornerRadius = expand!.CornerRadius = RowCorners(first, last && !expanded);
         }
         expand = Button("", () =>
@@ -399,7 +400,7 @@ public sealed partial class LexiconView : UserControl
         _editor = new StackPanel { Spacing = 14, MinWidth = 420 };
         RenderEditor();
         var error = Text("", 12, true); error.Visibility = Visibility.Collapsed;
-        AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Polite); Look.AnnounceChanges(error);
         _editor.Children.Add(error);
         var dialog = _editorDialog = new ContentDialog
         {

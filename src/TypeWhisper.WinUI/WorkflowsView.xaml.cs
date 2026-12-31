@@ -358,6 +358,9 @@ public sealed partial class WorkflowsView : UserControl
         var none = _workflows.Count == 0;
         WorkflowEmptyTitle.Text = none ? Loc.T("No workflows yet") : Loc.T("No workflows found");
         WorkflowEmptyAction.Content = none ? Loc.T("Create first workflow") : Loc.T("Clear search");
+        // A file that cannot be read is not an empty list, and no workflow can be added to it.
+        WorkflowEmptyAction.Visibility = _loadError is null || !none ? Visibility.Visible : Visibility.Collapsed;
+        if (_loadError is not null && none) { WorkflowEmptyTitle.Text = _loadError; WorkflowSummary.Text = ""; }
         AutomationProperties.SetName(WorkflowEmptyAction, none ? Loc.T("Create first workflow") : Loc.T("Clear workflow search"));
     }
 
@@ -468,6 +471,7 @@ public sealed partial class WorkflowsView : UserControl
             // Rebuilding the list puts the switch back.
             Filter(_query);
             WorkflowSummary.Text = Loc.T("Enablement was not changed. {0}", ex.Message);
+            Look.Announce(WorkflowSummary);
         }
     }
 

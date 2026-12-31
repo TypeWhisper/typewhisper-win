@@ -43,12 +43,14 @@ public sealed partial class RecorderView
         _built = true;
         var page = new Grid { Padding = new Thickness(12, 0, 12, 0), Background = Look.Brush("InkBrush"), AllowDrop = true };
         page.RowDefinitions.Add(new() { Height = GridLength.Auto }); page.RowDefinitions.Add(new()); page.RowDefinitions.Add(new() { Height = GridLength.Auto });
-        page.Children.Add(BuildCard());
+        // A low window or large text leaves the list its room: then the card scrolls.
+        var card = new ScrollViewer { Content = BuildCard(), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        page.Children.Add(card);
         BuildList(page);
         BuildDrop(page);
         Content = page;
         KeyDown += Page_KeyDown;
-        SizeChanged += (_, _) => ArrangeCard();
+        SizeChanged += (_, _) => { card.MaxHeight = Math.Max(160, ActualHeight - 200); ArrangeCard(); };
     }
 
     private StackPanel BuildCard()

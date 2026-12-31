@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
@@ -24,8 +25,12 @@ internal sealed class WaveTimeline : UserControl
     /// <summary>Raised with the place the user chose, from 0 to 1.</summary>
     internal event Action<double>? Sought;
 
-    internal WaveTimeline(string name)
+    /// <param name="name">What a screen reader calls it.</param>
+    /// <param name="seekable">Whether the user can choose a place, or it only shows how far the sound has played.</param>
+    internal WaveTimeline(string name, bool seekable = true)
     {
+        IsHitTestVisible = _slider.IsTabStop = seekable;
+        if (!seekable) AutomationProperties.SetAccessibilityView(_slider, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         IsTabStop = false;
         Height = Tall + 8;
         HorizontalContentAlignment = HorizontalAlignment.Stretch; VerticalContentAlignment = VerticalAlignment.Stretch;
@@ -46,6 +51,7 @@ internal sealed class WaveTimeline : UserControl
     {
         _share = Math.Clamp(share, 0, 1);
         _moving = true;
+        if (duration is { } length) (_slider.StepFrequency, _slider.SmallChange, _slider.LargeChange) = RecordingList.KeySteps(length);
         _slider.Value = _share;
         _moving = false;
         if (duration is { } whole) AutomationProperties.SetHelpText(_slider, $"{whole * _share:m\\:ss} / {whole:m\\:ss}");

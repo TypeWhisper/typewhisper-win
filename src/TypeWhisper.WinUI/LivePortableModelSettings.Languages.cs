@@ -134,6 +134,9 @@ internal sealed partial class LivePortableModelSettings
     {
         if (_working || _reading || _lifetime is not { } lifetime || LanguagePackProvider is not { } provider
             || LanguagePacks.For(code, Packs(provider)) is not { Downloaded: false } pack || provider.ModelStates.FirstOrDefault(model => model.ModelId == pack.ModelId) is not { } model) return;
+        // The download would fail without saying what for. The field is right below the languages.
+        if (PluginTexts.MissingFor(model) is { Length: > 0 } missing)
+        { _failedLanguage = null; _status.Text = missing; RequestRefresh(); ConfigurationChanged?.Invoke(); return; }
         _working = true; _dropped.Clear(); _failedLanguage = null;
         UpdateButtons();
         try
@@ -193,12 +196,11 @@ internal sealed partial class LivePortableModelSettings
             if (_session.SelectPackLanguages(provider, remaining) is { } refused) { _status.Text = refused; return; }
             saved = true;
             _status.Text = "";
-            foreach (var pack in unneeded)
-            {
-                // Read again, because each removal changes the state of the others.
-                if (LanguagePackProvider?.ModelStates.FirstOrDefault(model => model.ModelId == pack.ModelId) is not { Downloaded: true } model) continue;
-                if ((model.RemovalBlockedReason ?? await _session.RemoveRegistryModelAsync(model)) is { } error) { if (Current(lifetime)) _status.Text = error; break; }
-            }
+            // Read again for each pack, because every removal changes the state of the others.
+            if (await LanguagePacks.RemoveAsync(unneeded, () => _session.CanStartPluginSettingsAction, async id =>
+                    LanguagePackProvider?.ModelStates.FirstOrDefault(model => model.ModelId == id) is not { Downloaded: true } model ? null
+                        : model.RemovalBlockedReason ?? await _session.RemoveRegistryModelAsync(model), TimeSpan.FromMilliseconds(50)) is { } error
+                && Current(lifetime)) _status.Text = error;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { if (Current(lifetime)) _status.Text = Loc.T("The model could not be removed. Refresh its status before trying again."); }

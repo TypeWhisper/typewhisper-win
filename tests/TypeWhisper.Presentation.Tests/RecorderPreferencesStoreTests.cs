@@ -33,6 +33,45 @@ public sealed class RecorderPreferencesStoreTests : IDisposable
         Assert.False(Directory.Exists(_directory));
     }
 
+    // Versions up to 1.3 recorded the microphone and wrote no file until a source was changed.
+    [Fact]
+    public async Task AMicrophoneRecordingOfAnEarlierVersionKeepsTheMicrophoneOn()
+    {
+        var recordings = Path.Combine(_directory, "recordings");
+        Directory.CreateDirectory(recordings);
+        var earlier = Path.Combine(recordings, $"recording-Interview-20260901-080000-{Guid.NewGuid():N}.wav");
+        File.WriteAllBytes(earlier, TypeWhisper.Core.Audio.WavEncoder.Encode(new float[1600], 16000, 1));
+        await SaveRecordingAsync(recordings);
+
+        var store = new RecorderPreferencesStore(SettingsPath, recordings);
+        Assert.Equal((true, false), (store.Current.MicrophoneEnabled, store.Current.SystemAudioEnabled));
+        Assert.Null(store.Error);
+        // Also once that recording is gone.
+        File.Delete(earlier);
+        Assert.True(new RecorderPreferencesStore(SettingsPath, recordings).Current.MicrophoneEnabled);
+    }
+
+    [Fact]
+    public async Task ARecordingOfThisVersionDoesNotTurnTheMicrophoneOn()
+    {
+        var recordings = Path.Combine(_directory, "recordings");
+        await SaveRecordingAsync(recordings);
+        File.WriteAllText(Path.Combine(recordings, $"recording-20260901-080000-{Guid.NewGuid():N}.wav"), "damaged");
+        File.WriteAllBytes(Path.Combine(recordings, "copied by the user.wav"), TypeWhisper.Core.Audio.WavEncoder.Encode(new float[1600], 16000, 1));
+        var store = new RecorderPreferencesStore(SettingsPath, recordings);
+        Assert.Equal((false, true), (store.Current.MicrophoneEnabled, store.Current.SystemAudioEnabled));
+        Assert.False(File.Exists(SettingsPath));
+    }
+
+    private static async Task SaveRecordingAsync(string folder)
+    {
+        using var spool = new RecorderSpool(Path.Combine(folder, "unsaved"));
+        spool.Append(RecorderTrack.System, new float[1600]);
+        spool.EndSegment(TimeSpan.FromSeconds(0.1));
+        await RecorderWavStore.SaveAsync(folder, spool);
+        spool.Delete();
+    }
+
     [Fact]
     public void SourcesAndUnavailableDeviceSurviveReloadWithoutChangingEarlierSnapshot()
     {

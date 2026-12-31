@@ -392,7 +392,7 @@ public sealed class PersistedProfileBackup
                 .Select(path => path.StartsWith("data.", StringComparison.OrdinalIgnoreCase) ? path[5..] : path)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
         }
-        catch (JsonException ex) { throw new InvalidDataException(Loc.T("The selected file is not a valid TypeWhisper backup: {0}", ex.Message), ex); }
+        catch (JsonException ex) { throw new InvalidDataException(Loc.T("The selected file is not a valid TypeWhisper backup. It may be damaged or incomplete."), ex); }
     }
     // The paths of the fields that reading into the type skips.
     private static void CollectUnknown(JsonElement element, JsonTypeInfo type, string path, List<string> unknown)

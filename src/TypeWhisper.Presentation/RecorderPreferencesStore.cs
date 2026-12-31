@@ -96,7 +96,10 @@ public sealed class RecorderPreferencesStore
     public event Action? Changed;
 
     /// <summary>Loads existing preferences; absent settings record the computer sound of the default output, without the microphone.</summary>
-    public RecorderPreferencesStore(string path)
+    /// <param name="path">The file.</param>
+    /// <param name="recordings">The folder of the app for recordings. Versions up to 1.3 recorded the microphone by default and
+    /// saved nothing until a source was changed, so with a recording of theirs the microphone stays the source.</param>
+    public RecorderPreferencesStore(string path, string? recordings = null)
     {
         _path = Path.GetFullPath(path);
         try
@@ -105,6 +108,8 @@ public sealed class RecorderPreferencesStore
             if (value is null || !value.IsValid) throw new JsonException("Invalid recorder preferences.");
             Current = Normalize(value);
         }
+        // Saved right away: the recording that tells it can be deleted later.
+        catch (FileNotFoundException) when (recordings is not null && HasEarlierRecording(recordings)) { Save(new() { MicrophoneEnabled = true, SystemAudioEnabled = false }); }
         catch (FileNotFoundException) { }
         catch (DirectoryNotFoundException) { }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -127,6 +132,18 @@ public sealed class RecorderPreferencesStore
         { Error = Loc.T("Recorder preferences could not be saved. The previous source selection still applies."); }
         NotifyChanged();
         return Error;
+    }
+
+    // The first recording decides. Since the computer sound is the default, recordings say what they are made of.
+    private static bool HasEarlierRecording(string recordings)
+    {
+        try
+        {
+            var store = new RecorderLibraryStore(recordings);
+            return Directory.Exists(recordings) && Directory.EnumerateFiles(recordings, "*.wav").Where(RecorderWavStore.IsRecordingName)
+                .OrderBy(RecorderWavStore.TimeInName, StringComparer.Ordinal).Select(store.Read).FirstOrDefault(entry => entry.Error is null) is { Info: null };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static RecorderPreferences Normalize(RecorderPreferences value) =>
