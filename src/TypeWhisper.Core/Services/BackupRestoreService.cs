@@ -755,9 +755,9 @@ public sealed class BackupRestoreService : IBackupRestoreService
             });
             document = JsonSerializer.Deserialize<SettingsBackupDocument>(json, JsonOptions);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            error = Loc.T("The selected file is not a valid TypeWhisper backup: {0}", ex.Message);
+            error = Loc.T("The selected file is not a valid TypeWhisper backup. It may be damaged or incomplete.");
             return false;
         }
 

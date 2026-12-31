@@ -137,6 +137,8 @@ public sealed class PersistedProfileBackupTests : IDisposable
         var helper = new PersistedProfileBackup(root);
         var error = await Record.ExceptionAsync(() => helper.PreviewAsync(json, Selected));
         Assert.IsType<InvalidDataException>(error);
+        // What the parser says is English and helps nobody who chose the wrong file.
+        if (error!.InnerException is { } parser) Assert.DoesNotContain(parser.Message, error.Message);
         Assert.Equal(before, File.ReadAllBytes(Path.Combine(root, "dictionary.json")));
         Assert.False(helper.HasPendingRecovery);
     }

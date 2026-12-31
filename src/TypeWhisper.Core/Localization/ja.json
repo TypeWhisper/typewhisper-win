@@ -2306,7 +2306,7 @@
   "The selected backup file is empty.": "選択したバックアップファイルは空です。",
   "The selected custom workflow requires instructions. Review your transcript; nothing was pasted.": "選択したカスタムワークフローには指示が必要です。文字起こしを確認してください。貼り付けは行われていません。",
   "The selected file is not a TypeWhisper backup.": "選択したファイルはTypeWhisperバックアップではありません。",
-  "The selected file is not a valid TypeWhisper backup: {0}": "選択したファイルは有効なTypeWhisperバックアップではありません: {0}",
+  "The selected file is not a valid TypeWhisper backup. It may be damaged or incomplete.": "選択したファイルは有効なTypeWhisperバックアップではありません。破損しているか、不完全な可能性があります。",
   "The selected local model cannot translate audio to English. Choose a translation-capable model or switch to Transcribe.": "選択したローカルモデルは音声を英語に翻訳できません。翻訳対応のモデルを選ぶか、「音声認識」に切り替えてください。",
   "The selected media file no longer exists.": "選択したメディアファイルは存在しません。",
   "The selected memory source is unavailable. Enable its plugin or turn memory context off for this workflow.": "選択したメモリソースを利用できません。プラグインを有効にするか、このワークフローのメモリコンテキストをオフにしてください。",

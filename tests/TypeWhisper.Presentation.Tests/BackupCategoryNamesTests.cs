@@ -18,4 +18,15 @@ public sealed class BackupCategoryNamesTests : IDisposable
         Loc.Use("en");
         Assert.Equal("Dictionary", BackupCategoryNames.For(BackupCategory.Dictionary));
     }
+
+    // Users look for one thing under one name.
+    [Fact]
+    public void GermanSaysSicherungEverywhere()
+    {
+        Loc.Use("de");
+        Assert.Equal("Sync & Sicherung", Loc.T("Sync & backup"));
+        var german = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(typeof(Loc).Assembly.GetManifestResourceStream(
+            "Localization/de.json")!)!;
+        Assert.DoesNotContain(german.Values, text => text.Contains("backup", StringComparison.OrdinalIgnoreCase));
+    }
 }
