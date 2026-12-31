@@ -3889,5 +3889,7 @@
   "Writes while you speak": "話している間に入力",
   "Windows takes screenshots with this combination. Press another one.": "Windowsはこの組み合わせでスクリーンショットを撮ります。別の組み合わせを押してください。",
   "Windows uses this combination itself. Press another one.": "この組み合わせはWindowsが使用しています。別の組み合わせを押してください。",
-  "Add shortcut": "ショートカットを追加"
+  "Add shortcut": "ショートカットを追加",
+  "Download credential removed.": "ダウンロード用の認証情報を削除しました。",
+  "The credential could not be removed.": "認証情報を削除できませんでした。"
 }

@@ -3889,5 +3889,7 @@
   "Writes while you speak": "边说边写",
   "Windows takes screenshots with this combination. Press another one.": "Windows 使用此组合截屏。请按其他组合。",
   "Windows uses this combination itself. Press another one.": "此组合由 Windows 使用。请按其他组合。",
-  "Add shortcut": "添加快捷键"
+  "Add shortcut": "添加快捷键",
+  "Download credential removed.": "下载凭据已移除。",
+  "The credential could not be removed.": "无法移除凭据。"
 }

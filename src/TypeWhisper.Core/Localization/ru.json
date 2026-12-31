@@ -3889,5 +3889,7 @@
   "Writes while you speak": "Пишет, пока вы говорите",
   "Windows takes screenshots with this combination. Press another one.": "Этой комбинацией Windows делает снимки экрана. Нажмите другую.",
   "Windows uses this combination itself. Press another one.": "Эту комбинацию использует сама Windows. Нажмите другую.",
-  "Add shortcut": "Добавить сочетание клавиш"
+  "Add shortcut": "Добавить сочетание клавиш",
+  "Download credential removed.": "Учётные данные для скачивания удалены.",
+  "The credential could not be removed.": "Не удалось удалить учётные данные."
 }

@@ -251,7 +251,7 @@ internal sealed partial class LivePortableModelSettings : UserControl
             if (Current(lifetime))
             {
                 if (result.Succeeded) credential.Input.Password = "";
-                _status.Text = result.Message ?? (result.Succeeded ? Loc.T("Download credential saved.") : Loc.T("The credential could not be saved."));
+                _status.Text = ModelDownloadRequirementTitle.CredentialUpdated(result.Message, result.Succeeded, removed: clear);
             }
         }
         catch (OperationCanceledException) { }

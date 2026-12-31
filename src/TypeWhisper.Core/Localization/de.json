@@ -3889,5 +3889,7 @@
   "Writes while you speak": "Schreibt, während du sprichst",
   "Windows takes screenshots with this combination. Press another one.": "Mit dieser Kombination macht Windows Screenshots. Drücke eine andere.",
   "Windows uses this combination itself. Press another one.": "Diese Kombination benutzt Windows selbst. Drücke eine andere.",
-  "Add shortcut": "Tastenkürzel hinzufügen"
+  "Add shortcut": "Tastenkürzel hinzufügen",
+  "Download credential removed.": "Download-Zugangsdaten entfernt.",
+  "The credential could not be removed.": "Die Zugangsdaten konnten nicht entfernt werden."
 }
