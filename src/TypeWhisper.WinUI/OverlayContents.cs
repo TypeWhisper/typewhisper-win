@@ -21,6 +21,8 @@ internal static class OverlayContents
             DictationPhase.LoadingModel => new(OverlayMark.App, Status: Loc.T("Loading model…"), Busy: true),
             DictationPhase.Error => new(OverlayMark.Error, Message: Words(state)),
             DictationPhase.Copied => new(OverlayMark.Warning, Message: Words(state)),
+            DictationPhase.Completed when state.CompletedWithWarning => new(OverlayMark.Warning,
+                Message: (state.CopyChosen ? Loc.T("Copied") : Loc.T("Done")) + " · " + state.Warning),
             DictationPhase.Completed => new(OverlayMark.Done, Status: state.CopyChosen ? Loc.T("Copied") : Loc.T("Done")),
             _ => new(OverlayMark.App, Status: state.Message)
         };

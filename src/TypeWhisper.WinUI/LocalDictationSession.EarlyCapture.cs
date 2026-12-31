@@ -39,7 +39,7 @@ internal sealed partial class LocalDictationSession
             _streamAudio.Begin();
             AppDiagnostics.BeginDictation();
             AppDiagnostics.Write("dictation.capture.early");
-            _audio.StartRecording(enableRecovery: _recoveryAtStart.Enabled && _recoveryAtStart.IsValid);
+            _audio.StartRecording(enableRecovery: _recoveryAtStart.Enabled && _recoveryAtStart.IsValid, keepAfterLoss: true);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("dictation.capture.failed", ex); }
         if (!_audio.IsRecording)

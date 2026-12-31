@@ -106,6 +106,10 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     private long _captureGeneration;
     private long _activeCaptureGeneration;
     private Guid? _activeRecoveryRecordingId;
+    private bool _keepAfterLoss;
+    // What a dictation recorded before its microphone went away, until the stop takes it. Kept apart from _sampleBuffer
+    // because another microphone may already be open by then. Guarded by _bufferLock.
+    private float[]? _keptSamples;
 
     /// <summary>
     /// Initializes a new instance of the AudioRecordingService class.
@@ -217,6 +221,11 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// </summary>
     public bool IsRecording => _isRecording;
     /// <summary>
+    /// Gets whether the microphone of a recording that keeps its samples went away. The recording stays active until
+    /// the stop takes them.
+    /// </summary>
+    internal bool HasKeptRecording { get { lock (_bufferLock) return _keptSamples is not null; } }
+    /// <summary>
     /// Gets the peak rms level.
     /// </summary>
     public float PeakRmsLevel => _peakRmsLevel;
@@ -240,7 +249,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     {
         lock (_bufferLock)
         {
-            var end = (_sampleBuffer?.Count ?? 0) + (int)(SpeechDrainDuration.TotalSeconds * SampleRate);
+            var end = (_keptSamples?.Length ?? _sampleBuffer?.Count ?? 0) + (int)(SpeechDrainDuration.TotalSeconds * SampleRate);
             _recoveryLimit.StopAt(end);
             return end;
         }
@@ -451,7 +460,10 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// <param name="enableRecovery">Whether chunks also go to durable recovery storage.</param>
     /// <param name="normalize">Whether the stop raises a quiet recording to the normalization peak; the recorder
     /// drains samples while it runs and normalizes its whole track itself.</param>
-    public void StartRecording(bool enableRecovery, bool normalize = true)
+    /// <param name="keepAfterLoss">Whether the recording stays active with its samples when the microphone goes away, so
+    /// that the stop still returns them. Without it <see cref="IsRecording"/> turns false at once, which is how the
+    /// recorder and modules notice the loss.</param>
+    public void StartRecording(bool enableRecovery, bool normalize = true, bool keepAfterLoss = false)
     {
         if (HasUnreleasedCapture) throw new InvalidOperationException("The previous audio capture could not be released. Retry stopping it before starting another recording.");
         var startTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -484,6 +496,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
 
             _sampleBuffer = new List<float>(SampleRate * 60); // Pre-alloc ~1 min
             _normalizeRecording = normalize;
+            _keepAfterLoss = keepAfterLoss;
             _peakRmsLevel = 0;
             _preGainPeakRms = 0;
             _currentRmsLevel = 0;
@@ -585,7 +598,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     /// </summary>
     public float[]? StopRecording()
     {
-        var samples = StopRecordingCore(out var recoveryRecordingId, out var preserveImmediately);
+        var samples = StopRecordingCore(out var recoveryRecordingId, out var preserveImmediately, out _);
         if (recoveryRecordingId is { } recordingId && _recoveryStore is not null)
         {
             if (preserveImmediately)
@@ -599,18 +612,20 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
 
     private float[]? StopRecordingCore(
         out Guid? recoveryRecordingId,
-        out bool preserveImmediately)
+        out bool preserveImmediately,
+        out bool microphoneLost)
     {
         lock (_captureLifecycleLock)
         {
             recoveryRecordingId = null;
             preserveImmediately = false;
+            microphoneLost = HasKeptRecording;
             AudioCaptureDiagnostics.Log(
                 $"StopRecording enter sequence={_activeRecordingSequence} captureGeneration={_activeCaptureGeneration} serviceRecording={_isRecording} waveIn={_waveIn is not null} bufferCount={_sampleBuffer?.Count ?? -1} peak={_peakRmsLevel:F6} preGain={_preGainPeakRms:F6}");
             if (!_isRecording)
                 return null;
 
-            if (_waveIn is null)
+            if (_waveIn is null && !microphoneLost)
             {
                 AudioCaptureDiagnostics.Log("StopRecording no capture");
                 recoveryRecordingId = TakeActiveRecoveryRecordingId();
@@ -625,17 +640,21 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
             float[]? samples;
             lock (_bufferLock)
             {
-                samples = _sampleBuffer?.ToArray();
+                samples = _keptSamples ?? _sampleBuffer?.ToArray();
+                _keptSamples = null;
                 _sampleBuffer = null;
             }
 
-            if (CanArmPreroll)
+            // The capture of this recording is gone; one that is open by now belongs to the next recording.
+            if (microphoneLost)
+                RearmPrerollAfterLoss();
+            else if (CanArmPreroll)
             {
                 // The same running stream supplies the next bounded prefix; no idle audio goes to disk.
                 _prerollArmed = true;
                 ClearPreroll();
             }
-            else if (_waveIn.CanRestartAfterStop && !ReleaseCaptureBetweenRecordings())
+            else if (_waveIn!.CanRestartAfterStop && !ReleaseCaptureBetweenRecordings())
             {
                 _prerollArmed = false;
                 StopAndRetainWaveIn(_waveIn);
@@ -693,10 +712,10 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
         // WaveInAudioInputCapture), the capture's events are unsubscribed before it is stopped, and
         // the stop raises none of this service's events. The device-change path already stops and
         // disposes captures on pool threads.
-        var (samples, recoveryRecordingId, preserveImmediately) = await Task.Run(() =>
+        var (samples, recoveryRecordingId, preserveImmediately, microphoneLost) = await Task.Run(() =>
         {
-            var stopped = StopRecordingCore(out var stoppedRecordingId, out var preserveStopped);
-            return (stopped, stoppedRecordingId, preserveStopped);
+            var stopped = StopRecordingCore(out var stoppedRecordingId, out var preserveStopped, out var lost);
+            return (stopped, stoppedRecordingId, preserveStopped, lost);
         }).ConfigureAwait(false);
         RecoveryRecordingLease? lease = null;
         if (recoveryRecordingId is { } recordingId && _recoveryStore is not null)
@@ -715,7 +734,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
             }
         }
 
-        return new AudioRecordingResult(samples, lease);
+        return new AudioRecordingResult(samples, lease, microphoneLost);
     }
 
     internal AudioTailSnapshot CaptureTailSnapshot()
@@ -852,8 +871,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
                 : "Audio input capture stopped unexpectedly without an exception.");
 
             var endedRecording = _isRecording;
-            PreserveActiveRecoveryRecording();
-            ClearRecordingState();
+            EndRecordingAfterLoss();
             DisposeWaveIn(
                 stopRecording: false,
                 reason: "unexpected stop",
@@ -1467,8 +1485,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
     {
         lock (_captureLifecycleLock)
         {
-            PreserveActiveRecoveryRecording();
-            ClearRecordingState();
+            EndRecordingAfterLoss();
             DisposeWaveIn(
                 reason: "device loss",
                 classification: CaptureDisposalClassification.Failure);
@@ -1511,6 +1528,24 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
         CheckForDeviceChanges();
         if (recreatePreparedCapture)
             WarmUp();
+    }
+
+    private void EndRecordingAfterLoss()
+    {
+        if (!_isRecording || !_keepAfterLoss)
+        {
+            PreserveActiveRecoveryRecording();
+            ClearRecordingState();
+            return;
+        }
+        lock (_bufferLock)
+        {
+            // The next microphone can go away as well before the stop has taken the samples of the first one.
+            _keptSamples ??= _sampleBuffer?.ToArray() ?? [];
+            _sampleBuffer = null;
+            // Nothing arrives any more that a stop could wait for.
+            _quietAfterStopRequest?.TrySetResult();
+        }
     }
 
     private void ClearRecordingState()
@@ -1939,7 +1974,9 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
                     _deviceChangeNotifier.Dispose();
                 }
                 _isRecording = false;
-                DiscardActiveRecoveryRecording();
+                // Nobody will take the samples of a lost microphone any more, so their recovery audio is what remains.
+                if (HasKeptRecording) PreserveActiveRecoveryRecording();
+                else DiscardActiveRecoveryRecording();
                 StopPreview();
                 DisposeWaveIn();
                 RetryFailedCaptureCleanup();

@@ -56,6 +56,19 @@ public sealed partial class AudioRecordingService
         }
     }
 
+    // The microphone that follows a lost one does not listen while the samples of the old recording wait for the stop.
+    // Opening it takes time, which the text of that recording must not wait for.
+    private void RearmPrerollAfterLoss()
+    {
+        if (!_prerollEnabled) return;
+        _ = Task.Run(() =>
+        {
+            try { WarmUp(); }
+            catch (Exception ex) when (IsNonFatalAudioException(ex))
+            { AudioCaptureDiagnostics.Log($"Preroll after device loss failed {ex.GetType().Name}: {ex.Message}"); }
+        });
+    }
+
     // Called under the sample-buffer lock. Idle audio never raises events or enters recovery storage.
     private void BufferPreroll(ReadOnlySpan<float> samples)
     {
