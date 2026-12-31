@@ -22,13 +22,14 @@ public sealed partial class MainWindow
 
     // The tray menu takes the foreground, so it pastes into the last app window used before.
     internal void PasteLastTranscriptionFromTray() => _ = PasteLastTranscriptionAsync(_foregroundHistory.LastTarget, activate: true);
-    internal void CopyLastTranscriptionFromTray() => CopyLastTranscription();
+    internal void CopyLastTranscriptionFromTray() => _ = CopyLastTranscriptionAsync();
     internal void ReadLastTranscriptionFromTray() => ReadLastTranscription();
 
     private async Task PasteLastTranscriptionAsync(PasteTarget? target, bool activate)
     {
         var blocked = _closing || _profileRestoreClosing || ShortcutRecorder.AnyEditing;
         var busy = ShortcutActionBusy;
+        var last = _dictation.LastCompletedDictation;
         LastDictationPasteResult result;
         try { result = await _dictation.PasteLastCompletedAsync(target, activate, blocked, busy); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -51,6 +52,8 @@ public sealed partial class MainWindow
             LastDictationPasteResult.Unconfirmed => Loc.T("Check whether the text arrived. It is also on the clipboard."),
             _ => Loc.T("Could not paste the last dictation. Release all keys, click into a text field and try again, or use Copy last transcription.")
         };
-        ShowActivationNotice(message);
+        // The text is not on the clipboard, so the notice brings it along.
+        if (last is not null && result is LastDictationPasteResult.NotPasted or LastDictationPasteResult.UnconfirmedClipboardChanged) OfferText(message, last!.Text);
+        else ShowActivationNotice(message);
     }
 }

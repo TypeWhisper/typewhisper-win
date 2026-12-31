@@ -34,6 +34,17 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>Tells what happened to a text that is not where the user expects it, with a button that copies it.</summary>
+    private void OfferText(string message, string text) => ShowNotice(new AppNotice(message, ActionLabel: Loc.T("Copy text"), Action: () => _ = CopyOfferedTextAsync(text)));
+
+    private async Task CopyOfferedTextAsync(string text)
+    {
+        var copied = await ClipboardText.TrySetAsync(text);
+        if (_closing) return;
+        if (copied) ShowNotice(new AppNotice(Loc.T("Copied to the clipboard."), IsError: false, Duration: TimeSpan.FromSeconds(3)));
+        else OfferText(Loc.T("The clipboard is busy. Try copying again."), text);
+    }
+
     private NoTargetHint? _noTargetHint;
 
     private void InitializeNoTargetHint()

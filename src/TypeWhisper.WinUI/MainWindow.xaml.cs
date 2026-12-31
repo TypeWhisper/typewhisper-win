@@ -480,6 +480,7 @@ public sealed partial class MainWindow : Window
         {
             if (!_closing) ShowNotice(new AppNotice(message, Loc.T("Dictation delivered with a warning")));
         });
+        _dictation.TextOffered += (message, text) => DispatcherQueue.Enqueue(() => { if (!_closing) OfferText(message, text); });
         _dictation.EngineNotice += message => DispatcherQueue.Enqueue(() =>
         {
             if (!_closing) ShowNotice(new AppNotice(message, Loc.T("Speech engine")));

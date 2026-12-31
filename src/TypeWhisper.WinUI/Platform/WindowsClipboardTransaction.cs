@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -22,8 +23,11 @@ internal sealed class WindowsClipboardTransaction : IDisposable
     internal const string CanIncludeInClipboardHistory = "CanIncludeInClipboardHistory";
     internal const string EnterpriseDataProtectionId = "EnterpriseDataProtectionId";
 
-    private static readonly TimeSpan ClipboardRetryDelay = TimeSpan.FromMilliseconds(50);
-    private const int MaxClipboardOpenAttempts = 3;
+    private static readonly TimeSpan ClipboardRetryDelay = TimeSpan.FromMilliseconds(25);
+    // Another app can keep the clipboard open for longer than a moment, for example the one of a remote desktop session.
+    private static readonly TimeSpan BusyLimit = TimeSpan.FromSeconds(1.5);
+    // Nobody waits for the previous content to come back, and giving up would lose it.
+    private static readonly TimeSpan RestoreBusyLimit = TimeSpan.FromSeconds(3);
     private const int MaxClipboardRestoreAttempts = 3;
 
     private readonly Action<uint, IntPtr>? _handleReleaseObserver;
@@ -50,10 +54,11 @@ internal sealed class WindowsClipboardTransaction : IDisposable
         var saving = new ClipboardSaving();
         var work = Task.Run<IClipboardLease>(() =>
         {
-            for (var attempt = 1; ; attempt++)
+            var waiting = Stopwatch.StartNew();
+            while (true)
             {
                 try { return ExecuteWithOpenClipboardCore(() => BeginTemporaryTextCore(text, saving)); }
-                catch (ClipboardBusyException) when (attempt < MaxClipboardOpenAttempts && !saving.Abandoned) { Thread.Sleep(ClipboardRetryDelay); }
+                catch (ClipboardBusyException) when (waiting.Elapsed < BusyLimit && !saving.Abandoned) { Thread.Sleep(ClipboardRetryDelay); }
             }
         }, CancellationToken.None);
         if (await Task.WhenAny(work, Task.Delay(ClipboardSaving.Limit, cancellationToken)) != work && saving.TryAbandon())
@@ -124,7 +129,7 @@ internal sealed class WindowsClipboardTransaction : IDisposable
 
             RestoreSnapshotCore(windowsLease);
             return ClipboardRestoreResult.Restored;
-        }, cancellationToken);
+        }, cancellationToken, RestoreBusyLimit);
     }
 
     public Task<ClipboardTextState> ReadTextStateAsync(CancellationToken cancellationToken, int? maxCharacters = null) =>
@@ -134,9 +139,10 @@ internal sealed class WindowsClipboardTransaction : IDisposable
     /// reading thread waiting, so this must not be the UI thread. Nothing can stop the read once it runs.</summary>
     internal static Task<ClipboardTextState> ReadTextStateInBackgroundAsync() => Task.Run(() =>
     {
-        for (var attempt = 1; !NativeMethods.OpenClipboard(IntPtr.Zero); attempt++)
+        var waiting = Stopwatch.StartNew();
+        while (!NativeMethods.OpenClipboard(IntPtr.Zero))
         {
-            if (attempt == MaxClipboardOpenAttempts) throw new ClipboardBusyException(Marshal.GetLastPInvokeError());
+            if (waiting.Elapsed >= BusyLimit) throw new ClipboardBusyException(Marshal.GetLastPInvokeError());
             // The clipboard belongs to the thread that opens it, so the thread must stay the same.
             Thread.Sleep(ClipboardRetryDelay);
         }
@@ -195,18 +201,16 @@ internal sealed class WindowsClipboardTransaction : IDisposable
 
     internal uint ExpectedSequence(IClipboardLease lease) => RequireLease(lease).ExpectedSequenceNumber;
 
-    internal bool TryAcceptCopiedSequence(IClipboardLease lease, uint sequenceNumber, Func<IntPtr, bool> verifyOwner)
+    internal Task<bool> TryAcceptCopiedSequenceAsync(IClipboardLease lease, uint sequenceNumber, Func<IntPtr, bool> verifyOwner)
     {
-        RequireOwnerThread();
-        ObjectDisposedException.ThrowIf(_disposed, this);
         var current = RequireLease(lease);
-        return ExecuteWithOpenClipboardCore(() =>
+        return WithOpenClipboardAsync(() =>
         {
             if (current.IsCompleted || NativeMethods.GetClipboardSequenceNumber() != sequenceNumber
                 || !verifyOwner(ClipboardOwner())) return false;
             current.ExpectedSequenceNumber = sequenceNumber;
             return true;
-        });
+        }, CancellationToken.None);
     }
 
     [DllImport("kernel32.dll", EntryPoint = "GlobalSize", SetLastError = true)]
@@ -615,11 +619,13 @@ internal sealed class WindowsClipboardTransaction : IDisposable
 
     private async Task<T> WithOpenClipboardAsync<T>(
         Func<T> action,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeSpan? busyLimit = null)
     {
         ThrowIfDisposed();
 
-        for (var attempt = 0; attempt < MaxClipboardOpenAttempts; attempt++)
+        var waiting = Stopwatch.StartNew();
+        while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -627,13 +633,11 @@ internal sealed class WindowsClipboardTransaction : IDisposable
                 RequireOwnerThread();
                 return ExecuteWithOpenClipboardCore(action);
             }
-            catch (ClipboardBusyException) when (attempt < MaxClipboardOpenAttempts - 1)
+            catch (ClipboardBusyException) when (waiting.Elapsed < (busyLimit ?? BusyLimit))
             {
                 await Task.Delay(ClipboardRetryDelay, cancellationToken);
             }
         }
-
-        throw new COMException("Could not open the clipboard after multiple attempts.");
     }
 
     private T ExecuteWithOpenClipboardCore<T>(Func<T> action)

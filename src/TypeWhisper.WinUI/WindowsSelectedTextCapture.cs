@@ -122,9 +122,9 @@ internal sealed class WindowsSelectedTextCapture(IntPtr ownerHandle)
             reportPrivate(state.IsPrivate);
             return new(state.Text, state.SequenceNumber, VerifyOwner(state.OwnerWindow));
         }
-        public bool AcceptCopiedSequence(ISelectedTextCaptureLease lease, SelectedClipboardState state) =>
+        public async Task<bool> AcceptCopiedSequenceAsync(ISelectedTextCaptureLease lease, SelectedClipboardState state) =>
             state.SourceOwnerVerified && state.SequenceNumber != lease.MarkerSequenceNumber
-            && clipboard.TryAcceptCopiedSequence(((Lease)lease).Inner, state.SequenceNumber, VerifyOwner);
+            && await clipboard.TryAcceptCopiedSequenceAsync(((Lease)lease).Inner, state.SequenceNumber, VerifyOwner);
         public async Task RestoreAsync(ISelectedTextCaptureLease lease) =>
             _ = await clipboard.RestoreAsync(((Lease)lease).Inner, CancellationToken.None);
         public Task DelayAsync(TimeSpan delay, CancellationToken ct) => Task.Delay(delay, ct);

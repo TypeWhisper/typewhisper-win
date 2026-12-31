@@ -25,7 +25,7 @@ public class ClipboardPasteOperationTests
         public uint SendPaste() { Calls.Add("paste"); if (ThrowOnSend) throw new InvalidOperationException(); return Sent; }
         public TaskCompletionSource? PendingWait;
         public Task WaitForPasteAsync(bool unseen) { Calls.Add(unseen ? "wait longer" : "wait"); return PendingWait?.Task ?? Task.CompletedTask; }
-        public Task RestoreAsync(IDisposable lease) { Calls.Add("restore"); return Task.CompletedTask; }
+        public Task RestoreAsync(IDisposable lease) { Calls.Add("restore"); return Restoring ?? Task.CompletedTask; }
         public string? Kept;
         public bool ReplacedWhileKeeping;
         public bool KeepFails;
@@ -35,7 +35,9 @@ public class ClipboardPasteOperationTests
         public Task<PasteArrival>? Arrival;
         public bool Unrecorded;
         public Task<bool> PrepareAsync(bool submit) { Calls.Add("prepare"); return Task.FromResult(!Unrecorded); }
-        public Task SettleAsync() { Calls.Add("settle"); return Task.CompletedTask; }
+        public bool StaysBusy;
+        public Task<bool> SettleAsync() { Calls.Add("settle"); return Task.FromResult(!StaysBusy); }
+        public Task? Restoring;
         public void Discard() => Calls.Add("discard");
         public Task<PasteArrival> WaitForArrivalAsync(string text, bool submit)
         {
@@ -412,6 +414,31 @@ public class ClipboardPasteOperationTests
         var platform = new Fake { VerifyField = () => Task.FromResult(++checks == 1) };
         Assert.False((await ClipboardPasteOperation.RunAsync(platform, "text")).Inserted);
         Assert.Equal(new[] { "prepare", "capture", "settle", "discard", "restore", "dispose" }, platform.Calls);
+    }
+
+    // The target would find the clipboard in use and give up without a word.
+    [Fact]
+    public async Task NothingIsPastedWhileAnotherAppKeepsTheClipboard()
+    {
+        var platform = new Fake { StaysBusy = true };
+        var result = await ClipboardPasteOperation.RunAsync(platform, "text", submit: true);
+        Assert.Equal(LastDictationPasteResult.NotPasted, result.Insertion.Result);
+        Assert.False(result.Sent);
+        await result.Restored;
+        Assert.Equal(new[] { "prepare", "capture", "settle", "discard", "restore", "dispose" }, platform.Calls);
+    }
+
+    [Fact]
+    public async Task AFailedPasteIsReportedBeforeABusyClipboardIsRestored()
+    {
+        var restoring = new TaskCompletionSource();
+        var platform = new Fake { StaysBusy = true, Restoring = restoring.Task };
+        var result = await ClipboardPasteOperation.RunAsync(platform, "text").WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(result.Inserted);
+        Assert.False(result.Restored.IsCompleted);
+        restoring.SetResult();
+        await result.Restored;
+        Assert.Equal("dispose", platform.Calls[^1]);
     }
 
     [Fact]

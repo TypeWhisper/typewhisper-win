@@ -317,7 +317,7 @@ public sealed class DictationOutputTests
         var prefs = new DictationOutputPreferences { SaveToHistory = false, AutoPaste = false, CopyInsteadOfReview = true };
         var copies = 0;
         var result = await new DictationOutputDelivery(history.Object).DeliverAsync(Record(), prefs, () => prefs,
-            () => throw new Exception("Must not paste"), copy: () => { copies++; return true; });
+            () => throw new Exception("Must not paste"), copy: () => { copies++; return Task.FromResult(true); });
         Assert.Equal(1, copies);
         Assert.False(result.NeedsReview);
         Assert.False(result.Failed);
@@ -334,7 +334,7 @@ public sealed class DictationOutputTests
         using var cancellation = new CancellationTokenSource();
         var prefs = new DictationOutputPreferences { SaveToHistory = false, AutoPaste = false, CopyInsteadOfReview = true };
         var result = await new DictationOutputDelivery(history.Object).DeliverAsync(Record(), prefs, () => prefs,
-            () => Task.FromResult(false), cancellation.Token, copy: () => { cancellation.Cancel(); return true; });
+            () => Task.FromResult(false), cancellation.Token, copy: () => { cancellation.Cancel(); return Task.FromResult(true); });
         Assert.True(result.CopiedToClipboard);
         Assert.False(result.NeedsReview);
     }
@@ -344,7 +344,7 @@ public sealed class DictationOutputTests
     {
         var history = new Mock<IHistoryService>(MockBehavior.Strict);
         var prefs = new DictationOutputPreferences { SaveToHistory = false, AutoPaste = false, CopyInsteadOfReview = true };
-        foreach (var copy in new Func<bool>[] { () => false, () => throw new InvalidOperationException("Clipboard busy") })
+        foreach (var copy in new Func<Task<bool>>[] { () => Task.FromResult(false), () => throw new InvalidOperationException("Clipboard busy") })
         {
             var result = await new DictationOutputDelivery(history.Object).DeliverAsync(Record(), prefs, () => prefs,
                 () => Task.FromResult(false), copy: copy);
@@ -365,7 +365,7 @@ public sealed class DictationOutputTests
         var current = atStart with { CopyInsteadOfReview = copyNow };
         var copied = false;
         var result = await new DictationOutputDelivery(history.Object).DeliverAsync(Record(), atStart, () => current,
-            () => Task.FromResult(true), copy: () => copied = true);
+            () => Task.FromResult(true), copy: () => Task.FromResult(copied = true));
         Assert.False(copied);
         Assert.False(result.CopiedToClipboard);
     }
@@ -378,7 +378,7 @@ public sealed class DictationOutputTests
         var copied = false;
         var result = await new DictationOutputDelivery(history.Object).DeliverAsync(
             Record() with { Status = TranscriptionRecordStatus.WorkflowPostProcessingFailed }, prefs, () => prefs,
-            () => Task.FromResult(false), copy: () => copied = true);
+            () => Task.FromResult(false), copy: () => Task.FromResult(copied = true));
         Assert.False(copied);
         Assert.Equal(DictationReviewReason.ProcessingFailed, result.ReviewReason);
     }

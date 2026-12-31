@@ -67,7 +67,7 @@ public sealed class DictationOutputDelivery(IHistoryService history)
     public async Task<DictationOutputResult> DeliverAsync(TranscriptionRecord record,
         DictationOutputPreferences atStart, Func<DictationOutputPreferences> current,
         Func<Task<bool>> paste, CancellationToken ct = default, float[]? samples = null, int sampleRate = 16000,
-        Func<CancellationToken, Task<WorkflowActionResult>>? action = null, Func<bool>? copy = null, Func<bool>? arrivalUnknown = null)
+        Func<CancellationToken, Task<WorkflowActionResult>>? action = null, Func<Task<bool>>? copy = null, Func<bool>? arrivalUnknown = null)
     {
         ct.ThrowIfCancellationRequested();
         var save = Task.FromResult(new SaveOutcome(record, false, null));
@@ -111,7 +111,7 @@ public sealed class DictationOutputDelivery(IHistoryService history)
                 // A copy that did not succeed falls back to the review, so the text is never only in History.
                 else if (copy is not null && atStart.RestrictedBy(current()).CopyInsteadOfReview)
                 {
-                    try { copied = copy(); }
+                    try { copied = await copy(); }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { }
                 }
             }

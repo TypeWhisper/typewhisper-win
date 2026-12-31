@@ -133,14 +133,9 @@ public sealed partial class MainWindow
             }
             if (result == LastDictationPasteResult.Unconfirmed) { palette.ShowMessage(Loc.T("Check whether the text arrived. It is also on the clipboard.")); return; }
         }
-        try
-        {
-            var content = new global::Windows.ApplicationModel.DataTransfer.DataPackage();
-            content.SetText(text);
-            global::Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(content);
+        if (await ClipboardText.TrySetAsync(text))
             palette.ShowMessage(target is null ? Loc.T("Copied to the clipboard.") : Loc.T("The text could not be inserted, so it was copied to the clipboard."));
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        { palette.ShowMessage(Loc.T("The text could not be inserted or copied. Try again.")); }
+        // The result of a workflow is saved nowhere else.
+        else palette.ShowMessage(Loc.T("The text could not be inserted or copied. Try again."), text);
     }
 }
