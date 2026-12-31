@@ -37,6 +37,27 @@ public sealed class ModelDownloadFailureTests
         Assert.StartsWith("A file could not be saved.", ModelDownloadFailure.Describe(new UnauthorizedAccessException("denied")));
     }
 
+    [Fact]
+    public void APluginSaysWhatThisPcLacks()
+    {
+        const string reason = "Kirinki requires Windows x64 with AVX2.";
+        var thrown = Assert.Throws<PlatformNotSupportedException>((Action)(() => throw new PlatformNotSupportedException(reason)));
+        Assert.Equal(reason, ModelDownloadFailure.Describe(thrown));
+        Assert.Equal(reason, ModelDownloadFailure.Describe(new InvalidOperationException("wrapped", thrown)));
+        // Without words of the plugin the general text is still the better one.
+        Assert.Null(ModelDownloadFailure.Describe(new PlatformNotSupportedException()));
+        Assert.Null(ModelDownloadFailure.Describe(new PlatformNotSupportedException("CNG is not supported here.") { Source = "System.Security.Cryptography" }));
+    }
+
+    [Fact]
+    public async Task TheReasonOfThePluginReachesTheModelRow()
+    {
+        var download = new TypeWhisper.Presentation.ModelDownloadController(ModelDownloadFailure.Describe);
+        await download.RunAsync((_, _) => throw new PlatformNotSupportedException("Kirinki requires Windows x64 with AVX2."));
+        Assert.Equal("Kirinki requires Windows x64 with AVX2.", download.State.Message);
+        Assert.False(download.State.Succeeded);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
