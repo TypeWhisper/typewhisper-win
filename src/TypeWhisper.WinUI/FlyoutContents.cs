@@ -125,5 +125,5 @@ internal static class FlyoutContents
     }
 
     private static string[] Terms(string query) => query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-    private static bool Has(string? text, string term) => text?.Contains(term, StringComparison.CurrentCultureIgnoreCase) == true;
+    private static bool Has(string? text, string term) => text?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
 }

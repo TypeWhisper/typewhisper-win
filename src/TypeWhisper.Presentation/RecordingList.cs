@@ -177,7 +177,8 @@ public static partial class RecordingList
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(query);
         var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        return items.Where(item => words.All(word => item.Title.Contains(word, StringComparison.CurrentCultureIgnoreCase) || item.Text.Contains(word, StringComparison.CurrentCultureIgnoreCase)))
+        // By the rules of a language, a search through many long texts takes half a second for every key.
+        return items.Where(item => words.All(word => item.Title.Contains(word, StringComparison.OrdinalIgnoreCase) || item.Text.Contains(word, StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(item => item.At).ThenBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase)
             .GroupBy(item => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(item.At, zone ?? TimeZoneInfo.Local).DateTime))
             .Select(day => new RecordingDay(day.Key, day.ToArray())).ToArray();
