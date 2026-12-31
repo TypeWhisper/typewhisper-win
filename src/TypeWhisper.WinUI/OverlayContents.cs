@@ -17,11 +17,12 @@ internal static class OverlayContents
                 // The picture of the app leads the line, unless the user put it in one of the places.
                 : layout.Left == OverlayWidget.AppIcon || layout.Right == OverlayWidget.AppIcon ? OverlayMark.Dot : OverlayMark.App,
                 layout.Left, layout.Right, Transcript: text),
+            DictationPhase.Processing when state.ShowsWarning => new(OverlayMark.Warning, Message: state.Warning + " · " + Loc.T("Transcribing…")),
             DictationPhase.Processing => new(OverlayMark.App, Status: Loc.T("Transcribing…"), Busy: true),
             DictationPhase.LoadingModel => new(OverlayMark.App, Status: Loc.T("Loading model…"), Busy: true),
             DictationPhase.Error => new(OverlayMark.Error, Message: Words(state)),
             DictationPhase.Copied => new(OverlayMark.Warning, Message: Words(state)),
-            DictationPhase.Completed when state.CompletedWithWarning => new(OverlayMark.Warning,
+            DictationPhase.Completed when state.ShowsWarning => new(OverlayMark.Warning,
                 Message: (state.CopyChosen ? Loc.T("Copied") : Loc.T("Done")) + " · " + state.Warning),
             DictationPhase.Completed => new(OverlayMark.Done, Status: state.CopyChosen ? Loc.T("Copied") : Loc.T("Done")),
             _ => new(OverlayMark.App, Status: state.Message)

@@ -267,7 +267,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         Changed?.Invoke();
     }
     private static string MicrophoneLostText => Loc.T("Microphone disconnected · recording stopped");
-    // Set with the Completed phase when the microphone went away during the dictation, cleared by any other phase.
+    // Whether the microphone of the dictation being finished went away. Lasts until its outcome is replaced; see SetStatus.
     private bool _microphoneLost;
     // Set with the Completed phase when Copy to clipboard was chosen, cleared by any other phase.
     private bool _copyChosen;
@@ -1223,6 +1223,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             var samples = captured.Samples;
             var microphoneLost = captured.MicrophoneLost;
             // The recording ended with its microphone, not when a loading model let the stop through.
+            _microphoneLost = microphoneLost;
             if (microphoneLost) _lastDuration = TimeSpan.FromSeconds((samples?.Length ?? 0) / 16000.0);
             if (_earlyStopSamples is { } spoken)
             {
@@ -1295,6 +1296,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;
                 setupOutput(rawText);
+                _microphoneLost = false;
                 SetStatus(Loc.T("Setup dictation completed.") + (microphoneLost ? " · " + MicrophoneLostText : ""), DictationPhase.Completed);
                 return;
             }
@@ -1360,7 +1362,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     // Recheck after waiting: settings can change while modifiers are held.
                     var keysHeld = System.Diagnostics.Stopwatch.StartNew();
                     var waitedForKeys = false;
-                    for (var attempt = 0; attempt < 40 && ModifiersHeld(); attempt++) { waitedForKeys = true; await Task.Delay(25, _operationCancellation.Token); }
+                    // Whoever holds the shortcut to speak still holds it when the microphone goes away, so the text waits
+                    // up to half a minute for the release. The overlay says meanwhile that the recording has ended.
+                    for (var attempt = 0; attempt < (microphoneLost ? 1200 : 40) && ModifiersHeld(); attempt++) { waitedForKeys = true; await Task.Delay(25, _operationCancellation.Token); }
                     if (waitedForKeys) AppDiagnostics.Write($"delivery.waited-for-keys delayMs={keysHeld.ElapsedMilliseconds}");
                     _operationCancellation.Token.ThrowIfCancellationRequested();
                     if (_disposed || !_outputAtStart.RestrictedBy(OutputPreferences.Current).AutoPaste ||
@@ -1480,7 +1484,6 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 message += " · " + MicrophoneLostText;
                 if (outcome.NeedsReview) outcome = outcome with { Message = outcome.Message + " · " + MicrophoneLostText };
             }
-            _microphoneLost = microphoneLost;
             _copyChosen = !pasteFailed && !outcome.NeedsReview && outcome.CopiedToClipboard;
             SetStatus(snippetError is null ? message : message + " · " + snippetError,
                 pasteFailed ? outcome.CopiedToClipboard ? DictationPhase.Copied : DictationPhase.Error
@@ -1596,8 +1599,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         if (_disposed) return;
         if (phase != DictationPhase.LoadingModel) _showModelLoadingForDictation = false;
         Status = status;
+        var finishing = _phase == DictationPhase.Processing;
         _phase = phase ?? (_audio.IsRecording ? DictationPhase.Recording : DictationPhase.Idle);
-        if (_phase != DictationPhase.Completed) _copyChosen = _microphoneLost = false;
+        if (_phase != DictationPhase.Completed) _copyChosen = false;
+        // Any other processing, such as that of a file, is not about the dictation before it.
+        if (_phase != DictationPhase.Completed && !(finishing && _phase == DictationPhase.Processing)) _microphoneLost = false;
         ObserveDictationTarget();
         Changed?.Invoke();
     }

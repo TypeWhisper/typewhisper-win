@@ -17,11 +17,14 @@ internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Dura
     internal bool ShowsCancelled => Cancelled && Phase == DictationPhase.Idle;
     internal string AccessibleMessage => ShowsCancelWarning ? CancelWarning! : ShowsCancelled ? Loc.T("Cancelled") : Message;
 
-    /// <summary>Whether a finished dictation needs a word, such as one whose microphone went away: the text is there, but it ends early.</summary>
-    internal bool CompletedWithWarning => Phase == DictationPhase.Completed && Warning.Length > 0;
+    /// <summary>
+    /// Whether a dictation that ends needs a word, such as one whose microphone went away: it stopped by itself, and its
+    /// text ends early.
+    /// </summary>
+    internal bool ShowsWarning => Warning.Length > 0 && Phase is DictationPhase.Processing or DictationPhase.Completed;
 
     /// <summary>Whether the user has to hear about it even with the overlay switched off.</summary>
-    internal bool IsImportant => ShowsCancelWarning || Phase is DictationPhase.Error or DictationPhase.Copied || CompletedWithWarning;
+    internal bool IsImportant => ShowsCancelWarning || Phase is DictationPhase.Error or DictationPhase.Copied || ShowsWarning;
 
     /// <summary>
     /// What the overlay shows after something other than the dictation changed, such as a setting or a preview that ended.

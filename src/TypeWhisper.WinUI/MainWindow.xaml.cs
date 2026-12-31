@@ -300,7 +300,7 @@ public sealed partial class MainWindow : Window
         // app. Errors, copies (also a chosen copy instead of pasting) and the Escape warning still show here, since the
         // app's own display cannot say what happened to the text.
         _targetIndicatorShown = _dictation.ShowsTargetIndicator;
-        if (_targetIndicatorShown && _dictation.OverlayState is { ShowsCancelWarning: false, ShowsCancelled: false, CopyChosen: false, CompletedWithWarning: false } targetState
+        if (_targetIndicatorShown && _dictation.OverlayState is { ShowsCancelWarning: false, ShowsCancelled: false, CopyChosen: false, ShowsWarning: false } targetState
             && targetState.Phase is DictationPhase.Recording or DictationPhase.Processing or DictationPhase.LoadingModel or DictationPhase.Completed)
         {
             _liveOverlay?.HidePreview();
@@ -391,7 +391,7 @@ public sealed partial class MainWindow : Window
     {
         _completedRecordingId = recordingId;
         // A warning stays as long as an error, however short the user wants to see that everything went well.
-        var delay = _dictation.OverlayState.CompletedWithWarning ? ImportantMessageMilliseconds : OverlayPreferences.PreviewBubbleAutoHideMilliseconds;
+        var delay = _dictation.OverlayState.ShowsWarning ? ImportantMessageMilliseconds : OverlayPreferences.PreviewBubbleAutoHideMilliseconds;
         if (delay > 0) await Task.Delay(delay);
         if (_completedRecordingId == recordingId && _dictation.OverlayState.Phase == DictationPhase.Completed)
         {
