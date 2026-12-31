@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.Presentation;
@@ -10,7 +11,12 @@ namespace TypeWhisper.WinUI;
 internal sealed partial class LivePluginTextSettings
 {
     private Action? _profileDirtyChanged;
+    // Shows the bar below the settings only while there is something to save or to say.
+    private Action? _footerChanged;
     private string? _profileName;
+    // The fields by their setting, and the one that was typed in last, null for the API key.
+    private readonly Dictionary<string, Control> _inputs = [];
+    private string? _lastInput;
     private string _memoryFilter = "";
     private bool _singleConfiguration;
     private ListView? _profilePicker;
@@ -19,14 +25,11 @@ internal sealed partial class LivePluginTextSettings
     private readonly HashSet<string> _profileActionDrafts = [];
     internal void NotifyProfileKeyChanged() => _profileDirtyChanged?.Invoke();
 
-    internal async Task<bool> CanLeaveAsync()
-    {
-        if (_busy) { SetStatus(Loc.T("Wait for the current profile operation to finish.")); return false; }
-        if (!_dirtyProfiles.Values.Any(dirty => dirty) && _pendingApiKey() is null) return true;
-        return await Dialogs.ConfirmAsync(this, _singleConfiguration ? Loc.T("Discard unsaved changes?") : Loc.T("Discard unsaved profile changes?"),
-            Loc.T("Your edits and any entered API key have not been saved. Stay here to save them, or discard them and leave."),
-            Loc.T("Discard changes"), destructive: true, closeText: Loc.T("Keep editing"));
-    }
+    /// <summary>Whether the page edits one of several profiles.</summary>
+    internal bool EditsProfiles { get; private set; }
+    internal bool IsBusy => _busy;
+    internal bool HasUnsavedInput => _dirtyProfiles.Values.Any(dirty => dirty);
+    internal bool RefuseToLeave() { SetStatus(Loc.T("Wait for the current profile operation to finish.")); return false; }
 
     private void RenderProfileEditor(PluginTextSetting selector, PluginTextSetting[] fields,
         PluginSettingsAction[] actions, string? addId, string? removeId, bool showKey, bool generic = false)
@@ -47,6 +50,7 @@ internal sealed partial class LivePluginTextSettings
             _dirtyProfiles.Clear();
         }
         var generation = _generation;
+        _inputs.Clear();
         var layout = new Grid { ColumnSpacing = 22, RowSpacing = 12 };
         layout.ColumnDefinitions.Add(new() { Width = new GridLength(185) });
         layout.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
@@ -116,7 +120,7 @@ internal sealed partial class LivePluginTextSettings
         var restoredOffset = _profileScrollOffset;
         scroll.Loaded += (_, _) => scroll.ChangeView(null, restoredOffset, null, true);
         scroll.ViewChanged += (_, _) => { if (generation == _generation) _profileScrollOffset = scroll.VerticalOffset; };
-        AutomationProperties.SetName(scroll, Loc.T("Settings for “{0}”", name));
+        AutomationProperties.SetName(scroll, PluginTexts.SettingsOf(generic ? null : name));
         Grid.SetColumn(scroll, 1); layout.Children.Add(scroll);
         if (!generic && !string.IsNullOrWhiteSpace(selector.Description))
             content.Children.Add(ProfileNote(selector.Description));
@@ -156,6 +160,8 @@ internal sealed partial class LivePluginTextSettings
         var save = ProfileButton(memoryEditor ? Loc.T("Save memory") : singleConfiguration ? Loc.T("Save settings") : Loc.T("Save profile"), async () =>
         {
             if (_busy || !_session.CanStartPluginSettingsAction || !IsLoaded || generation != _generation) return;
+            var state = (FocusManager.GetFocusedElement(XamlRoot) as Control)?.FocusState ?? FocusState.Programmatic;
+            var saved = false;
             _busy = true; IsEnabled = false;
             SetStatus("");
             try
@@ -175,20 +181,27 @@ internal sealed partial class LivePluginTextSettings
                 }
                 else error = await _session.SavePluginProfileSettingsAsync(_id, selector.Value, values, _pendingApiKey());
                 if (!IsLoaded || generation != _generation) return;
-                if (error is not null) { SetStatus("“" + name + "”: " + error); return; }
+                if (error is not null) { SetStatus((_singleConfiguration ? "" : "“" + name + "”: ") + error); return; }
                 foreach (var field in editable) _drafts.Remove(field.Id);
                 _profileActionDrafts.Remove(selector.Value);
                 _dirtyProfiles[selector.Value] = false;
                 _clearApiKey();
                 await ReloadAsync();
-                SetStatus(Loc.T("“{0}” saved.", _profileName));
+                SetStatus(_singleConfiguration ? Loc.T("Saved.") : Loc.T("“{0}” saved.", _profileName));
+                saved = true;
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 AppDiagnostics.WriteFailure(AppDiagnostics.PluginStage("plugin.settings.save-failed", _id), ex);
                 if (IsLoaded && generation == _generation) SetStatus(Loc.T("Could not save “{0}”. Your edits are still here; retry saving.", name));
             }
-            finally { _busy = false; IsEnabled = true; if (_refreshRequested) RequestRefresh(); }
+            finally
+            {
+                _busy = false; IsEnabled = true;
+                // The button goes with the changes, so the focus returns to the field.
+                if (saved && IsLoaded) FocusInput(state);
+                if (_refreshRequested) RequestRefresh();
+            }
         });
         AutomationProperties.SetName(save, memoryEditor ? Loc.T("Save memory") : singleConfiguration ? Loc.T("Save settings") : Loc.T("Save profile “{0}”", name));
         void UpdateDirty()
@@ -207,9 +220,11 @@ internal sealed partial class LivePluginTextSettings
                 if (profileItems[choice.Value].Content is TextBlock label)
                     label.Text = choice.Title + (_dirtyProfiles.GetValueOrDefault(choice.Value) ? " *" : "");
             save.IsEnabled = dirty;
+            save.Visibility = dirty ? Visibility.Visible : Visibility.Collapsed;
             var others = selector.Choices.Count(c => c.Value != selector.Value && _dirtyProfiles.GetValueOrDefault(c.Value));
-            saveState.Text = dirty ? Loc.T("Unsaved changes") : Loc.T("Saved");
-            if (others > 0) saveState.Text += " · " + (others == 1 ? Loc.T("Unsaved edits in 1 other profile") : Loc.T("Unsaved edits in {0} other profiles", others));
+            saveState.Text = string.Join(" · ", new[] { dirty ? Loc.T("Unsaved changes") : "", others == 0 ? "" : others == 1 ? Loc.T("Unsaved edits in 1 other profile") : Loc.T("Unsaved edits in {0} other profiles", others) }.Where(text => text.Length > 0));
+            saveState.Visibility = saveState.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+            _footerChanged?.Invoke();
         }
         _profileDirtyChanged = UpdateDirty;
         ScriptCodeEditor? scriptEditor = null;
@@ -230,6 +245,23 @@ internal sealed partial class LivePluginTextSettings
             {
                 input = new WebhookWorkflowPicker(values[field.Id], field.MaxLength, value =>
                 { values[field.Id] = value; _drafts[field.Id] = value; UpdateDirty(); });
+            }
+            else if (field.Id == "acceleration" && field.Choices.Count > 0)
+            {
+                // As on the page of the built-in engine: a card with the value on the right.
+                var device = new ChoicePicker();
+                device.Configure(field.Title, "chip", Loc.T("{0} for “{1}”", field.Title, name));
+                var card = new SettingsCard(); var row = new SettingsRow();
+                card.Children.Add(row); group.Children.Clear(); group.Children.Add(card);
+                void ShowOptions() => device.SetOptions([.. field.Choices.Select(choice => new Choice(choice.Value, choice.Title, ""))], values[field.Id]);
+                ShowOptions();
+                row.Set(field.Title, DeviceInUse(), field.Description, device);
+                device.SelectionChanged += value => { values[field.Id] = value; _drafts[field.Id] = value; ShowOptions(); UpdateDirty(); };
+                device.GotFocus += (_, _) => _lastInput = field.Id;
+                _inputs[field.Id] = device;
+                _showDevice = () => row.Description = DeviceInUse();
+                panel.Children.Add(group);
+                continue;
             }
             else if (field.Choices.Count > 0)
             {
@@ -309,6 +341,8 @@ internal sealed partial class LivePluginTextSettings
                     ? WithPlaceholder(hinted, field.Placeholder) : input, CornerRadius = new(8), BorderThickness = new(1),
                 Background = (Brush)Application.Current.Resources["SurfaceBrush"],
                 BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"] };
+            _inputs[field.Id] = input;
+            input.GotFocus += (_, _) => _lastInput = field.Id;
             input.GotFocus += (_, _) => border.BorderBrush = (Brush)Application.Current.Resources["AccentBrush"];
             input.LostFocus += (_, _) => border.BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"];
             if (field.Kind == PluginTextSettingKind.Folder && input is TextBox { AcceptsReturn: false } folder)
@@ -359,6 +393,17 @@ internal sealed partial class LivePluginTextSettings
         save.Style = (Style)Application.Current.Resources["PrimaryButtonStyle"];
         var footer = new Border { Child = footerContent, Padding = new(0, 12, 14, 6),
             BorderThickness = new(0, 1, 0, 0), BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"] };
+        _footerChanged = () =>
+        {
+            var shown = saveState.Visibility == Visibility.Visible || _status.Visibility == Visibility.Visible;
+            if (shown == (footer.Visibility == Visibility.Visible)) return;
+            footer.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            // The bar takes its room from the settings above it, so the field that is typed in may need to move up.
+            if (shown && Look.HasFocus(content)) DispatcherQueue.Enqueue(() =>
+            {
+                if (IsLoaded && FocusManager.GetFocusedElement(XamlRoot) is UIElement field) field.StartBringIntoView(new() { AnimationDesired = false });
+            });
+        };
         Grid.SetColumn(footer, 1); Grid.SetRow(footer, 1); layout.Children.Add(footer);
         var remove = actions.FirstOrDefault(a => a.Id == removeId);
         if (remove is not null)
@@ -475,7 +520,7 @@ internal sealed partial class LivePluginTextSettings
             }
             if (leaveProfile) _profileScrollOffset = 0;
             await ReloadAsync();
-            SetStatus(leaveProfile ? result ?? Loc.T("Profile added.") : "“" + name + "”: " + (result ?? Loc.T("Completed.")));
+            SetStatus(leaveProfile ? result ?? Loc.T("Profile added.") : (_singleConfiguration ? "" : "“" + name + "”: ") + (result ?? Loc.T("Completed.")));
             if (_id == "com.typewhisper.script" && action.Id.StartsWith("test:", StringComparison.Ordinal) &&
                 result is not null && (result.StartsWith("Result: ", StringComparison.Ordinal) || result.StartsWith("Ergebnis: ", StringComparison.Ordinal)))
             {
@@ -504,6 +549,14 @@ internal sealed partial class LivePluginTextSettings
             if (IsLoaded && generation == _generation) SetStatus(Loc.T("Could not complete “{0}” for “{1}”. Check the plugin settings, then retry.", action.Title, name));
         }
         finally { _busy = false; IsEnabled = true; if (_refreshRequested) RequestRefresh(); }
+    }
+
+    private void FocusInput(FocusState state)
+    {
+        if (state == FocusState.Unfocused) state = FocusState.Programmatic;
+        UpdateLayout();
+        if (_lastInput is { } id && _inputs.TryGetValue(id, out var input)) input.Focus(state);
+        else if (_credentials is StackPanel { Visibility: Visibility.Visible, Children: [_, { } key, ..] }) (key as Control ?? FocusManager.FindFirstFocusableElement(key) as Control)?.Focus(state);
     }
 
     private static TextBlock ProfileNote(string text) => new() { Text = text, FontSize = 12,

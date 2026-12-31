@@ -21,66 +21,50 @@ public sealed partial class MainWindow
         if (_workflowPalette is { } open) { open.Dismiss(); return; }
         if (ShortcutAdmission.Rejection(Loc.T("the workflow palette"), ShortcutActionBusy || WorkflowsView.IsBusy || _dictation.Models.Busy) is { } refusal)
         { ShowActivationNotice(refusal); return; }
-        var target = ForegroundWindowHistory.CurrentTarget;
+        var target = ForegroundWindowHistory.TargetOf(ShortcutWindow);
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _workflowTask = completion.Task;
         _ = OpenWorkflowPaletteAsync(target, completion);
     }
 
-    // Copies the selection from the app in front before the panel takes focus; without one, the clipboard text is used.
+    // Copies the selection from the app in front before the panel takes focus; without one, the clipboard text is used
+    // and named as such, so that no workflow runs on other text than the user expects. Private clipboard text is not used.
     private async Task OpenWorkflowPaletteAsync(PasteTarget? target, TaskCompletionSource completion)
     {
-        string text;
-        try { text = await PaletteSourceTextAsync(target); }
+        WorkflowPaletteSource source;
+        try { source = await PaletteSourceAsync(target); }
         finally { completion.TrySetResult(); }
         if (_closing || _profileRestoreClosing || _workflowShortcutsStopping) return;
         IReadOnlyList<WorkflowPaletteItem> workflows;
         try { workflows = WorkflowPalette.Candidates(new ManualWorkflowStore(WinUIProfile.DataPath("workflows.json")).Read()); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { workflows = []; }
-        ShowPalette(workflows, text, target, recentOnly: false);
+        ShowPalette(workflows, source, target);
     }
 
-    // The recent-transcriptions palette of the macOS menu bar and its shortcut: pick an entry to insert it.
-    private void OpenRecentTranscriptions(PasteTarget? target)
-    {
-        if (_closing || _profileRestoreClosing || _workflowShortcutsStopping) return;
-        if (_workflowPalette is { } open) { open.Dismiss(); return; }
-        ShowPalette([], "", target, recentOnly: true);
-    }
-
-    private void ShowPalette(IReadOnlyList<WorkflowPaletteItem> workflows, string text, PasteTarget? target, bool recentOnly)
+    private void ShowPalette(IReadOnlyList<WorkflowPaletteItem> workflows, WorkflowPaletteSource source, PasteTarget? target)
     {
         var recent = (_historyService?.Records ?? []).Where(record => !string.IsNullOrWhiteSpace(record.DisplayText))
             .OrderByDescending(record => record.Timestamp).Take(20).ToArray();
-        var hasText = !string.IsNullOrWhiteSpace(text);
-        if (!hasText && recent.Length == 0)
+        if (!source.HasText && recent.Length == 0)
         {
-            ShowActivationNotice(recentOnly ? Loc.T("No transcriptions yet. Dictate once, then try again.") : Loc.T("Please select or copy some text first."));
+            ShowActivationNotice(source.Message(canInsertRecent: false));
             return;
         }
-        var palette = _workflowPalette = new WorkflowPaletteWindow(workflows, recent, hasText, recentOnly);
-        palette.RunWorkflow = item => RunPaletteWorkflowAsync(palette, item.Workflow, text, target);
+        var palette = _workflowPalette = new WorkflowPaletteWindow(workflows, recent, source);
+        palette.RunWorkflow = item => RunPaletteWorkflowAsync(palette, item.Workflow, source.Text, target);
         palette.InsertRecent = record => DeliverPaletteTextAsync(palette, record.DisplayText, target);
         palette.Cancel = RequestWorkflowCancellation;
-        palette.Closed += (_, _) => { if (ReferenceEquals(_workflowPalette, palette)) _workflowPalette = null; };
+        palette.WhenClosed(() => { if (ReferenceEquals(_workflowPalette, palette)) _workflowPalette = null; });
         NativeMethods.GetCursorPos(out var cursor);
         palette.ShowOn(DisplayArea.GetFromPoint(cursor, DisplayAreaFallback.Nearest));
     }
 
-    private async Task<string> PaletteSourceTextAsync(PasteTarget? target)
+    private Task<WorkflowPaletteSource> PaletteSourceAsync(PasteTarget? target)
     {
-        if (target is { } source)
-        {
-            try { return await new WindowsSelectedTextCapture(WinRT.Interop.WindowNative.GetWindowHandle(this)).CaptureAsync(source.Window, source.ProcessId); }
-            catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or System.Runtime.InteropServices.COMException) { }
-        }
-        try
-        {
-            var clipboard = global::Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
-            return clipboard.Contains(global::Windows.ApplicationModel.DataTransfer.StandardDataFormats.Text)
-                ? await clipboard.GetTextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2)) : "";
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return ""; }
+        var capture = new WindowsSelectedTextCapture(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        return WorkflowPaletteSource.ReadAsync(
+            target is { } source ? async () => new(await capture.CaptureAsync(source.Window, source.ProcessId, turn: WindowsSelectedTextCapture.ClipboardTimeout), capture.SelectionIsPrivate) : null,
+            async () => { var state = await WindowsSelectedTextCapture.ReadClipboardAsync(); return new(state.Text, state.IsPrivate); });
     }
 
     private async Task RunPaletteWorkflowAsync(WorkflowPaletteWindow palette, Workflow workflow, string text, PasteTarget? target)
@@ -138,8 +122,16 @@ public sealed partial class MainWindow
         if (string.IsNullOrEmpty(text)) { palette.ShowMessage(Loc.T("The workflow returned no text. Your selected text was not changed.")); return; }
         if (target is { } destination)
         {
-            palette.HideForInsertion();
-            if (await _dictation.InsertIntoAsync(text, destination)) { palette.Dismiss(); return; }
+            var result = LastDictationPasteResult.NotPasted;
+            try { result = await _dictation.InsertIntoAsync(text, destination, palette.HideForInsertion); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("palette.insert.failed", ex); }
+            if (result == LastDictationPasteResult.Pasted) { palette.Dismiss(); return; }
+            if (result == LastDictationPasteResult.UnconfirmedClipboardChanged)
+            {
+                palette.ShowMessage(Loc.T("Check whether the text arrived. You copied something else meanwhile, so the clipboard was left alone."), text);
+                return;
+            }
+            if (result == LastDictationPasteResult.Unconfirmed) { palette.ShowMessage(Loc.T("Check whether the text arrived. It is also on the clipboard.")); return; }
         }
         try
         {

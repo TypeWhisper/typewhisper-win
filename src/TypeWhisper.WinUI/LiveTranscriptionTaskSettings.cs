@@ -13,7 +13,7 @@ internal static class LiveTranscriptionTaskSettings
         if (category != "Dictation") return;
         var row = SettingsRow.Require(content, "TranscriptionTask").Reset(pickers);
         var picker = new ChoicePicker();
-        picker.Configure(Loc.T("Transcription task"), "language", "Preference TranscriptionTask");
+        picker.Configure(Loc.T("Transcription task"), "language", Loc.T("Transcription task"));
         row.Set(Loc.T("Transcription task"),
             Loc.T("Transcribe writes speech in its original language. Native translation produces English text using a compatible model. The choice is saved for this profile."), picker);
         pickers.Add(picker);
@@ -43,7 +43,7 @@ internal static class LiveTranscriptionTaskSettings
                             ? ""
                             : Loc.T("This model supports transcription only. Select a translation-capable model to translate audio to English."));
         }
-        void OnChanged() => row.DispatcherQueue.TryEnqueue(() => { if (row.IsLoaded) Refresh(); });
+        void OnChanged() => row.DispatcherQueue.Enqueue(() => { if (row.IsLoaded) Refresh(); });
         picker.SelectionChanged += id =>
         {
             if (Enum.TryParse<TranscriptionTask>(id, out var task)) selectionError = session.SelectTranscriptionTask(task);
@@ -51,11 +51,11 @@ internal static class LiveTranscriptionTaskSettings
         };
         ViewSubscriptions.Attach(row, () =>
         {
-            session.Changed += OnChanged; session.Models.Changed += OnChanged;
+            session.Changed += OnChanged; session.ActionsAvailable += OnChanged; session.Models.Changed += OnChanged;
             Refresh();
         }, () =>
         {
-            session.Changed -= OnChanged; session.Models.Changed -= OnChanged;
+            session.Changed -= OnChanged; session.ActionsAvailable -= OnChanged; session.Models.Changed -= OnChanged;
         });
         Refresh();
     }

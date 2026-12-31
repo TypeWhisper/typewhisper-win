@@ -44,11 +44,19 @@ PowerShell script that runs in the system context, or any other tool that writes
   several users uses one seat per user, as macOS does with per-user Keychain records.
   The direct download and the Microsoft Store build keep separate profiles, so a user
   who runs both side by side takes one seat per build. Polar labels each activation
-  with the machine name and the Windows user name, for example
-  `TYPEWHISPER (tw-user2)`, so the seats of one device can be told apart.
+  with the computer name, so several seats of one device have the same label.
+  Activations made before TypeWhisper 1.4 keep the label they have, which can also
+  contain the Windows user name.
 - Existing licenses keep their normal offline validation behavior. An initial
   activation needs internet access; failures can be retried from the License page or
   on the next launch. No background retry loop is installed.
+- With `AllowAutomaticOnlineChecks` set to 0 (from TypeWhisper 1.4), the key still
+  activates itself, but the license is checked afterwards only when a user chooses
+  **Refresh status**, and only an answer from Polar changes its status. If you allow
+  automatic checks again, the usual checks go on from the next launch: at once when the
+  last one is more than seven days old, otherwise when it is. The license stays active
+  for at least 30 more days while Polar cannot be reached. See
+  [automatic online checks](windows-managed-settings.md#automatic-online-checks).
 - Changing the key activates and stores the replacement before the previous
   activation is deactivated. A failed replacement leaves the previous license intact.
   If deactivating the previous activation fails, it stays listed in Polar and can be
@@ -56,7 +64,8 @@ PowerShell script that runs in the system context, or any other tool that writes
 - Removing the value restores the manual license controls on the next launch or
   retry. It does not revoke or deactivate the existing activation. Deactivate the
   device manually or revoke the license centrally in Polar; central changes are
-  noticed on the normal validation schedule (up to seven days for an active license).
+  noticed on the normal validation schedule (up to seven days for an active license),
+  or only at the next **Refresh status** while automatic online checks are turned off.
 - A key that Polar rejects is not retried automatically. An activation deleted in
   Polar is recreated on the next check if the configured key remains valid.
 - Managed mode hides key entry, device deactivation and purchase links, suppresses

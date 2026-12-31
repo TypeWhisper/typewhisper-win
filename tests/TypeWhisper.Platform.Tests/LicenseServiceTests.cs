@@ -320,6 +320,21 @@ public sealed class LicenseServiceTests : IDisposable
         Assert.True(supporter ? service.HasSupporterActivation : service.HasCommercialActivation);
     }
 
+    [Theory]
+    [InlineData(false, "could not be reached")]
+    [InlineData(true, "did not answer in time")]
+    public async Task ANetworkErrorIsExplainedInsteadOfShowingTheTextOfDotNet(bool timedOut, string expected)
+    {
+        var service = CreateService((_, _) => throw (timedOut ? new TaskCanceledException("A task was canceled.") : new HttpRequestException("An error occurred while sending the request.")));
+
+        Assert.Null(await service.ActivateAnyLicenseKeyAsync("TYPEWHISPER-1"));
+        Assert.Contains(expected, service.LicenseActivationError);
+        await service.ActivateSupporterKeyAsync("TYPEWHISPER-1");
+        Assert.Contains(expected, service.SupporterActivationError);
+        await service.ActivateCommercialLicenseAsync("TYPEWHISPER-1");
+        Assert.Contains(expected, service.CommercialActivationError);
+    }
+
     [Fact]
     public void ValidationScheduleTrustsOnlyPastCheckTimes()
     {
@@ -445,12 +460,19 @@ public sealed class LicenseServiceTests : IDisposable
 
         using var payload = JsonDocument.Parse(Assert.IsType<string>(activationBody));
         var root = payload.RootElement;
-        Assert.Equal(LicenseService.ActivationLabel, root.GetProperty("label").GetString());
-        Assert.Contains(Environment.UserName, LicenseService.ActivationLabel);
+        Assert.Equal(Environment.MachineName, root.GetProperty("label").GetString());
         Assert.Equal("windows", root.GetProperty("meta").GetProperty("platform").GetString());
         Assert.Equal("9.8.7-test", root.GetProperty("meta").GetProperty("app_version").GetString());
         Assert.Equal(expectedDistribution, root.GetProperty("meta").GetProperty("distribution").GetString());
     }
+
+    [Theory]
+    [InlineData("TYPEWHISPER", "TYPEWHISPER")]
+    [InlineData("", "Windows PC")]
+    [InlineData("  ", "Windows PC")]
+    [InlineData(null, "Windows PC")]
+    public void ActivationLabel_IsTheComputerNameAndNeverEmpty(string? computerName, string expected) =>
+        Assert.Equal(expected, LicenseService.LabelFor(computerName));
 
     [Fact]
     public async Task ActivateAnyLicenseKeyAsync_RoutesCommercialBenefitIntoCommercialState()

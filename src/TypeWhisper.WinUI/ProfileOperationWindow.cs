@@ -21,6 +21,7 @@ internal sealed class ProfileOperationWindow : Window
 
     internal ProfileOperationWindow(string message, bool busy, Action exit, string? heading = null)
     {
+        this.Track();
         heading ??= Loc.T("Profile restore");
         Title = "TypeWhisper · " + heading;
         var body = new StackPanel { Spacing = 18, Padding = new(24), Background = (Brush)Application.Current.Resources["InkBrush"] };
@@ -28,7 +29,7 @@ internal sealed class ProfileOperationWindow : Window
         _message = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 14, Foreground = (Brush)Application.Current.Resources["TextBrush"] };
         body.Children.Add(_message);
         _diagnostic = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, FontSize = 12 };
-        _details = new Expander { Header = Loc.T("Technical details"), Content = _diagnostic, Visibility = Visibility.Collapsed,
+        _details = new Expander { Style = Look.Style("FoldOutStyle"), Header = Loc.T("Technical details"), Content = _diagnostic, Visibility = Visibility.Collapsed,
             HorizontalAlignment = HorizontalAlignment.Stretch };
         body.Children.Add(_details);
         _retry = new HandCursorButton { Content = Loc.T("Retry saving and restoring"), Visibility = Visibility.Collapsed,
@@ -43,7 +44,7 @@ internal sealed class ProfileOperationWindow : Window
         _close.Click += (_, _) => exit(); body.Children.Add(_close);
         Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         NativeWindowAppearance.ApplyAppTitleBar(this);
-        AppWindow.Resize(new SizeInt32(620, 300));
+        NativeWindowAppearance.Resize(this, 620, 300);
         AppWindow.Closing += (_, args) => { if (_dismissed) return; args.Cancel = true; if (!_busy) exit(); };
         SetMessage(message, busy);
     }

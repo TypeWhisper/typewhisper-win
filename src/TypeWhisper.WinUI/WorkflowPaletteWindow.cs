@@ -16,15 +16,17 @@ namespace TypeWhisper.WinUI;
 // or inserts a recent transcription. It closes when it loses focus.
 internal sealed class WorkflowPaletteWindow : Window
 {
-    private const int WorkflowWidth = 380, WorkflowHeight = 344, RecentWidth = 520, RecentHeight = 380;
+    private const int WorkflowWidth = 380, WorkflowHeight = 382, RecentWidth = 520, RecentHeight = 380;
     private readonly IReadOnlyList<WorkflowPaletteItem> _workflows;
     private readonly IReadOnlyList<TranscriptionRecord> _recent;
-    private readonly bool _hasText, _recentOnly;
+    private readonly WorkflowPaletteSource _source;
+    private readonly FrameworkElement _sourceLine;
     private readonly TextBox _search = new() { PlaceholderText = Loc.T("Search workflows…") };
     private readonly StackPanel _rows = new() { Spacing = 2 };
     private readonly ScrollViewer _scroll;
     private readonly TextBlock _hint = Text("", 11, muted: true);
     private readonly Grid _status = new() { Visibility = Visibility.Collapsed, Padding = new Thickness(20) };
+    private readonly TextBox _resultText = new() { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, AcceptsReturn = true, MaxHeight = 120, Visibility = Visibility.Collapsed };
     private readonly TextBlock _statusText = Text("", 14);
     private readonly ProgressRing _progress = new() { IsActive = true, Width = 28, Height = 28 };
     private readonly HandCursorButton _statusClose = new() { Content = Loc.T("Close"), HorizontalAlignment = HorizontalAlignment.Center };
@@ -32,6 +34,7 @@ internal sealed class WorkflowPaletteWindow : Window
     private int _selected = -1;
     private bool _recentLevel;
     private bool _busy;
+    private readonly SingleDelivery _insertion = new();
     private bool _closing;
     private DisplayArea? _area;
 
@@ -40,56 +43,54 @@ internal sealed class WorkflowPaletteWindow : Window
     internal Action? Cancel { get; set; }
     internal bool IsClosed => _closing;
 
-    internal WorkflowPaletteWindow(IReadOnlyList<WorkflowPaletteItem> workflows, IReadOnlyList<TranscriptionRecord> recent, bool hasText, bool recentOnly = false)
+    internal WorkflowPaletteWindow(IReadOnlyList<WorkflowPaletteItem> workflows, IReadOnlyList<TranscriptionRecord> recent, WorkflowPaletteSource source)
     {
+        this.Track();
         _workflows = workflows;
         _recent = recent;
-        _hasText = hasText;
-        _recentOnly = recentOnly;
-        Title = recentOnly ? Loc.T("Recent Transcriptions") : Loc.T("Workflow Palette");
+        _source = source;
+        Title = Loc.T("Workflow Palette");
         var root = new Grid { Background = Brush("SurfaceBrush"), BorderBrush = Brush("HairlineBrush"), BorderThickness = new Thickness(1), Padding = new Thickness(10) };
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition());
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         AutomationProperties.SetName(_search, Loc.T("Search workflows and recent transcriptions"));
         root.Children.Add(_search);
+        _sourceLine = SourceLine(source);
+        Grid.SetRow(_sourceLine, 1); root.Children.Add(_sourceLine);
         _scroll = new ScrollViewer { Content = _rows, Margin = new Thickness(0, 8, 0, 6), VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-        Grid.SetRow(_scroll, 1); root.Children.Add(_scroll);
+        Grid.SetRow(_scroll, 2); root.Children.Add(_scroll);
         _hint.Margin = new Thickness(6, 0, 6, 0);
-        Grid.SetRow(_hint, 2); root.Children.Add(_hint);
+        Grid.SetRow(_hint, 3); root.Children.Add(_hint);
         var statusPanel = new StackPanel { Spacing = 14, VerticalAlignment = VerticalAlignment.Center };
         statusPanel.Children.Add(_progress);
         _statusText.TextAlignment = TextAlignment.Center;
         AutomationProperties.SetLiveSetting(_statusText, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
+        AutomationProperties.SetLabeledBy(_resultText, _statusText);
         statusPanel.Children.Add(_statusText);
+        statusPanel.Children.Add(_resultText);
         _statusClose.Style = (Style)Application.Current.Resources["SecondaryButtonStyle"];
         _statusClose.Click += (_, _) => Dismiss();
         statusPanel.Children.Add(_statusClose);
+        _status.Background = Brush("SurfaceBrush");
         _status.Children.Add(statusPanel);
-        Grid.SetRowSpan(_status, 3); root.Children.Add(_status);
+        Grid.SetRowSpan(_status, 4); root.Children.Add(_status);
         Content = root;
 
         _search.TextChanged += (_, _) => Render();
-        Closed += (_, _) => _closing = true;
+        this.WhenClosed(() => _closing = true);
         root.PreviewKeyDown += Root_PreviewKeyDown;
-        Activated += (_, args) =>
+        this.WhenActivated((_, args) =>
         {
             // A click outside hides the panel, as on macOS; a running workflow keeps it for its result.
-            if (args.WindowActivationState == WindowActivationState.Deactivated && !_busy && !_closing) Dismiss();
-        };
-        AppWindow.IsShownInSwitchers = false;
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
-        {
-            presenter.SetBorderAndTitleBar(false, false);
-            presenter.IsResizable = false;
-            presenter.IsMaximizable = presenter.IsMinimizable = false;
-            presenter.IsAlwaysOnTop = true;
-        }
-        NativeWindowAppearance.RemoveSystemBorder(this);
-        RoundCorners();
+            if (args.WindowActivationState == WindowActivationState.Deactivated && !_busy && !_insertion.Running && !_closing
+                && _resultText.Visibility != Visibility.Visible) Dismiss();
+        });
+        NativeWindowAppearance.MakeFloatingPanel(this);
         // Without text, only recent transcriptions can be inserted, as on macOS.
-        _recentLevel = !_hasText || _workflows.Count == 0;
+        _recentLevel = !_source.HasText || _workflows.Count == 0;
         Render();
     }
 
@@ -107,11 +108,12 @@ internal sealed class WorkflowPaletteWindow : Window
     private void Place()
     {
         if (_area is not { } area) return;
-        var work = area.WorkArea;
-        var scale = Math.Max(96u, NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this))) / 96d;
-        var width = (int)((_recentLevel ? RecentWidth : WorkflowWidth) * scale);
-        var height = (int)((_recentLevel ? RecentHeight : WorkflowHeight) * scale);
-        AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2 - (int)(60 * scale), width, height));
+        var work = NativeWindowAppearance.WorkArea(area);
+        double width = _recentLevel ? RecentWidth : WorkflowWidth, height = _recentLevel ? RecentHeight : WorkflowHeight;
+        var bounds = WindowPlacement.At(work, work.X + (int)(work.Width - width * work.Scale) / 2, work.Y + (int)(work.Height - (height + 120) * work.Scale) / 2, width, height);
+        // First on the display, because Windows resizes a window that comes to a display with another scaling.
+        AppWindow.Move(new PointInt32(bounds.X, bounds.Y));
+        AppWindow.MoveAndResize(new RectInt32(bounds.X, bounds.Y, bounds.Width, bounds.Height));
     }
 
     internal void ShowRunning(string name)
@@ -125,7 +127,7 @@ internal sealed class WorkflowPaletteWindow : Window
         _statusText.Text = name + "…";
     }
 
-    internal void ShowMessage(string message)
+    internal void ShowMessage(string message, string? resultText = null)
     {
         if (_closing) return;
         _busy = false;
@@ -133,9 +135,12 @@ internal sealed class WorkflowPaletteWindow : Window
         _progress.Visibility = Visibility.Collapsed;
         _statusClose.Visibility = Visibility.Visible;
         _statusText.Text = message;
+        _resultText.Text = resultText ?? "";
+        _resultText.Visibility = resultText is null ? Visibility.Collapsed : Visibility.Visible;
         AppWindow.Show();
         Activate();
-        _statusClose.Focus(FocusState.Programmatic);
+        if (resultText is null) _statusClose.Focus(FocusState.Programmatic);
+        else _resultText.Focus(FocusState.Programmatic);
     }
 
     // Hides the panel so the source app can take the foreground for insertion.
@@ -159,6 +164,9 @@ internal sealed class WorkflowPaletteWindow : Window
         _items.Clear();
         var query = _search.Text.Trim();
         _search.PlaceholderText = _recentLevel ? Loc.T("Search recent transcriptions…") : Loc.T("Search workflows…");
+        // Recent transcriptions are inserted as they are, so the source only matters for workflows.
+        _sourceLine.Visibility = _recentLevel ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetHelpText(_search, _recentLevel ? "" : _source.Label + " " + _source.Preview);
         if (!_recentLevel)
         {
             foreach (var item in WorkflowPalette.Filter(_workflows, query))
@@ -174,9 +182,9 @@ internal sealed class WorkflowPaletteWindow : Window
         }
         else
         {
-            if (!_hasText && !_recentOnly)
+            if (!_source.HasText)
             {
-                var note = Text(Loc.T("No text is selected or copied. Choose a recent transcription to insert."), 12, muted: true);
+                var note = Text(_source.Message(canInsertRecent: true), 12, muted: true);
                 note.Margin = new Thickness(6, 2, 6, 8);
                 _rows.Children.Add(note);
             }
@@ -188,7 +196,7 @@ internal sealed class WorkflowPaletteWindow : Window
             empty.Margin = new Thickness(6, 12, 6, 0);
             _rows.Children.Add(empty);
         }
-        _hint.Text = _recentLevel && _hasText && _workflows.Count > 0 ? Loc.T("↑↓ Select   Enter Insert   Esc Back") : _recentLevel ? Loc.T("↑↓ Select   Enter Insert   Esc Close") : Loc.T("↑↓ Select   Enter Run   Esc Close");
+        _hint.Text = _recentLevel && _source.HasText && _workflows.Count > 0 ? Loc.T("↑↓ Select   Enter Insert   Esc Back") : _recentLevel ? Loc.T("↑↓ Select   Enter Insert   Esc Close") : Loc.T("↑↓ Select   Enter Run   Esc Close");
         Select(_items.Count > 0 ? 0 : -1);
     }
 
@@ -215,7 +223,7 @@ internal sealed class WorkflowPaletteWindow : Window
             AutomationProperties.SetItemStatus(_items[i].Button, selected ? Loc.T("Selected") : Loc.T("Not selected"));
             foreach (var glyph in Descendants<TypeWhisperGlyph>(_items[i].Button.Content as Panel)) glyph.Inverse = selected;
             foreach (var text in Descendants<TextBlock>(_items[i].Button.Content as Panel))
-                text.Foreground = selected ? new SolidColorBrush(Microsoft.UI.Colors.White) : Brush(text.Tag as string == "muted" ? "MutedBrush" : "TextBrush");
+                text.Foreground = selected ? Look.Brush("OnSelectionBrush") : Brush(text.Tag as string == "muted" ? "MutedBrush" : "TextBrush");
         }
         if (index >= 0) _items[index].Button.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
     }
@@ -230,18 +238,20 @@ internal sealed class WorkflowPaletteWindow : Window
 
     private void Run(WorkflowPaletteItem item)
     {
-        if (_busy || RunWorkflow is null) return;
+        if (_busy || _insertion.Running || RunWorkflow is null) return;
         _ = RunWorkflow(item);
     }
 
     private void Insert(TranscriptionRecord record)
     {
-        if (_busy || InsertRecent is null) return;
-        _ = InsertRecent(record);
+        if (_busy || InsertRecent is not { } insert) return;
+        _ = _insertion.RunAsync(() => insert(record));
     }
 
     private void Root_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // The text goes out as soon as the keys that chose it are up.
+        if (_insertion.Running) { e.Handled = true; return; }
         if (_status.Visibility == Visibility.Visible)
         {
             if (e.Key != VirtualKey.Escape) return;
@@ -262,7 +272,7 @@ internal sealed class WorkflowPaletteWindow : Window
                 break;
             case VirtualKey.Escape:
                 // Esc inside the recent group goes back to the workflows with the group selected.
-                if (_recentLevel && _hasText && _workflows.Count > 0)
+                if (_recentLevel && _source.HasText && _workflows.Count > 0)
                 {
                     _recentLevel = false;
                     _search.Text = "";
@@ -274,6 +284,24 @@ internal sealed class WorkflowPaletteWindow : Window
                 e.Handled = true;
                 break;
         }
+    }
+
+    // Selection and clipboard differ in icon, words and frame, not only in color.
+    private static FrameworkElement SourceLine(WorkflowPaletteSource source)
+    {
+        var fromClipboard = source.Kind == WorkflowPaletteSourceKind.Clipboard;
+        var grid = new Grid { ColumnSpacing = 6 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition());
+        grid.Children.Add(new TypeWhisperGlyph { Kind = fromClipboard ? "paste" : "text", Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Center });
+        var label = Text(source.Label, 12, bold: true);
+        Grid.SetColumn(label, 1); grid.Children.Add(label);
+        var preview = Text(source.Preview, 12, muted: true); preview.TextTrimming = TextTrimming.CharacterEllipsis; preview.TextWrapping = TextWrapping.NoWrap;
+        if (source.IsPrivate) preview.FontStyle = global::Windows.UI.Text.FontStyle.Italic;
+        Grid.SetColumn(preview, 2); grid.Children.Add(preview);
+        return new Border { Child = grid, Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(8, 5, 8, 5), CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1), BorderBrush = fromClipboard ? Brush("AccentBrush") : new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     }
 
     private static HandCursorButton Row(string icon, string title, string subtitle, bool chevron = false)
@@ -302,13 +330,6 @@ internal sealed class WorkflowPaletteWindow : Window
         var local = DateTime.SpecifyKind(record.Timestamp, DateTimeKind.Utc).ToLocalTime();
         var when = local.Date == DateTime.Today ? local.ToString("t") : local.ToString("g");
         return Row("text", text.Length == 0 ? Loc.T("Untitled transcript") : text, string.IsNullOrWhiteSpace(record.AppName) ? when : when + " · " + record.AppName);
-    }
-
-    private void RoundCorners()
-    {
-        // Windows 11 rounds borderless windows only when asked.
-        var preference = 2; // DWMWCP_ROUND
-        _ = NativeMethods.DwmSetWindowAttribute(WinRT.Interop.WindowNative.GetWindowHandle(this), 33, ref preference, sizeof(int));
     }
 
     private static IEnumerable<T> Descendants<T>(Panel? panel) where T : class

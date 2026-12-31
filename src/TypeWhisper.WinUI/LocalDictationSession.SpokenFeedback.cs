@@ -72,7 +72,8 @@ internal sealed partial class LocalDictationSession
 
     private void ReadCompletedDictation(TranscriptionRecord record, DictationOutputResult outcome, bool processingSucceeded)
     {
-        if (_disposed || !SpokenFeedbackPolicy.ShouldSpeakAutomatically(
+        // A recording would take what is read aloud as the sound of this PC.
+        if (_disposed || _effects.Suspended || !SpokenFeedbackPolicy.ShouldSpeakAutomatically(
             _spokenFeedbackAtStart.SpokenFeedbackEnabled && AudioPreferences.SpokenFeedbackEnabled,
             processingSucceeded, outcome)) return;
         _spokenFeedbackActivity = RunSpokenFeedbackAsync(new(record.FinalText, record.Language,

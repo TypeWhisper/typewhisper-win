@@ -1,7 +1,7 @@
 namespace TypeWhisper.Plugin.Diarization.Nemotron;
 
 /// <summary>Streaming profile in 80 ms encoder frames, as NVIDIA's model card and FluidAudio define them.</summary>
-/// <param name="Id">The stable setting value.</param>
+/// <param name="Id">Names the profile in the results.</param>
 /// <param name="ChunkLength">Encoder frames the model reads per step.</param>
 /// <param name="RightContext">Look-ahead frames after the chunk.</param>
 /// <param name="FifoLength">Frames kept in the FIFO queue before they move to the speaker cache.</param>
@@ -9,18 +9,8 @@ namespace TypeWhisper.Plugin.Diarization.Nemotron;
 /// <param name="UpdatePeriod">Frames that move from the FIFO queue to the speaker cache at once.</param>
 internal sealed record NemotronProfile(string Id, int ChunkLength, int RightContext, int FifoLength, int SpeakerCacheLength, int UpdatePeriod)
 {
-    /// <summary>FluidAudio's fast32 preset: 2.88 s input buffer.</summary>
-    internal static readonly NemotronProfile Fast32 = new("fast32", 32, 4, 40, 264, 40);
-
     /// <summary>The model card's "very high latency (offline)" profile: 30.4 s input buffer.</summary>
     internal static readonly NemotronProfile Offline = new("offline", 340, 40, 40, 264, 300);
-
-    internal static NemotronProfile? Find(string? id) => id switch
-    {
-        "fast32" => Fast32,
-        "offline" => Offline,
-        _ => null
-    };
 }
 
 /// <summary>What one model step returned, already copied out of the runtime's buffers.</summary>
@@ -45,10 +35,7 @@ internal interface INemotronStep
 /// </summary>
 /// <param name="step">The model step.</param>
 /// <param name="profile">The streaming profile.</param>
-/// <param name="fixedShapes">
-/// Pads every step to the profile's largest shape and masks the padding, which DirectML needs to compile the graph once.
-/// </param>
-internal sealed class NemotronStreamingDiarizer(INemotronStep step, NemotronProfile profile, bool fixedShapes = false)
+internal sealed class NemotronStreamingDiarizer(INemotronStep step, NemotronProfile profile)
 {
     internal const int Hidden = 512;
     internal const int Speakers = 8;
@@ -64,12 +51,6 @@ internal sealed class NemotronStreamingDiarizer(INemotronStep step, NemotronProf
     private readonly int _minPositiveScores = (int)Math.Floor(Budget(profile) * MinPositiveScoresRate);
     private readonly int _strongBoosted = (int)Math.Floor(Budget(profile) * StrongBoostRate);
     private readonly int _weakBoosted = (int)Math.Floor(Budget(profile) * WeakBoostRate);
-
-    /// <summary>Largest speaker cache plus FIFO, in encoder frames: the cached input with fixed shapes.</summary>
-    internal int CachedCapacity => profile.SpeakerCacheLength + profile.FifoLength;
-
-    /// <summary>Chunk plus look-ahead, in encoder frames: the chunk input with fixed shapes.</summary>
-    internal int StepCapacity => profile.ChunkLength + profile.RightContext;
 
     /// <summary>The speaker cache and FIFO sizes after the last step, for tests.</summary>
     internal (int Cache, int Fifo, bool Compressed) LastState { get; private set; }
@@ -104,46 +85,27 @@ internal sealed class NemotronStreamingDiarizer(INemotronStep step, NemotronProf
             Array.Fill(mask, 1L, 0, cachedLength);
             Array.Copy(embedMask, start, mask, cachedLength, stepFrames);
 
-            // With fixed shapes the cached frames are padded on the left and the chunk on the right, both masked out.
-            // Attention is masked and RoPE only sees relative positions, so the valid frames get the same result; the
-            // zero mel frames after the end match the encoder's own padding.
-            var padCached = fixedShapes ? CachedCapacity - cachedLength : 0;
-            var padStep = fixedShapes ? StepCapacity - stepFrames : 0;
-            var inputCached = cachedLength + padCached;
-            var inputStep = stepFrames + padStep;
+            var cached = new float[cachedLength * Hidden];
+            Array.Copy(state.CacheEmbeds, cached, state.CacheCount * Hidden);
+            Array.Copy(state.FifoEmbeds, 0, cached, state.CacheCount * Hidden, state.FifoCount * Hidden);
 
-            var cached = new float[inputCached * Hidden];
-            Array.Copy(state.CacheEmbeds, 0, cached, padCached * Hidden, state.CacheCount * Hidden);
-            Array.Copy(state.FifoEmbeds, 0, cached, (padCached + state.CacheCount) * Hidden, state.FifoCount * Hidden);
-
-            var inputMask = mask;
-            if (fixedShapes)
-            {
-                inputMask = new long[inputCached + inputStep];
-                Array.Copy(mask, 0, inputMask, padCached, mask.Length);
-            }
-
-            var melFrames = fixedShapes ? inputStep * Subsampling : melEnd - melStart;
+            var melFrames = melEnd - melStart;
             var chunkFeatures = new float[melFrames * MelFrontend.Mels];
-            MelFrontend.ComputeFrames(audio, melStart, melEnd - melStart, chunkFeatures);
+            MelFrontend.ComputeFrames(audio, melStart, melFrames, chunkFeatures);
 
-            var result = step.Run(chunkFeatures, melFrames, cached, inputCached, inputMask, cancellationToken);
+            var result = step.Run(chunkFeatures, melFrames, cached, cachedLength, mask, cancellationToken);
             silence ??= result.Silence;
-            if (result.Logits.Length != (inputCached + inputStep) * Subsampling * Speakers || result.ChunkEmbeds.Length != inputStep * Hidden
+            if (result.Logits.Length != (cachedLength + stepFrames) * Subsampling * Speakers || result.ChunkEmbeds.Length != stepFrames * Hidden
                 || silence.Length != Hidden)
                 throw new InvalidDataException("The diarization model returned unexpected output sizes.");
-
-            // Without the padding: the cached frames, then the chunk with its look-ahead.
-            var logits = result.Logits.AsSpan(padCached * Subsampling * Speakers, (cachedLength + stepFrames) * Subsampling * Speakers);
-            var chunkEmbeds = result.ChunkEmbeds.AsSpan(0, stepFrames * Hidden);
 
             // The chunk's frames, without the cached ones before and the look-ahead after.
             var from = cachedLength * Subsampling * Speakers;
             var count = chunkFrames * Subsampling * Speakers;
-            for (var i = 0; i < count; i++) output[written + i] = Sigmoid(logits[from + i]);
+            for (var i = 0; i < count; i++) output[written + i] = Sigmoid(result.Logits[from + i]);
 
             written += count;
-            state.Update(this, logits, chunkEmbeds, silence, cachedLength, stepFrames, chunkFrames, mask);
+            state.Update(this, result.Logits, result.ChunkEmbeds, silence, cachedLength, stepFrames, chunkFrames, mask);
             LastState = (state.CacheCount, state.FifoCount, state.Compressed);
             progress?.Report(end / (double)embedCount);
         }

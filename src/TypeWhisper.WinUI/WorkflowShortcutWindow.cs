@@ -24,9 +24,10 @@ internal sealed class WorkflowShortcutWindow : Window
     private bool _allowClose;
     internal WorkflowShortcutWindow(string name, string source, string provider)
     {
+        this.Track();
         Title = name + " · TypeWhisper";
         NativeWindowAppearance.ApplyAppTitleBar(this);
-        AppWindow.Resize(new SizeInt32(680, 500));
+        NativeWindowAppearance.Resize(this, 680, 500);
         var body = new Grid { Padding = new Thickness(24), RowSpacing = 16, Background = Brush("InkBrush") };
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });
         body.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });

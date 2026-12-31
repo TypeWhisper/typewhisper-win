@@ -58,7 +58,7 @@ Loopback alone does not identify the caller, so every request, including GET /v1
 | PUT /v1/dictionary/corrections | JSON original/replacement, optional caseSensitive |
 | DELETE /v1/dictionary/corrections | JSON original |
 | GET /v1/settings/export | Windows portable profile backup JSON |
-| POST /v1/settings/import | Validate and merge backup; changed import returns 202, then drains and restarts the app |
+| POST /v1/settings/import | Validate and merge backup; changed import returns 202, then drains and restarts the app. `warnings` names what is left out, for example fields of a newer version |
 | GET /v1/settings/audio | Connected input devices, saved microphone priority, the active input and the audio preferences below |
 | PATCH /v1/settings/audio | JSON subset of the writable audio settings; applies and saves immediately and returns the full GET state |
 

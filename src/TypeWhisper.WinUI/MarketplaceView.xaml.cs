@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
+using TypeWhisper.Core.Models;
 using TypeWhisper.PluginHost;
 using TypeWhisper.PluginSDK;
+using TypeWhisper.Presentation;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -15,6 +17,9 @@ public sealed partial class MarketplaceView : UserControl
     private LocalDictationSession? _runtime;
     private IReadOnlyList<PortableCatalogEntry> _entries = [];
     private bool _fetching;
+    private bool _fetchFailed;
+    // The catalog of the shared update state this page has dealt with last, or null before the first one.
+    private IReadOnlyList<PortableCatalogEntry>? _seen;
     private bool _restarting;
     internal Func<Task<string?>>? RestartRequested { get; set; }
     private string? _error;
@@ -39,21 +44,16 @@ public sealed partial class MarketplaceView : UserControl
     public MarketplaceView()
     {
         InitializeComponent();
-        MarketTitle.Text = Loc.T("Discover plugins");
-        MarketSummary.Text = Loc.T("Discover");
+        OngoingWorkBar.KeepClear(ContextActionsFooter);
         AutomationProperties.SetName(MarketList, Loc.T("Available plugins"));
-        EmptyTitle.Text = Loc.T("No matching plugins");
-        ResetFiltersButton.Content = Loc.T("Reset filters");
-        AutomationProperties.SetName(ResetFiltersButton, Loc.T("Reset marketplace filters"));
         AutomationProperties.SetName(InstallProgress, Loc.T("Plugin installation progress"));
-        MarketAccessHeading.Text = Loc.T("REQUESTED ACCESS");
-        MarketNavigationHint.Text = Loc.T("Esc Back   ↑↓ Navigate   Enter Open");
+        MarketAccessHeading.Text = Loc.T("Good to know");
         MarketUpdateAllButton.Content = Loc.T("Update all");
         MarketCancelButton.Content = Loc.T("Cancel");
         AutomationProperties.SetName(MarketCancelButton, Loc.T("Cancel installation"));
         MarketPrimaryButton.Content = Loc.T("Install");
-        AutomationProperties.SetName(MarketPrimaryButton, Loc.T("Marketplace primary action"));
-        EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(ContextActionsFooter));
+        Look.CollapseWhenEmpty(ContextActionsFooter, MarketUpdateAllButton, UpdateNotice);
+        EntryActionMenu.Attach(this, () => EntryActionMenu.FromButtons(MarketActions).Concat(EntryActionMenu.FromButtons(ContextActionsFooter)));
         CatalogFilters.SelectionChanged += id => { _categoriesFilter = id == "all" ? "" : id; Filter(_query); };
         UpdateCategories();
         Filter(string.Empty);
@@ -62,14 +62,14 @@ public sealed partial class MarketplaceView : UserControl
     internal void ConfigureRuntime(LocalDictationSession runtime)
     {
         _runtime = runtime;
-        runtime.Packages.Updates.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        runtime.Packages.Updates.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
         _isInstalled = runtime.Packages.Store.IsInstalled;
 
-        ResetFiltersButton.Content = Loc.T("Retry");
-        Loaded += async (_, _) => await RefreshCatalogAsync();
-        runtime.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        WinUIManagedPolicy.Changed += _ => DispatcherQueue.TryEnqueue(RefreshWhenShown);
-        PremiumView.Access.Changed += () => DispatcherQueue.TryEnqueue(RefreshWhenShown);
+        Loaded += async (_, _) => await RefreshCatalogAsync(automatic: true);
+        runtime.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
+        runtime.ActionsAvailable += RefreshWhenShown;
+        WinUIManagedPolicy.Changed += _ => DispatcherQueue.Enqueue(RefreshWhenShown);
+        PremiumView.Access.Changed += () => DispatcherQueue.Enqueue(RefreshWhenShown);
     }
 
     // Like the Premium page, Discover offers nothing that needs Premium while the organization provides the license or
@@ -82,9 +82,9 @@ public sealed partial class MarketplaceView : UserControl
     // The modules' engines that would run on this PC with Premium.
     private MarketplaceItem[] PremiumItems() => _runtime is null || !OffersPremium ? [] :
         [.. _runtime.ModuleEngines.Where(engine => engine.NeedsPremium).Select(engine => engine.Manifest).Select(manifest =>
-            new MarketplaceItem(new(manifest.Id, manifest.Name, manifest.Description ?? "", "plugin", Loc.T("Transcription"),
-                Loc.T("Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC."), "", ""), "TypeWhisper")
-            { CategoriesIds = ["transcription"], Premium = true, ModuleEngine = true, PremiumLocked = true })];
+            new MarketplaceItem(new(manifest.Id, PluginTexts.Name(manifest.Id, manifest.Name), PluginTexts.Description(manifest.Id, manifest.Description), "plugin", PluginTexts.Names(["transcription"]),
+                Loc.T("Part of TypeWhisper Premium. It runs on this PC, so audio stays on the PC."), "", "") { OwnName = manifest.Name }, "TypeWhisper")
+            { CategoriesIds = ["transcription"], Locality = ContentLocality.Local, Premium = true, ModuleEngine = true, PremiumLocked = true })];
 
     // A Premium engine follows the catalog entries that share the first word of its name, such as the free plugin of
     // the same model, and leads the list when there are none.
@@ -111,7 +111,12 @@ public sealed partial class MarketplaceView : UserControl
     /// <summary>Shows the list for the search text, or brings an open detail page up to date after it was hidden.</summary>
     internal void Present(string query)
     {
-        if (!IsDetail) Filter(query);
+        if (!IsDetail)
+        {
+            Filter(query);
+            // The page was loaded while automatic checks were off, and they are on by now.
+            if (IsLoaded && _seen is null && !_fetchFailed) _ = RefreshCatalogAsync(automatic: true);
+        }
         else if (_pageRefresh.OnShown()) UpdateDetail();
     }
 
@@ -124,50 +129,90 @@ public sealed partial class MarketplaceView : UserControl
     private string? StorageError => _runtime is null || _runtime.Packages.Store.Initialized ? null
         : _runtime.Packages.Store.InitializationError ?? _runtime.LocalPluginError;
 
-    private async Task RefreshCatalogAsync()
+    private async Task RefreshCatalogAsync(bool automatic)
     {
         if (_runtime is null || _fetching || _installation is not null) return;
-        _fetching = true; _error = null;
-        EmptyTitle.Text = Loc.T("Loading plugins…");
-        EmptyDescription.Text = "";
-        ResetFiltersButton.Visibility = Visibility.Collapsed;
+        var updates = _runtime.Packages.Updates;
+        if (updates.Refusal is not null || automatic && updates.AutomaticChecksOff) { Filter(_query); return; }
+        _fetching = true; _fetchFailed = false; _error = null;
+        ShowEmptyState(0);
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            _entries = await _runtime.Packages.Catalog.FetchAsync(timeout.Token);
-            _runtime.Packages.Updates.AcceptCatalog(_entries);
-            _catalog = _entries.Select(entry => new MarketplaceItem(new(entry.Id, entry.Name, entry.Description,
-                "plugin", string.Join(" / ", entry.Categories.Select(value => value == "llm" ? "LLM" : char.ToUpperInvariant(value[0]) + value[1..])), Loc.T("Plugins run with your Windows user's permissions. Install only publishers you trust."),
-                entry.Version, entry.MinHostVersion), entry.Author)
-                { CategoriesIds = entry.Categories, Supported = entry.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture),
-                  Premium = entry.RequiresPremium }).ToArray();
-            EmptyTitle.Text = _catalog.Count == 0 ? Loc.T("No plugins published yet") : Loc.T("No matching plugins");
-            EmptyDescription.Text = _catalog.Count == 0 ? Loc.T("The catalog is ready. Plugins will appear here when they are published.") : Loc.T("Try another search.");
+            updates.AcceptCatalog(await _runtime.Packages.Catalog.FetchAsync(timeout.Token));
+            ShowCatalog(updates.Entries);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             _catalog = []; _entries = [];
-            EmptyTitle.Text = Loc.T("Catalog unavailable");
-            EmptyDescription.Text = Loc.T("The plugin catalog could not be loaded. Your installed plugins remain available. Try again shortly.");
+            _fetchFailed = true;
+            _seen = updates.Entries;
             AppDiagnostics.Write("plugin.catalog.failed", ex);
         }
-        finally { UpdateCategories(); _fetching = false; ResetFiltersButton.Visibility = Visibility.Visible; Filter(_query); }
+        finally { _fetching = false; UpdateCategories(); Filter(_query); }
+    }
+
+    private void ShowCatalog(IReadOnlyList<PortableCatalogEntry> entries)
+    {
+        _entries = _seen = entries;
+        _fetchFailed = false;
+        _catalog = _entries.Select(entry => new MarketplaceItem(new(entry.Id, PluginTexts.Name(entry.Id, entry.Name), PluginTexts.Description(entry.Id, entry.Description),
+                "plugin", PluginTexts.Names(entry.Categories), Loc.T("Plugins run with your Windows user's permissions. Install only publishers you trust."),
+                entry.Version, entry.MinHostVersion) { OwnName = entry.Name }, entry.Author)
+                { CategoriesIds = entry.Categories, Locality = PluginLocalityMap.ToContentLocality(entry.ResolvedLocality), Supported = entry.Supports(LocalCtcVocabulary.HostVersion, PortablePluginCatalog.Architecture),
+                  Premium = entry.RequiresPremium }).OrderBy(item => item.Title, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        UpdateCategories();
+    }
+
+    // Why the list shows no plugin, and the button that helps. Beside Premium offers, which need no catalog, the same is
+    // said above the list.
+    private void ShowEmptyState(int available)
+    {
+        var updates = _runtime?.Packages.Updates;
+        var refusal = updates?.Refusal;
+        var (title, description, button) =
+            _fetching ? (Loc.T("Loading plugins…"), "", null)
+            : _catalog.Count > 0 ? available == 0
+                ? (Loc.T("All available plugins are installed"), Loc.T("You find them under Installed. Check again later for new plugins."), refusal is null ? Loc.T("Refresh catalog") : null)
+                : (Loc.T("No matching plugins"), Loc.T("Try another search or category."), Loc.T("Reset filters"))
+            : refusal is not null ? (Loc.T("Catalog unavailable"), refusal, null)
+            : _fetchFailed ? (Loc.T("Catalog unavailable"), Loc.T("The plugin catalog could not be loaded. Your installed plugins remain available. Try again shortly."), Loc.T("Retry"))
+            : _seen is not null ? (Loc.T("No plugins published yet"), Loc.T("The catalog is ready. Plugins will appear here when they are published."), Loc.T("Retry"))
+            : updates is { AutomaticChecksOff: true } ? (Loc.T("Plugins not loaded yet"),
+                WinUIManagedPolicy.AutomaticOnlineChecksRefusal + " " + Loc.T("You can load the list of plugins yourself."), Loc.T("Load plugins"))
+            // The organization has just allowed online checks again. The list loads when the page is opened next.
+            : (Loc.T("Plugins not loaded yet"), "", (string?)Loc.T("Load plugins"));
+        EmptyTitle.Text = CatalogNoticeTitle.Text = title;
+        EmptyDescription.Text = CatalogNoticeDescription.Text = description;
+        CatalogNoticeDescription.Visibility = description.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MarketEmptyState.Visibility = FilteredItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        // A first load that runs on its own is not announced: the notice would only move the offers for a moment.
+        if (_catalog.Count > 0 || FilteredItems.Count == 0) CatalogNotice.Visibility = Visibility.Collapsed;
+        else if (!_fetching) CatalogNotice.Visibility = Visibility.Visible;
+        foreach (var action in new[] { ResetFiltersButton, CatalogNoticeButton })
+        {
+            action.Visibility = button is null ? Visibility.Collapsed : Visibility.Visible;
+            if (button is null) continue;
+            action.Content = button;
+            AutomationProperties.SetName(action, button);
+        }
     }
 
     internal void Filter(string query)
     {
         if (IsDetail) return;
         _pageRefresh.OnRefreshed();
+        // Without automatic checks this page shows what a check under Account & about has loaded meanwhile.
+        if (!_fetching && _runtime?.Packages.Updates is { AutomaticChecksOff: true, Checked: true } updates && !ReferenceEquals(updates.Entries, _seen))
+            ShowCatalog(updates.Entries);
         UpdateAllAction();
         _query = query;
-        var selectedId = (MarketList.SelectedItem as MarketplaceItem)?.Plugin.Id ?? _opened?.Plugin.Id;
         // A plugin only Premium can download is offered to a PC that can download it, and otherwise where Discover may
         // offer Premium.
         var canDownloadPremium = CanDownloadPremium;
         var available = _catalog.Where(item => !_isInstalled(item.Plugin.Id) && (!item.Premium || canDownloadPremium || OffersPremium)).ToArray();
-        bool Matches(MarketplaceItem item) => (_categoriesFilter.Length == 0 || item.CategoriesIds.Contains(_categoriesFilter, StringComparer.OrdinalIgnoreCase))
-            && (item.Title.Contains(query, StringComparison.OrdinalIgnoreCase) || item.Description.Contains(query, StringComparison.OrdinalIgnoreCase)
-                || item.Categories.Contains(query, StringComparison.OrdinalIgnoreCase));
+        bool Matches(MarketplaceItem item) => (_categoriesFilter.Length == 0 || item.CategoriesIds.Any(id => PluginTexts.Purpose(id) == _categoriesFilter))
+            && (item.Plugin.Matches(query) || item.Categories.Contains(query, StringComparison.OrdinalIgnoreCase));
         var storageFailed = StorageError is not null;
         var listed = available.Where(Matches)
             .Select(item => item with { Installed = _isInstalled(item.Plugin.Id), Refusal = Refusal(item),
@@ -180,42 +225,38 @@ public sealed partial class MarketplaceView : UserControl
             FilteredItems.Clear();
             foreach (var item in items) FilteredItems.Add(item);
         }
-        MarketList.SelectedItem = FilteredItems.FirstOrDefault(item => item.Plugin.Id == selectedId) ?? FilteredItems.FirstOrDefault();
-        MarketSummary.Text = FilteredItems.Count == 1 ? Loc.T("1 plugin") : Loc.T("{0} plugins", FilteredItems.Count);
-        MarketEmptyState.Visibility = FilteredItems.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (_catalog.Count > 0)
-        {
-            ResetFiltersButton.Content = available.Length == 0 ? Loc.T("Refresh catalog") : Loc.T("Reset filters");
-            EmptyTitle.Text = available.Length == 0 ? Loc.T("All available plugins are installed") : Loc.T("No matching plugins");
-            EmptyDescription.Text = available.Length == 0
-                ? Loc.T("Open an installed plugin in the sidebar to change its settings. Check again later for new plugins.")
-                : Loc.T("Try another search or category.");
-        }
+        ShowEmptyState(available.Length);
     }
 
-    internal void MoveSelection(int delta)
+    /// <summary>Moves on from the search field: an arrow key into the list, Enter to the first plugin found.</summary>
+    internal void EnterResults(int move)
     {
         if (IsDetail || FilteredItems.Count == 0) return;
-        MarketList.SelectedIndex = Math.Clamp(MarketList.SelectedIndex + delta, 0, FilteredItems.Count - 1);
-        MarketList.ScrollIntoView(MarketList.SelectedItem);
+        if (move == 0) Open(FilteredItems[0]);
+        else FocusItem(FilteredItems[0], FocusState.Keyboard);
     }
 
-    internal void OpenSelected()
+    private void FocusItem(MarketplaceItem item, FocusState state)
     {
-        if (IsDetail) { if (MarketPrimaryButton.IsEnabled) Primary_Click(this, new RoutedEventArgs()); return; }
-        if (MarketList.SelectedItem is not MarketplaceItem item) return;
+        MarketList.ScrollIntoView(item);
+        MarketList.UpdateLayout();
+        (MarketList.ContainerFromItem(item) as Control ?? MarketList).Focus(state);
+    }
+
+    private void Open(MarketplaceItem item)
+    {
         _opened = item; _error = null;
         IsDetail = true;
         UpdateAllAction();
         MarketListPage.Visibility = Visibility.Collapsed;
-        MarketDetailPage.Visibility = Visibility.Visible;
+        MarketDetailPage.Visibility = MarketHeader.Visibility = Visibility.Visible;
         DetailModeChanged?.Invoke(true);
         UpdateDetail();
         MarketDetailPage.ChangeView(null, 0, null, true);
         MarketPrimaryButton.Focus(FocusState.Programmatic);
     }
 
-    private void Item_Click(object sender, ItemClickEventArgs e) { MarketList.SelectedItem = e.ClickedItem; OpenSelected(); }
+    private void Item_Click(object sender, ItemClickEventArgs e) => Open((MarketplaceItem)e.ClickedItem);
 
     private bool HasUpdate(MarketplaceItem item) => _runtime?.Packages.Store.InstalledVersion(item.Plugin.Id) is { } current &&
         Version.TryParse(current, out var installed) && Version.TryParse(item.Plugin.Version, out var available) && available > installed;
@@ -233,27 +274,33 @@ public sealed partial class MarketplaceView : UserControl
         var refusal = installed && !update ? null : Refusal(item);
         var storageError = StorageError;
         var loading = storageError is null && !_runtime.Packages.Store.Initialized;
-        MarketTitle.Text = item.Title;
-        MarketSummary.Text = Loc.T("Discover");
-        MarketDescription.Text = item.Description;
-        MarketPublisher.Text = item.Publisher + " / " + item.Categories;
-        MarketAccess.Text = item.Plugin.Permissions;
-        MarketCompatibility.Text = Loc.T("Version {0} · Minimum host {1}", item.Plugin.Version, item.Plugin.MinimumHostVersion);
-        MarketStatus.Text = busy ? Loc.T("Installing…") : _error is not null ? pending ? Loc.T("Restart unavailable") : Loc.T("Installation failed") : pending ? Loc.T("Restart required") : !item.Supported ? Loc.T("Not compatible") : refusal is not null ? Loc.T("Not allowed") : storageError is not null ? Loc.T("Unavailable") : loading ? Loc.T("Loading installed plugins…") : update ? Loc.T("Update available") : installed ? Loc.T("Installed") : Loc.T("Available");
+        ShowHeader(item);
+        MarketCompatibility.Text = Loc.T("The download is encrypted and checked before it is installed. Version {0} needs TypeWhisper {1} or newer.", item.Plugin.Version, item.Plugin.MinimumHostVersion);
+        MarketStatus.Text = busy ? Loc.T("Installing…") : _error is not null ? pending ? Loc.T("Restart unavailable") : Loc.T("Installation failed") : pending ? Loc.T("Restart required") : !item.Supported ? Loc.T("Not compatible") : refusal is not null ? Loc.T("Not allowed") : storageError is not null ? Loc.T("Unavailable") : loading ? Loc.T("Loading installed plugins…") : update ? Loc.T("Update available") : installed ? Loc.T("Installed") : "";
         MarketStatusExplanation.Text = _error ?? (busy ? _runtime.Packages.Updates.Busy ? PluginUpdateStatus.Text(_runtime.Packages.Updates) : _operationMessage ?? Loc.T("Preparing installation…")
             : pending ? Loc.T("Restart TypeWhisper to use the update. The current version remains available until then.")
             : !item.Supported ? Loc.T("This package does not support your TypeWhisper version or Windows architecture.")
             : refusal is not null ? refusal
-            : storageError is not null ? Loc.T("The installed plugins could not be loaded, so nothing can be installed. Restart TypeWhisper. If this message stays, export a support report under Advanced and report the problem. Details: {0}", storageError)
+            : storageError is not null ? Loc.T("The installed plugins could not be loaded, so nothing can be installed. Restart TypeWhisper. If this message stays, export a support report under For developers and report the problem. Details: {0}", storageError)
             : installed && !update ? Loc.T("Open plugin settings to finish setup or manage its models.")
-            : Loc.T("The package is downloaded over HTTPS and checked against the catalog checksum."));
+            : "");
+        MarketState.Visibility = MarketStatus.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         MarketPrimaryButton.Visibility = refusal is null ? Visibility.Visible : Visibility.Collapsed;
         MarketPrimaryButton.Content = _restarting ? Loc.T("Restarting…") : busy ? Loc.T("Installing…") : pending ? Loc.T("Restart now · Enter") : update ? Loc.T("Update") : installed ? Loc.T("Open settings") : Loc.T("Install");
+        AutomationProperties.SetName(MarketPrimaryButton, MarketPrimaryButton.Content + ", " + item.Title);
         MarketPrimaryButton.IsEnabled = !_restarting && !busy && item.Supported && _runtime.Packages.Store.Initialized
             && (!pending || RestartRequested is not null);
         MarketCancelButton.Visibility = _installation is not null ? Visibility.Visible : Visibility.Collapsed;
         InstallProgress.Visibility = _installation is not null ? Visibility.Visible : Visibility.Collapsed;
-        MarketNavigationHint.Text = busy ? Loc.T("Esc Cancel") : Loc.T("Esc Back");
+    }
+
+    private void ShowHeader(MarketplaceItem item)
+    {
+        MarketIcon.PluginId = item.Plugin.Id;
+        MarketTitle.Text = item.Title;
+        MarketMeta.Text = string.Join(" · ", new[] { item.Categories, PluginTexts.Place(item.Locality), item.Publisher }.Where(part => part.Length > 0));
+        MarketDescription.Text = item.Description;
+        MarketAccess.Text = item.Plugin.Permissions;
     }
 
     // A module's engine installs nothing: it leads to Premium, or to its settings once Premium is there.
@@ -261,39 +308,33 @@ public sealed partial class MarketplaceView : UserControl
     {
         var engine = _runtime?.ModuleEngine(item.Plugin.Id);
         var needsPremium = engine is { NeedsPremium: true };
-        MarketTitle.Text = item.Title;
-        MarketSummary.Text = Loc.T("Discover");
-        MarketDescription.Text = item.Description;
-        MarketPublisher.Text = item.Publisher + " / " + item.Categories;
-        MarketAccess.Text = item.Plugin.Permissions;
+        ShowHeader(item);
+        MarketState.Visibility = Visibility.Visible;
         MarketCompatibility.Text = Loc.T("Included with TypeWhisper Premium.");
         MarketStatus.Text = needsPremium ? Loc.T("Premium") : Loc.T("Installed");
         MarketStatusExplanation.Text = needsPremium ? engine!.UnavailableReason ?? "" : Loc.T("Open plugin settings to finish setup or manage its models.");
         // Once the offer is withdrawn, an open detail keeps only the way to the settings of an engine that runs.
         MarketPrimaryButton.Visibility = needsPremium && !OffersPremium ? Visibility.Collapsed : Visibility.Visible;
         MarketPrimaryButton.Content = needsPremium ? Loc.T("Show Premium") : Loc.T("Open settings");
+        AutomationProperties.SetName(MarketPrimaryButton, (string)MarketPrimaryButton.Content);
         MarketPrimaryButton.IsEnabled = engine is not null;
         MarketCancelButton.Visibility = InstallProgress.Visibility = Visibility.Collapsed;
-        MarketNavigationHint.Text = Loc.T("Esc Back");
     }
 
     // A plugin only Premium can download, on a PC without Premium: it leads to the Premium page instead of installing.
     private void UpdateLockedDetail(MarketplaceItem item)
     {
-        MarketTitle.Text = item.Title;
-        MarketSummary.Text = Loc.T("Discover");
-        MarketDescription.Text = item.Description;
-        MarketPublisher.Text = item.Publisher + " / " + item.Categories;
-        MarketAccess.Text = item.Plugin.Permissions;
+        ShowHeader(item);
+        MarketState.Visibility = Visibility.Visible;
         MarketCompatibility.Text = Loc.T("Included with TypeWhisper Premium.");
         MarketStatus.Text = Loc.T("Premium");
         MarketStatusExplanation.Text = _error ?? Loc.T("Install it with a commercial license or a Premium account.");
         // A detail that stays open after the offer was withdrawn no longer leads to Premium.
         MarketPrimaryButton.Visibility = OffersPremium ? Visibility.Visible : Visibility.Collapsed;
         MarketPrimaryButton.Content = Loc.T("Show Premium");
+        AutomationProperties.SetName(MarketPrimaryButton, Loc.T("Show Premium"));
         MarketPrimaryButton.IsEnabled = !_restarting;
         MarketCancelButton.Visibility = InstallProgress.Visibility = Visibility.Collapsed;
-        MarketNavigationHint.Text = Loc.T("Esc Back");
     }
 
     private void ShowList(bool reset)
@@ -302,11 +343,9 @@ public sealed partial class MarketplaceView : UserControl
         _reviewing = false;
         IsDetail = false;
         MarketListPage.Visibility = Visibility.Visible;
-        MarketDetailPage.Visibility = Visibility.Collapsed;
-        // The detail page showed the plugin's name in the heading.
-        MarketTitle.Text = Loc.T("Discover plugins");
+        // The heading is the name of an open plugin. Above the list the page has its own.
+        MarketDetailPage.Visibility = MarketHeader.Visibility = Visibility.Collapsed;
         MarketPrimaryButton.Visibility = MarketCancelButton.Visibility = Visibility.Collapsed;
-        MarketNavigationHint.Text = Loc.T("Esc Back   ↑↓ Navigate   Enter Open");
         DetailModeChanged?.Invoke(false);
         if (reset)
         {
@@ -315,7 +354,8 @@ public sealed partial class MarketplaceView : UserControl
             ClearSearchRequested?.Invoke(this, EventArgs.Empty);
         }
         Filter(_query);
-        MarketList.Focus(FocusState.Programmatic);
+        if (FilteredItems.FirstOrDefault(item => item.Plugin.Id == _opened?.Plugin.Id) is { } left) FocusItem(left, FocusState.Programmatic);
+        else MarketList.Focus(FocusState.Programmatic);
     }
 
     internal void GoBack()
@@ -372,19 +412,31 @@ public sealed partial class MarketplaceView : UserControl
             if (IsDetail) UpdateDetail();
             return;
         }
-        var entry = _entries.Single(entry => entry.Id == item.Plugin.Id);
+        // The catalog can be gone since this page opened, after it could not be loaded again.
+        if (_entries.FirstOrDefault(entry => entry.Id == item.Plugin.Id) is not { } entry)
+        {
+            _error = Loc.T("The plugin catalog could not be loaded. Your installed plugins remain available. Try again shortly.");
+            UpdateDetail();
+            return;
+        }
         using var operation = new CancellationTokenSource();
         _installation = operation; _error = null; _operationMessage = Loc.T("Preparing installation…"); SetProgress(0);
+        // The button turns off, and Windows would send its focus to the start of the page.
+        var focused = MarketPrimaryButton.FocusState;
+        MarketCancelButton.Visibility = Visibility.Visible;
+        MarketCancelButton.UpdateLayout();
+        if (focused != FocusState.Unfocused) MarketCancelButton.Focus(focused);
         UpdateDetail();
         var openSettings = false;
         try
         {
-            var restart = await _runtime.Packages.Store.InstallAsync(entry, new Progress<PluginInstallationProgress>(value =>
+            var restart = await _runtime.Packages.Store.InstallInBackgroundAsync(entry, new Progress<PluginInstallationProgress>(value =>
             {
                 if (!ReferenceEquals(_installation, operation)) return;
-                _operationMessage = value.Message;
+                // The store words its steps in English.
+                _operationMessage = value.Fraction is { } part ? Loc.T("Downloading · {0:0}%", part * 100) : Loc.T("Almost done…");
                 SetProgress(value.Fraction);
-                if (IsDetail) MarketStatusExplanation.Text = value.Message;
+                if (IsDetail) MarketStatusExplanation.Text = _operationMessage;
             }), operation.Token);
             openSettings = !restart && !operation.IsCancellationRequested && ReferenceEquals(_installation, operation);
             // A new install starts enabled so its settings page can show what it provides.
@@ -401,12 +453,17 @@ public sealed partial class MarketplaceView : UserControl
             }
         }
         catch (OperationCanceledException) { }
+        catch (DownloadStalledException) { _error = Loc.T("The download stopped because no more data arrived. Check your internet connection and try again."); }
         catch (PremiumPluginDownloadException ex)
         {
             _error = ex.SessionEnded ? Loc.T("Your Premium account session has ended. Sign in again to install this plugin.")
                 : Loc.T("This plugin needs TypeWhisper Premium.");
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { _error = ex.Message; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppDiagnostics.WriteFailure("plugin.install.failed", ex);
+            _error = DownloadFailure.PluginText(ex);
+        }
         finally
         {
             if (ReferenceEquals(_installation, operation))
@@ -425,14 +482,13 @@ public sealed partial class MarketplaceView : UserControl
 
     private void UpdateCategories()
     {
-        var ids = _catalog.SelectMany(item => item.CategoriesIds).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
-        if (!ids.Contains(_categoriesFilter, StringComparer.OrdinalIgnoreCase)) _categoriesFilter = "";
-        CatalogFilters.SetItems(new[] { new Tab("all", Loc.T("All")) }.Concat(ids.Select(id =>
-            new Tab(id, id == "llm" ? "LLM" : char.ToUpperInvariant(id[0]) + id[1..]))).ToArray(),
+        var offered = _catalog.SelectMany(item => item.CategoriesIds).Select(PluginTexts.Purpose).ToHashSet();
+        if (!offered.Contains(_categoriesFilter)) _categoriesFilter = "";
+        CatalogFilters.SetItems([new Tab("all", Loc.T("All")), .. PluginTexts.Purposes.Where(offered.Contains).Select(purpose => new Tab(purpose, PluginTexts.PurposeName(purpose)))],
             _categoriesFilter.Length == 0 ? "all" : _categoriesFilter);
     }
 
-    private async void Reset_Click(object sender, RoutedEventArgs e) { ShowList(true); await RefreshCatalogAsync(); }
+    private async void Reset_Click(object sender, RoutedEventArgs e) { ShowList(true); await RefreshCatalogAsync(automatic: false); }
     private void SetProgress(double? progress)
     {
         InstallProgress.IsIndeterminate = progress is null || !double.IsFinite(progress.Value);

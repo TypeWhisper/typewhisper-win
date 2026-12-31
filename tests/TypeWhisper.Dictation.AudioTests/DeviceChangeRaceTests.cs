@@ -67,6 +67,56 @@ public sealed class DeviceChangeRaceTests
         Assert.Equal(QuadCast.Id, captures.Created[^1].DeviceId);
     }
 
+    // The recorder takes the samples about once a second and opens a new capture itself; the part it had not taken yet when
+    // the microphone went away belongs to the recording as well.
+    [Fact]
+    public void ARecordingThatLosesItsMicrophoneKeepsWhatWasNotTakenYetAndCanGoOnWithAnother()
+    {
+        var devices = new Devices { List = [QuadCast, Headset] };
+        var captures = new Captures();
+        using var audio = new AudioRecordingService(devices, captures, Timeout.InfiniteTimeSpan);
+        audio.SetMicrophonePriorityList([new(QuadCast.Id, QuadCast.Name), new(Headset.Id, Headset.Name)]);
+        audio.StartRecording(enableRecovery: false, normalize: false);
+        captures.Created[^1].Capture.Deliver(160);
+        Assert.Equal(160, audio.TakeRecordedSamples().Length);
+        captures.Created[^1].Capture.Deliver(80);
+
+        devices.List = [Headset with { DeviceNumber = 0 }];
+        audio.CheckForDeviceChanges();
+        Assert.False(audio.IsRecording);
+        Assert.Equal(80, audio.TakeRecordedSamples().Length);
+        Assert.Empty(audio.TakeRecordedSamples());
+
+        audio.StartRecording(enableRecovery: false, normalize: false);
+        Assert.True(audio.IsRecording);
+        Assert.Equal(Headset.Name, audio.ActiveDeviceName);
+        captures.Created[^1].Capture.Deliver(40);
+        Assert.Equal(40, audio.TakeRecordedSamples().Length);
+    }
+
+    // Windows ends a capture when a headset changes its profile, when the format of the microphone changes and after sleep.
+    // The microphone is still listed then, but nothing records any more.
+    [Fact]
+    public void ARecordingThatWindowsEndsIsReportedAlthoughItsMicrophoneIsStillThere()
+    {
+        var devices = new Devices { List = [QuadCast] };
+        var captures = new Captures();
+        using var audio = new AudioRecordingService(devices, captures, Timeout.InfiniteTimeSpan);
+        var lost = 0;
+        audio.DeviceLost += (_, _) => lost++;
+        audio.StartRecording(enableRecovery: false);
+        captures.Created[^1].Capture.Deliver(160);
+
+        captures.Created[^1].Capture.Fail();
+
+        Assert.False(audio.IsRecording);
+        Assert.Equal(1, lost);
+
+        audio.StartRecording(enableRecovery: false);
+        Assert.True(audio.IsRecording);
+        Assert.Equal(1, lost);
+    }
+
     private sealed class Devices : IAudioInputDeviceProvider
     {
         public volatile AudioInputDeviceInfo[] List = [];
@@ -100,8 +150,14 @@ public sealed class DeviceChangeRaceTests
         public volatile bool Running;
         public bool CanRestartAfterStop => true;
         public WaveFormat WaveFormat { get; } = new(16000, 16, 1);
-        public event EventHandler<AudioInputDataAvailableEventArgs>? DataAvailable { add { } remove { } }
+        public event EventHandler<AudioInputDataAvailableEventArgs>? DataAvailable;
         public event EventHandler<AudioInputRecordingStoppedEventArgs>? RecordingStopped;
+        public void Deliver(int samples) => DataAvailable?.Invoke(this, new(new byte[samples * 2], samples * 2));
+        public void Fail()
+        {
+            Running = false;
+            RecordingStopped?.Invoke(this, new(new InvalidOperationException("AUDCLNT_E_RESOURCES_INVALIDATED")));
+        }
         public void Prepare() { }
         public void StartRecording() => Running = true;
 

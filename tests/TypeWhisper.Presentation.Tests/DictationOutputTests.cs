@@ -36,6 +36,20 @@ public sealed class DictationOutputTests
         Assert.False(result.NeedsReview);
     }
 
+    // Ctrl+V was sent and nothing showed the text before the user canceled. It may have arrived, so it is not discarded.
+    [Fact]
+    public async Task CancelWhileThePasteIsUnconfirmedKeepsTheResult()
+    {
+        var history = new Mock<IHistoryService>(MockBehavior.Strict);
+        using var cancellation = new CancellationTokenSource();
+        var preferences = new DictationOutputPreferences { SaveToHistory = false, AutoPaste = true };
+        var result = await new DictationOutputDelivery(history.Object).DeliverAsync(Record(), preferences, () => preferences,
+            () => { cancellation.Cancel(); return Task.FromResult(false); }, cancellation.Token, arrivalUnknown: () => true);
+        Assert.True(result.ArrivalUnknown);
+        Assert.True(result.Committed);
+        Assert.False(result.Inserted);
+    }
+
     [Fact]
     public async Task ReviewWithoutPasteIsNotCommitted()
     {

@@ -12,13 +12,14 @@ namespace TypeWhisper.WinUI;
 // Increment only when the curated highlights change, not for every application build.
 internal sealed class WhatsNewWindow : Window
 {
-    internal const int ContentVersion = 2;
+    internal const int ContentVersion = 3;
     private bool _active;
     private bool _closed;
     private bool _focusedOnce;
 
     internal WhatsNewWindow()
     {
+        this.Track();
         Title = Loc.T("What's new in TypeWhisper");
         NativeWindowAppearance.ApplyAppTitleBar(this);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
@@ -59,14 +60,16 @@ internal sealed class WhatsNewWindow : Window
         heading.Children.Add(title);
         heading.Children.Add(Copy(Loc.T("A quick look at the latest improvements. Your settings stay as they are."), 14, muted: true));
         body.Children.Add(heading);
+        body.Children.Add(Highlight("desktop", Loc.T("A small window beside the clock"),
+            Loc.T("Click the TypeWhisper icon beside the clock to find and insert what you dictated. Right-click it for the settings.")));
+        body.Children.Add(Highlight("settings", Loc.T("Everything on one start page"),
+            Loc.T("Shortcut, microphone, language and model are right at the start of the settings. The rest is under Advanced, and the search finds all of it.")));
+        body.Children.Add(Highlight("recordings", Loc.T("Recordings become text by themselves"),
+            Loc.T("Record calls and videos or add files. The text comes after stopping, and a click on a word plays that place.")));
         // Builds without the optional modules name none of their features, as on the Premium page.
         if (!HostModules.StubLinked)
-            body.Children.Add(Highlight("sparkle", Loc.T("Ask your History"),
-                Loc.T("Ask questions about everything you dictated and recorded, and see the sources of every answer. Open Ask History from the tray menu. Part of Premium.")));
-        body.Children.Add(Highlight("history", Loc.T("See how each text was made"),
-            Loc.T("History details now show how long the transcription took and which language model a workflow used.")));
-        body.Children.Add(Highlight("workflow", Loc.T("Send dictations to another app"),
-            Loc.T("With Send to app under a workflow's Behavior, the text can go to an app such as Discord while your game stays in front.")));
+            body.Children.Add(Highlight("people", Loc.T("Who said what"),
+                Loc.T("Recordings can tell the speakers apart and suggest the names of voices you saved. The voices stay on this PC. Part of Premium.")));
         var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 12, 0) };
         Grid.SetRow(scroll, 1); shell.Children.Add(scroll);
@@ -89,7 +92,7 @@ internal sealed class WhatsNewWindow : Window
         SetTitleBar(dragRegion);
         AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Collapsed;
         NativeWindowAppearance.RemoveSystemBorder(this);
-        Closed += (_, _) => _closed = true;
+        this.WhenClosed(() => _closed = true);
         // Set a useful tab stop only after the user activates this window; startup must keep the dictation target.
         void FocusDone()
         {
@@ -97,13 +100,13 @@ internal sealed class WhatsNewWindow : Window
                 _focusedOnce = done.Focus(FocusState.Programmatic);
         }
         shell.Loaded += (_, _) => FocusDone();
-        Activated += (_, e) =>
+        this.WhenActivated((_, e) =>
         {
             _active = e.WindowActivationState != WindowActivationState.Deactivated;
             if (!_active) return;
             NativeWindowAppearance.RemoveSystemBorder(this);
-            DispatcherQueue.TryEnqueue(FocusDone);
-        };
+            DispatcherQueue.Enqueue(FocusDone);
+        });
     }
 
     internal void ShowWithoutTakingFocus()
@@ -114,7 +117,7 @@ internal sealed class WhatsNewWindow : Window
         var dpi = NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
         var scale = (dpi == 0 ? 96 : dpi) / 96d;
         var width = Math.Min((int)(560 * scale), Math.Max(1, work.Width - (int)(48 * scale)));
-        var height = Math.Min((int)(550 * scale), Math.Max(1, work.Height - (int)(48 * scale)));
+        var height = Math.Min((int)(640 * scale), Math.Max(1, work.Height - (int)(48 * scale)));
         AppWindow.MoveAndResize(new RectInt32(work.X + (work.Width - width) / 2, work.Y + (work.Height - height) / 2, width, height));
         AppWindow.Show(activateWindow: false);
     }

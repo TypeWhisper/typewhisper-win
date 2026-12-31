@@ -29,6 +29,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
     private bool _downloaded;
     private bool _loaded;
     private bool _accepted;
+    private readonly HoldNote _hold;
 
     internal LiveLocalTtsModelSettings(LocalDictationSession session, string pluginId)
     {
@@ -38,7 +39,8 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
         content.Children.Add(_title); content.Children.Add(_description); content.Children.Add(_licenses);
         content.Children.Add(_state); content.Children.Add(_progress);
         _actions.Children.Add(_download); _actions.Children.Add(_unload);
-        content.Children.Add(_actions); content.Children.Add(_cancel); content.Children.Add(_message);
+        _hold = new(session, UpdateButtons);
+        content.Children.Add(_actions); content.Children.Add(_hold); content.Children.Add(_cancel); content.Children.Add(_message);
         Content = new Border { Child = content, Padding = new(18), CornerRadius = new(12), BorderThickness = new(1),
             BorderBrush = (Brush)Application.Current.Resources["HairlineBrush"],
             Background = (Brush)Application.Current.Resources["SurfaceBrush"] };
@@ -49,7 +51,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
         _download.Click += async (_, _) => await RunAsync(async (model, ct) =>
         {
             var operation = _operation;
-            var progress = new CallbackProgress(value => DispatcherQueue.TryEnqueue(() =>
+            var progress = new CallbackProgress(value => DispatcherQueue.Enqueue(() =>
             {
                 if (!IsLoaded || !ReferenceEquals(_operation, operation) || operation?.IsCancellationRequested != false) return;
                 var percent = Math.Clamp(double.IsFinite(value) ? value * 100 : 0, 0, 100);
@@ -182,7 +184,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
         catch (OperationCanceledException)
         { if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = Loc.T("Operation cancelled. Downloaded files are kept for the next attempt."); }
         catch (Exception ex) when (ex is not OutOfMemoryException)
-        { if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = (download ? ModelDownloadFailure.DescribeStall(ex) : null)
+        { if (IsLoaded && ReferenceEquals(_lifetime, lifetime)) _message.Text = (download ? ModelDownloadFailure.Describe(ex) : null)
                 ?? Loc.T("The model operation failed. Check the connection and available disk space, then retry."); }
         finally
         {
@@ -196,7 +198,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
 
     private void UpdateButtons()
     {
-        if (!DispatcherQueue.HasThreadAccess) { DispatcherQueue.TryEnqueue(UpdateButtons); return; }
+        if (!DispatcherQueue.HasThreadAccess) { DispatcherQueue.Enqueue(UpdateButtons); return; }
         var available = !_busy && _session.CanStartPluginSettingsAction;
         foreach (var control in _licenses.Children.OfType<Control>().Concat(_credentials)) control.IsEnabled = available;
         _download.Content = _downloaded ? Loc.T("Load model") : Loc.T("Download & Load");
@@ -208,6 +210,7 @@ internal sealed class LiveLocalTtsModelSettings : UserControl
         _unload.Visibility = _loaded ? Visibility.Visible : Visibility.Collapsed;
         _cancel.Visibility = _busy ? Visibility.Visible : Visibility.Collapsed;
         _cancel.IsEnabled = _busy && _operation?.IsCancellationRequested == false;
+        _hold.Applies = !_busy;
     }
 
     private sealed class CredentialValidationException(string message) : Exception(message);

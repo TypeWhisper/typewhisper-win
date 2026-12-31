@@ -16,7 +16,7 @@ internal static class LiveOutputSettings
             var lockRow = SettingsRow.Require(content, "LockPasteToFocusedField").Reset(pickers);
             var preserveRow = SettingsRow.Require(content, "PreserveClipboard").Reset(pickers);
             var picker = new ChoicePicker();
-            picker.Configure(Loc.T("After recording"), "text", "Preference AutoPaste");
+            picker.Configure(Loc.T("After recording"), "text", Loc.T("After recording"));
             void Refresh()
             {
                 picker.SetOptions([

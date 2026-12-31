@@ -317,6 +317,8 @@ static class Program
             if (response.StatusCode == System.Net.HttpStatusCode.Accepted)
             {
                 Console.WriteLine("Backup import accepted. TypeWhisper is restarting to finish restoring it.");
+                using var accepted = JsonDocument.Parse(body);
+                PrintWarnings(accepted.RootElement);
                 return 0;
             }
             return PrintImportSummary(body);
@@ -359,11 +361,7 @@ static class Program
             }
         }
 
-        if (root.TryGetProperty("warnings", out var warnings) && warnings.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var warning in warnings.EnumerateArray())
-                Console.WriteLine($"Warning: {warning.GetString()}");
-        }
+        PrintWarnings(root);
 
         if (root.TryGetProperty("restart_required", out var restart) && restart.ValueKind == JsonValueKind.True)
             Console.WriteLine("Restart TypeWhisper to finish restoring plugins.");
@@ -371,6 +369,13 @@ static class Program
             Console.Error.WriteLine($"Error: {error.GetString()}");
 
         return success ? 0 : 3;
+    }
+
+    static void PrintWarnings(JsonElement root)
+    {
+        if (!root.TryGetProperty("warnings", out var warnings) || warnings.ValueKind != JsonValueKind.Array) return;
+        foreach (var warning in warnings.EnumerateArray())
+            Console.WriteLine($"Warning: {warning.GetString()}");
     }
 
     static int Count(JsonElement result, string name) =>

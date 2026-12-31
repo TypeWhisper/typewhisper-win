@@ -22,13 +22,26 @@ public sealed class ModuleAudioDiarizationTests
         internal string? ProviderId;
         internal Action? Listener;
         internal int Decodes;
+        internal Func<string, IReadOnlyList<ModuleSpeakerTurn>, IReadOnlyList<ModuleSpeakerTurn>>? Mark;
+
+        internal readonly List<string> VoiceCalls = [];
+        internal IReadOnlyList<PluginSpeakerTurn>? VoiceTurns;
+        internal Exception? VoiceFailure;
 
         internal ModuleAudioDiarization Create() => new(new(
             () => Providers,
             listener => Listener += listener, listener => Listener -= listener,
             (_, _, _) => Prepared(),
             (id, request, _, _) => { ProviderId = id; Request = request; return Result(request); },
-            (_, _) => { Decodes++; return Task.FromResult(new float[48000]); }), action => action(), (stage, _) => Assert.Fail(stage));
+            (_, _) => { Decodes++; return Task.FromResult(new float[48000]); }, Mark,
+            (id, _) => { VoiceCalls.Add("prepare " + id); return Task.CompletedTask; },
+            (id, request, turns, _) =>
+            {
+                VoiceCalls.Add($"describe {id} {request.Samples.Length} {request.SampleRate}");
+                VoiceTurns = turns;
+                return VoiceFailure is null ? Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<float>>>(new Dictionary<string, IReadOnlyList<float>> { ["S1"] = [1f] })
+                    : Task.FromException<IReadOnlyDictionary<string, IReadOnlyList<float>>>(VoiceFailure);
+            }), action => action(), (stage, _) => Assert.Fail(stage));
     }
 
     [Fact]
@@ -75,6 +88,20 @@ public sealed class ModuleAudioDiarizationTests
     }
 
     [Fact]
+    public async Task WhatTheMicrophoneHeardIsMarkedOnTheFinishedTurns()
+    {
+        var fake = new Fake
+        {
+            Result = _ => Task.FromResult(new PluginDiarizationResult([new("x", 2, 3), new("y", 0, 1)], "fake")),
+            Mark = (path, turns) => [.. turns.Select(turn => turn with { FromMicrophone = path == "a.wav" && turn.Speaker == "S1" })]
+        };
+
+        var turns = await fake.Create().DiarizeAsync("counted", "a.wav");
+
+        Assert.Equal([new ModuleSpeakerTurn("S1", 0, 1) { FromMicrophone = true }, new ModuleSpeakerTurn("S2", 2, 3)], turns);
+    }
+
+    [Fact]
     public async Task UnavailableUnreadyOrOutOfRangeRequestsFailBeforeDecoding()
     {
         var fake = new Fake();
@@ -87,6 +114,32 @@ public sealed class ModuleAudioDiarizationTests
         // A provider that only detects the count accepts no fixed count.
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => diarization.DiarizeAsync("local-diarizer", "a.wav", new(SpeakerCount: 2)));
         Assert.Equal(0, fake.Decodes);
+    }
+
+    [Fact]
+    public async Task VoicesAreDescribedOnThisPcOnlyAndTheModelIsFetchedOnce()
+    {
+        var fake = new Fake();
+        fake.Providers.Add(Local with { Id = "voices", VoiceFingerprint = "voices@1", NeedsVoiceModel = true });
+        fake.Providers.Add(Local with { Id = "cloud", IsLocal = false, VoiceFingerprint = "voices@1" });
+        var diarization = fake.Create();
+
+        var prints = await diarization.DescribeVoicesAsync("VOICES", "a.wav", [new("S1", 1, 3), new("other", 2, 3)]);
+
+        Assert.Equal([1f], prints["S1"]);
+        Assert.Equal(["prepare voices", "describe voices 48000 16000"], fake.VoiceCalls);
+        Assert.Equal([new("S1", 1, 3), new("other", 2, 3)], fake.VoiceTurns!);
+        fake.Providers[2] = fake.Providers[2] with { NeedsVoiceModel = false };
+        await diarization.DescribeVoicesAsync("voices", "a.wav", []);
+        Assert.Single(fake.VoiceCalls, "prepare voices");
+
+        // Neither a service nor a plugin that cannot do it gets the sound.
+        var (calls, decodes) = (fake.VoiceCalls.Count, fake.Decodes);
+        foreach (var id in new[] { "cloud", "local-diarizer", "missing" })
+            await Assert.ThrowsAsync<InvalidOperationException>(() => diarization.DescribeVoicesAsync(id, "a.wav", []));
+        Assert.Equal((calls, decodes), (fake.VoiceCalls.Count, fake.Decodes));
+        fake.VoiceFailure = new ManagedPolicyDeniedException("model-download", "Model downloads are turned off.");
+        Assert.Contains("turned off", (await Assert.ThrowsAsync<ModulePolicyRefusedException>(() => diarization.DescribeVoicesAsync("voices", "a.wav", []))).Message, StringComparison.Ordinal);
     }
 
     [Fact]

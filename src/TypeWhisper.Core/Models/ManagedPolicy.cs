@@ -79,6 +79,8 @@ public static class ManagedPolicyKeys
     public const string AllowPluginDownloads = "AllowPluginDownloads";
     /// <summary>0 blocks app-initiated model and runtime asset acquisition.</summary>
     public const string AllowModelDownloads = "AllowModelDownloads";
+    /// <summary>0 stops every connection the app makes on its own to check or load information. Clicks still work.</summary>
+    public const string AllowAutomaticOnlineChecks = "AllowAutomaticOnlineChecks";
     /// <summary>0 = External, 1 = CheckOnly, 2 = UserInitiated.</summary>
     public const string UpdateMode = "UpdateMode";
     /// <summary>0 = Stable, 1 = Daily, 2 = ReleaseCandidate.</summary>
@@ -108,6 +110,7 @@ public static class ManagedPolicyKeys
         new(AllowCloudTextProcessing, ManagedPolicyValueKind.Boolean),
         new(AllowPluginDownloads, ManagedPolicyValueKind.Boolean),
         new(AllowModelDownloads, ManagedPolicyValueKind.Boolean),
+        new(AllowAutomaticOnlineChecks, ManagedPolicyValueKind.Boolean),
         new(UpdateMode, ManagedPolicyValueKind.Enumeration, EnumerationMaximum: 2),
         new(UpdateChannel, ManagedPolicyValueKind.Enumeration, AllowsRecommendation: true, EnumerationMaximum: 2),
         new(AllowedUpdateChannels, ManagedPolicyValueKind.List),

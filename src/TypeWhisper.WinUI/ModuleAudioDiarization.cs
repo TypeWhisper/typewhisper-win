@@ -12,7 +12,10 @@ internal sealed record ModuleDiarizationRuntime(
     Action<Action> Unsubscribe,
     Func<string, IProgress<double>?, CancellationToken, Task> Prepare,
     Func<string, PluginDiarizationRequest, IProgress<double>?, CancellationToken, Task<PluginDiarizationResult>> Diarize,
-    Func<string, CancellationToken, Task<float[]>> Decode);
+    Func<string, CancellationToken, Task<float[]>> Decode,
+    Func<string, IReadOnlyList<ModuleSpeakerTurn>, IReadOnlyList<ModuleSpeakerTurn>>? MarkMicrophone = null,
+    Func<string, CancellationToken, Task>? PrepareVoices = null,
+    Func<string, PluginDiarizationRequest, IReadOnlyList<PluginSpeakerTurn>, CancellationToken, Task<IReadOnlyDictionary<string, IReadOnlyList<float>>>>? DescribeVoices = null);
 
 // IAudioDiarization over the plugin runtime: decodes the file to 16 kHz mono, lets the runtime judge the policy and
 // run the provider, and turns the provider's labels into S1, S2, … in the order the speakers first speak.
@@ -66,7 +69,27 @@ internal sealed class ModuleAudioDiarization : IAudioDiarization
         try
         {
             var result = await _runtime.Diarize(provider.Id, request, progress, cancellationToken).ConfigureAwait(false);
-            return Turns(result.Turns, request.DurationSeconds);
+            var turns = Turns(result.Turns, request.DurationSeconds);
+            return _runtime.MarkMicrophone is { } mark ? await Task.Run(() => mark(audioFilePath, turns), cancellationToken).ConfigureAwait(false) : turns;
+        }
+        catch (ManagedPolicyDeniedException refused) { throw Refused(refused); }
+    }
+
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<float>>> DescribeVoicesAsync(string providerId, string audioFilePath,
+        IReadOnlyList<ModuleSpeakerTurn> turns, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(audioFilePath);
+        ArgumentNullException.ThrowIfNull(turns);
+        if (_runtime.Providers().FirstOrDefault(item => string.Equals(item.Id, providerId, StringComparison.OrdinalIgnoreCase))
+            is not { IsLocal: true, VoiceFingerprint: not null } provider || _runtime.DescribeVoices is not { } describe)
+            throw new InvalidOperationException("The diarization provider cannot describe voices on this PC.");
+        try
+        {
+            if (provider.NeedsVoiceModel && _runtime.PrepareVoices is { } prepare) await prepare(provider.Id, cancellationToken).ConfigureAwait(false);
+            var samples = await _runtime.Decode(audioFilePath, cancellationToken).ConfigureAwait(false);
+            return await describe(provider.Id, new PluginDiarizationRequest(samples, SampleRate) { AudioPath = audioFilePath },
+                [.. turns.Select(turn => new PluginSpeakerTurn(turn.Speaker, turn.StartSeconds, turn.EndSeconds))], cancellationToken).ConfigureAwait(false);
         }
         catch (ManagedPolicyDeniedException refused) { throw Refused(refused); }
     }

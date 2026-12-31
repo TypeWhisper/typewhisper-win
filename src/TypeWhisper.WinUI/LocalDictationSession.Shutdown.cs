@@ -8,16 +8,19 @@ internal sealed partial class LocalDictationSession
     private readonly AsyncShutdownCoordinator _shutdown = new();
     internal bool CanCancelProcessing => !_disposed && !_fileBusy && _phase == DictationPhase.Processing && !_operationCancellation.Token.IsCancellationRequested;
 
-    internal void RequestCancel()
+    internal void RequestCancel() => RequestCancel(null);
+    // refusal: the reason of a policy that ends the operation instead of the user.
+    private void RequestCancel(string? refusal)
     {
         // Adoption begins a fresh cancellation scope, so a capture still waiting for its model is marked instead.
-        if (_earlyCapture) _earlyCancelled = true;
-        try { _operationCancellation.Cancel(); }
+        // A policy is judged at the adoption, which names its reason.
+        if (_earlyCapture && refusal is null) _earlyCancelled = true;
+        try { if (refusal is null) _operationCancellation.Cancel(); else _operationCancellation.Refuse(refusal); }
         catch (AggregateException ex) { AppDiagnostics.WriteFailure("dictation.cancel.callback-failed", ex); }
         _livePreview.Cancel();
         _cloudStream?.Cancel();
         if (!_disposed && !_fileBusy && _phase == DictationPhase.Processing)
-            SetStatus(Loc.T("Canceling processing…"), DictationPhase.Processing);
+            SetStatus(refusal ?? Loc.T("Canceling processing…"), DictationPhase.Processing);
     }
 
     internal Task ShutdownAsync() => _shutdown.Run(() =>
@@ -26,14 +29,17 @@ internal sealed partial class LocalDictationSession
         _audio.SuspendMicrophonePreroll(true);
         _lastCompletedDictation.Close();
         CtcVocabulary.RequestCancelActivation();
+        Models.CancelStartLoad();
         try { _operationCancellation.Close(); }
         catch (AggregateException ex) { AppDiagnostics.WriteFailure("dictation.shutdown.cancel-failed", ex); }
+        _recordingCancellation?.Cancel();
+        StopLivePart();
         _livePreview.Cancel();
         _cloudStream?.Cancel();
         _retentionTimer.Stop();
         StopSilenceMonitoring();
         return DrainAndReleaseAsync(Task.WhenAll(_training?.DisposeAsync().AsTask() ?? Task.CompletedTask, CorrectionLearning.Cancel(), Packages.Updates.ShutdownAsync(), HistoryRetention.CloseAndDrainAsync(), Recovery.ShutdownAsync(),
-            DrainSpokenFeedbackAsync(), RegistryModelDownload.ShutdownAsync(), LocalLlmDownload.ShutdownAsync(), CancelAndDrainLocalLlmLoadAsync()));
+            DrainSpokenFeedbackAsync(), RegistryModelDownload.ShutdownAsync(), LocalLlmDownload.ShutdownAsync(), SpeakerModelDownload.ShutdownAsync(), CancelAndDrainLocalLlmLoadAsync()));
     });
 
     private async Task DrainAndReleaseAsync(Task retentionDrain)

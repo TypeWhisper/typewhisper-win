@@ -378,6 +378,8 @@ public sealed class ModuleContributionPointsTests : IDisposable
         Assert.Equal("en", transcription.Language);
         Assert.Equal(3.5, transcription.DurationSeconds);
         Assert.Equal([new ModuleTimedText("Hello", 0, 1.25), new ModuleTimedText("there", 1.25, 3.5)], transcription.Segments);
+        Assert.Null(transcription.EarlierRecordId);
+        Assert.Equal("record-0", ModuleFileTranscriptions.Map(output, "talk.wav", saved, "record-0").EarlierRecordId);
     }
 
     [Fact]
@@ -576,6 +578,24 @@ public sealed class ModuleContributionPointsTests : IDisposable
         public void HidePanel(string id) { }
         public void TogglePanel(string id) { }
         public bool IsPanelVisible(string id) => false;
+    }
+
+    [Fact]
+    public void SpeakerTextsWithoutAReadableIdentifierAreLeftOut()
+    {
+        var reports = new List<string>();
+        var contributions = new ModuleContributions();
+        contributions.SpeakerTexts.Add(System.Reflection.DispatchProxy.Create<IModuleSpeakerTexts, FailingProxy>());
+
+        var catalog = ModuleContributionCatalog.Resolve(contributions, reports.Add);
+
+        Assert.Null(catalog.SpeakerTexts);
+        Assert.Equal(["modules.contribution.rejected kind=speaker-texts reason=invalid-id"], reports);
+    }
+
+    public class FailingProxy : System.Reflection.DispatchProxy
+    {
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args) => throw new InvalidOperationException();
     }
 
     private sealed class TestModule(string id, Action<IModuleHost, ModuleContributions> contribute) : IHostModule

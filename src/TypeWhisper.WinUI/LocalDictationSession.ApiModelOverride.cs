@@ -9,8 +9,9 @@ internal sealed partial class LocalDictationSession
     internal Task<IAsyncDisposable?> BeginApiModelOverrideAsync(ParsedApiTranscription request, CancellationToken ct) =>
         BeginApiModelOverrideAsync(request.Engine, request.Model, request.AwaitDownload, ct);
 
-    // The caller owns _gate (and the file pipeline _fileBusy) until this scope is disposed.
-    internal async Task<IAsyncDisposable?> BeginApiModelOverrideAsync(string? engine, string? modelId, bool awaitDownload, CancellationToken ct)
+    // The caller owns _gate (and the file pipeline _fileBusy) until this scope is disposed. A model that is only lent
+    // gets ready without becoming the selection.
+    internal async Task<IAsyncDisposable?> BeginApiModelOverrideAsync(string? engine, string? modelId, bool awaitDownload, CancellationToken ct, bool lent = false)
     {
         ct.ThrowIfCancellationRequested();
         DictationProviderOption? provider = null;
@@ -49,6 +50,13 @@ internal sealed partial class LocalDictationSession
         }
         provider ??= ApiModelProvider(_providerId)
             ?? throw new LocalApiRequestException(409, "Choose a transcription provider first.");
+        // The model the start still loads in the background is the default of the local engine and the one to restore
+        // afterwards. A refused one is not worth the wait.
+        if (provider.Id == "local" && provider.Refusal is null && !Models.StartLoad.IsCompleted)
+        {
+            await Models.StartLoad.WaitAsync(ct);
+            provider = ApiModelProvider("local") ?? throw new LocalApiRequestException(404, "Transcription engine not found.");
+        }
         // A provider the policy refuses answers 403, the documented policy contract, before any readiness conflict.
         if (provider.Refusal is { } refusedProvider) throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("transcription", refusedProvider);
         if (!provider.Enabled) throw new LocalApiRequestException(409, "Enable this transcription provider first.");
@@ -78,7 +86,7 @@ internal sealed partial class LocalDictationSession
         var transient = provider.Id != "local" && PluginRuntime.SupportsModelOverride(RegistrySelectionId(provider.Id));
         // The portable SDK cannot restore a null selection. Do not make a
         // persistent first-time selection as a side effect of one request.
-        if (provider.Id != "local" && !transient && previousModel is null)
+        if (provider.Id != "local" && !transient && previousModel is null && !lent)
             throw new LocalApiRequestException(409, "Select an initial model for this provider before using a request-specific override.");
         var changedModel = false;
         PortableDownloadableModel? overridden = null;
@@ -96,7 +104,8 @@ internal sealed partial class LocalDictationSession
                     await PluginRuntime.ClearModelOverrideAsync(overridden, CancellationToken.None);
                     await PluginRuntime.RefreshCapabilitiesAsync();
                 }
-                else
+                // A provider that never had a model keeps the lent one, which nobody else uses.
+                else if (previousModel is not null)
                 {
                     var states = await PluginRuntime.GetModelStatesAsync(RegistrySelectionId(provider.Id), CancellationToken.None);
                     var previous = states.FirstOrDefault(item => item.ModelId == previousModel)
@@ -105,7 +114,7 @@ internal sealed partial class LocalDictationSession
                     await PluginRuntime.RefreshCapabilitiesAsync();
                 }
             }
-            finally { _providerId = previousProvider; }
+            finally { if (!lent) _providerId = previousProvider; }
         });
         try
         {
@@ -113,7 +122,7 @@ internal sealed partial class LocalDictationSession
             {
                 if (!model.Ready) await Models.DownloadAsync(modelId, ct, propagateErrors: true);
                 changedModel = true;
-                await Models.ActivateAsync(modelId, ct, persistSelection: false);
+                await Models.ActivateAsync(modelId, ct, persistSelection: false, forRequest: true);
             }
             else
             {
@@ -136,6 +145,7 @@ internal sealed partial class LocalDictationSession
                 await PluginRuntime.RefreshCapabilitiesAsync();
             }
             ct.ThrowIfCancellationRequested();
+            if (lent) return scope;
             _providerId = provider.Id;
             if (!IsReady) throw new LocalApiRequestException(409, "The requested transcription model is not ready.");
             return scope;

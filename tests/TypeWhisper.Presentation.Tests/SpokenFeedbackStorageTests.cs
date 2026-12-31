@@ -7,6 +7,21 @@ namespace TypeWhisper.Presentation.Tests;
 
 public sealed class SpokenFeedbackStorageTests
 {
+    [Fact]
+    public void AutomaticReadbackSkipsAnUnconfirmedPasteEvenWhenTheTextIsOnTheClipboard()
+    {
+        var record = new TranscriptionRecord
+        {
+            Id = "speech-paste", Timestamp = DateTime.UtcNow, SourceKind = "dictation",
+            RawText = "Test dictation", FinalText = "Test dictation"
+        };
+        var delivered = new DictationOutputResult(record, Saved: false, NeedsReview: false, Message: "") { Inserted = true };
+        var unconfirmed = delivered with { Inserted = false, ArrivalUnknown = true, CopiedToClipboard = true };
+
+        Assert.True(SpokenFeedbackPolicy.ShouldSpeakAutomatically(true, true, delivered));
+        Assert.False(SpokenFeedbackPolicy.ShouldSpeakAutomatically(true, true, unconfirmed));
+    }
+
     [Theory]
     [InlineData(false, false, true)]
     [InlineData(false, true, true)]

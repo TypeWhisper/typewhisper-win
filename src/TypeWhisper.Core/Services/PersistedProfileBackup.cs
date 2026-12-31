@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using TypeWhisper.Core.Interfaces;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Models.Backup;
@@ -51,6 +52,9 @@ public sealed class PersistedProfileBackup
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 64,
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
     };
+    // Only for a chosen backup. The profile and the journal stay strict: skipping a field there would drop it with the next write.
+    private static readonly JsonSerializerOptions Tolerant = new(Strict) { UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip };
+    private const int MaximumNamedFields = 8;
     private sealed record Journal(
         [property: JsonRequired] int Version,
         [property: JsonRequired] bool Committed,
@@ -86,11 +90,12 @@ public sealed class PersistedProfileBackup
     }
 
     /// <summary>Validates a portable archive and merges into a private staging profile; the real profile remains unchanged.</summary>
+    /// <remarks>Fields of a newer version are left out and named in the warnings. Everything else that does not fit is refused.</remarks>
     public async Task<PersistedProfileBackupPreview> PreviewAsync(string json, BackupCategory categories, CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         ValidateCategories(categories);
-        var document = ParseStrict<SettingsBackupDocument>(Encoding.UTF8.GetBytes(json));
+        var (document, unknown) = ParseBackup(Encoding.UTF8.GetBytes(json), categories);
         if (document.Format != SettingsBackupDocument.CurrentFormat || document.SchemaVersion != SettingsBackupDocument.CurrentSchemaVersion)
             throw new InvalidDataException(Loc.T("Unsupported TypeWhisper backup format or version."));
         var originals = CaptureProfile();
@@ -116,6 +121,11 @@ public sealed class PersistedProfileBackup
             }
             if (document.Data.Plugins.Count > 0 || document.Data.Hotkeys.Bindings.Count > 0 || document.Data.Preferences is not null)
                 merge = merge with { Warnings = merge.Warnings.Append(Loc.T("Plugins, shortcuts and preferences are not part of this restore.")).ToArray() };
+            if (unknown.Count > 0)
+            {
+                var named = string.Join(", ", unknown.Take(MaximumNamedFields)) + (unknown.Count > MaximumNamedFields ? ", …" : "");
+                merge = merge with { Warnings = merge.Warnings.Append(Loc.T("This backup contains data that this version of TypeWhisper does not know. It will not be restored: {0}. Keep the file to restore it with a newer version.", named)).ToArray() };
+            }
             return new(_owner, originals, candidates, merge);
         }
         finally { DeleteStage(staging); }
@@ -352,17 +362,53 @@ public sealed class PersistedProfileBackup
     }
     private static T ParseStrict<T>(byte[] bytes)
     {
+        using var json = ParseDocument(bytes);
+        return json.RootElement.Deserialize<T>(Strict) ?? throw new InvalidDataException(Loc.T("Backup metadata is empty."));
+    }
+    private static JsonDocument ParseDocument(byte[] bytes)
+    {
         if (bytes.Length > MaximumBytes) throw new InvalidDataException(Loc.T("Backup metadata exceeds the size limit."));
-        using var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 64 });
-        RejectDuplicates(json.RootElement);
-        if (typeof(T) == typeof(SettingsBackupDocument))
+        var json = JsonDocument.Parse(bytes, new JsonDocumentOptions { MaxDepth = 64 });
+        try { RejectDuplicates(json.RootElement); return json; }
+        catch { json.Dispose(); throw; }
+    }
+    private static (SettingsBackupDocument Document, IReadOnlyList<string> Unknown) ParseBackup(byte[] bytes, BackupCategory categories)
+    {
+        try
         {
+            using var json = ParseDocument(bytes);
+            if (json.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidDataException(Loc.T("The selected file is not a TypeWhisper backup."));
             var fields = json.RootElement.EnumerateObject().Select(property => property.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (!fields.Contains("format") || !fields.Contains("schemaVersion") || !fields.Contains("data") ||
                 !fields.Contains("sourcePlatform") || !fields.Contains("exportedAt"))
                 throw new InvalidDataException(Loc.T("Backup format, version, source, timestamp and data are required."));
+            var document = json.RootElement.Deserialize<SettingsBackupDocument>(Tolerant) ?? throw new InvalidDataException(Loc.T("Backup metadata is empty."));
+            var unknown = new List<string>();
+            CollectUnknown(json.RootElement, Tolerant.GetTypeInfo(typeof(SettingsBackupDocument)), "", unknown);
+            // What belongs to a part that is not restored anyway needs no mention.
+            var leftOut = Enum.GetValues<BackupCategory>().Where(category => int.PopCount((int)category) == 1 && !categories.HasFlag(category))
+                .Select(category => "data." + category + ".").ToArray();
+            return (document, unknown.Where(path => !leftOut.Any(prefix => path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+                .Select(path => path.StartsWith("data.", StringComparison.OrdinalIgnoreCase) ? path[5..] : path)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
         }
-        return json.RootElement.Deserialize<T>(Strict) ?? throw new InvalidDataException(Loc.T("Backup metadata is empty."));
+        catch (JsonException ex) { throw new InvalidDataException(Loc.T("The selected file is not a valid TypeWhisper backup. It may be damaged or incomplete."), ex); }
+    }
+    // The paths of the fields that reading into the type skips.
+    private static void CollectUnknown(JsonElement element, JsonTypeInfo type, string path, List<string> unknown)
+    {
+        if (type.Kind == JsonTypeInfoKind.Enumerable && element.ValueKind == JsonValueKind.Array)
+        {
+            var item = Tolerant.GetTypeInfo(type.ElementType!);
+            foreach (var value in element.EnumerateArray()) CollectUnknown(value, item, path, unknown);
+        }
+        else if (type.Kind == JsonTypeInfoKind.Object && element.ValueKind == JsonValueKind.Object)
+            foreach (var property in element.EnumerateObject())
+            {
+                var known = type.Properties.FirstOrDefault(candidate => candidate.Name.Equals(property.Name, StringComparison.OrdinalIgnoreCase));
+                if (known is null) unknown.Add(path + (property.Name.Length > 40 ? property.Name[..40] + "…" : property.Name));
+                else CollectUnknown(property.Value, Tolerant.GetTypeInfo(known.PropertyType), path + known.Name + ".", unknown);
+            }
     }
     private static void RejectDuplicates(JsonElement element)
     {

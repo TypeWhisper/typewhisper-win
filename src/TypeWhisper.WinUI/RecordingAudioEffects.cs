@@ -7,9 +7,16 @@ internal sealed class RecordingAudioEffects(IAudioDuckingService ducking, IMedia
 {
     private bool _active;
     private bool _pause;
+
+    /// <summary>
+    /// Set while a recording takes the sound of this PC. Whatever is lowered or paused then is so in the recording, too, so
+    /// a dictation leaves the other apps alone, also one that had already begun.
+    /// </summary>
+    internal bool Suspended { get; set { field = value; if (value) End(); } }
+
     internal void Begin(DictationAudioPreferences preferences)
     {
-        if (_active) return;
+        if (_active || Suspended) return;
         _active = true;
         _pause = preferences.PauseMediaDuringRecording;
         try

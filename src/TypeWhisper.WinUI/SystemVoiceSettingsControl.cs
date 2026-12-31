@@ -42,7 +42,7 @@ internal sealed class SystemVoiceSettingsControl : UserControl
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             voices = [];
-            feedback.Below(Label(Loc.T("Installed Windows voices could not be read. Reopen Audio settings after checking Windows speech settings.")));
+            feedback.Below(Label(Loc.T("Installed Windows voices could not be read. Reopen Memory and reading aloud after checking Windows speech settings.")));
         }
         if (voices.Count == 0) feedback.Below(Label(Loc.T("No installed Windows voice is available. Install a voice through Windows settings before testing.")));
         var options = new List<Choice> { new("", Loc.T("Windows default voice"), Loc.T("Uses the Windows voice; no automatic language switch")) };
@@ -87,10 +87,10 @@ internal sealed class SystemVoiceSettingsControl : UserControl
             finally { _testing = false; if (IsLoaded) UpdateButtons(); }
         };
         _stop.Click += async (_, _) => await StopAsync();
-        Loaded += (_, _) => { session.Changed += SessionChanged; UpdateButtons(); };
+        Loaded += (_, _) => { session.Changed += SessionChanged; session.ActionsAvailable += SessionChanged; UpdateButtons(); };
         Unloaded += async (_, _) =>
         {
-            session.Changed -= SessionChanged;
+            session.Changed -= SessionChanged; session.ActionsAvailable -= SessionChanged;
             if (_testing) await StopAsync();
         };
         UpdateButtons();
@@ -99,7 +99,7 @@ internal sealed class SystemVoiceSettingsControl : UserControl
     private void SessionChanged()
     {
         if (DispatcherQueue.HasThreadAccess) { if (IsLoaded) UpdateButtons(); }
-        else DispatcherQueue.TryEnqueue(() => { if (IsLoaded) UpdateButtons(); });
+        else DispatcherQueue.Enqueue(() => { if (IsLoaded) UpdateButtons(); });
     }
 
     private async Task StopAsync()

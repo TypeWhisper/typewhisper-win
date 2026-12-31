@@ -1,4 +1,5 @@
 using TypeWhisper.Core.Models;
+using TypeWhisper.Core.Services;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Models;
 
@@ -18,6 +19,13 @@ public sealed record PortableTranscriptionProvider(string PluginId, string Selec
     public bool SupportsLocalLivePreview { get; init; }
     /// <summary>Live audio with an awaited, complete final transcript.</summary>
     public bool SupportsStreaming { get; init; }
+    /// <summary>Whether the engine takes dictionary terms along with the audio.</summary>
+    public bool SupportsDictionaryTerms { get; init; }
+    /// <summary>Whether the models are packs of languages that work together, so the user chooses languages instead.</summary>
+    public bool ModelsAreLanguagePacks { get; init; }
+    /// <summary>Whether the list of languages stands for this model. One that needs a token does not, because the token is entered at the model.</summary>
+    public bool ListsAsLanguage(PortableDownloadableModel model) => ModelsAreLanguagePacks && SelectionId == model.SelectionId
+        && !model.Requirements.Any(requirement => requirement.Kind == PluginModelDownloadRequirementKind.Credential);
     /// <summary>Downloaded asset snapshots.</summary>
     public IReadOnlyList<PortableDownloadableModel> ModelStates { get; init; } = [];
     /// <summary>Where the owning package processes audio, as declared by its manifest.</summary>
@@ -127,7 +135,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
     // A built-in plugin has neither, so it is started with BuiltInStartup.
     private sealed record StartupPackage(string? Directory, InstalledPluginPackage? Inspection);
     private static readonly StartupPackage BuiltInStartup = new(null, null);
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly OperationGate _gate = new();
     private readonly object _sync = new();
     private readonly Dictionary<string, Slot> _slots = new(StringComparer.Ordinal);
     // Which package served each transcription or LLM selection ID, kept after the role is gone so a refused and
@@ -137,6 +145,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
     private bool _disposed;
     private int _refreshRequested;
     private int _refreshRunning;
+    private volatile Task _refresh = Task.CompletedTask;
     // While InitializeAsync activates the saved packages, a capability notification only marks a refresh for after
     // the pass, so it neither rebuilds the index between activations nor announces a change of its own.
     private bool _startupPass;
@@ -204,6 +213,11 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
     public TranscriptionIsolation? TranscriptionIsolation { get; init; }
     /// <summary>Whether a serialized runtime operation is currently executing.</summary>
     public bool IsBusy => _gate.CurrentCount == 0;
+    /// <summary>
+    /// Raised on any thread after a serialized operation ended, also one that changed nothing and so raises no
+    /// <see cref="Changed"/>. <see cref="IsBusy"/> can be true again when the next one followed at once.
+    /// </summary>
+    public event Action? OperationEnded { add => _gate.Released += value; remove => _gate.Released -= value; }
 
     /// <summary>
     /// Whether a serialized runtime operation other than an LLM request is executing. An LLM request ends on its own,
@@ -349,7 +363,12 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             try
             {
                 // Each activation reads only its own package's capabilities; subscribers hear of the whole pass once below.
-                if (slot.Services.GetSetting<bool?>("Enabled") == true) await SetEnabledAsync(slot.Id, true, new(directory, package));
+                if (slot.Services.GetSetting<bool?>("Enabled") == true)
+                {
+                    var activation = System.Diagnostics.Stopwatch.StartNew();
+                    await SetEnabledAsync(slot.Id, true, new(directory, package));
+                    PluginHostDiagnostics.Write($"startup.plugin plugin={slot.Id} delayMs={activation.ElapsedMilliseconds}");
+                }
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             { lock (_sync) slot.Error = "Plugin enablement could not be loaded: " + ex.GetType().Name; }
@@ -560,6 +579,14 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             }).ToList();
             CancelRefusedRoles();
         }
+        // A worker may be downloading files for its device while it loads a model; that load starts again without them.
+        // A graphics card that had to wait for a refusal is set up once it ends, unless its package is refused now.
+        foreach (var (slot, refused, _) in slots)
+        {
+            IsolatedTranscriptionEngine[] isolated;
+            lock (slot.Isolated) isolated = slot.Isolated.Values.ToArray();
+            foreach (var engine in isolated) engine.ApplyDownloadRule(refused is not null);
+        }
         var changed = new List<string>();
         foreach (var (slot, refused, marked) in slots)
         {
@@ -595,6 +622,24 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         }
         NotifyChanged();
         return changed;
+    }
+
+    /// <summary>
+    /// Ends the model list refresh of every loaded package that runs one on its own (<see cref="AutomaticModelRefresh"/>).
+    /// Waits for an activation in progress, which may have read the switch before it changed.
+    /// </summary>
+    public async Task StopAutomaticModelRefreshAsync()
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            ITypeWhisperPlugin[] plugins;
+            lock (_sync) plugins = [.. _slots.Values.Select(slot => slot.Package?.Plugin).OfType<ITypeWhisperPlugin>()];
+            foreach (var plugin in plugins)
+                try { AutomaticModelRefresh.Stop(plugin); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { PluginHostDiagnostics.Write("plugin.model-refresh.stop-failed", ex); }
+        }
+        finally { _gate.Release(); }
     }
 
     // Cancels the running request of a package whose active role the policy now refuses. A package that serves
@@ -690,7 +735,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             try
             {
                 DenyTranscriptionIfRefused(selectionId, owner, model);
-                return await use(current.Engine, token).ConfigureAwait(false);
+                return await NamingDownloadRefusalAsync(() => use(current.Engine, token)).ConfigureAwait(false);
             }
             finally
             {
@@ -913,6 +958,15 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         lock (slot.Isolated) return slot.Isolated.Values.Select(engine => engine.ReportedAccelerationStatus).FirstOrDefault(status => status is not null);
     }
 
+    /// <summary>The device a plugin's loaded model runs on and why it is not the graphics card the user chose; null when it is.</summary>
+    public string? DeviceInsteadOfChosen(string pluginId)
+    {
+        Slot? slot;
+        lock (_sync) _slots.TryGetValue(pluginId, out slot);
+        if (slot is null) return null;
+        lock (slot.Isolated) return slot.Isolated.Values.Select(engine => engine.DeviceInsteadOfChosen).FirstOrDefault(text => text is not null);
+    }
+
     /// <summary>Ends the plugin's transcription workers, which release their models and model files.</summary>
     public async Task StopTranscriptionWorkersAsync(string pluginId)
     {
@@ -1051,7 +1105,8 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
                 transcriptionSnapshots.Add(new(slot.Id, id, engine.ProviderDisplayName, engine.IsConfigured,
                     engine.SelectedModelId, Array.AsReadOnly(engine.TranscriptionModels.ToArray()), engine.SupportsTranslation, engine is IPcmTranscriptionEnginePlugin,
                     Array.AsReadOnly(engine.SupportedLanguages.ToArray()), engine.ProviderId, LanguageHintTranscription.AcceptsLanguageHints(engine))
-                    { ModelStates = CaptureModelStates(slot, id, engine), SupportsLocalLivePreview = engine.SupportsLocalLivePreview, SupportsStreaming = engine.SupportsStreaming && engine.SupportsStreamingCompletion, Locality = slot.Locality });
+                    { ModelStates = CaptureModelStates(slot, id, engine), SupportsLocalLivePreview = engine.SupportsLocalLivePreview, SupportsStreaming = engine.SupportsStreaming && engine.SupportsStreamingCompletion,
+                      SupportsDictionaryTerms = engine.SupportsDictionaryTerms, ModelsAreLanguagePacks = engine.ModelsAreLanguagePacks, Locality = slot.Locality });
             }
             var providers = (plugin is ILlmProviderPlugin directLlm ? new[] { directLlm } : [])
                 .Concat(plugin is IAdditionalLlmProvidersProvider additionalLlm ? additionalLlm.AdditionalLlmProviders : [])
@@ -1086,6 +1141,8 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         lock (slot.Isolated) if (slot.Isolated.TryGetValue(engine, out var existing)) return existing;
         if (TranscriptionIsolation is not { } isolation || slot.Directory is null
             || isolation.TryIsolate(engine, slot.Directory, slot.Services) is not { } isolated) return engine;
+        // The engine raises this while it, and perhaps this registry, holds its gate.
+        isolated.DeviceChanged += () => _ = Task.Run(NotifyChanged);
         lock (slot.Isolated) slot.Isolated.Add(engine, isolated);
         return isolated;
     }
@@ -1109,6 +1166,21 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         finally { await package.DisposeAsync(); }
     }
     private sealed class CapabilityCollisionException(string message) : Exception(message);
+    /// <summary>
+    /// Waits for the refresh that every operation queues when it ends. Until then <see cref="IsBusy"/> can be true, which
+    /// refuses the next step of whoever ran the operation.
+    /// </summary>
+    public async Task WaitForRefreshAsync()
+    {
+        while (Volatile.Read(ref _refreshRequested) != 0 || Volatile.Read(ref _refreshRunning) != 0)
+        {
+            // A request left behind by the shutdown is never carried out.
+            lock (_sync) if (_disposed) return;
+            await _refresh.ConfigureAwait(false);
+            await Task.Yield();
+        }
+    }
+
     private void QueueRefresh()
     {
         lock (_sync)
@@ -1118,7 +1190,7 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         }
         Interlocked.Exchange(ref _refreshRequested, 1);
         if (Interlocked.CompareExchange(ref _refreshRunning, 1, 0) != 0) return;
-        _ = Task.Run(async () =>
+        _refresh = Task.Run(async () =>
         {
             try { while (Interlocked.Exchange(ref _refreshRequested, 0) != 0) await RefreshCapabilitiesAsync(); }
             finally

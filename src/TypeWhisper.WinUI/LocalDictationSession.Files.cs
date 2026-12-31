@@ -10,60 +10,55 @@ internal sealed partial class LocalDictationSession
     private bool _fileBusy;
     internal string? FileProcessingStatus { get; private set; }
     private readonly Microsoft.UI.Dispatching.DispatcherQueue _fileDispatcher;
-    internal bool CanTranscribeFile => CanChangeProvider && IsReady && !Models.Busy;
-    internal bool CanStartApiFile => CanChangeProvider && !Models.Busy;
+    internal bool CanTranscribeFile => CanStartApiFile && IsReady;
+    internal bool CanStartApiFile => (CanChangeProvider || CanStartBesideRecordingText) && !Models.Busy;
 
-    internal Task<FileTranscriptionOutput> TranscribeFileAsync(string path, Action<string> stage, CancellationToken ct) =>
-        TranscribeFileAsync(path, stage, ct, null);
-
-    internal async Task<FileTranscriptionOutput> TranscribeFileAsync(string path, Action<string> stage, CancellationToken ct, ParsedApiTranscription? apiRequest)
+    /// <summary>Transcribes a file for the local API, in one piece and with the options of the request.</summary>
+    internal async Task<FileTranscriptionOutput> TranscribeFileAsync(string path, Action<string> stage, CancellationToken ct, ParsedApiTranscription apiRequest)
     {
         ct.ThrowIfCancellationRequested();
-        if (!(apiRequest is null ? CanTranscribeFile : CanStartApiFile) || !await _gate.WaitAsync(0, ct))
+        if (!CanStartApiFile || !await EnterBesideRecordingTextAsync(ct))
             throw new InvalidOperationException(Loc.T("Finish the current recording or model operation before transcribing a file."));
         IAsyncDisposable? modelOverride = null;
         _fileBusy = true;
-        FileProcessingStatus = apiRequest is null ? Loc.T("Loading audio · open Files for progress or cancellation") : Loc.T("Processing HTTP API request");
+        FileProcessingStatus = Loc.T("Processing HTTP API request");
         void Report(string message)
         {
             void Publish()
             {
                 if (ct.IsCancellationRequested) return;
-                FileProcessingStatus = (apiRequest is null ? Loc.T("{0} · Files", message) : Loc.T("{0} · HTTP API", message));
+                FileProcessingStatus = Loc.T("{0} · HTTP API", message);
                 stage(message); Changed?.Invoke();
             }
             if (_fileDispatcher.HasThreadAccess) Publish();
-            else _fileDispatcher.TryEnqueue(Publish);
+            else _fileDispatcher.Enqueue(Publish);
         }
         try
         {
             ct = _operationCancellation.Begin(ct);
             Changed?.Invoke();
-            if (apiRequest is not null) modelOverride = await BeginApiModelOverrideAsync(apiRequest, ct);
+            modelOverride = await BeginApiModelOverrideAsync(apiRequest, ct);
             var engineId = ActiveEngineId;
             var modelId = ActiveModelId;
             var modelName = ActiveModelName;
             var providerSelection = RegistrySelectionId(_providerId);
             var registryProvider = UsesRegistryProvider;
-            var (language, hints) = apiRequest is null ? LanguageRequest : new(apiRequest.Language ?? "auto", apiRequest.LanguageHints ?? []);
-            if (apiRequest is not null && hints.Count > 0 && !AcceptsLanguageHints)
+            var (language, hints) = (apiRequest.Language ?? "auto", apiRequest.LanguageHints ?? []);
+            if (hints.Count > 0 && !AcceptsLanguageHints)
                 throw new LocalApiRequestException(422, "This provider does not support language hints. Use --language or automatic detection.");
-            var translation = apiRequest?.TargetLanguage is { } target ? ApiTranslationProcessor(target) : null;
-            var segmentTranslation = apiRequest?.TargetLanguage is { } segmentTarget
+            var translation = apiRequest.TargetLanguage is { } target ? ApiTranslationProcessor(target) : null;
+            var segmentTranslation = apiRequest.TargetLanguage is { } segmentTarget
                 ? ApiTranslationProcessor(segmentTarget, segmented: true) : null;
-            if (apiRequest?.Language is { } requestedLanguage && requestedLanguage != "auto" &&
+            if (apiRequest.Language is { } requestedLanguage && requestedLanguage != "auto" &&
                 !SupportedLanguages.Contains(requestedLanguage, StringComparer.OrdinalIgnoreCase))
                 throw new LocalApiRequestException(422, "The selected model does not support this language.");
-            if (apiRequest?.Language is not null && language != "auto")
+            if (apiRequest.Language is not null && language != "auto")
                 language = SupportedLanguages.First(code => code.Equals(language, StringComparison.OrdinalIgnoreCase));
-            var task = apiRequest?.Task is { } requestedTask
+            var task = apiRequest.Task is { } requestedTask
                 ? requestedTask == "translate" ? TranscriptionTask.Translate : TranscriptionTask.Transcribe
                 : TranscriptionTaskPreferences.Current;
             var textPreferences = TextPreferences.Current;
-            var processors = PluginRuntime.PostProcessors.ToArray();
-            var outputPreferences = OutputPreferences.Current;
             var ctcReady = CtcVocabulary.Enabled;
-            var boostVocabulary = DictionaryBoostingPreferences.Load();
             var lexicon = await Task.Run(() => DictationLexiconSnapshot.Load(
                 DictationDictionarySnapshot.StoragePath, DictationSnippetSnapshot.StoragePath), ct);
             var translate = task == TranscriptionTask.Translate;
@@ -74,17 +69,15 @@ internal sealed partial class LocalDictationSession
             ObjectDisposedException.ThrowIf(_disposed, this);
             Report(Loc.T("Loading audio…"));
             float[] samples;
-            if (apiRequest?.LocalFileUnreadable == true) throw new LocalApiRequestException(422, LocalApiTranscription.UnreadableAudio);
+            if (apiRequest.LocalFileUnreadable) throw new LocalApiRequestException(422, LocalApiTranscription.UnreadableAudio);
             // Local API requests keep their documented 60-minute limit.
-            try { samples = await MediaFoundationFileDecoder.LoadAsync(path, apiRequest is null ? FileTranscriptionQueue.MaximumDuration : MediaFoundationFileDecoder.DefaultMaximum, ct); }
-            catch (Exception ex) when (apiRequest is not null && ex is InvalidOperationException or System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException)
+            try { samples = await MediaFoundationFileDecoder.LoadAsync(path, MediaFoundationFileDecoder.DefaultMaximum, ct); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException or IOException or UnauthorizedAccessException)
             { throw new LocalApiRequestException(422, LocalApiTranscription.UnreadableAudio); }
             ct.ThrowIfCancellationRequested();
             Report(Loc.T("Transcribing with {0}…", modelName));
-            var transcriptionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
             var decoded = await DecodeSamplesAsync(samples, registryProvider, providerSelection, language, hints, translate,
                 lexicon.Dictionary?.EnabledTerms, ct);
-            var transcriptionSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(transcriptionStarted).TotalSeconds;
             // Keep the gate until non-interruptible native work has actually drained.
             ct.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -106,62 +99,22 @@ internal sealed partial class LocalDictationSession
             }
             IReadOnlyList<TranscriptionSegment> segments = decoded.Segments
                 .Select(segment => new TranscriptionSegment(segment.Text, segment.Start, segment.End)).ToArray();
-            DictationLexiconSnapshot.Result processed;
-            if (apiRequest is not null)
-            {
-                var apiText = await LocalApiTextProcessing.ProcessTranscriptAsync(refinedText,
-                    apiRequest.ResponseFormat == "text" ? [] : segments,
-                    apiRequest.ApplyCorrections, translation,
-                    segmentTranslation,
-                    lexicon.Dictionary is { } apiDictionary ? apiDictionary.ApplyCorrections : null, ct);
-                segments = apiText.Segments;
-                processed = new(apiText.Text, [], []);
-            }
-            else processed = await lexicon.ProcessAsync(refinedText, textPreferences, language,
-                DictationProvenance.ResolveLanguage(decoded.DetectedLanguage, language), boostVocabulary && !useCtc,
-                apiRequest is null ? ReadSnippetClipboardAsync : _ => Task.FromResult(""), ct, task, null, engineId, modelId, textProcessors:
-                    BindTextProcessors(processors, DictationProvenance.ResolveLanguage(decoded.DetectedLanguage, language),
-                        null, null, samples.Length / 16000.0));
+            var processed = await LocalApiTextProcessing.ProcessTranscriptAsync(refinedText,
+                apiRequest.ResponseFormat == "text" ? [] : segments,
+                apiRequest.ApplyCorrections, translation, segmentTranslation,
+                lexicon.Dictionary is { } apiDictionary ? text => apiDictionary.ApplyCorrections(apiDictionary.WriteEmailAddresses(text)) : null, ct);
+            segments = processed.Segments;
             ct.ThrowIfCancellationRequested();
             ObjectDisposedException.ThrowIf(_disposed, this);
-            var warnings = processed.Warnings.ToList();
             if (string.IsNullOrWhiteSpace(processed.Text))
                 throw new InvalidOperationException(Loc.T("Text processing produced an empty transcript."));
-            warnings.AddRange(ctcWarnings);
             var duration = samples.Length / 16000.0;
-            TranscriptionRecord? pendingHistory = null;
-            if (apiRequest is null && outputPreferences.RestrictedBy(OutputPreferences.Current).SaveToHistory)
-            {
-                Report(Loc.T("Preparing History…"));
-                try
-                {
-                    await _history.EnsureLoadedAsync();
-                    ct.ThrowIfCancellationRequested();
-                    ObjectDisposedException.ThrowIf(_disposed, this);
-                    if (apiRequest is null && outputPreferences.RestrictedBy(OutputPreferences.Current).SaveToHistory) pendingHistory = new()
-                    {
-                        Id = Guid.NewGuid().ToString(), Timestamp = DateTime.UtcNow, CreatedAt = DateTime.UtcNow,
-                        TextProcessors = processed.TextProcessors?.ToArray(),
-                        Status = processed.TextProcessors?.Any(item => item.Status == "failed") == true ? TranscriptionRecordStatus.TextProcessorFailed : TranscriptionRecordStatus.Succeeded,
-                        SourceKind = "file", RawText = decoded.Text, FinalText = processed.Text, DurationSeconds = duration,
-                        EngineUsed = engineId, ModelUsed = modelId,
-                        TranscriptionTaskUsed = translate ? "translate" : "transcribe", TranscriptionSeconds = transcriptionSeconds,
-                        Language = DictationProvenance.ResolveLanguage(decoded.DetectedLanguage, language)
-                    };
-                }
-                catch (OperationCanceledException) { throw; }
-                catch (ObjectDisposedException) when (_disposed) { throw; }
-                catch (Exception ex) when (ex is not OutOfMemoryException)
-                { warnings.Add(Loc.T("History could not be saved. Your transcript remains available here for export.")); }
-            }
             return new(processed.Text, engineId, modelId ?? modelName, duration,
                 segments,
-                warnings.Count == 0 ? null : string.Join(" · ", warnings))
+                ctcWarnings.Count == 0 ? null : string.Join(" · ", ctcWarnings))
             {
                 DisplayName = registryProvider ? modelName : "NVIDIA · " + modelName,
-                AppliedSnippetIds = processed.AppliedSnippetIds,
-                PendingHistory = pendingHistory,
-                Language = apiRequest?.TargetLanguage ?? (translate ? "en" : DictationProvenance.ResolveLanguage(decoded.DetectedLanguage, language))
+                Language = apiRequest.TargetLanguage ?? (translate ? "en" : DictationProvenance.ResolveLanguage(decoded.DetectedLanguage, language))
             };
         }
         finally
@@ -175,6 +128,28 @@ internal sealed partial class LocalDictationSession
                 Changed?.Invoke();
             }
         }
+    }
+
+    // The History record of a file or recording, or null when History does not save it. A failure adds a warning.
+    private async Task<TranscriptionRecord?> PrepareFileHistoryAsync(string source, DictationOutputPreferences atStart, TranscriptionRecord record,
+        List<string> warnings, CancellationToken ct)
+    {
+        if (!atStart.RestrictedBy(OutputPreferences.Current).SaveToHistory) return null;
+        try
+        {
+            await _history.EnsureLoadedAsync();
+            ct.ThrowIfCancellationRequested();
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            return !atStart.RestrictedBy(OutputPreferences.Current).SaveToHistory ? null : record with
+            {
+                Id = Guid.NewGuid().ToString(), Timestamp = DateTime.UtcNow, CreatedAt = DateTime.UtcNow, SourceKind = source,
+                Status = record.TextProcessors?.Any(item => item.Status == "failed") == true ? TranscriptionRecordStatus.TextProcessorFailed : TranscriptionRecordStatus.Succeeded
+            };
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (ObjectDisposedException) when (_disposed) { throw; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        { warnings.Add(Loc.T("History could not be saved. Your transcript remains available here for export.")); return null; }
     }
 
     // The transcript of 16 kHz audio from the engine chosen at the start of an operation. The registry judges its

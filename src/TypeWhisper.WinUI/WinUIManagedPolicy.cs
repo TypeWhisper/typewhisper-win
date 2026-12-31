@@ -14,6 +14,9 @@ internal static class WinUIManagedPolicy
     private static IReadOnlyList<ManagedPolicyDefinition> _additionalDefinitions = [];
 
     internal static ManagedPolicySnapshot Current => _service?.Current ?? ManagedPolicySnapshot.Empty;
+    // Whether the app may contact a server on its own to check or load information (AllowAutomaticOnlineChecks).
+    internal static bool AutomaticOnlineChecksAllowed => ManagedOnlineChecks.Allowed(Current);
+    internal static string? AutomaticOnlineChecksRefusal => ManagedOnlineChecks.Refusal(Current);
     internal static bool Watching => _source?.IsWatching == true;
     internal static event Action<ManagedPolicySnapshot>? Changed;
 
@@ -25,9 +28,15 @@ internal static class WinUIManagedPolicy
             if (_service is not null) return _service.Current;
             _source = new RegistryManagedPolicySource();
             _service = new ManagedPolicyService(_source, reportFailure: (stage, error) => AppDiagnostics.Write(stage, error));
-            _service.Changed += snapshot => Changed?.Invoke(snapshot);
+            _service.Changed += snapshot =>
+            {
+                TypeWhisper.PluginHost.AutomaticModelRefresh.Allow(ManagedOnlineChecks.Allowed(snapshot));
+                Changed?.Invoke(snapshot);
+            };
             _service.UseAdditionalDefinitions(_additionalDefinitions);
             if (!_source.StartWatching()) AppDiagnostics.Write("policy.watch-unavailable");
+            // A policy that turns the checks off is applied by the handler above, before plugins load later in the start.
+            // Doing it here again could overwrite a change that came meanwhile.
             return _service.Start();
         }
     }

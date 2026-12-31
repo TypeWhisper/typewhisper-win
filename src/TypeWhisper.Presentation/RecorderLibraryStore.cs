@@ -1,13 +1,20 @@
+using System.Buffers.Binary;
 using System.Text;
 
 namespace TypeWhisper.Presentation;
 
 /// <summary>A real local recording, including readable metadata or its inspection error.</summary>
 public sealed record RecorderLibraryEntry(
-    string FilePath, string Name, DateTimeOffset CreatedAt, long SizeBytes, TimeSpan? Duration, string? Error);
+    string FilePath, string Name, DateTimeOffset CreatedAt, long SizeBytes, TimeSpan? Duration, string? Error)
+{
+    /// <summary>What the recording says about itself, or null for one of an earlier version.</summary>
+    public RecordingInfo? Info { get; init; }
+}
 
 /// <summary>Enumerates and removes individual WAV files only within an explicit recording directory.</summary>
-public sealed class RecorderLibraryStore(string directory)
+/// <param name="directory">The folder.</param>
+/// <param name="shared">Whether the folder belongs to the user and can hold other files, which are left alone.</param>
+public sealed class RecorderLibraryStore(string directory, bool shared = false)
 {
     private readonly string _directory = Path.GetFullPath(directory);
 
@@ -20,24 +27,30 @@ public sealed class RecorderLibraryStore(string directory)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (!string.Equals(Path.GetExtension(path), ".wav", StringComparison.OrdinalIgnoreCase)) continue;
-            var info = new FileInfo(path);
-            long size = 0;
-            var created = DateTimeOffset.MinValue;
-            TimeSpan? duration = null;
-            string? error = null;
-            try
-            {
-                ValidatePath(path);
-                size = info.Length;
-                created = info.CreationTimeUtc;
-                duration = ReadDuration(path);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
-            { error = ex.Message; }
-            entries.Add(new(path, info.Name, created, size, duration, error));
+            var ours = !shared || RecorderWavStore.IsRecordingName(path);
+            // A file that only exists online is not fetched to find out what it is.
+            if (!ours && IsOnline(path)) continue;
+            // A recording that was renamed still says that it is one.
+            var entry = Read(path);
+            if (ours || entry.Info is not null) entries.Add(entry);
         }
         return entries.OrderByDescending(entry => entry.CreatedAt).ThenBy(entry => entry.Name, StringComparer.OrdinalIgnoreCase).ToArray();
     }, cancellationToken);
+
+    /// <summary>One recording by itself, such as the one that was just saved.</summary>
+    public RecorderLibraryEntry Read(string path)
+    {
+        var info = new FileInfo(path);
+        try
+        {
+            ValidatePath(path);
+            if (IsOnline(path)) return new(path, info.Name, info.CreationTimeUtc, info.Length, null, null);
+            var (duration, about) = Inspect(path);
+            return new(path, info.Name, info.CreationTimeUtc, info.Length, duration, null) { Info = about };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
+        { return new(path, info.Name, info.Exists ? info.CreationTimeUtc : DateTimeOffset.MinValue, info.Exists ? info.Length : 0, null, ex.Message); }
+    }
 
     /// <summary>Deletes one direct child WAV, rejecting links and paths outside the recording directory.</summary>
     public Task DeleteAsync(string path) => Task.Run(() => Delete(path));
@@ -58,8 +71,9 @@ public sealed class RecorderLibraryStore(string directory)
         if (!string.Equals(Path.GetDirectoryName(fullPath), _directory, comparison) ||
             !string.Equals(Path.GetExtension(fullPath), ".wav", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException(Loc.T("Select a WAV file from the recording library."), nameof(path));
-        if ((File.GetAttributes(_directory) & FileAttributes.ReparsePoint) != 0 ||
-            (File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+        // The user may choose a folder that is a link. Files of OneDrive have the attribute without being links.
+        if (shared ? new FileInfo(fullPath).LinkTarget is not null
+            : ((File.GetAttributes(_directory) | File.GetAttributes(fullPath)) & FileAttributes.ReparsePoint) != 0)
             throw new IOException(Loc.T("Linked recording files and directories are not supported."));
     }
 
@@ -70,7 +84,15 @@ public sealed class RecorderLibraryStore(string directory)
         return Path.GetFullPath(path);
     }
 
-    private static TimeSpan ReadDuration(string path)
+    // Opening such a file downloads it, for example from OneDrive.
+    private static bool IsOnline(string path)
+    {
+        const int recallOnAccess = 0x400000;
+        try { return ((int)File.GetAttributes(path) & (recallOnAccess | (int)FileAttributes.Offline)) != 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static (TimeSpan Duration, RecordingInfo? Info) Inspect(string path)
     {
         using var stream = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var reader = new BinaryReader(stream, Encoding.ASCII);
@@ -80,6 +102,7 @@ public sealed class RecorderLibraryStore(string directory)
         uint sampleRate = 0;
         ushort blockAlign = 0;
         long dataBytes = 0;
+        RecordingInfo? info = null;
         var hasData = false;
         var chunks = 0;
         while (stream.Position < end)
@@ -103,10 +126,11 @@ public sealed class RecorderLibraryStore(string directory)
                     throw new InvalidDataException(Loc.T("The WAV format is unsupported or invalid."));
             }
             else if (id == 0x61746164) { dataBytes += length; hasData = true; }
+            else if (id == BinaryPrimitives.ReadUInt32LittleEndian(RecordingInfo.ChunkId)) info = RecordingInfo.Read(stream, length);
             stream.Position = next;
         }
         if (sampleRate == 0 || blockAlign == 0 || !hasData || dataBytes % blockAlign != 0)
             throw new InvalidDataException(Loc.T("The WAV recording has no valid audio data."));
-        return TimeSpan.FromSeconds(dataBytes / (double)blockAlign / sampleRate);
+        return (TimeSpan.FromSeconds(dataBytes / (double)blockAlign / sampleRate), info);
     }
 }

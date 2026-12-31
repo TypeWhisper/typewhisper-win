@@ -13,6 +13,7 @@ internal sealed class DictationDictionarySnapshot
     private readonly DictionaryEntry[] _entries;
     private readonly TypeWhisper.Core.Interfaces.IVocabularyBoostingService _boosting;
     private readonly DictionaryService.CorrectionSet _corrections;
+    private readonly SpokenEmailAddressRewriter _addresses;
     internal string? Error { get; }
     internal IReadOnlyList<DictionaryEntry> Entries => _entries;
     internal IReadOnlyList<DictionaryEntry> EnabledCtcEntries => _entries.Where(e => e.IsEnabled && e.EntryType == DictionaryEntryType.Term).ToArray();
@@ -22,6 +23,7 @@ internal sealed class DictationDictionarySnapshot
         _entries = entries; Error = error;
         _boosting = VocabularyBoostingService.CreateSnapshot(entries);
         _corrections = DictionaryService.CompileCorrections(entries);
+        _addresses = SpokenEmailAddressRewriter.ForDictionary(entries);
     }
     internal IReadOnlyList<string> EnabledTerms => _entries.Where(e => e.IsEnabled && e.EntryType == DictionaryEntryType.Term)
         .Select(e => e.Original).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -49,6 +51,7 @@ internal sealed class DictationDictionarySnapshot
 
     internal string ApplyBoosting(string text) => _boosting.Apply(text);
     internal string ApplyCorrections(string text) => _corrections.Apply(text);
+    internal string WriteEmailAddresses(string text) => _addresses.Rewrite(text);
 
     internal string Apply(string rawText, bool boostVocabulary = false)
     {

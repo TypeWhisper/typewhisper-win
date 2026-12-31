@@ -1,5 +1,6 @@
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Services;
+using TypeWhisper.Core.Services.Sync;
 
 namespace TypeWhisper.Core.Tests.Services;
 
@@ -122,6 +123,93 @@ public class HistoryServiceTests : IDisposable
 
         Assert.DoesNotContain(_sut.Records, record => record.Id == stale.Id);
         Assert.Contains(_sut.Records, record => record.Id == fresh.Id);
+    }
+
+    [Fact]
+    public void PurgeOldRecords_KeepsRecentlyEditedOwnText()
+    {
+        _sut.AddRecord(OwnText() with { ContentUpdatedAt = DateTime.UtcNow.AddDays(-1) });
+
+        _sut.PurgeOldRecords(TimeSpan.FromDays(30));
+
+        Assert.Single(_sut.Records);
+    }
+
+    [Fact]
+    public void PurgeOldRecords_RemovesExpiredOwnTextOnlyLocally()
+    {
+        ImportExpiredOwnText();
+
+        _sut.PurgeOldRecords(TimeSpan.FromDays(30));
+
+        Assert.Empty(_sut.Records);
+        Assert.Equal(0, SyncHistory().OperationsWritten);
+    }
+
+    [Fact]
+    public void PurgeOldRecords_KeepsNewerEditAfterLocalRemoval()
+    {
+        var record = ImportExpiredOwnText();
+        _sut.PurgeOldRecords(TimeSpan.FromDays(30));
+        Assert.Empty(_sut.Records);
+
+        PublishFromPhone(record with { FinalText = "edited", ContentUpdatedAt = DateTime.UtcNow.AddDays(-1) });
+        SyncHistory();
+        Assert.Equal("edited", Assert.Single(_sut.Records).FinalText);
+
+        _sut.PurgeOldRecords(TimeSpan.FromDays(30));
+        Assert.Equal("edited", Assert.Single(_sut.Records).FinalText);
+    }
+
+    [Fact]
+    public void PurgeOldRecords_DoesNotReimportSameOwnText()
+    {
+        ImportExpiredOwnText();
+        _sut.PurgeOldRecords(TimeSpan.FromDays(30));
+
+        SyncHistory();
+
+        Assert.Empty(_sut.Records);
+    }
+
+    [Theory]
+    [InlineData("dictation", "Whisper")]
+    [InlineData("textInput", "Format Text")]
+    [InlineData("dictation", "Own Text")]
+    public void PurgeOldRecords_UsesCreationDateForOtherEntries(string source, string engine)
+    {
+        _sut.AddRecord(OwnText() with { OriginSource = source, EngineUsed = engine, ContentUpdatedAt = DateTime.UtcNow.AddDays(-1) });
+
+        _sut.PurgeOldRecords(TimeSpan.FromDays(30));
+
+        Assert.Empty(_sut.Records);
+    }
+
+    private static TranscriptionRecord OwnText() => CreateRecord(Guid.NewGuid().ToString(), DateTime.UtcNow.AddDays(-60)) with
+    {
+        OriginSource = "textInput", EngineUsed = "Own Text", OriginPlatform = "iOS", ContentUpdatedAt = DateTime.UtcNow.AddDays(-40)
+    };
+
+    private readonly HistorySyncState _phone = new();
+    private readonly HistorySyncState _pc = new();
+
+    private void PublishFromPhone(TranscriptionRecord record) =>
+        HistoryFolderSync.Sync(_tempDir, "phone", _phone, [record], "phone", "1", DateTime.UtcNow);
+
+    private HistorySyncResult SyncHistory()
+    {
+        var result = HistoryFolderSync.Sync(_tempDir, "pc", _pc, _sut.Records.ToArray(), "pc", "1", DateTime.UtcNow);
+        if (result.Records is { } records) Assert.True(_sut.TryReplaceAll(records));
+        return result;
+    }
+
+    private TranscriptionRecord ImportExpiredOwnText()
+    {
+        var record = OwnText();
+        PublishFromPhone(record);
+        SyncHistory();
+        Assert.Single(_sut.Records);
+        return record;
     }
 
     [Fact]

@@ -9,7 +9,7 @@ namespace TypeWhisper.WinUI;
 
 internal sealed class DiagnosticsSettingsView : UserControl
 {
-    internal const string SettingKey = "Diagnostics";
+    internal const string SettingKey = SettingsCatalog.DiagnosticsKey;
 
     internal DiagnosticsSettingsView(LocalDictationSession session, WinUIHttpApi api)
     {
@@ -31,7 +31,7 @@ internal sealed class DiagnosticsSettingsView : UserControl
             {
                 var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId)
                 {
-                    Title = Loc.T("Export support report"),
+                    SuggestedStartLocation = PickerLocationId.DocumentsLibrary, Title = Loc.T("Export support report"),
                     SuggestedFileName = "typewhisper-diagnostics-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss")
                 };
                 picker.FileTypeChoices.Add("JSON", new List<string> { ".json" });
@@ -106,7 +106,7 @@ internal sealed class DiagnosticsSettingsView : UserControl
             try
             {
                 var picker = new FileSavePicker(XamlRoot.ContentIslandEnvironment.AppWindowId)
-                { Title = Loc.T("Export diagnostic log"), SuggestedFileName = "typewhisper-diagnostics-" + DateTime.Now.ToString("yyyy-MM-dd") };
+                { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, Title = Loc.T("Export diagnostic log"), SuggestedFileName = "typewhisper-diagnostics-" + DateTime.Now.ToString("yyyy-MM-dd") };
                 picker.FileTypeChoices.Add("JSON Lines", new List<string> { ".jsonl" });
                 var file = await picker.PickSaveFileAsync();
                 if (file is null) { details.Status = Loc.T("Export canceled."); return; }

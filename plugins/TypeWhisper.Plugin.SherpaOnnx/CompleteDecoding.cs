@@ -44,17 +44,17 @@ internal static class CompleteDecoding
             for (var next = 0; next < part.Tokens.Count; next++)
             {
                 var start = part.Tokens[next].StartSeconds;
-                if (Missing(last, start) is { } missing)
+                if (Missing(last, start) is { Count: > 0 } missing)
                 {
                     if (next > written) pieces.Add(Slice(part.Tokens, written, next));
-                    pieces.Add(missing);
+                    pieces.AddRange(missing);
                     written = next;
                 }
                 last = start;
             }
             pieces.Add(written == 0 ? part : Slice(part.Tokens, written, part.Tokens.Count));
         }
-        if (Missing(last, duration) is { } ending) pieces.Add(ending);
+        pieces.AddRange(Missing(last, duration));
         var transcript = string.Empty;
         var kept = new List<VocabularyTokenTiming>();
         foreach (var piece in pieces)
@@ -82,25 +82,28 @@ internal static class CompleteDecoding
             };
         }
 
-        // The words spoken between two tokens that left no text, or null. Without a token before, from the beginning.
-        Decoded? Missing(double? after, double before)
+        // The words spoken between two tokens that left no text, one piece for each part of the gap. Without a token before,
+        // from the beginning.
+        IReadOnlyList<Decoded> Missing(double? after, double before)
         {
-            if (before - (after ?? 0) <= GapSeconds) return null;
+            if (before - (after ?? 0) <= GapSeconds) return [];
             var begin = after + TokenSeconds ?? 0;
             var end = Math.Min(speech.Length, (int)(before / FrameSeconds));
             var spoken = 0;
             for (var frame = (int)(begin / FrameSeconds); frame < end; frame++) if (speech[frame]) spoken++;
-            if (spoken < MinimumSpeechFrames) return null;
+            if (spoken < MinimumSpeechFrames) return [];
             var offset = Math.Max(0, (int)((begin - .2) * SampleRate));
             var gap = samples.AsSpan(offset, Math.Min(samples.Length, (int)((before + .1) * SampleRate)) - offset);
-            var tokens = new List<VocabularyTokenTiming>();
+            var found = new List<Decoded>();
             foreach (var part in Parts(gap, speech.AsSpan(Math.Min(speech.Length, offset / Frame))))
-                tokens.AddRange(At(offset + part.Offset, part.Count).Tokens);
-            tokens.RemoveAll(token => token.StartSeconds <= after + .1 || token.StartSeconds >= before - .05);
-            // The rest of the word before the gap has been written already. Further on, a first token without a word mark is
-            // a word of its own, since the graphics card path returns it that way.
-            while (tokens.Count > 0 && !StartsWord(tokens[0]) && tokens[0].StartSeconds < after + TokenSeconds * 2) tokens.RemoveAt(0);
-            return tokens.Any(token => token.Text.Any(char.IsLetterOrDigit)) ? Slice(tokens, 0, tokens.Count) : null;
+            {
+                var tokens = At(offset + part.Offset, part.Count).Tokens.Where(token => !(token.StartSeconds <= after + .1) && token.StartSeconds < before - .05).ToList();
+                // The rest of the word before the gap has been written already. Further on, a first token without a word mark is
+                // a word of its own, since the graphics card path returns it that way.
+                while (found.Count == 0 && tokens.Count > 0 && !StartsWord(tokens[0]) && tokens[0].StartSeconds < after + TokenSeconds * 2) tokens.RemoveAt(0);
+                if (tokens.Count > 0) found.Add(Slice(tokens, 0, tokens.Count));
+            }
+            return found.Any(piece => piece.Text.Any(char.IsLetterOrDigit)) ? found : [];
         }
     }
 

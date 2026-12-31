@@ -58,6 +58,9 @@ public static class SpokenLanguageSelection
         return settings.GetSetting<string[]>(LanguagesKey) is { } several ? AppSettings.NormalizeLanguageHints(several) : unsaved ?? [];
     }
 
+    /// <summary>Whether a selection was saved for the plugin these settings belong to, also that of automatic detection.</summary>
+    public static bool IsSaved(IPluginHostServices settings) => Read(settings).Count > 0 || settings.GetSetting<string[]>(LanguagesKey) is not null;
+
     /// <summary>Saves the selection for the plugin these settings belong to.</summary>
     public static void Save(IPluginHostServices settings, IReadOnlyList<string> languages)
     {

@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using Moq;
+using TypeWhisper.Core.Models;
 using TypeWhisper.PluginHost;
 using TypeWhisper.PluginSDK;
 using TypeWhisper.PluginSDK.Models;
@@ -7,7 +9,7 @@ using TypeWhisper.WinUI;
 
 namespace TypeWhisper.WinUI
 {
-    // Minimal host surface for the linked production request-scope partial.
+    // Minimal host surface for the linked production partials: request scope, selection policy and the local start load.
     internal sealed partial class LocalDictationSession(LocalTranscriptionPlugin models)
     {
         internal LocalTranscriptionPlugin Models => models;
@@ -23,10 +25,39 @@ namespace TypeWhisper.WinUI
         internal DictationProviderOption? ApiModelProvider(string engine) => DictationProviders.FirstOrDefault(
             provider => provider.Id == engine || provider.PluginId == engine || (provider.Id == "local" && engine == "sherpa-onnx"));
         private static string RegistrySelectionId(string id) => id;
-        // The production partial consults machine policy; the test decides per call.
-        internal Func<string, string, string?>? Refusal;
-        internal string? SelectionRefusal(string providerId, string modelId) => Refusal?.Invoke(providerId, modelId);
+        private static string SessionProviderId(string id) => id;
+        // Machine policy as one test sees it; tests in other classes run at the same time and stay unmanaged.
+        internal static readonly AsyncLocal<StrongBox<ManagedProviderPolicy>?> Policy = new();
+        private static ManagedProviderPolicy ProviderPolicy => Policy.Value?.Value ?? ManagedProviderPolicy.None;
+        internal bool UsesRegistryProvider => _providerId != "local";
+        internal PortableTranscriptionProvider? ActiveRegistryProvider => null;
+        internal IReadOnlyList<PortableLlmProvider> LlmProviders => [];
+        internal string? TranscriptionPolicyRefusal() => null;
+        // A module's engine that cannot transcribe is replaced by the stand-in a test names.
+        internal Func<string, string> EffectiveProviderId = saved => saved;
+        internal VocabularyHostServices _selection = null!;
+        internal readonly SemaphoreSlim _gate = new(1, 1);
+        internal readonly TestCapture _audio = new();
+        private readonly TestLivePreview _livePreview = new();
+        internal object? _workflowModelOverride = null;
+        internal bool _disposed;
+        internal string? LocalPluginError { get; private set; }
+        internal event Action? Changed;
+        internal string? Status;
+        internal DictationPhase Phase;
+        private void SetStatus(string status, DictationPhase phase) { Status = status; Phase = phase; Changed?.Invoke(); }
+        private string ModelReadyStatus() => "ready";
+        internal LocalCtcVocabulary CtcVocabulary = null!;
+        internal bool HasCtcTerms;
+        private Task<bool> HasCtcTermsAsync() => Task.FromResult(HasCtcTerms);
+        private bool LocalModelIsRescored => !UsesRegistryProvider && ParakeetModels.IsParakeetTdt(Models.ActiveModelId);
+        internal Task FollowStartLoadAsync() => FollowLocalStartLoadAsync();
+        internal Task LoadCtcAsync() => LoadCtcAtStartAsync();
     }
+    internal enum DictationPhase { Idle, LoadingModel }
+    internal sealed class TestCapture { internal bool IsRecording; }
+    internal sealed class TestLivePreview { internal Task StopAsync() => Task.CompletedTask; }
+    internal static class AppDiagnostics { internal static void Write(string stage, Exception? exception = null) { } }
     internal sealed class TestModelRegistry
     {
         // The plugin's saved model; an override is used instead while it is set and is never saved.
@@ -54,6 +85,8 @@ namespace TypeWhisper.WinUI
         internal Task DownloadModelAsync(PortableDownloadableModel model, IProgress<double>? progress, CancellationToken ct) => throw new NotSupportedException();
         internal Task RefreshCapabilitiesAsync() => Task.CompletedTask;
         internal string? SelectionPackageRefusal(string selectionId) => null;
+        internal IReadOnlyList<PortableTranscriptionProvider> TranscriptionProviders => [];
+        internal string? LlmRefusal(string selectionId) => null;
     }
 }
 
@@ -127,7 +160,7 @@ public sealed class ApiModelOverrideTests : IAsyncLifetime
     [Fact]
     public async Task PolicyRefusalAnswers403WithoutChangingTheSelection()
     {
-        _session.Refusal = (provider, model) => model == "original" ? null : "Your organization requires the transcription model original.";
+        LocalDictationSession.Policy.Value = new(ManagedProviderPolicy.None with { EnforcedTranscription = new(LocalTranscriptionPlugin.PluginId, "original") });
 
         var denied = await Assert.ThrowsAsync<LocalApiRequestException>(() => _session.BeginApiModelOverrideAsync(Request("other"), default));
 

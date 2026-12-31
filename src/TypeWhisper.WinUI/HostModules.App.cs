@@ -51,7 +51,7 @@ internal sealed class WinUIModuleHost : IModuleHost
         var plugins = dictation.PluginRuntime;
         void Post(Action action)
         {
-            if (!dispatcher.TryEnqueue(() => action())) AppDiagnostics.Write("modules.dispatch-unavailable");
+            if (!dispatcher.Enqueue(() => action())) AppDiagnostics.Write("modules.dispatch-unavailable");
         }
         _post = Post;
         HistoryReading = new ModuleHistoryReading(history, history.ResolveAudioPath, (id, atSeconds) => ShowHistoryRecord?.Invoke(id, atSeconds), Post,
@@ -64,9 +64,11 @@ internal sealed class WinUIModuleHost : IModuleHost
         AudioDiarization = new ModuleAudioDiarization(new(
             () => plugins.DiarizationProviders.Select(ToModuleProvider).ToArray(),
             listener => plugins.Changed += listener, listener => plugins.Changed -= listener,
-            (id, progress, ct) => plugins.PrepareDiarizationModelsAsync(id, progress, ct),
-            (id, request, progress, ct) => plugins.DiarizeAsync(id, request, progress, ct),
-            MediaFoundationFileDecoder.LoadAsync), Post, AppDiagnostics.WriteFailure);
+            dictation.PrepareSpeakerModelAsync,
+            dictation.DiarizeAsync,
+            MediaFoundationFileDecoder.LoadAsync, MicrophoneTurns,
+            (id, ct) => plugins.PrepareSpeakerVoiceModelAsync(id, null, ct),
+            (id, request, turns, ct) => plugins.DescribeSpeakerVoicesAsync(id, request, turns, null, ct)), Post, AppDiagnostics.WriteFailure);
         HistorySearching = new ModuleHistorySearching(searchIndexer, searchIndex, history);
         LanguageModelAnswering = new ModuleLanguageModelAnswering(new(
             () => dictation.WorkflowDefaults.Enforced,
@@ -90,14 +92,34 @@ internal sealed class WinUIModuleHost : IModuleHost
             (id, model, ct) => plugins.UseLlmAsync(id, (_, _) => Task.FromResult(true), ct, model),
             // Opens a window, so it runs on the UI thread whichever thread the module calls from.
             () => Post(() => ShowLanguageModelSettings?.Invoke())), AppDiagnostics.WriteFailure);
+        SpeechTiming = dictation;
         SpeechInput = new ModuleSpeechInput(dictation.CreateSpeechInputRuntime(), stage => AppDiagnostics.Write(stage));
+    }
+
+    // Which turns the microphone heard, in a recording that keeps its sources apart.
+    private static IReadOnlyList<ModuleSpeakerTurn> MicrophoneTurns(string path, IReadOnlyList<ModuleSpeakerTurn> turns)
+    {
+        try
+        {
+            using var audio = TypeWhisper.Presentation.RecordingAudio.TryOpen(path);
+            if (audio?.Speech() is not { Own.Count: > 0 } speech) return turns;
+            var attributed = TypeWhisper.Presentation.SpeakerChannels.Attribute([.. turns.Select(turn => new TypeWhisper.Presentation.SpeakerStretch(turn.Speaker, turn.StartSeconds, turn.EndSeconds) { Confidence = turn.Confidence })], speech);
+            return [.. TypeWhisper.Presentation.SpeakerChannels.Numbered(attributed).Select(item => new ModuleSpeakerTurn(item.Turn.Speaker, item.Turn.Start, item.Turn.End, item.Turn.Confidence) { FromMicrophone = item.Own })];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The speakers are right without it.
+            AppDiagnostics.WriteFailure("modules.diarization.microphone-failed", ex);
+            return turns;
+        }
     }
 
     private static ModuleDiarizationProvider ToModuleProvider(PortableDiarizationProvider provider) =>
         new(provider.ProviderId, provider.Name, provider.IsLocal, provider.Ready)
         {
             NeedsModels = !provider.ModelsInstalled, ModelSize = provider.Model?.SizeDescription,
-            MinimumSpeakerCount = provider.SpeakerCounts?.Minimum, MaximumSpeakerCount = provider.SpeakerCounts?.Maximum
+            MinimumSpeakerCount = provider.SpeakerCounts?.Minimum, MaximumSpeakerCount = provider.SpeakerCounts?.Maximum,
+            VoiceFingerprint = provider.IsLocal ? provider.VoiceFingerprint : null, NeedsVoiceModel = !provider.VoiceModelInstalled
         };
 
     public string HostVersion => WindowsApplicationUpdates.CurrentVersion;
@@ -110,6 +132,7 @@ internal sealed class WinUIModuleHost : IModuleHost
     public IHistorySearching HistorySearching { get; }
     public ILanguageModelAnswering LanguageModelAnswering { get; }
     public ISpeechInput SpeechInput { get; }
+    public ISpeechTiming SpeechTiming { get; }
     // Judged once, before any module contributes: a policy that turns plugin downloads on or off applies at the next start.
     public bool InstallsDownloadedPlugins { get; } =
         TypeWhisper.Core.Models.ManagedProviderPolicy.From(WinUIManagedPolicy.Current).PluginDownloadRefusal() is null;

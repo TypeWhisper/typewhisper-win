@@ -21,6 +21,25 @@ public sealed class PluginSettingsPersistenceTests : IDisposable
         Assert.Equal("fixture-models", third.GetSetting<string>("ModelDirectory"));
     }
 
+    // Plugins ask the host this way whether they may download. Only the host answers.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1L)]
+    [InlineData(0L)]
+    [InlineData(DownloadRule.Invalid)]
+    public void TheHostAloneAnswersWhetherDownloadsAreRefused(long? value)
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "settings.json"), "{\"" + PluginHostSettings.ModelDownloadRefusal + "\":\"stored\",\"Other\":\"kept\"}");
+        var host = new VocabularyHostServices(_root, modelDownloadRefusal: () => DownloadRule.Refusal(value));
+        Assert.Equal(value is null or 1 ? null : DownloadRule.Refusal(value), host.GetSetting<string>(PluginHostSettings.ModelDownloadRefusal));
+        Assert.Equal(value is 0 or DownloadRule.Invalid, host.GetSetting<string>(PluginHostSettings.ModelDownloadRefusal) is not null);
+        Assert.Throws<ArgumentException>(() => host.SetSetting(PluginHostSettings.ModelDownloadRefusal, "written"));
+        Assert.Equal("kept", host.GetSetting<string>("Other"));
+        // A host that is not connected to the policy refuses nothing, whatever the file says.
+        Assert.Null(new VocabularyHostServices(_root).GetSetting<string>(PluginHostSettings.ModelDownloadRefusal));
+    }
+
     [Fact]
     public void MalformedSettingsCannotBeSilentlyReplaced()
     {

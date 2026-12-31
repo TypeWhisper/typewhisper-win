@@ -52,6 +52,36 @@ public class HybridHotkeyStateTests
         Assert.Equal(own, TypeWhisper.WinUI.Platform.OwnKeyboardInput.Sent(flags, extra));
 
     [Fact]
+    public void ARegisteredShortcutIgnoresTheKeysWeSend()
+    {
+        // The times are far from those of the running system, so no other test can interfere.
+        const int playPause = 0xB3;
+        const long paused = -100_000, resumed = paused + 300;
+        TypeWhisper.WinUI.Platform.OwnKeyboardInput.Sending(playPause, 0, paused);
+        TypeWhisper.WinUI.Platform.OwnKeyboardInput.Sending(playPause, 0, resumed);
+        Assert.False(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(0xB2, 0, paused));
+        Assert.False(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(playPause, 0, paused - 1000));
+        // Both messages can be handled late, after both keys were sent. The event time can be one tick early.
+        Assert.True(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(playPause, 0, paused - 16));
+        Assert.True(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(playPause, 0, resumed + 5));
+        // The user's own press right afterwards counts.
+        Assert.False(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(playPause, 0, resumed + 200));
+    }
+
+    [Fact]
+    public void AnOwnPasteDoesNotSwallowAShortcutWithOtherModifiers()
+    {
+        const int v = 0x56;
+        const uint control = TypeWhisper.WinUI.Platform.OwnKeyboardInput.Control, alt = TypeWhisper.WinUI.Platform.OwnKeyboardInput.Alt;
+        const long pasted = -200_000;
+        TypeWhisper.WinUI.Platform.OwnKeyboardInput.Sending(v, control, pasted);
+        // Ctrl+Alt+V and V alone are the user's; Ctrl+V is the paste.
+        Assert.False(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(v, control | alt, pasted + 200));
+        Assert.False(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(v, 0, pasted + 200));
+        Assert.True(TypeWhisper.WinUI.Platform.OwnKeyboardInput.Triggered(v, control, pasted + 5));
+    }
+
+    [Fact]
     public void TypingWithAltGrDoesNotStartAModifierOnlyCtrlAltShortcut()
     {
         var state = new HybridHotkeyState();

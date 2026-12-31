@@ -30,7 +30,7 @@ internal sealed record NoticeAction(string Label, Action Run, bool Primary = fal
 internal sealed class NoticeWindow : Window
 {
     private const int CardWidth = 420;
-    private static readonly global::Windows.UI.Color ErrorColor = Microsoft.UI.ColorHelper.FromArgb(255, 255, 159, 10);
+    internal const int EdgeMargin = 38;
     private readonly Border _card;
     private readonly TextBlock _title = new() { FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold };
     private readonly TextBlock _text = new() { FontSize = 13, TextWrapping = TextWrapping.WrapWholeWords };
@@ -52,6 +52,7 @@ internal sealed class NoticeWindow : Window
 
     internal NoticeWindow()
     {
+        this.Track();
         Title = Loc.T("TypeWhisper Notice");
         SystemBackdrop = new WinUIEx.TransparentTintBackdrop();
         ExtendsContentIntoTitleBar = true;
@@ -102,15 +103,15 @@ internal sealed class NoticeWindow : Window
 
         _timer = DispatcherQueue.CreateTimer();
         _timer.Interval = TimeSpan.FromMilliseconds(50);
-        _timer.Tick += (_, _) =>
+        _timer.OnTick(() =>
         {
             var elapsed = _elapsedBeforePause + _clock.Elapsed;
             var remaining = Math.Clamp(1 - elapsed.TotalMilliseconds / _duration.TotalMilliseconds, 0, 1);
             _countdown.ScaleX = remaining;
             if (remaining == 0) Dismiss();
-        };
+        });
         NativeWindowAppearance.RemoveOverlayFrame(this);
-        Closed += (_, _) => { _closed = true; _timer.Stop(); SystemBackdrop = null; };
+        this.WhenClosed(() => { _closed = true; _timer.Stop(); SystemBackdrop = null; });
     }
 
     internal bool IsShowing => !_closed && AppWindow.IsVisible;
@@ -120,8 +121,8 @@ internal sealed class NoticeWindow : Window
     {
         if (_closed) return;
         _title.Text = notice.Title ?? "TypeWhisper";
-        _title.Foreground = notice.IsError ? new SolidColorBrush(ErrorColor) : (Brush)Application.Current.Resources["AccentBrush"];
-        _countdownBar.Background = notice.IsError ? new SolidColorBrush(ErrorColor) : (Brush)Application.Current.Resources["AccentBrush"];
+        // The orange for warnings is dark enough to read on a light notice.
+        _title.Foreground = _countdownBar.Background = Look.Brush(notice.IsError ? "WarningBrush" : "AccentBrush");
         _text.Text = notice.Text;
         _textScroll.ChangeView(null, 0, null, true);
         _announce = true;
@@ -158,7 +159,17 @@ internal sealed class NoticeWindow : Window
         _clock.Restart();
         _timer.Start();
         // The card measures its text only once it is part of the shown window.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Fit);
+        DispatcherQueue.Enqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Fit);
+    }
+
+    /// <summary>Starts the time of the visible notice anew. Returns false when it is gone.</summary>
+    internal bool Extend()
+    {
+        if (!IsShowing) return false;
+        _elapsedBeforePause = TimeSpan.Zero;
+        // Under the pointer the time stands still.
+        if (_clock.IsRunning) _clock.Restart();
+        return true;
     }
 
     // The card fills the window, so measure it without a height limit and size the window to fit.
@@ -178,13 +189,15 @@ internal sealed class NoticeWindow : Window
     // The window follows the measured card height, so a longer message is never cut off.
     private void Place(double contentHeight)
     {
-        if (_area is not { } area || _layout is not { } layout) return;
+        if (_area is not { } area || _layout is not { } chosen) return;
+        // It comes at the edge of the display, also for a user who put the overlay somewhere else.
+        var layout = chosen with { Place = null };
         var scale = Math.Max(96u, NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this))) / 96d;
         var work = area.WorkArea;
         var width = Math.Min((int)Math.Round(CardWidth * scale), work.Width - (int)(32 * scale));
         var height = (int)Math.Ceiling(Math.Max(contentHeight, 56) * scale);
         var side = (int)Math.Round(24 * scale);
-        var edge = (int)Math.Round((38 + _offset) * scale);
+        var edge = (int)Math.Round((EdgeMargin + _offset) * scale);
         var x = layout.HorizontalIndex switch { 0 => work.X + side, 2 => work.X + work.Width - width - side, _ => work.X + (work.Width - width) / 2 };
         var y = layout.AtTop ? work.Y + edge : work.Y + work.Height - height - edge;
         AppWindow.MoveAndResize(new RectInt32(x, y, width, height));

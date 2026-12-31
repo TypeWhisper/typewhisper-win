@@ -13,12 +13,13 @@ internal enum ClipboardRestoreResult
     ClipboardChanged
 }
 
-internal readonly record struct ClipboardTextState(string? Text, uint SequenceNumber, IntPtr OwnerWindow = default);
+internal readonly record struct ClipboardTextState(string? Text, uint SequenceNumber, IntPtr OwnerWindow = default, bool IsPrivate = false);
 
 internal sealed class WindowsClipboardTransaction : IDisposable
 {
     internal const string ExcludeClipboardContentFromMonitorProcessing =
         "ExcludeClipboardContentFromMonitorProcessing";
+    internal const string CanIncludeInClipboardHistory = "CanIncludeInClipboardHistory";
     internal const string EnterpriseDataProtectionId = "EnterpriseDataProtectionId";
 
     private static readonly TimeSpan ClipboardRetryDelay = TimeSpan.FromMilliseconds(50);
@@ -37,12 +38,32 @@ internal sealed class WindowsClipboardTransaction : IDisposable
     private bool _disposed;
 
 
-    public Task<IClipboardLease> BeginTemporaryTextAsync(
-        string text,
-        CancellationToken cancellationToken) =>
-        WithOpenClipboardAsync<IClipboardLease>(
-            () => BeginTemporaryTextCore(text),
-            cancellationToken);
+    /// <summary>Saves the clipboard and replaces it with the text. The app that copied last may hand over its content only
+    /// now, and may hang, so this runs on another thread and gives up after a while. A save that ends later changes
+    /// nothing.</summary>
+    /// <exception cref="TimeoutException">The app that copied last did not hand over its content in time.</exception>
+    public async Task<IClipboardLease> BeginTemporaryTextAsync(string text, CancellationToken cancellationToken)
+    {
+        ThrowIfDisposed();
+        RequireOwnerThread();
+        cancellationToken.ThrowIfCancellationRequested();
+        var saving = new ClipboardSaving();
+        var work = Task.Run<IClipboardLease>(() =>
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try { return ExecuteWithOpenClipboardCore(() => BeginTemporaryTextCore(text, saving)); }
+                catch (ClipboardBusyException) when (attempt < MaxClipboardOpenAttempts && !saving.Abandoned) { Thread.Sleep(ClipboardRetryDelay); }
+            }
+        }, CancellationToken.None);
+        if (await Task.WhenAny(work, Task.Delay(ClipboardSaving.Limit, cancellationToken)) != work && saving.TryAbandon())
+        {
+            _ = work.ContinueWith(late => late.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new TimeoutException("The app that owns the clipboard did not hand over its content in time.");
+        }
+        return await work;
+    }
 
     public Task SetPersistentTextAsync(string text, CancellationToken cancellationToken) =>
         WithOpenClipboardAsync<object?>(() =>
@@ -107,44 +128,76 @@ internal sealed class WindowsClipboardTransaction : IDisposable
     }
 
     public Task<ClipboardTextState> ReadTextStateAsync(CancellationToken cancellationToken, int? maxCharacters = null) =>
-        WithOpenClipboardAsync(() =>
+        WithOpenClipboardAsync(() => ReadTextStateCore(maxCharacters), cancellationToken);
+
+    /// <summary>Reads the text on another thread. An app that writes its text only when it is asked for can keep the
+    /// reading thread waiting, so this must not be the UI thread. Nothing can stop the read once it runs.</summary>
+    internal static Task<ClipboardTextState> ReadTextStateInBackgroundAsync() => Task.Run(() =>
+    {
+        for (var attempt = 1; !NativeMethods.OpenClipboard(IntPtr.Zero); attempt++)
         {
-            string? text = null;
-            var textHandle = NativeMethods.GetClipboardData(NativeMethods.CF_UNICODETEXT);
-            if (textHandle != IntPtr.Zero)
+            if (attempt == MaxClipboardOpenAttempts) throw new ClipboardBusyException(Marshal.GetLastPInvokeError());
+            // The clipboard belongs to the thread that opens it, so the thread must stay the same.
+            Thread.Sleep(ClipboardRetryDelay);
+        }
+        try { return ReadTextStateCore(null); }
+        finally { NativeMethods.CloseClipboard(); }
+    });
+
+    private static ClipboardTextState ReadTextStateCore(int? maxCharacters)
+    {
+        string? text = null;
+        var textHandle = NativeMethods.GetClipboardData(NativeMethods.CF_UNICODETEXT);
+        if (textHandle != IntPtr.Zero)
+        {
+            var textPointer = NativeMethods.GlobalLock(textHandle);
+            if (textPointer == IntPtr.Zero)
+                throw LastClipboardError("Could not read Unicode text from the clipboard.");
+
+            try
             {
-                var textPointer = NativeMethods.GlobalLock(textHandle);
-                if (textPointer == IntPtr.Zero)
-                    throw LastClipboardError("Could not read Unicode text from the clipboard.");
-
-                try
+                if (maxCharacters is { } maximum)
                 {
-                    if (maxCharacters is { } maximum)
-                    {
-                        if (maximum <= 0) throw new ArgumentOutOfRangeException(nameof(maxCharacters));
-                        var bytes = ClipboardGlobalSize(textHandle).ToUInt64();
-                        var available = (int)Math.Min(bytes / 2, (ulong)maximum);
-                        var length = 0;
-                        while (length < available && Marshal.ReadInt16(textPointer, checked(length * 2)) != 0) length++;
-                        text = Marshal.PtrToStringUni(textPointer, length);
-                    }
-                    else text = Marshal.PtrToStringUni(textPointer);
+                    if (maximum <= 0) throw new ArgumentOutOfRangeException(nameof(maxCharacters));
+                    var bytes = ClipboardGlobalSize(textHandle).ToUInt64();
+                    var available = (int)Math.Min(bytes / 2, (ulong)maximum);
+                    var length = 0;
+                    while (length < available && Marshal.ReadInt16(textPointer, checked(length * 2)) != 0) length++;
+                    text = Marshal.PtrToStringUni(textPointer, length);
                 }
-                finally
-                {
-                    NativeMethods.GlobalUnlock(textHandle);
-                }
+                else text = Marshal.PtrToStringUni(textPointer);
             }
+            finally
+            {
+                NativeMethods.GlobalUnlock(textHandle);
+            }
+        }
 
-            return new ClipboardTextState(text, NativeMethods.GetClipboardSequenceNumber(), ClipboardOwner());
-        }, cancellationToken);
+        // An app can write a format only when it is asked for, which changes the sequence number.
+        var isPrivate = IsPrivateCore();
+        return new ClipboardTextState(text, NativeMethods.GetClipboardSequenceNumber(), ClipboardOwner(), isPrivate);
+    }
+
+    // Password managers keep their text out of the clipboard history with one of these formats.
+    private static bool IsPrivateCore()
+    {
+        if (NativeMethods.IsClipboardFormatAvailable(NativeMethods.RegisterClipboardFormat(ExcludeClipboardContentFromMonitorProcessing))) return true;
+        var history = NativeMethods.RegisterClipboardFormat(CanIncludeInClipboardHistory);
+        if (!NativeMethods.IsClipboardFormatAvailable(history)) return false;
+        // Only a readable value other than 0 allows the history.
+        var handle = NativeMethods.GetClipboardData(history);
+        if (handle == IntPtr.Zero || ClipboardGlobalSize(handle).ToUInt64() < sizeof(int)) return true;
+        var value = NativeMethods.GlobalLock(handle);
+        if (value == IntPtr.Zero) return true;
+        try { return Marshal.ReadInt32(value) == 0; }
+        finally { NativeMethods.GlobalUnlock(handle); }
+    }
 
     internal uint ExpectedSequence(IClipboardLease lease) => RequireLease(lease).ExpectedSequenceNumber;
 
     internal bool TryAcceptCopiedSequence(IClipboardLease lease, uint sequenceNumber, Func<IntPtr, bool> verifyOwner)
     {
-        if (Environment.CurrentManagedThreadId != _ownerThread)
-            throw new InvalidOperationException("Clipboard operations must run on the owning UI thread.");
+        RequireOwnerThread();
         ObjectDisposedException.ThrowIf(_disposed, this);
         var current = RequireLease(lease);
         return ExecuteWithOpenClipboardCore(() =>
@@ -183,7 +236,7 @@ internal sealed class WindowsClipboardTransaction : IDisposable
         _disposed = true;
     }
 
-    private WindowsClipboardLease BeginTemporaryTextCore(string text)
+    private WindowsClipboardLease BeginTemporaryTextCore(string text, ClipboardSaving saving)
     {
         var excludeFormat = NativeMethods.RegisterClipboardFormat(
             ExcludeClipboardContentFromMonitorProcessing);
@@ -198,6 +251,8 @@ internal sealed class WindowsClipboardTransaction : IDisposable
         var clipboardCleared = false;
         try
         {
+            // The caller went on without this text, so the clipboard has to stay as it is.
+            if (!saving.TryReplace()) throw new OperationCanceledException("Saving the clipboard took too long.");
             if (!NativeMethods.EmptyClipboard())
                 throw LastClipboardError("Could not clear the clipboard for temporary text insertion.");
 
@@ -552,6 +607,12 @@ internal sealed class WindowsClipboardTransaction : IDisposable
         }
     }
 
+    private void RequireOwnerThread()
+    {
+        if (Environment.CurrentManagedThreadId != _ownerThread)
+            throw new InvalidOperationException("Clipboard operations must run on the owning UI thread.");
+    }
+
     private async Task<T> WithOpenClipboardAsync<T>(
         Func<T> action,
         CancellationToken cancellationToken)
@@ -563,8 +624,7 @@ internal sealed class WindowsClipboardTransaction : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                if (Environment.CurrentManagedThreadId != _ownerThread)
-                    throw new InvalidOperationException("Clipboard operations must run on the owning UI thread.");
+                RequireOwnerThread();
                 return ExecuteWithOpenClipboardCore(action);
             }
             catch (ClipboardBusyException) when (attempt < MaxClipboardOpenAttempts - 1)

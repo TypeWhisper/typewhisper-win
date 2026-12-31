@@ -5,7 +5,7 @@ namespace TypeWhisper.WinUI;
 
 internal sealed partial class LocalDictationSession
 {
-    // Capture that began while the model was still loading. It runs outside the session gate until the
+    // Capture that began while the model was still loading, or while a part of a recording was transcribed. It runs outside the session gate until the
     // load releases it; the regular start then adopts the recording instead of opening the microphone.
     private bool _earlyCapture;
     private IntPtr _earlyTarget;
@@ -16,17 +16,19 @@ internal sealed partial class LocalDictationSession
     // The window changed while the model loaded. The speech is kept, but nothing is inserted or sent to a workflow action.
     private bool _reviewAfterTargetChange;
 
-    private bool CanCaptureWhileModelLoads => !_disposed && _phase == DictationPhase.LoadingModel && !_earlyCapture
+    private bool CanCaptureWhileModelLoads => !_disposed && (_phase == DictationPhase.LoadingModel || _recordingPart && _phase is not (DictationPhase.Processing or DictationPhase.Configuring)) && !_earlyCapture
         && !_audio.IsRecording && !_fileBusy && !_recorderReserved && !_workflowReserved;
 
     // A loading model must not cost the first words: the microphone opens now and the audio waits for the model.
     private bool BeginEarlyCapture(AutomaticWorkflowSnapshot? workflow)
     {
         if (!CanCaptureWhileModelLoads) return false;
+        GiveWay();
         var preferences = AudioPreferences;
         try
         {
             _earlyTarget = NativeMethods.GetForegroundWindow();
+            _earlyPageOutput = PageOutputFor(_earlyTarget);
             // A plugin's indicator belongs to the dictation it accepted; this one is decided again once it is adopted.
             ResetDictationTarget();
             _earlyStopSamples = null;
@@ -49,6 +51,8 @@ internal sealed partial class LocalDictationSession
             return false;
         }
         _earlyCapture = true;
+        // What the last dictation ended with no longer shows.
+        if (_phase != DictationPhase.LoadingModel) _phase = DictationPhase.Idle;
         // Enter during the load already stops and submits; the adopted start applies the matched workflow.
         _submit.Begin(SubmitArmingFor(workflow));
         BeginRecordingFeedback(preferences);

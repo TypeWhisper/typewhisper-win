@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text.Json;
+using TypeWhisper.Core;
 using TypeWhisper.PluginSDK;
 
 namespace TypeWhisper.PluginHost;
@@ -43,6 +44,9 @@ public sealed class PortablePluginStore
     /// <summary>How plugins that only Premium can download are fetched. Null leaves them uninstallable.</summary>
     public PremiumPluginDownloads? PremiumDownloads { get; set; }
 
+    /// <summary>How long a server may send nothing before a download ends.</summary>
+    internal TimeSpan SilenceLimit { get; init; } = DownloadSilence.Limit;
+
     /// <summary>Whether plugins that only Premium can download can be installed and updated now.</summary>
     public bool CanDownloadPremium
     {
@@ -64,6 +68,9 @@ public sealed class PortablePluginStore
         lock (_sync) cancel = _activeRefusal?.Invoke() is not null ? _activeOperation : null;
         try { cancel?.Cancel(); } catch (ObjectDisposedException) { }
     }
+
+    /// <summary>Why machine policy refuses every plugin download, or null.</summary>
+    public string? DownloadRefusal => _policy?.Invoke().PluginDownloadRefusal();
 
     /// <summary>Why machine policy refuses installing or updating a package, or null.</summary>
     public string? InstallRefusal(string pluginId)
@@ -171,6 +178,7 @@ public sealed class PortablePluginStore
             var keep = next.Values.SelectMany(r => new[] { r.Directory, r.PendingDirectory }).OfType<string>().ToHashSet(StringComparer.Ordinal);
             foreach (var dir in Directory.GetDirectories(Path.Combine(Root, "packages")))
                 if (!keep.Contains(Path.GetFileName(dir))) TryDelete(dir);
+            DeleteInterruptedDownloads();
         }
         catch (Exception ex) when (!_initialized && ex is not (OutOfMemoryException or OperationCanceledException))
         {
@@ -191,6 +199,17 @@ public sealed class PortablePluginStore
         lock (_sync) receipt = _installed.GetValueOrDefault(id);
         if (receipt?.PendingDirectory is not { } pending) return false;
         return _policy is null || !(UpdateRefused(id) || RefusedForExecution(id, PackagePath(pending)));
+    }
+    /// <summary>Whether any installed package waits for a restart to use its update. Asks the installation index, so it
+    /// is known without a catalog.</summary>
+    public bool AnyPendingRestart
+    {
+        get
+        {
+            string[] waiting;
+            lock (_sync) waiting = [.. _installed.Where(entry => entry.Value.PendingDirectory is not null).Select(entry => entry.Key)];
+            return waiting.Any(PendingRestart);
+        }
     }
     public string Resolve(string id)
     {
@@ -235,9 +254,10 @@ public sealed class PortablePluginStore
             lock (_sync)
                 if (_installed.TryGetValue(entry.Id, out var current) && (current.PendingDirectory is not null || Version.Parse(current.Version) >= Version.Parse(entry.Version)))
                     throw new InvalidOperationException(current.PendingDirectory is not null ? "Restart TypeWhisper to finish the update." : "This version or a newer version is already installed.");
-            progress?.Report(new("Downloading " + entry.Name + "…", 0));
+            var downloading = Loc.T("Downloading {0}…", entry.Name);
+            progress?.Report(new(downloading, 0));
             using var response = entry.RequiresPremium ? await SendPremiumAsync(entry, ct)
-                : await _http.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+                : await DownloadSilence.WithinAsync(SilenceLimit, token => _http.GetAsync(entry.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, token), ct);
             response.EnsureSuccessStatusCode();
             if (response.RequestMessage?.RequestUri?.Scheme != "https") throw new InvalidDataException("The package redirected outside HTTPS.");
             if (response.Content.Headers.ContentLength is { } length && length != entry.Size) throw new InvalidDataException("Package size does not match the catalog.");
@@ -247,26 +267,24 @@ public sealed class PortablePluginStore
                 var buffer = new byte[81920]; long total = 0;
                 while (true)
                 {
-                    using var inactivity = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    inactivity.CancelAfter(TimeSpan.FromSeconds(30));
-                    var count = await input.ReadAsync(buffer, inactivity.Token);
+                    var count = await DownloadSilence.WithinAsync(SilenceLimit, token => input.ReadAsync(buffer, token).AsTask(), ct);
                     if (count == 0) break;
                     total += count;
                     if (total > entry.Size) throw new InvalidDataException("Package exceeds the catalog size.");
                     // A policy that turned restrictive during the download stops it instead of letting it finish.
                     if (InstallRefusal(entry) is { } refusedDuring) throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("plugin-download", refusedDuring);
                     await output.WriteAsync(buffer.AsMemory(0, count), ct);
-                    progress?.Report(new("Downloading " + entry.Name + "…", (double)total / entry.Size));
+                    progress?.Report(new(downloading, (double)total / entry.Size));
                 }
                 if (total != entry.Size) throw new InvalidDataException("Incomplete plugin download.");
             }
-            progress?.Report(new("Verifying package…"));
+            progress?.Report(new(Loc.T("Verifying package…")));
             await using (var stream = File.OpenRead(archive))
                 if (!Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)).Equals(entry.Sha256, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Package checksum does not match the catalog.");
             var token = Guid.NewGuid().ToString("N");
             package = PackagePath(token);
-            progress?.Report(new("Extracting package…"));
+            progress?.Report(new(Loc.T("Extracting package…")));
             await Task.Run(() => Extract(archive, package, ct), ct);
             ValidatePackage(package, entry.Id, entry.Version);
             // From here the policy pass judges the extracted manifest as well, so a package that declares more than
@@ -282,7 +300,7 @@ public sealed class PortablePluginStore
             Dictionary<string, Receipt> next;
             lock (_sync) next = new(_installed, StringComparer.Ordinal);
             var update = next.TryGetValue(entry.Id, out var previous);
-            progress?.Report(new("Preparing " + entry.Name + "…"));
+            progress?.Report(new(Loc.T("Preparing {0}…", entry.Name)));
             if (_services is not null)
                 await PortablePluginPackage.RunInstallationHookAsync(package, _services(entry.Id), _host, previous?.Version, uninstall: false, ct, progress);
             ct.ThrowIfCancellationRequested();
@@ -322,7 +340,7 @@ public sealed class PortablePluginStore
         using var request = downloads.AuthorizedRequest(url) ?? throw new PremiumPluginDownloadException(null);
         if (request.Method != HttpMethod.Get || request.RequestUri != url)
             throw new InvalidOperationException("The Premium download request must fetch the catalog's download.");
-        var response = await downloads.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        var response = await DownloadSilence.WithinAsync(SilenceLimit, token => downloads.Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token), ct);
         try
         {
             if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
@@ -349,7 +367,7 @@ public sealed class PortablePluginStore
             EnsureInitialized();
             Dictionary<string, Receipt> next;
             lock (_sync) next = new(_installed, StringComparer.Ordinal);
-            progress?.Report(new("Running plugin cleanup…"));
+            progress?.Report(new(Loc.T("Running plugin cleanup…")));
             // A package the policy refuses is removed without running its code: the hook would load the assembly.
             // A hook already running is cancelled by the policy pass once the policy refuses the package.
             if (next.TryGetValue(id, out var previous) && _services is not null && !RefusedForExecution(id, PackagePath(previous.Directory)))
@@ -471,6 +489,23 @@ public sealed class PortablePluginStore
                 entry.ExtractToFile(path, overwrite: false);
             }
         }
+    }
+    // InstallAsync deletes its download when it ends, unless the app was closed or crashed during it.
+    private void DeleteInterruptedDownloads()
+    {
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(Root, "*.zip"))
+            {
+                // Only the names InstallAsync gives its downloads: 32 hex digits and ".zip".
+                var name = Path.GetFileName(file);
+                if (name.Length != 36 || !name.EndsWith(".zip", StringComparison.Ordinal) || !Guid.TryParseExact(name[..32], "N", out _)) continue;
+                // A file in use stays until the next start.
+                try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
     private void TryDelete(string path)
     {

@@ -110,6 +110,53 @@ public sealed class FileTranscriptionQueueRecoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task ALongListFromBeforeKeepsWhatWasJustAccepted()
+    {
+        var queue = new FileTranscriptionQueue(new FileTranscriptionQueueStore(StorePath));
+        for (var i = 0; i < 25; i++)
+        {
+            var path = Path.Combine(_root, i + ".wav");
+            File.WriteAllBytes(path, [1]);
+            Assert.Null(queue.Add(path));
+            if (i > 0) await queue.RunAsync((_, _, _) => Task.FromResult(Output()), onlyJob: queue.Jobs[^1]);
+        }
+        Assert.True(queue.SetRecoveryEnabled(true));
+        Assert.Equal(FileTranscriptionQueue.MaximumJobs, Saved().Length);
+        Assert.Contains("0.wav", Saved());
+        bool? saved = null;
+        await queue.RunAsync((_, _, _) => Task.FromResult(Output()), _ => { saved = Saved().Contains("0.wav"); return null; }, queue.Jobs[0]);
+        Assert.True(saved);
+        Assert.Equal("0.wav", Saved()[0]);
+        Assert.Equal("24.wav", Saved()[^1]);
+
+        string[] Saved() => [.. new FileTranscriptionQueueStore(StorePath).Entries.Select(entry => Path.GetFileName(entry.SourcePath))];
+    }
+
+    [Fact]
+    public async Task AnAppThatEndsWhileTranscribingAgainKeepsTheEarlierText()
+    {
+        var queue = Create();
+        await queue.RunAsync((_, _, _) => Task.FromResult(Output()), _ => null);
+        Assert.True(queue.Repeat(queue.Jobs[0]));
+        AssertEarlierText();
+        // The queue turns an exception of the callback into a warning, so nothing is asserted in it.
+        string? saved = null;
+        await queue.RunAsync((_, _, _) => { AssertEarlierText(); return Task.FromResult(Output() with { Text = "Second" }); }, _ =>
+        {
+            saved = new FileTranscriptionQueueStore(StorePath).Entries.Single().Result?.ToOutput().Text;
+            return null;
+        });
+        Assert.Equal("Second", saved);
+        Assert.Equal("Second", new FileTranscriptionQueue(new FileTranscriptionQueueStore(StorePath)).Jobs[0].Result!.Text);
+
+        void AssertEarlierText()
+        {
+            var restored = Assert.Single(new FileTranscriptionQueue(new FileTranscriptionQueueStore(StorePath)).Jobs);
+            Assert.Equal((FileTranscriptionStatus.Ready, "Formatted"), (restored.Status, restored.Result!.Text));
+        }
+    }
+
+    [Fact]
     public async Task ChangedSourceRequiresExplicitRetryAndDiscardKeepsMemoryAndMedia()
     {
         var queue = Create();

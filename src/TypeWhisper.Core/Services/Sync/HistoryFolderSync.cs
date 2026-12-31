@@ -19,6 +19,8 @@ public sealed record HistorySyncState
     public bool Enabled { get; set; }
     /// <summary>This PC's History origin identity (a lowercase UUID), distinct from the transport device id.</summary>
     public string HistoryDeviceId { get; set; } = Guid.NewGuid().ToString();
+    /// <summary>This PC's device id in the folder that the progress below belongs to; missing until this version ran once.</summary>
+    public string? TransportDeviceId { get; set; }
     /// <summary>The last published version per component state key, such as <c>history:&lt;uuid&gt;#content</c>.</summary>
     public Dictionary<string, string> ExportedVersions { get; set; } = new(StringComparer.Ordinal);
     /// <summary>Operation ids already read, so they are never applied twice.</summary>
@@ -33,13 +35,24 @@ public sealed record HistorySyncState
     public bool AudioEnabled { get; set; }
     /// <summary>When audio sync was turned on; only entries created afterwards exchange audio, as on macOS.</summary>
     public DateTime? AudioSince { get; set; }
+    /// <summary>
+    /// Entries, by History UUID, whose audio was in an earlier folder. A new folder gets it too, even if audio sync was
+    /// turned off and on again in between.
+    /// </summary>
+    public HashSet<string> SharedAudio { get; set; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>Access to local History audio for one sync pass.</summary>
 /// <param name="LocalPath">Returns the verified local WAV file of a record, or null.</param>
 /// <param name="Import">Copies a verified synchronized WAV (path, SHA-256, size) into local History and returns its file name.</param>
 /// <param name="Since">Only entries created at or after this time exchange audio.</param>
-public sealed record HistorySyncAudioAccess(Func<TranscriptionRecord, string?> LocalPath, Func<string, string, long, string?> Import, DateTime Since);
+public sealed record HistorySyncAudioAccess(Func<TranscriptionRecord, string?> LocalPath, Func<string, string, long, string?> Import, DateTime Since)
+{
+    internal CancellationToken Cancellation { get; init; }
+
+    /// <summary>Whether the audio that a record names is gone from this PC.</summary>
+    public Func<TranscriptionRecord, bool> IsMissing { get; init; } = _ => false;
+}
 
 /// <summary>What one History sync pass did.</summary>
 /// <param name="Records">The merged local History, or null when nothing changed locally.</param>
@@ -99,18 +112,19 @@ public static partial class HistoryFolderSync
         foreach (var directory in new[] { package, Path.Join(package, "ops"), ownOperations, Path.Join(package, "devices") })
             CloudFolderSyncFiles.EnsureNotLinked(directory);
         Directory.CreateDirectory(ownOperations);
-        WriteDevice(package, transportDeviceId, state.HistoryDeviceId, deviceName, appVersion, now);
+        WriteDevice(package, transportDeviceId, state.HistoryDeviceId, deviceName, appVersion, now, cancellationToken);
         ReadDevices(package, state);
-        var folder = new FolderContents(transportDeviceId, ReadOperations(Path.Join(package, "ops"), cancellationToken, cache), now);
-        var outbox = new Outbox(ownOperations, transportDeviceId, state, folder, now);
+        var folder = new FolderContents(transportDeviceId, ReadOperations(Path.Join(package, "ops"), cancellationToken, cache), state, records, now);
+        var outbox = new Outbox(ownOperations, transportDeviceId, state, folder, now, cancellationToken);
+        audio = audio is null ? null : audio with { Cancellation = cancellationToken };
 
         var exported = new Dictionary<string, string>(state.ExportedVersions, StringComparer.Ordinal);
         var known = records;
         records = DateAfterKnownChanges(records, folder, state);
-        Publish(package, outbox, state, records);
+        Publish(folder, outbox, state, records, now);
         // The recording of an entry that is on other devices already can go only after the merge, or it would stay in the
         // folder when the deletion of its entry just arrived.
-        PublishAudio(package, outbox, state, records, audio, id => !exported.ContainsKey(ItemId(id) + "#content"));
+        PublishAudio(package, outbox, state, records, audio, id => !exported.ContainsKey(ItemId(id) + "#content") && !folder.HasDeletion(id));
         var published = state.ExportedVersions.Where(pair => !exported.TryGetValue(pair.Key, out var version) || version != pair.Value)
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         // Only now: a deletion that waited longer than this for the folder still has to reach the other devices.
@@ -142,7 +156,7 @@ public static partial class HistoryFolderSync
             // Unknown entries are new, and unchanged ones keep their date.
             if (record.ContentUpdatedAt is not { } editedAt || !state.ExportedVersions.TryGetValue(ItemId(SyncId(record)) + "#content", out var exported)
                 || exported == Version(editedAt)) continue;
-            var deletion = folder.KnownDeletion(SyncId(record), state);
+            var deletion = folder.KnownDeletion(SyncId(record));
             // An earlier pass can have sent the edit and ended before it was saved here with its new date.
             var sent = folder.NewestOwnText(SyncId(record));
             if ((sent?.UpdatedAt > deletion?.UpdatedAt ? sent : deletion ?? sent) is not { } newest || TextDate(record) > newest.UpdatedAt) continue;
@@ -153,14 +167,17 @@ public static partial class HistoryFolderSync
         return dated ?? records;
     }
 
-    private static void Publish(string package, Outbox outbox, HistorySyncState state, IReadOnlyList<TranscriptionRecord> records)
+    private static void Publish(FolderContents folder, Outbox outbox, HistorySyncState state, IReadOnlyList<TranscriptionRecord> records, DateTime now)
     {
         foreach (var record in records.OrderBy(record => record.Id, StringComparer.Ordinal))
         {
             // Entries without their text wait for it and send nothing.
             if (AwaitsText(record)) continue;
             var id = SyncId(record);
-            outbox.Send(id, Content(record, id, state.HistoryDeviceId));
+            var content = Content(record, id, state.HistoryDeviceId);
+            // An edit here changes only the text, so what this version does not know about the entry still applies.
+            if (folder.Text(id)?.OtherFields is { } fields) content = WithoutUnusableDate(content with { OtherFields = fields }, now);
+            outbox.Send(id, content);
             // The originating device owns the Inbox state of its entries until someone here changes it.
             var local = record.OriginDeviceId is null || record.OriginDeviceId == state.HistoryDeviceId;
             if (!local && record.InboxUpdatedAt is null) continue;
@@ -176,8 +193,9 @@ public static partial class HistoryFolderSync
         HistorySyncAudioAccess? audio, Func<Guid, bool> includes)
     {
         if (audio is null) return;
-        foreach (var record in records.Where(record => record.AudioFileName is not null && !AwaitsText(record) && Utc(record.Timestamp) >= Utc(audio.Since)
-                     && (record.OriginDeviceId is null || record.OriginDeviceId == state.HistoryDeviceId)))
+        // Received audio is known to its folder already, so this sends it to a new folder only.
+        foreach (var record in records.Where(record => record.AudioFileName is not null && !AwaitsText(record)
+            && (Utc(record.Timestamp) >= Utc(audio.Since) || state.SharedAudio.Contains(SyncId(record).ToString()))))
         {
             var id = SyncId(record);
             if (state.ExportedVersions.ContainsKey(ItemId(id) + "#audio") || !includes(id)) continue;
@@ -232,7 +250,7 @@ public static partial class HistoryFolderSync
             var bytes = File.ReadAllBytes(source);
             var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
             var relative = $"assets/history/{Generation}/{id.ToString().ToLowerInvariant()}/{sha}.wav";
-            CopyAsset(package, AssetPath(package, relative)!, bytes, sha);
+            CopyAsset(package, AssetPath(package, relative)!, bytes, sha, audio.Cancellation);
             var at = Utc(record.Timestamp);
             return new HistorySyncAudio
             {
@@ -248,14 +266,14 @@ public static partial class HistoryFolderSync
         }
     }
 
-    private static void CopyAsset(string package, string destination, byte[] bytes, string sha)
+    private static void CopyAsset(string package, string destination, byte[] bytes, string sha, CancellationToken cancellationToken)
     {
         if (CloudFolderSyncFiles.HasLinkedFolder(package, destination)) throw new IOException("The audio folder in the sync folder is a link.");
         Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
         // Assets are named by their content hash, so when two devices publish the same recording at once either
         // flushed copy may win; the check below still verifies what ended up in the folder.
         if (!File.Exists(destination))
-            AtomicFileWriter.WriteAllBytes(destination, bytes);
+            CloudFolderSyncFiles.Write(destination, bytes, cancellationToken);
         if (!Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(destination))).Equals(sha, StringComparison.OrdinalIgnoreCase))
             throw new IOException("The published audio does not match the local recording.");
     }
@@ -269,7 +287,7 @@ public static partial class HistoryFolderSync
             if (audio.LocalPath(record) is not { } source || new FileInfo(source) is not { Exists: true } file || file.Length != described.ByteCount) return;
             var bytes = File.ReadAllBytes(source);
             if (Convert.ToHexString(SHA256.HashData(bytes)).Equals(described.Sha256, StringComparison.OrdinalIgnoreCase))
-                CopyAsset(package, destination, bytes, described.Sha256);
+                CopyAsset(package, destination, bytes, described.Sha256, audio.Cancellation);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
@@ -424,8 +442,12 @@ public static partial class HistoryFolderSync
                 Received("#inbox", Version(inbox.UpdatedAt));
             }
             // As on macOS, audio of entries created before audio sync was turned on stays on its device.
-            var wantsAudio = audio is not null && current.AudioFileName is null && entry.Audio is { HistoryAudio: { } described }
-                && (isNewHere || IsNew(entry.Audio)) && Utc(described.CreatedAt) >= Utc(audio.Since).AddMinutes(-5);
+            // Audio received before that is gone here is fetched again, for example after versions up to 1.3.1 lost it. A
+            // recording made here is not, as on macOS.
+            var wantsAudio = audio is not null && entry.Audio is { HistoryAudio: { } described }
+                && (current.AudioFileName is null ? isNewHere || IsNew(entry.Audio)
+                    : current.OriginDeviceId is { } origin && origin != state.HistoryDeviceId && audio.IsMissing(current))
+                && Utc(described.CreatedAt) >= Utc(audio.Since).AddMinutes(-5);
             if (wantsAudio && Counts(entry.Audio!) && ReceiveAudio(package, entry.Audio!.HistoryAudio!, audio!) is { } name)
             {
                 current = current with { AudioFileName = name };
@@ -625,9 +647,9 @@ public static partial class HistoryFolderSync
 
     // Devices -------------------------------------------------------------------------------------
 
-    private static void WriteDevice(string package, string transportId, string historyId, string name, string appVersion, DateTime now) =>
+    private static void WriteDevice(string package, string transportId, string historyId, string name, string appVersion, DateTime now, CancellationToken cancellationToken) =>
         WriteJson(new HistorySyncDeviceRecord(transportId, historyId, "Windows", appVersion, now, name),
-            Path.Combine(package, "devices", Segment(transportId) + ".json"));
+            Path.Combine(package, "devices", Segment(transportId) + ".json"), cancellationToken);
 
     private static void ReadDevices(string package, HistorySyncState state)
     {
@@ -671,8 +693,8 @@ public static partial class HistoryFolderSync
 
     // Two writers of one device file must not share a temporary name on a shared folder, and the flushed move
     // shows readers a whole file. macOS skips hidden files and reads only .json, so it never sees the temporary file.
-    private static void WriteJson<T>(T value, string path) =>
-        AtomicFileWriter.WriteAllText(path, JsonSerializer.Serialize(value, Json));
+    private static void WriteJson<T>(T value, string path, CancellationToken cancellationToken) =>
+        CloudFolderSyncFiles.Write(path, JsonSerializer.Serialize(value, Json), cancellationToken);
 }
 
 /// <summary>A History operation file, compatible with macOS.</summary>

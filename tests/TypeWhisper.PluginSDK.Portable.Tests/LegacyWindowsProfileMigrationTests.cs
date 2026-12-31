@@ -33,9 +33,11 @@ public sealed class LegacyWindowsProfileMigrationTests : IDisposable
             LegacyWindowsProfileMigration.PrepareAsync(source, stage, new(1, 1, 5), null, ct,
                 installer ?? ((_, _, _) => Task.FromResult(true))));
     // Uses the real catalog and package store against a stubbed network.
-    private Task<bool> ImportFromCatalog(Func<HttpRequestMessage, HttpResponseMessage> respond, Func<ManagedProviderPolicy>? policy = null) =>
+    private Task<bool> ImportFromCatalog(Func<HttpRequestMessage, HttpResponseMessage> respond, Func<ManagedProviderPolicy>? policy = null,
+        Func<bool>? automaticChecksAllowed = null) =>
         LegacyDailyProfileMigration.ImportAsync(Source, Destination, prepareProfile: (source, stage, ct) =>
-            LegacyWindowsProfileMigration.PrepareAsync(source, stage, new(1, 1, 5), null, ct, handler: new StubHandler(respond), policy: policy));
+            LegacyWindowsProfileMigration.PrepareAsync(source, stage, new(1, 1, 5), null, ct, handler: new StubHandler(respond), policy: policy,
+                automaticChecksAllowed: automaticChecksAllowed));
     private static ManagedProviderPolicy Policy(bool? pluginDownloads = null, string[]? plugins = null) => new(null, null, null, null,
         plugins is null ? null : new HashSet<string>(plugins, StringComparer.OrdinalIgnoreCase), pluginDownloads, null, new HashSet<string>(StringComparer.Ordinal));
     private string Catalog => JsonSerializer.Serialize(new
@@ -97,9 +99,29 @@ public sealed class LegacyWindowsProfileMigrationTests : IDisposable
         Assert.Equal(16, overlay.LiveTranscriptionFontSize);
         Assert.Equal(3000, overlay.PreviewBubbleAutoHideMilliseconds);
         Assert.Equal(OverlayAnchor.TopCenter, overlay.Anchor);
-        Assert.Equal(OverlayMode.Compact, overlay.Mode);
+        Assert.Equal(OverlayMode.Overlay, overlay.Mode);
         Assert.Equal(TypeWhisper.WinUI.OverlayWidget.Timer, overlay.Left);
         Assert.Equal(TypeWhisper.WinUI.OverlayWidget.Waveform, overlay.Right);
+    }
+    [Fact]
+    public async Task AnUntouchedIndicatorBecomesTheOverlayOfANewUser() =>
+        Assert.Equal(OverlayPreferences.Default, await ImportedOverlay(new AppSettings()));
+    [Fact]
+    public async Task AChangedIndicatorKeepsItsPlacesLeftAndRight()
+    {
+        var overlay = await ImportedOverlay(new AppSettings { OverlayPosition = OverlayPosition.Top });
+        Assert.Equal((OverlayMode.Overlay, OverlayAnchor.TopCenter), (overlay.Mode, overlay.Anchor));
+        Assert.Equal((TypeWhisper.WinUI.OverlayWidget.Waveform, TypeWhisper.WinUI.OverlayWidget.Timer), (overlay.Left, overlay.Right));
+    }
+    [Fact]
+    public async Task TheEdgeIndicatorStaysMinimal() =>
+        Assert.Equal(OverlayMode.Minimal, (await ImportedOverlay(new AppSettings { IndicatorStyle = IndicatorStyle.EdgeDock })).Mode);
+    private async Task<OverlayPreferences> ImportedOverlay(AppSettings settings)
+    {
+        Directory.CreateDirectory(Source);
+        File.WriteAllText(Path.Combine(Source, "settings.json"), JsonSerializer.Serialize(settings, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
+        Assert.True(await Import());
+        return OverlayPreferencesStore.Read(Path.Combine(Destination, "overlay.json"));
     }
     [Fact]
     public async Task FailedPluginDownloadStillPublishesProfileWithReportNote()
@@ -148,6 +170,17 @@ public sealed class LegacyWindowsProfileMigrationTests : IDisposable
         Assert.Contains("policy does not allow installing these plugins: " + Plugin, Report);
         Assert.Equal(Plugin, JsonDocument.Parse(Report).RootElement.GetProperty("UnavailablePlugins").EnumerateArray().Single().GetString());
         Assert.Empty(JsonDocument.Parse(Report).RootElement.GetProperty("InstalledPlugins").EnumerateArray());
+    }
+    [Fact]
+    public async Task WithoutAutomaticOnlineChecksTheImportLeavesThePluginsForTheUser()
+    {
+        Seed();
+        Assert.True(await ImportFromCatalog(_ => throw new Exception("No request may leave the device under this policy."),
+            automaticChecksAllowed: () => false));
+        Assert.Equal("test-key", await new WindowsPluginSecretStore(Path.Combine(Destination, "PluginData", Plugin)).LoadAsync("api-key"));
+        Assert.Contains("Automatic online checks are turned off by your organization, so these plugins were not installed: " + Plugin, Report);
+        Assert.DoesNotContain("could not be reached", Report);
+        Assert.Equal(Plugin, JsonDocument.Parse(Report).RootElement.GetProperty("UnavailablePlugins").EnumerateArray().Single().GetString());
     }
     [Fact]
     public async Task PackageOutsideTheAllowlistIsNotDownloaded()

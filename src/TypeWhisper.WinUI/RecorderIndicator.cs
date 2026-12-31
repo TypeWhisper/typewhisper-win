@@ -19,11 +19,14 @@ internal static class RecorderIndicator
     /// <summary>The notification title for a recording that stopped at the recorder's limit.</summary>
     internal static string LimitReachedTitle => Loc.T("Recording stopped at the limit");
 
+    /// <summary>Title of the notice about a source that went away while the recording goes on.</summary>
+    internal static string SourceMissingTitle => Loc.T("Part of the recording is missing");
+
     /// <summary>The notification text for a recording that another app started.</summary>
     internal static string ApiStartedMessage(bool microphone, bool systemAudio) => (microphone, systemAudio) switch
     {
-        (true, true) => Loc.T("TypeWhisper is recording the microphone and system audio. Stop it from the tray menu or in Recorder."),
-        (false, true) => Loc.T("TypeWhisper is recording the system audio. Stop it from the tray menu or in Recorder."),
-        _ => Loc.T("TypeWhisper is recording the microphone. Stop it from the tray menu or in Recorder."),
+        (true, true) => Loc.T("TypeWhisper is recording the microphone and system audio. Stop it from the tray menu or under Recordings."),
+        (false, true) => Loc.T("TypeWhisper is recording the system audio. Stop it from the tray menu or under Recordings."),
+        _ => Loc.T("TypeWhisper is recording the microphone. Stop it from the tray menu or under Recordings."),
     };
 }

@@ -63,6 +63,12 @@ public sealed partial class PortablePluginRuntimeRegistryTests : IDisposable
             (plugin, _) => Task.FromResult(plugin.PluginId), refreshCapabilities: false));
         await Task.Delay(100);
         Assert.Equal(0, changes);
+        // A button that waits for the registry still hears that it is free again.
+        var idle = new List<bool>();
+        registry.OperationEnded += () => idle.Add(!registry.IsBusy);
+        await registry.UseConfigurationAsync(Id, (plugin, _) => Task.FromResult(plugin.PluginId), refreshCapabilities: false);
+        Assert.Equal([true], idle);
+        Assert.Equal(0, changes);
         await registry.RefreshCapabilitiesAsync();
         Assert.Equal(1, changes);
     }
@@ -497,6 +503,7 @@ public sealed partial class PortablePluginRuntimeRegistryTests : IDisposable
         private readonly VocabularyHostServices _inner = new(directory);
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _reads = new(StringComparer.Ordinal);
         internal bool FailEnabledWrites;
+        internal Func<string?>? DownloadRefusal;
         internal Action? OnCapabilitiesChanged;
         internal int Reads(string key) => _reads.GetValueOrDefault(key);
         internal TaskCompletionSource<bool> Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -507,6 +514,7 @@ public sealed partial class PortablePluginRuntimeRegistryTests : IDisposable
         public T? GetSetting<T>(string key)
         {
             _reads.AddOrUpdate(key, 1, (_, count) => count + 1);
+            if (key == PluginHostSettings.ModelDownloadRefusal) return DownloadRefusal?.Invoke() is T refusal ? refusal : default;
             return _inner.GetSetting<T>(key);
         }
         public void SetSetting<T>(string key, T value)

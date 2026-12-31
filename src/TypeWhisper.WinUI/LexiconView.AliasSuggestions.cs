@@ -23,8 +23,13 @@ public sealed partial class LexiconView
         _aliasTask = SuggestAliasesAsync(word);
     }
 
+    private AliasModel[] LocalModels() => _trainingSession!.LlmProviders.Where(provider => provider.IsLocal && provider.Ready)
+        .SelectMany(provider => provider.Models.Select(model => new AliasModel(provider.SelectionId, model.Id,
+            provider.Name + " · " + model.DisplayName))).ToArray();
+
     private async Task SuggestAliasesAsync(string initialWord)
     {
+        if (LocalModels().Length == 0 && !await SetUpLocalModelAsync()) return;
         using var cancellation = _aliasCancellation = new CancellationTokenSource();
         Task request = Task.CompletedTask;
         var ended = false;
@@ -42,15 +47,11 @@ public sealed partial class LexiconView
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
         AutomationProperties.SetName(language, Loc.T("Spoken language"));
-        var models = _trainingSession.LlmProviders.Where(provider => provider.IsLocal && provider.Ready)
-            .SelectMany(provider => provider.Models.Select(model => new AliasModel(provider.SelectionId, model.Id,
-                provider.Name + " · " + model.DisplayName))).ToArray();
+        var models = LocalModels();
         var modelPicker = new ComboBox { ItemsSource = models, SelectedIndex = models.Length > 0 ? 0 : -1,
             HorizontalAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(modelPicker, Loc.T("Local language model"));
-        var status = Text(models.Length == 0
-            ? Loc.T("No local language model is ready. Enable Local LLM in Plugins, then download and load a model.")
-            : "", 12, true);
+        var status = Text("", 12, true);
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         var progress = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
         AutomationProperties.SetName(progress, Loc.T("Generating alias suggestions"));
@@ -86,7 +87,7 @@ public sealed partial class LexiconView
         void ResetReview()
         {
             reviewed = false; selected.Clear(); results.Children.Clear();
-            if (models.Length > 0) status.Text = "";
+            status.Text = "";
             UpdateButtons();
         }
         async Task GenerateAsync()

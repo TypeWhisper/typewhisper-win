@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TypeWhisper.Core.Models;
@@ -47,25 +48,25 @@ public sealed record FileTranscriptionSourceFingerprint(long SizeBytes, DateTime
     public bool Matches(string path) => this == Capture(path);
 }
 
-/// <summary>Exportable result data only. It deliberately contains no history payload or snippet usage IDs.</summary>
+/// <summary>Exportable result data only. It deliberately contains no history payload, only the identifier of its record, and no snippet usage IDs.</summary>
 public sealed record FileTranscriptionRecoveryResult(string Text, string Provider, string Model, double Duration,
-    IReadOnlyList<TranscriptionSegment> Segments, string? Warning = null, string? DisplayName = null)
+    IReadOnlyList<TranscriptionSegment> Segments, string? Warning = null, string? DisplayName = null, string? RecordId = null)
 {
     /// <summary>Copies accepted text and genuine provider segments without retaining pending side effects.</summary>
     public static FileTranscriptionRecoveryResult FromOutput(FileTranscriptionOutput output) =>
         new(output.Text, output.Provider, output.Model, output.Duration,
-            Array.AsReadOnly(output.Segments.ToArray()), output.Warning, output.DisplayName);
+            Array.AsReadOnly(output.Segments.ToArray()), output.Warning, output.DisplayName, output.RecordId);
 
     /// <summary>Creates an exportable result with no side effects to replay.</summary>
     public FileTranscriptionOutput ToOutput() => new(Text, Provider, Model, Duration,
-        Array.AsReadOnly(Segments.ToArray()), Warning) { DisplayName = DisplayName };
+        Array.AsReadOnly(Segments.ToArray()), Warning) { DisplayName = DisplayName, RecordId = RecordId };
 }
 
 /// <summary>A stable file request checkpoint; the source belongs to the user and is never modified by this store.</summary>
 public sealed record FileTranscriptionRecoveryEntry(Guid Id, string SourcePath,
     FileTranscriptionSourceFingerprint? Source, FileTranscriptionRecoveryStatus Status,
     FileTranscriptionRecoveryResult? Result = null,
-    FileTranscriptionAcceptanceReceipt Receipt = FileTranscriptionAcceptanceReceipt.None, string? Stage = null)
+    FileTranscriptionAcceptanceReceipt Receipt = FileTranscriptionAcceptanceReceipt.None, string? Stage = null, DateTimeOffset? AddedAt = null)
 {
     /// <summary>Explains interruption or uncertain persistence without claiming successful side effects.</summary>
     [JsonIgnore]
@@ -84,6 +85,7 @@ public sealed class FileTranscriptionQueueStore
     private const int MaximumBytes = 16 * 1024 * 1024;
     private const int MaximumCharacters = 2_000_000;
     private readonly string _path;
+    private string MetadataPath => _path + ".metadata.json";
     private bool _writable = true;
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -93,6 +95,9 @@ public sealed class FileTranscriptionQueueStore
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) }
     };
     private sealed record Document(int Version, bool Enabled, IReadOnlyList<FileTranscriptionRecoveryEntry> Jobs);
+
+    private sealed record JobMetadata(DateTimeOffset? AddedAt, string? RecordId);
+    private sealed record Metadata(string QueueHash, Dictionary<Guid, JobMetadata> Jobs);
 
     /// <summary>Loads an explicit profile path without writing or inspecting the referenced media files.</summary>
     public FileTranscriptionQueueStore(string path)
@@ -115,6 +120,7 @@ public sealed class FileTranscriptionQueueStore
             if (document.Version != SchemaVersion) throw new InvalidDataException("Unsupported file recovery schema.");
             var jobs = ValidateAndCopy(document.Jobs);
             if (!document.Enabled && jobs.Count != 0) throw new InvalidDataException("Disabled recovery contains saved jobs.");
+            if (jobs.Count > 0) jobs = RestoreMetadata(stream, jobs);
             Enabled = document.Enabled;
             Entries = Array.AsReadOnly(jobs.Select(job => job.Status == FileTranscriptionRecoveryStatus.Processing
                 ? job with { Status = FileTranscriptionRecoveryStatus.Interrupted } : job).ToArray());
@@ -160,14 +166,78 @@ public sealed class FileTranscriptionQueueStore
         try
         {
             var owned = ValidateAndCopy(entries);
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new Document(SchemaVersion, enabled, owned), Options);
+            // 1.3.1 rejects even null properties outside its schema.
+            var jobs = owned.Select(job => new
+            {
+                job.Id, job.SourcePath, job.Source, job.Status,
+                Result = job.Result is { } result ? new
+                {
+                    result.Text, result.Provider, result.Model, result.Duration,
+                    result.Segments, result.Warning, result.DisplayName
+                } : null,
+                job.Receipt, job.Stage
+            });
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(new { Version = SchemaVersion, Enabled = enabled, Jobs = jobs }, Options);
             if (bytes.Length > MaximumBytes) throw new InvalidDataException("The recovery snapshot is too large.");
             AtomicFileWriter.WriteAllBytes(_path, bytes);
+            // Only now: when the queue cannot be saved, the previous one still needs these fields.
+            SaveMetadata(bytes, owned);
             Enabled = enabled; Entries = owned; Error = null;
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
         { Error = Loc.T("File queue recovery could not be saved. The previous setting and checkpoint remain in effect: {0}", ex.Message); return false; }
+    }
+
+    private void DeleteMetadata()
+    {
+        try { File.Delete(MetadataPath); }
+        catch (DirectoryNotFoundException) { }
+    }
+
+    private void SaveMetadata(byte[] queue, IReadOnlyList<FileTranscriptionRecoveryEntry> entries)
+    {
+        try
+        {
+            var jobs = entries.Where(job => job.AddedAt != null || job.Result?.RecordId != null)
+                .ToDictionary(job => job.Id, job => new JobMetadata(job.AddedAt, job.Result?.RecordId));
+            if (jobs.Count == 0) { DeleteMetadata(); return; }
+            var metadata = new Metadata(Convert.ToHexString(SHA256.HashData(queue)), jobs);
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(metadata, Options);
+            if (bytes.Length <= MaximumBytes) AtomicFileWriter.WriteAllBytes(MetadataPath, bytes);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {
+            // The complete queue has already been committed. Only these optional fields can be lost.
+        }
+    }
+
+    private IReadOnlyList<FileTranscriptionRecoveryEntry> RestoreMetadata(Stream queue, IReadOnlyList<FileTranscriptionRecoveryEntry> jobs)
+    {
+        try
+        {
+            if (!File.Exists(MetadataPath)) return jobs;
+            using var stream = File.OpenRead(MetadataPath);
+            if (stream.Length > MaximumBytes) return jobs;
+            using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = 16 });
+            ValidateFields(json.RootElement);
+            var metadata = json.RootElement.Deserialize<Metadata>(Options);
+            if (metadata?.Jobs is null) return jobs;
+            // A crash between replacements can leave older metadata for the same job ID.
+            queue.Position = 0;
+            if (metadata.QueueHash != Convert.ToHexString(SHA256.HashData(queue))) return jobs;
+            return Array.AsReadOnly(jobs.Select(job =>
+                metadata.Jobs.TryGetValue(job.Id, out var extra) && extra != null
+                    ? job with
+                    {
+                        AddedAt = extra.AddedAt,
+                        Result = job.Result is { } result ? result with { RecordId = extra.RecordId } : null
+                    } : job).ToArray());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
+        {
+            return jobs;
+        }
     }
 
     private static IReadOnlyList<FileTranscriptionRecoveryEntry> ValidateAndCopy(IReadOnlyList<FileTranscriptionRecoveryEntry> entries)

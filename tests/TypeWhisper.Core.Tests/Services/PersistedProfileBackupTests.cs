@@ -107,27 +107,104 @@ public sealed class PersistedProfileBackupTests : IDisposable
     }
 
     [Theory]
-    [InlineData("unknown")]
     [InlineData("duplicate")]
+    [InlineData("duplicate-unknown")]
     [InlineData("version")]
     [InlineData("missing-format")]
+    [InlineData("missing-data")]
+    [InlineData("wrong-type")]
+    [InlineData("unknown-value")]
+    [InlineData("not-an-object")]
+    [InlineData("truncated")]
     public async Task InvalidArchiveIsRejectedWithoutProfileMutation(string defect)
     {
         var node = JsonNode.Parse(await Archive())!.AsObject();
         switch (defect)
         {
-            case "unknown": node["destinationPath"] = "../outside.json"; break;
             case "duplicate": node["FORMAT"] = SettingsBackupDocument.CurrentFormat; break;
             case "version": node["schemaVersion"] = 999; break;
             case "missing-format": node.Remove("format"); break;
+            case "missing-data": node.Remove("data"); break;
+            case "wrong-type": node["data"]!["snippets"] = "none"; break;
+            case "unknown-value": node["data"]!["dictionary"]!["entries"]![0]!["entryType"] = "future"; break;
         }
+        var json = node.ToJsonString();
+        if (defect == "duplicate-unknown") json = json[..^1] + ",\"future\":1,\"Future\":2}";
+        if (defect == "not-an-object") json = "[]";
+        if (defect == "truncated") json = json[..^20];
         var root = Profile("target"); Seed(root, "existing");
         var before = File.ReadAllBytes(Path.Combine(root, "dictionary.json"));
         var helper = new PersistedProfileBackup(root);
-        var error = await Record.ExceptionAsync(() => helper.PreviewAsync(node.ToJsonString(), Selected));
-        Assert.True(error is InvalidDataException or JsonException, error?.ToString());
+        var error = await Record.ExceptionAsync(() => helper.PreviewAsync(json, Selected));
+        Assert.IsType<InvalidDataException>(error);
+        // What the parser says is English and helps nobody who chose the wrong file.
+        if (error!.InnerException is { } parser) Assert.DoesNotContain(parser.Message, error.Message);
         Assert.Equal(before, File.ReadAllBytes(Path.Combine(root, "dictionary.json")));
         Assert.False(helper.HasPendingRecovery);
+    }
+
+    [Fact]
+    public async Task FieldsOfANewerVersionAreLeftOutAndNamed()
+    {
+        var source = Profile("source");
+        Seed(source, "incoming");
+        new WorkflowService(Path.Combine(source, "workflows.json")).AddWorkflow(new Workflow
+        { Id = "manual", Name = "Custom", Template = WorkflowTemplate.Custom, Trigger = WorkflowTrigger.Manual() });
+        var node = JsonNode.Parse(await new PersistedProfileBackup(source).ExportAsync(PersistedProfileBackup.SupportedCategories))!.AsObject();
+        node["destinationPath"] = "../outside.json";
+        node["data"]!["autoPolish"] = new JsonObject { ["enabled"] = true, ["actions"] = new JsonArray(new JsonObject { ["name"] = "Shorten" }) };
+        node["data"]!["dictionary"]!["entries"]![0]!["futureNote"] = "note";
+        var workflow = node["data"]!["workflows"]![0]!;
+        node["data"]!["workflows"]!.AsArray().Add(workflow.DeepClone());
+        foreach (var item in node["data"]!["workflows"]!.AsArray()) item!["behavior"]!["polish"] = "light";
+        node["data"]!["workflows"]![1]!["name"] = "Second";
+        var root = Profile("target"); Seed(root, "existing");
+        var helper = new PersistedProfileBackup(root);
+
+        var preview = await helper.PreviewAsync(node.ToJsonString(), PersistedProfileBackup.SupportedCategories);
+        var warning = Assert.Single(preview.Merge.Warnings);
+        Assert.Contains(": workflows.behavior.polish, dictionary.entries.futureNote, autoPolish, destinationPath.", warning);
+        Assert.True(helper.Apply(preview).Applied);
+        Assert.Equal(2, new DictionaryService(Path.Combine(root, "dictionary.json")).Entries.Count);
+        Assert.Equal(2, new SnippetService(Path.Combine(root, "snippets.json")).Snippets.Count);
+        Assert.Equal(["Custom", "Second"], new WorkflowService(Path.Combine(root, "workflows.json")).Workflows.Select(item => item.Name).Order());
+        Assert.DoesNotContain("polish", File.ReadAllText(Path.Combine(root, "workflows.json")), StringComparison.OrdinalIgnoreCase);
+        Assert.False(File.Exists(Path.Combine(_directory, "outside.json")));
+
+        // Only what belongs to the chosen parts is named.
+        var snippetsOnly = await helper.PreviewAsync(node.ToJsonString(), BackupCategory.Snippets);
+        Assert.Contains(": autoPolish, destinationPath.", Assert.Single(snippetsOnly.Merge.Warnings));
+    }
+
+    [Fact]
+    public async Task ABackupOfThisVersionHasNoUnknownFields()
+    {
+        var source = Profile("source");
+        Seed(source, "incoming");
+        new WorkflowService(Path.Combine(source, "workflows.json")).AddWorkflow(new Workflow
+        {
+            Id = "hotkey", Name = "Reply", Template = WorkflowTemplate.EmailReply, Trigger = WorkflowTrigger.Hotkey("Ctrl+Shift+F9"),
+            Behavior = new() { Settings = { ["tone"] = "short" }, ModelOverride = "model" }, Output = new() { TargetAppProcessName = "outlook", SubmitWithoutFieldCheck = true }
+        });
+        new HistoryService(Path.Combine(source, "history.json")).AddRecord(new TranscriptionRecord
+        { Id = "record", Timestamp = DateTime.UtcNow, RawText = "raw", FinalText = "final" });
+        var json = await new PersistedProfileBackup(source).ExportAsync(PersistedProfileBackup.SupportedCategories);
+        var preview = await new PersistedProfileBackup(Profile("target")).PreviewAsync(json, PersistedProfileBackup.SupportedCategories);
+        Assert.Empty(preview.Merge.Warnings);
+        Assert.Equal(4, preview.ChangedFileCount);
+    }
+
+    [Fact]
+    public async Task AProfileOfANewerVersionIsNotRewrittenWithoutItsFields()
+    {
+        var root = Profile("target"); Seed(root, "existing");
+        var path = Path.Combine(root, "snippets.json");
+        var snippets = JsonNode.Parse(File.ReadAllText(path))!.AsArray();
+        snippets[0]!["futureNote"] = "note";
+        File.WriteAllText(path, snippets.ToJsonString());
+        var before = File.ReadAllBytes(path);
+        await Assert.ThrowsAsync<JsonException>(async () => await new PersistedProfileBackup(root).PreviewAsync(await Archive(), Selected));
+        Assert.Equal(before, File.ReadAllBytes(path));
     }
 
     [Fact]

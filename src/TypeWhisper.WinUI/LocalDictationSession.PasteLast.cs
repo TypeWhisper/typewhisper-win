@@ -16,7 +16,8 @@ internal sealed partial class LocalDictationSession
         {
             // Turning Preserve clipboard content on still applies to this paste; turning it off does not.
             var outputAtStart = OutputPreferences.Current;
-            return await LastDictationPaste.RunAsync(LastCompletedDictation, _disposed, _audio.IsRecording, target is not null, async text =>
+            ClipboardInsertion insertion = default;
+            var result = await LastDictationPaste.RunAsync(LastCompletedDictation, _disposed, _audio.IsRecording, target is not null, async text =>
             {
                 var destination = target!.Value;
                 var window = destination.Window;
@@ -25,26 +26,31 @@ internal sealed partial class LocalDictationSession
                 for (var attempt = 0; attempt < 80 && ModifiersHeld(); attempt++) await Task.Delay(25);
                 // Exit, profile restore or the target app closing may have happened during the waits above.
                 if (_disposed || !destination.IsCurrent) return false;
-                return (await _inserter.InsertAsync(text, window, () => !_disposed && destination.IsCurrent,
-                    preserveClipboard: () => outputAtStart.RestrictedBy(OutputPreferences.Current).PreserveClipboard)).Inserted;
+                insertion = await _inserter.InsertAsync(text, window, () => !_disposed && destination.IsCurrent,
+                    preserveClipboard: () => outputAtStart.RestrictedBy(OutputPreferences.Current).PreserveClipboard);
+                return insertion.Inserted;
             });
+            return result == LastDictationPasteResult.NotPasted ? insertion.Result : result;
         }
         finally { _gate.Release(); }
     }
 
-    // Brings back the window the workflow palette was opened from and pastes into it. Its selection is still
-    // active there, so the text replaces it. The clipboard follows Preserve clipboard content, as after dictation.
-    internal async Task<bool> InsertIntoAsync(string text, PasteTarget target)
+    // Brings back the window the workflow palette or the small window was opened from and pastes into it. Its selection
+    // is still active there, so the text replaces it. The clipboard follows Preserve clipboard content, as after dictation.
+    // released runs once the keys that chose the text are up, right before the window comes to the front. Only an unsent paste allows a copy fallback.
+    internal async Task<LastDictationPasteResult> InsertIntoAsync(string text, PasteTarget target, Action? released = null)
     {
-        if (_disposed || string.IsNullOrEmpty(text) || !await _gate.WaitAsync(0)) return false;
+        if (_disposed || string.IsNullOrEmpty(text) || !await _gate.WaitAsync(0)) return LastDictationPasteResult.NotPasted;
         try
         {
             var outputAtStart = OutputPreferences.Current;
-            if (!target.IsCurrent || !await ActivateAsync(target.Window)) return false;
-            for (var attempt = 0; attempt < 80 && ModifiersHeld(); attempt++) await Task.Delay(25);
-            if (_disposed || !target.IsCurrent) return false;
-            return (await _inserter.InsertAsync(text, target.Window, () => !_disposed && target.IsCurrent,
-                preserveClipboard: () => outputAtStart.RestrictedBy(OutputPreferences.Current).PreserveClipboard)).Inserted;
+            ClipboardInsertion insertion = default;
+            await ReleasedInsertion.RunAsync(() => FlyoutKeys.Held(key => (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0),
+                () => Task.Delay(25), () => !_disposed && target.IsCurrent,
+                () => { released?.Invoke(); return ActivateAsync(target.Window); },
+                async () => (insertion = await _inserter.InsertAsync(text, target.Window, () => !_disposed && target.IsCurrent,
+                    preserveClipboard: () => outputAtStart.RestrictedBy(OutputPreferences.Current).PreserveClipboard)).Inserted);
+            return insertion.Result;
         }
         finally { _gate.Release(); }
     }

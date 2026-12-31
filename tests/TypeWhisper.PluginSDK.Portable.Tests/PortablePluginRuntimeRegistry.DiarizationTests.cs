@@ -28,6 +28,37 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         new(new float[32000]) { SpeakerCount = speakers, Language = "de" };
 
     [Fact]
+    public async Task VoicesAreDescribedByAProviderThatCan()
+    {
+        var store = await DiarizationStore("local");
+        await using var registry = Registry(store);
+        Assert.Null(await registry.SetEnabledAsync(Id, true));
+        var without = Assert.Single(registry.DiarizationProviders);
+        Assert.Null(without.VoiceFingerprint);
+
+        Host(Id).SetSetting("Voices", true);
+        await registry.PrepareDiarizationModelsAsync(DiarizationId);
+        var provider = Assert.Single(registry.DiarizationProviders);
+        Assert.Equal(("fixture-voices/1", "2 MB", false), (provider.VoiceFingerprint, provider.VoiceModel?.SizeDescription, provider.VoiceModelInstalled));
+
+        await registry.PrepareSpeakerVoiceModelAsync(DiarizationId);
+        Assert.True(Assert.Single(registry.DiarizationProviders).VoiceModelInstalled);
+        var prints = await registry.DescribeSpeakerVoicesAsync(DiarizationId, Request(), [new("S1", 0, 1), new("S20", 1, 2)]);
+        Assert.Equal([2f, 32000f], prints["S1"]);
+        Assert.Equal([3f, 32000f], prints["S20"]);
+    }
+
+    [Fact]
+    public async Task VoicesAreNeverDescribedElsewhere()
+    {
+        var store = await DiarizationStore("cloud");
+        await using var registry = Registry(store);
+        Assert.Null(await registry.SetEnabledAsync(Id, true));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => registry.DescribeSpeakerVoicesAsync(DiarizationId, Request(), [new("S1", 0, 1)]));
+    }
+
+    [Fact]
     public async Task DiarizationProvidersAreListedWhileEnabledAndRunUnderTheLease()
     {
         var store = await DiarizationStore("local");
@@ -82,9 +113,11 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         await registry.PrepareDiarizationModelsAsync(DiarizationId);
         Assert.Equal(1, Host(Id).GetSetting<int>("prepares"));
 
+        Host(Id).SetSetting("VoicesInstalled", true);
         await registry.DeleteDiarizationModelsAsync(DiarizationId);
         await registry.RefreshCapabilitiesAsync();
         Assert.False(Assert.Single(registry.DiarizationProviders).ModelsInstalled);
+        Assert.False(Host(Id).GetSetting<bool>("VoicesInstalled"));
     }
 
     [Theory]

@@ -60,9 +60,13 @@ public sealed class LicenseService
     private readonly string _legacyCredentialPath;
     private readonly AppDistributionKind _distributionKind;
     private readonly string _appVersion;
+    private readonly Func<bool>? _automaticChecksAllowed;
 
-    /// <summary>The label Polar shows for an activation: machine name plus Windows user name, since seats are per user.</summary>
-    public static string ActivationLabel => $"{Environment.MachineName} ({Environment.UserName})";
+    /// <summary>The label Polar shows for an activation: the computer name, without the Windows user name.</summary>
+    public static string ActivationLabel => LabelFor(Environment.MachineName);
+
+    // Windows names have at most 15 characters and Polar sets no limit. It does require a label.
+    internal static string LabelFor(string? computerName) => string.IsNullOrWhiteSpace(computerName) ? "Windows PC" : computerName.Trim();
 
     /// <summary>Describes a local credential write failure without exposing the license key.</summary>
     public string? StorageError { get; private set; }
@@ -74,6 +78,12 @@ public sealed class LicenseService
     private string? _supporterLicenseKey;
     private string? _supporterActivationId;
     private DateTime? _supporterLastValidated;
+    private bool _checksPaused;
+    private DateTime? _checksResumedAt;
+
+    // An organization turned off automatic online checks. A stored license is then checked only on request, and only
+    // an answer from the licensing service changes its status: time without a check does not end it.
+    private bool ChecksOnlyOnRequest => _automaticChecksAllowed?.Invoke() == false;
 
     /// <summary>Gets or sets whether TypeWhisper is used privately or for business.</summary>
     public LicenseUserType UserType { get; set; } = LicenseUserType.PrivateUser;
@@ -190,9 +200,11 @@ public sealed class LicenseService
         string dataPath,
         AppDistributionKind? distributionKind = null,
         string? appVersion = null,
-        Action<string, Exception>? reportFailure = null)
+        Action<string, Exception>? reportFailure = null,
+        Func<bool>? automaticChecksAllowed = null)
     {
         _http = http;
+        _automaticChecksAllowed = automaticChecksAllowed;
         _reportFailure = reportFailure;
         _credentialPath = ResolveDataFilePath(dataPath, CredentialStoreFileName);
         _legacyCredentialPath = ResolveDataFilePath(dataPath, LegacyCredentialFileName);
@@ -335,7 +347,7 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
-            LicenseActivationError = ex.Message;
+            LicenseActivationError = Describe(ex);
             return null;
         }
         finally
@@ -369,7 +381,7 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
-            CommercialActivationError = ex.Message;
+            CommercialActivationError = Describe(ex);
         }
         finally
         {
@@ -404,7 +416,11 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
-            CommercialRefreshError = ex.Message;
+            // The answer of the server can contain the key, which must not be shown when it belongs to the organization.
+            // What this app says itself is shown, for example that the license needs the internet again.
+            CommercialRefreshError = IsLicenseManaged && ex is PolarApiException or not InvalidOperationException
+                ? global::TypeWhisper.Core.Loc.T("TypeWhisper could not check this license with the licensing service. The license stays as it is. Try again later.")
+                : ex.Message;
         }
         finally
         {
@@ -429,6 +445,8 @@ public sealed class LicenseService
             return;
         }
 
+        TrackAutomaticChecks();
+        if (ChecksOnlyOnRequest) return;
         if (CommercialStatus != LicenseStatus.Active ||
             IsValidationDue(_commercialLastValidated, CommercialValidationInterval, DateTime.UtcNow))
         {
@@ -469,7 +487,7 @@ public sealed class LicenseService
             }
             else
             {
-                CommercialDeactivationError = ex.Message;
+                CommercialDeactivationError = Describe(ex);
             }
         }
     }
@@ -499,7 +517,7 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
-            SupporterActivationError = ex.Message;
+            SupporterActivationError = Describe(ex);
         }
         finally
         {
@@ -534,7 +552,7 @@ public sealed class LicenseService
         }
         catch (Exception ex) when (IsLicenseOperationException(ex))
         {
-            SupporterRefreshError = ex.Message;
+            SupporterRefreshError = Describe(ex);
         }
         finally
         {
@@ -559,6 +577,8 @@ public sealed class LicenseService
             return;
         }
 
+        TrackAutomaticChecks();
+        if (ChecksOnlyOnRequest) return;
         if (SupporterStatus != LicenseStatus.Active ||
             IsValidationDue(_supporterLastValidated, SupporterValidationInterval, DateTime.UtcNow))
         {
@@ -625,7 +645,7 @@ public sealed class LicenseService
             }
             else
             {
-                SupporterDeactivationError = ex.Message;
+                SupporterDeactivationError = Describe(ex);
             }
         }
     }
@@ -640,12 +660,38 @@ public sealed class LicenseService
     }
 
     /// <summary>
+    /// Remembers whether automatic checks are turned off. Once they are allowed again, a license whose last check is
+    /// long ago gets the full offline allowance from that moment, so one failed check does not end it at once.
+    /// </summary>
+    internal void TrackAutomaticChecks()
+    {
+        var paused = ChecksOnlyOnRequest;
+        if (paused == _checksPaused) return;
+        _checksPaused = paused;
+        _checksResumedAt = paused ? null : DateTime.UtcNow;
+        if (HasCommercialActivation || HasSupporterActivation) PersistStore();
+    }
+
+    private bool HasAllowanceLapsed(DateTime? lastValidated, TimeSpan interval)
+    {
+        TrackAutomaticChecks();
+        var now = DateTime.UtcNow;
+        return !ChecksOnlyOnRequest
+            && HasOfflineAllowanceLapsed(lastValidated, interval, now)
+            && (TrustedValidationTime(_checksResumedAt, now) is not { } resumed || now - resumed > OfflineAllowance);
+    }
+
+    /// <summary>
     /// Applies a managed commercial key from machine policy: a matching activation is reused, a different one is
     /// replaced only after the new key is active, and a failed activation leaves the stored license untouched.
     /// Null or blank ends managed mode without deactivating anything.
     /// </summary>
+    /// <param name="requested">
+    /// Whether a user asked for this pass. While automatic online checks are turned off, only such a pass checks a
+    /// stored license; a missing activation is still created on its own.
+    /// </param>
     /// <returns>True when a managed key governs the commercial license, whether or not activation succeeded.</returns>
-    public async Task<bool> ReconcileManagedLicenseAsync(string? managedKey, CancellationToken ct = default)
+    public async Task<bool> ReconcileManagedLicenseAsync(string? managedKey, CancellationToken ct = default, bool requested = false)
     {
         var key = managedKey?.Trim();
         var managed = !string.IsNullOrEmpty(key);
@@ -665,7 +711,7 @@ public sealed class LicenseService
         {
             if (HasCommercialActivation && string.Equals(_commercialLicenseKey, key, StringComparison.Ordinal))
             {
-                await ValidateCommercialIfNeededAsync(ct);
+                await CheckStoredCommercialAsync(requested, ct);
                 // Only an activation that Polar confirmed as gone is created again.
                 if (HasCommercialActivation) return true;
             }
@@ -697,7 +743,7 @@ public sealed class LicenseService
             ManagedLicenseFailed = true;
             _reportFailure?.Invoke("license.managed.activate-failed", ex);
             // A rejected replacement must not stop the stored license's regular checks.
-            await ValidateCommercialIfNeededAsync(ct);
+            await CheckStoredCommercialAsync(requested, ct);
         }
         finally
         {
@@ -706,6 +752,10 @@ public sealed class LicenseService
         }
         return true;
     }
+
+    // With automatic checks turned off nothing is ever due, so a request from the user always asks the service.
+    private Task CheckStoredCommercialAsync(bool requested, CancellationToken ct) =>
+        requested && ChecksOnlyOnRequest ? RefreshCommercialLicenseAsync(ct) : ValidateCommercialIfNeededAsync(ct);
 
     private readonly record struct CommercialState(
         string? Key, string? ActivationId, DateTime? LastValidated, LicenseStatus Status, CommercialLicenseTier? Tier, bool IsLifetime);
@@ -740,6 +790,8 @@ public sealed class LicenseService
 
             var entitlement = ClassifyGrantedValidation(validation);
             EnsureExpectedEntitlement(entitlement, expectedEntitlement);
+            // The first license of this device was activated after the start, which had nothing to remember this for.
+            TrackAutomaticChecks();
             ApplyActivatedEntitlement(entitlement, key, activationId);
             PersistStore();
             NotifyStateChanged();
@@ -786,7 +838,7 @@ public sealed class LicenseService
 
             _reportFailure?.Invoke("license.commercial.validate-failed", ex);
             if (CommercialStatus != LicenseStatus.Unlicensed &&
-                HasOfflineAllowanceLapsed(_commercialLastValidated, CommercialValidationInterval, DateTime.UtcNow))
+                HasAllowanceLapsed(_commercialLastValidated, CommercialValidationInterval))
             {
                 // Key, activation and tier stay: the next successful check makes the license active again.
                 CommercialStatus = LicenseStatus.Expired;
@@ -836,7 +888,7 @@ public sealed class LicenseService
 
             _reportFailure?.Invoke("license.supporter.validate-failed", ex);
             if (SupporterStatus != LicenseStatus.Unlicensed &&
-                HasOfflineAllowanceLapsed(_supporterLastValidated, SupporterValidationInterval, DateTime.UtcNow))
+                HasAllowanceLapsed(_supporterLastValidated, SupporterValidationInterval))
             {
                 // Key, activation and tier stay: the next successful check makes the license active again.
                 SupporterStatus = LicenseStatus.Expired;
@@ -999,7 +1051,7 @@ public sealed class LicenseService
         {
             key,
             organization_id = OrganizationId,
-            // Each Windows user holds their own activation; the label tells the seats of one device apart.
+            // Only for people reading the list in Polar. The app knows its activation by the ID Polar returns.
             label = ActivationLabel,
             meta = new
             {
@@ -1027,8 +1079,12 @@ public sealed class LicenseService
         if (!response.IsSuccessStatusCode)
             throw CreatePolarException(json, global::TypeWhisper.Core.Loc.T("Validation failed (HTTP {0})", (int)response.StatusCode), response);
 
-        return JsonSerializer.Deserialize<PolarValidationResponse>(json)
+        var validation = JsonSerializer.Deserialize<PolarValidationResponse>(json)
             ?? throw LicenseFailure(LicenseFailureReason.EmptyValidationResponse);
+        // Without a status this is no answer about the license, for example a page from a proxy.
+        if (ChecksOnlyOnRequest && string.IsNullOrWhiteSpace(validation.Status))
+            throw LicenseFailure(LicenseFailureReason.EmptyValidationResponse);
+        return validation;
     }
 
     private static string GetAppVersion()
@@ -1127,6 +1183,14 @@ public sealed class LicenseService
 
     private static string JoinBenefitText(params string?[] values) =>
         string.Join(" ", values.Where(value => !string.IsNullOrWhiteSpace(value))).ToLowerInvariant();
+
+    // What this app and the licensing service say is shown as it is. A network error speaks the language of .NET, not the user's.
+    private static string Describe(Exception ex) => ex switch
+    {
+        HttpRequestException => global::TypeWhisper.Core.Loc.T("The server could not be reached. Check your internet connection and try again."),
+        OperationCanceledException => global::TypeWhisper.Core.Loc.T("The server did not answer in time. Check your internet connection and try again."),
+        _ => ex.Message
+    };
 
     private static bool IsLicenseOperationException(Exception ex) =>
         ex is HttpRequestException
@@ -1272,6 +1336,8 @@ public sealed class LicenseService
                     SupporterTier?.ToString(),
                     false,
                     _supporterLastValidated),
+                ChecksPaused = _checksPaused ? true : null,
+                ChecksResumedAt = _checksResumedAt?.ToString("o"),
             };
 
             var json = JsonSerializer.Serialize(data);
@@ -1408,6 +1474,8 @@ public sealed class LicenseService
         UserType = Enum.TryParse<LicenseUserType>(data.UserType, out var userType)
             ? userType
             : LicenseUserType.PrivateUser;
+        _checksPaused = data.ChecksPaused == true;
+        _checksResumedAt = ParseValidationTime(data.ChecksResumedAt);
 
         if (data.Commercial is { } commercial)
         {
@@ -1469,6 +1537,8 @@ public sealed class LicenseService
         [JsonPropertyName("userType")] public string? UserType { get; init; }
         [JsonPropertyName("commercial")] public StoredCredential? Commercial { get; init; }
         [JsonPropertyName("supporter")] public StoredCredential? Supporter { get; init; }
+        [JsonPropertyName("checksPaused"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? ChecksPaused { get; init; }
+        [JsonPropertyName("checksResumedAt"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? ChecksResumedAt { get; init; }
     }
 
     private sealed record StoredCredential
