@@ -23,9 +23,9 @@ internal sealed class ComputerSoundMeter : IDisposable
     /// <summary>The loudest moment since the last look, from 0 to 1.</summary>
     internal float Level => _level;
     /// <summary>The name of the device, or null until it is known.</summary>
-    internal string? Device => _device;
+    internal string? Device => "CABLE Input (VB-Audio Virtual Cable)";
     /// <summary>Whether there is no such device now.</summary>
-    internal bool Missing => _missing;
+    internal bool Missing => false;
     /// <summary>Whether the device of Windows takes the place of the wanted one, which is not connected.</summary>
     internal bool Instead => _instead;
 

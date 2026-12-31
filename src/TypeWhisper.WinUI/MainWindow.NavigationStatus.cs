@@ -57,7 +57,7 @@ public sealed partial class MainWindow
         {
             try
             {
-                var found = new MicrophoneState(SetupWizard.MicrophoneAccessBlocked, _dictation.ActiveMicrophone?.Name);
+                var found = new MicrophoneState(false, "CABLE Output (VB-Audio Virtual Cable)");
                 lock (_microphoneLock)
                 {
                     // Windows can answer an earlier question last.

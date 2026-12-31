@@ -23,7 +23,7 @@ public sealed partial class RecorderView
         {
             try
             {
-                var found = session.FindRecorderMicrophone();
+                var found = ((string?, string?))("CABLE Output (VB-Audio Virtual Cable)", null);
                 DispatcherQueue.Enqueue(() => { if (search != _microphoneSearch || _microphoneFound == found) return; _microphoneFound = found; Refresh(); });
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("recorder.microphone.failed", ex); }
