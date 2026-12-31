@@ -84,7 +84,7 @@ internal sealed class OverlayPanel : UserControl
         ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.SizeAll);
         _message.TextWrapping = TextWrapping.Wrap; _message.TextTrimming = TextTrimming.CharacterEllipsis; _message.MaxLines = 8; _message.MaxHeight = MessageHeight; _message.FontWeight = FontWeights.Medium;
         AutomationProperties.SetLiveSetting(_message, AutomationLiveSetting.Assertive);
-        Look.AnnounceChanges(_message);
+        Look.AnnounceChanges(_message, opensWindow: true);
         AutomationProperties.SetName(_text, Loc.T("Live transcript text"));
         foreach (var text in new[] { _text, _details, _status, _message, _savedTitle, _savedText, _left.Text, _right.Text }) text.Foreground = _ink;
         _busy.Foreground = _savedTime.Background = _ink;
@@ -98,7 +98,7 @@ internal sealed class OverlayPanel : UserControl
         _savedTime.RenderTransform = _savedLeft;
         _savedText.TextTrimming = TextTrimming.CharacterEllipsis;
         AutomationProperties.SetLiveSetting(_savedText, AutomationLiveSetting.Polite);
-        Look.AnnounceChanges(_savedText);
+        Look.AnnounceChanges(_savedText, opensWindow: true);
         _saved.Children.Add(_savedTitle); _saved.Children.Add(_savedText); _saved.Children.Add(_savedTime);
         _text.RenderTransform = _shift;
         _fading.Foreground = _faint; _fading.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
@@ -420,7 +420,7 @@ internal sealed class OverlayPanel : UserControl
         {
             _open = value;
             _width.Rest(); _height.Rest(); _scroll.Rest(); Resize();
-            if (!value) { _shown = new(OverlayMark.None); _text.Text = _said = ""; _gone = _back = _above = _count = 0; _cut = false; _scroll = new(0); _fading.Ranges.Clear(); _busy.IsActive = false; Listening = false; return; }
+            if (!value) { _shown = new(OverlayMark.None); _text.Text = _said = _message.Text = _savedText.Text = ""; _gone = _back = _above = _count = 0; _cut = false; _scroll = new(0); _fading.Ranges.Clear(); _busy.IsActive = false; Listening = false; return; }
             Appear();
         }
     }
