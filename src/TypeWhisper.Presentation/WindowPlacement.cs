@@ -42,6 +42,10 @@ public sealed record WindowPlacement(int X, int Y, double Width, double Height, 
     public static WindowBounds At(DisplayWorkArea display, int x, int y, double width, double height) =>
         Inside(display, new WindowPlacement(x, y, width, height).On(display));
 
+    /// <summary>The smallest size in pixels that a window may get. A small display that enlarges everything has no room for more than itself.</summary>
+    public static (int Width, int Height) Smallest(DisplayWorkArea display, double width, double height) =>
+        (Pixels(width, display.Scale, display.Width), Pixels(height, display.Scale, display.Height));
+
     private static WindowBounds Inside(DisplayWorkArea display, WindowBounds bounds) => bounds with
     {
         X = Math.Clamp(bounds.X, display.X, Math.Max(display.X, display.X + display.Width - bounds.Width)),

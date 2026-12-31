@@ -46,6 +46,13 @@ public sealed class WindowPlacementTests : IDisposable
     }
 
     [Fact]
+    public void TheSmallestSizeFitsOnTheDisplay()
+    {
+        Assert.Equal((1110, 780), WindowPlacement.Smallest(Right, 740, 520));
+        Assert.Equal((1366, 720), WindowPlacement.Smallest(new(0, 0, 1366, 720, 2), 740, 520));
+    }
+
+    [Fact]
     public void AWindowBetweenTwoDisplaysGoesToTheOneThatShowsMore() =>
         Assert.Equal(new WindowBounds(1920, 100, 1650, 1200), new WindowPlacement(1700, 100, 1100, 800).Fit([Main, Right]));
 

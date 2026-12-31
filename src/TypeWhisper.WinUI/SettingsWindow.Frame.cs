@@ -113,7 +113,7 @@ public sealed partial class SettingsWindow
 
     private void LimitSize()
     {
-        var (width, height) = ((int)(MinimumWidth * Scale), (int)(MinimumHeight * Scale));
+        var (width, height) = WindowPlacement.Smallest(WorkArea(DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest)), MinimumWidth, MinimumHeight);
         if (Overlapped is not { } presenter || presenter.PreferredMinimumWidth == width && presenter.PreferredMinimumHeight == height) return;
         presenter.PreferredMinimumWidth = width;
         presenter.PreferredMinimumHeight = height;
