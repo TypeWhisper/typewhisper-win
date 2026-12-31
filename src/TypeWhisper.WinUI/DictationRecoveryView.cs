@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using TypeWhisper.Presentation;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace TypeWhisper.WinUI;
 
@@ -130,11 +129,11 @@ internal sealed class DictationRecoveryView : UserControl
                 Style = (Style)Application.Current.Resources["LexiconMultilineStyle"] };
             AutomationProperties.SetName(text, Loc.T("Recovered dictation text"));
             _body.Children.Add(text);
-            _body.Children.Add(Button(Loc.T("Copy reviewed text"), () =>
+            _body.Children.Add(Button(Loc.T("Copy reviewed text"), async () =>
             {
                 if (_closing) return;
-                try { var data = new DataPackage(); data.SetText(review.Text); Clipboard.SetContent(data); _notice.Text = Loc.T("Text copied. Audio is still saved unless you deleted it."); }
-                catch (Exception ex) when (ex is not OutOfMemoryException) { _notice.Text = Loc.T("Text could not be copied. Select it and copy manually."); }
+                _notice.Text = await ClipboardText.TrySetAsync(review.Text) ? Loc.T("Text copied. Audio is still saved unless you deleted it.")
+                    : Loc.T("Text could not be copied. Select it and copy manually.");
             }));
         }
         _notice.Text = _uiMessage ?? _preferences.Error ?? _controller.Message ?? Loc.T("Recovery is off until you explicitly enable it.");

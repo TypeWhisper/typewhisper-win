@@ -16,8 +16,9 @@ internal interface IClipboardPastePlatform
     /// <summary>Records the focused field, before the clipboard changes. Never throws; returns false when no field could be
     /// recorded.</summary>
     Task<bool> PrepareAsync(bool submit);
-    /// <summary>Waits until other apps are done with the new clipboard content.</summary>
-    Task SettleAsync();
+    /// <summary>Waits until other apps are done with the new clipboard content. Returns false when one of them still keeps
+    /// the clipboard open, so that the target could not read it.</summary>
+    Task<bool> SettleAsync();
     /// <summary>Waits for evidence that the paste arrived, or until none can be expected any more.</summary>
     Task<PasteArrival> WaitForArrivalAsync(string text, bool submit);
     /// <summary>Releases what <see cref="PrepareAsync"/> recorded for a paste that was not sent.</summary>
@@ -62,7 +63,7 @@ internal static class ClipboardPasteOperation
     /// since a busy target can still take the first one. Text that arrived restores the previous clipboard, or stays on
     /// it when <paramref name="preserveClipboard"/> returns false at that moment. Without evidence the text stays on the
     /// clipboard, so a late target pastes the right text and the user can paste it. Rejected, partial and failed pastes
-    /// restore before returning.
+    /// restore it.
     /// Enter follows a paste whose field could not be recorded only with <paramref name="submitUnconfirmed"/>, which is
     /// meant for an Enter the user pressed themselves; an automatic Enter could otherwise submit a field it never saw.
     /// Without <paramref name="confirm"/> the result is there as soon as Ctrl+V was sent and the clipboard is restored
@@ -82,8 +83,8 @@ internal static class ClipboardPasteOperation
         uint sent = 0;
         try
         {
-            await platform.SettleAsync();
-            if (await platform.VerifyFieldAsync() && platform.CanPaste && platform.ClipboardIsOwned)
+            // A target that finds the clipboard in use gives up without a word, and Ctrl+V is never sent twice.
+            if (await platform.SettleAsync() && await platform.VerifyFieldAsync() && platform.CanPaste && platform.ClipboardIsOwned)
                 sent = platform.SendPaste();
         }
         catch
@@ -95,8 +96,8 @@ internal static class ClipboardPasteOperation
         if (sent != 4)
         {
             platform.Discard();
-            await RestoreAsync(platform, lease, sent > 0);
-            return new(false, Task.CompletedTask);
+            // The app that keeps the clipboard can delay this as well, and the user should hear about the failure before.
+            return new(false, RestoreAsync(platform, lease, sent > 0));
         }
         var arriving = ArriveAsync(platform, text, submit);
         var keep = preserveClipboard is null ? null : text;

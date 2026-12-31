@@ -96,7 +96,7 @@ public sealed partial class MainWindow
             Commands = FlyoutCommands,
             FindSettings = FindFlyoutSettings,
             Insert = InsertFromFlyout,
-            Copy = record => ClipboardText.TrySet(record.DisplayText),
+            Copy = record => ClipboardText.TrySetAsync(record.DisplayText),
             OpenLarge = record => OpenHistory(record.Id),
             OpenSetting = entry => { OpenSettings(); _settingsWindow?.OpenSearchResult(entry); },
             Setting = FlyoutSettingOf,
@@ -206,11 +206,13 @@ public sealed partial class MainWindow
         }
         if (_closing || _profileRestoreClosing || _flyoutPlace is not { } place) return;
         var changed = result == LastDictationPasteResult.UnconfirmedClipboardChanged;
+        var copied = !changed && (result == LastDictationPasteResult.Unconfirmed || await ClipboardText.TrySetAsync(text));
+        if (_closing || _profileRestoreClosing) return;
         var message = changed ? Loc.T("Check whether the text arrived. You copied something else meanwhile, so the clipboard was left alone.")
             : result == LastDictationPasteResult.Unconfirmed ? Loc.T("Check whether the text arrived. It is also on the clipboard.")
-            : !ClipboardText.TrySet(text) ? Loc.T("The text could not be inserted or copied. Try again.")
+            : !copied ? Loc.T("The text could not be inserted or copied. Try again.")
             : target is null ? Loc.T("Copied to the clipboard.") : Loc.T("The text could not be inserted, so it was copied to the clipboard.");
-        flyout.Open(place, message, changed ? text : null);
+        flyout.Open(place, message, copied ? null : text);
         ShowNavigationStatus();
     }
 

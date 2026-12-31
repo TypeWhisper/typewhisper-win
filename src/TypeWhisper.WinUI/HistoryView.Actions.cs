@@ -85,7 +85,7 @@ public sealed partial class HistoryView
         if (records.Length > 0) CopyText(string.Join("\n\n", records.Select(record => record.DisplayText)), records.Length);
     }
 
-    private void CopyText(string text, int entries) => Notify(!ClipboardText.TrySet(text) ? Loc.T("The clipboard is busy. Try copying again.")
+    private async void CopyText(string text, int entries) => Notify(!await ClipboardText.TrySetAsync(text) ? Loc.T("The clipboard is busy. Try copying again.")
         : entries == 1 ? Loc.T("Copied to the clipboard.") : Loc.T("Copied {0} entries to the clipboard.", entries));
 
     private void FillWorkflows(MenuFlyout menu, TranscriptionRecord record)

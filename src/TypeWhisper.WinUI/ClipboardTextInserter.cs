@@ -84,7 +84,12 @@ internal sealed class ClipboardTextInserter(IntPtr owner) : IDisposable
             if (_landing is null) AppDiagnostics.Write("paste.landing.unavailable");
             return _landing is not null;
         }
-        public Task SettleAsync() => _watch?.SettleAsync() ?? Task.CompletedTask;
+        public async Task<bool> SettleAsync()
+        {
+            if (_watch is not { } watch || await watch.SettleAsync()) return true;
+            AppDiagnostics.Write("clipboard.paste.clipboard-busy");
+            return false;
+        }
         public void Discard()
         {
             _landing?.Dispose(); _landing = null;
@@ -98,12 +103,12 @@ internal sealed class ClipboardTextInserter(IntPtr owner) : IDisposable
                 if (_landing is { } landing)
                 {
                     _landing = null;
-                    using (landing) return await landing.WaitAsync(text, submit, () => watch.TargetRead, () => watch.Disturbed, _keysRefused);
+                    using (landing) return await landing.WaitAsync(text, submit, () => watch.TargetRead, () => watch.Disturbed, _keysRefused, watch.ReadExpected);
                 }
                 // Without a field only the read by the target tells that the text was taken.
                 while (!watch.TargetRead && watch.SincePaste < UnrecordedLimit) await Task.Delay(15);
                 var taken = watch.TargetRead;
-                var unproven = !taken && PasteEvidence.Unchecked(canTell: false, watch.Disturbed, _keysRefused);
+                var unproven = !taken && PasteEvidence.Unchecked(canTell: false, watch.Disturbed, _keysRefused, watch.ReadExpected);
                 AppDiagnostics.Write(taken ? "paste.landing.taken" : unproven ? "paste.landing.unchecked" : "paste.landing.unconfirmed");
                 return new(taken, SameField: false, unproven);
             }

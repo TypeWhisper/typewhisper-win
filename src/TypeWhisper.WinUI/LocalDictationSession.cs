@@ -63,6 +63,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private DictationOutputPreferences _outputAtStart = new();
     internal event Action<DictationOutputResult>? ReviewRequested;
     internal event Action<string>? OutputWarning;
+    /// <summary>A message about a dictation that may not have arrived, and its text, which is not on the clipboard.</summary>
+    internal event Action<string, string>? TextOffered;
     internal event Action<Guid>? OutputCompleted;
     internal bool LivePreviewEnabled { get; set; } = true;
     // Availability describes the host's connected preview path, not just an SDK streaming declaration.
@@ -1412,7 +1414,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _reviewAfterTargetChange || string.IsNullOrWhiteSpace(_workflowAtStart?.TargetActionPluginId) ? null : ct => ExecuteWorkflowActionAsync(
                     _workflowActionAtStart, text, new TypeWhisper.PluginSDK.Models.ActionContext(record.AppName, record.AppProcessName,
                         record.AppUrl, record.Language, rawText), ct),
-                () => ClipboardText.TrySet(record.FinalText), () => unconfirmed is not null);
+                () => ClipboardText.TrySetAsync(record.FinalText), () => unconfirmed is not null);
             if (_reviewAfterTargetChange && outcome.ReviewReason == DictationReviewReason.AutomaticPasteDisabled)
                 outcome = outcome with { Message = Loc.T("The window changed while the model was loading, so nothing was inserted. Copy the text, then paste it where you want it.") };
             // Ctrl+V was sent, but nothing shows that the text arrived. It may be there, so this neither claims success nor
@@ -1436,7 +1438,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // A blocked or failed paste leaves the text on the clipboard, as on macOS, and says so where the
             // user looks while dictating. The overlay only claims a copy that succeeded.
             var pasteFailed = outcome.ReviewReason == DictationReviewReason.PasteFailed;
-            if (pasteFailed && !arrivalUnknown) outcome = outcome with { CopiedToClipboard = ClipboardText.TrySet(outcome.Record.FinalText, excludeFromHistory: true) };
+            if (pasteFailed && !arrivalUnknown) outcome = outcome with { CopiedToClipboard = await ClipboardText.TrySetAsync(outcome.Record.FinalText, unasked: true) };
             // The review names the workflow's target app that was not open, instead of a field to check.
             if (pasteFailed && _targetAppMissing is { } closedApp)
                 outcome = outcome with { Message = Loc.T("{0} is not open, so nothing was inserted. Open {0}, then paste the text there.", closedApp) };
@@ -1458,7 +1460,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             else
             {
                 OutputCompleted?.Invoke(recordingId);
-                if (outcome.StorageWarning is not null) OutputWarning?.Invoke(outcome.Message);
+                if (arrivalUnknown && !outcome.CopiedToClipboard) TextOffered?.Invoke(outcome.StorageWarning is { } warning ? message + " " + warning : message, outcome.Record.FinalText);
+                else if (outcome.StorageWarning is not null) OutputWarning?.Invoke(outcome.Message);
             }
             ReadCompletedDictation(record, outcome, processed.Warnings.Count == 0);
 

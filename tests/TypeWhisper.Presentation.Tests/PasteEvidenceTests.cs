@@ -114,6 +114,17 @@ public class PasteEvidenceTests
         Assert.False(PasteEvidence.Unchecked(canTell: false, disturbed: false, keysRefused: true));
     }
 
+    // On a PC used by remote desktop, such an app found the clipboard in use, and the text was only in the history.
+    [Fact]
+    public void AnAppThatReadEarlierPastesButNotThisOneIsNoSuccess()
+    {
+        var silent = Field with { Readable = false, ReadExpected = true };
+        Assert.Null(PasteEvidence.Decide(silent, submit: false, last: false));
+        Assert.Equal(new PasteArrival(false, true, Unchecked: false), PasteEvidence.Decide(silent, submit: false, last: true));
+        Assert.True(PasteEvidence.Decide(silent with { TargetRead = true }, submit: false, last: false)!.Value.Arrived);
+        Assert.False(PasteEvidence.Unchecked(canTell: false, disturbed: false, keysRefused: false, readExpected: true));
+    }
+
     [Fact]
     public void MissingEvidenceCountsWhereSomethingSuggestsAFailure()
     {

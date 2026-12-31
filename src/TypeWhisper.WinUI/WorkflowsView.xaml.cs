@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using global::Windows.ApplicationModel.DataTransfer;
 
 namespace TypeWhisper.WinUI;
 
@@ -928,17 +927,10 @@ public sealed partial class WorkflowsView : UserControl
             args.Cancel = true;
             if (_run is not null) _run.Cancel(); else { var started = RunAsync(); }
         };
-        dialog.SecondaryButtonClick += (_, args) =>
+        dialog.SecondaryButtonClick += async (_, args) =>
         {
             args.Cancel = true;
-            try
-            {
-                var data = new DataPackage();
-                data.SetText(resultText.Text);
-                Clipboard.SetContent(data);
-                hint.Text = Loc.T("Result copied");
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException) { hint.Text = Loc.T("Clipboard unavailable"); }
+            hint.Text = await ClipboardText.TrySetAsync(resultText.Text) ? Loc.T("Result copied") : Loc.T("Clipboard unavailable");
         };
         dialog.Opened += (_, _) => source.Focus(FocusState.Programmatic);
         _workflowRunFailure = null;

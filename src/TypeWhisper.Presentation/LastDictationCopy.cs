@@ -18,13 +18,14 @@ public enum LastDictationCopyResult
 /// <summary>Copies only a completed session snapshot, without touching the clipboard while input is reserved.</summary>
 public static class LastDictationCopy
 {
-    /// <summary>Invokes the clipboard boundary once, only when a completed result is available and copying is allowed.</summary>
-    public static LastDictationCopyResult Execute(LastCompletedDictation? snapshot, bool blocked, bool busy, Action<string> copy)
+    /// <summary>Invokes the clipboard boundary once, only when a completed result is available and copying is allowed.
+    /// <paramref name="copy"/> reports whether the text is on the clipboard.</summary>
+    public static async Task<LastDictationCopyResult> ExecuteAsync(LastCompletedDictation? snapshot, bool blocked, bool busy, Func<string, Task<bool>> copy)
     {
         if (blocked) return LastDictationCopyResult.Ignored;
         if (busy) return LastDictationCopyResult.Busy;
         if (snapshot is null || string.IsNullOrWhiteSpace(snapshot.Text)) return LastDictationCopyResult.Empty;
-        try { copy(snapshot.Text); return LastDictationCopyResult.Copied; }
+        try { return await copy(snapshot.Text) ? LastDictationCopyResult.Copied : LastDictationCopyResult.ClipboardUnavailable; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return LastDictationCopyResult.ClipboardUnavailable; }
     }
 }

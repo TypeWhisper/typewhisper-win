@@ -4,7 +4,6 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Presentation;
-using global::Windows.ApplicationModel.DataTransfer;
 using global::Windows.Graphics;
 
 namespace TypeWhisper.WinUI;
@@ -45,10 +44,10 @@ internal sealed class WorkflowShortcutWindow : Window
         Grid.SetRow(_text, 1); body.Children.Add(_text);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right };
         _copy = new() { Content = Loc.T("Copy text"), IsEnabled = false, Style = (Style)Application.Current.Resources["PrimaryButtonStyle"] };
-        _copy.Click += (_, _) =>
+        _copy.Click += async (_, _) =>
         {
-            try { var data = new DataPackage(); data.SetText(_text.Text); Clipboard.SetContent(data); _status.Text = Loc.T("Copied. Not saved to History."); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { _status.Text = Loc.T("The clipboard is unavailable. Your text is still here."); }
+            var copied = await ClipboardText.TrySetAsync(_text.Text);
+            if (!_closing) _status.Text = copied ? Loc.T("Copied. Not saved to History.") : Loc.T("The clipboard is unavailable. Your text is still here.");
         };
         _cancel = new() { Content = Loc.T("Cancel"), Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };
         _cancel.Click += async (_, _) =>

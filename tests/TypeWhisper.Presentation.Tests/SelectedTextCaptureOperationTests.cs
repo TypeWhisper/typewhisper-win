@@ -173,8 +173,8 @@ public sealed class SelectedTextCaptureOperationTests
             AfterRead?.Invoke();
             return Task.FromResult(_copyLost ? new(null, Lease.MarkerSequenceNumber, false) : State);
         }
-        public bool AcceptCopiedSequence(ISelectedTextCaptureLease lease, SelectedClipboardState state)
-        { if (AcceptResult) Accepted++; return AcceptResult; }
+        public Task<bool> AcceptCopiedSequenceAsync(ISelectedTextCaptureLease lease, SelectedClipboardState state)
+        { if (AcceptResult) Accepted++; return Task.FromResult(AcceptResult); }
         public async Task RestoreAsync(ISelectedTextCaptureLease lease)
         { Restored++; await RestoreWork(); OriginalRestored = State.SequenceNumber == 1 || Accepted == 1; }
         public Task DelayAsync(TimeSpan delay, CancellationToken ct) => Task.CompletedTask;

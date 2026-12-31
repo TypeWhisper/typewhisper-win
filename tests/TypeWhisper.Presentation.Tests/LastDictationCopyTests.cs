@@ -17,11 +17,11 @@ public sealed class LastDictationCopyTests
     }
 
     [Fact]
-    public void CopiesExactFinalTextOnceWithoutHistoryOrPaste()
+    public async Task CopiesExactFinalTextOnceWithoutHistoryOrPaste()
     {
         var store = Completed();
         var copied = new List<string>();
-        Assert.Equal(LastDictationCopyResult.Copied, LastDictationCopy.Execute(store.Current, false, false, copied.Add));
+        Assert.Equal(LastDictationCopyResult.Copied, await LastDictationCopy.ExecuteAsync(store.Current, false, false, text => { copied.Add(text); return Task.FromResult(true); }));
         Assert.Equal("Korrigierter Text\nZweite Zeile.", Assert.Single(copied));
         Assert.NotNull(store.Current);
     }
@@ -30,32 +30,34 @@ public sealed class LastDictationCopyTests
     [InlineData(true, false, LastDictationCopyResult.Ignored)]
     [InlineData(true, true, LastDictationCopyResult.Ignored)]
     [InlineData(false, true, LastDictationCopyResult.Busy)]
-    public void ShutdownShortcutEditingAndActiveOperationsLeaveClipboardUntouched(bool blocked, bool busy, LastDictationCopyResult expected)
+    public async Task ShutdownShortcutEditingAndActiveOperationsLeaveClipboardUntouched(bool blocked, bool busy, LastDictationCopyResult expected)
     {
         var calls = 0;
-        Assert.Equal(expected, LastDictationCopy.Execute(Completed().Current, blocked, busy, _ => calls++));
+        Assert.Equal(expected, await LastDictationCopy.ExecuteAsync(Completed().Current, blocked, busy, _ => { calls++; return Task.FromResult(true); }));
         Assert.Equal(0, calls);
     }
 
     [Fact]
-    public void FreshSessionAndClosedSessionDoNotClearExistingClipboard()
+    public async Task FreshSessionAndClosedSessionDoNotClearExistingClipboard()
     {
         var store = Completed();
         store.Close();
         var calls = 0;
-        Assert.Equal(LastDictationCopyResult.Empty, LastDictationCopy.Execute(store.Current, false, false, _ => calls++));
-        Assert.Equal(LastDictationCopyResult.Empty, LastDictationCopy.Execute(new LastCompletedDictationStore().Current, false, false, _ => calls++));
+        Assert.Equal(LastDictationCopyResult.Empty, await LastDictationCopy.ExecuteAsync(store.Current, false, false, _ => { calls++; return Task.FromResult(true); }));
+        Assert.Equal(LastDictationCopyResult.Empty, await LastDictationCopy.ExecuteAsync(new LastCompletedDictationStore().Current, false, false, _ => { calls++; return Task.FromResult(true); }));
         Assert.Equal(0, calls);
     }
 
     [Fact]
-    public void ClipboardFailureRetainsSnapshotForExplicitRetry()
+    public async Task ClipboardFailureRetainsSnapshotForExplicitRetry()
     {
         var snapshot = Completed().Current;
         Assert.Equal(LastDictationCopyResult.ClipboardUnavailable,
-            LastDictationCopy.Execute(snapshot, false, false, _ => throw new InvalidOperationException("Clipboard busy")));
+            await LastDictationCopy.ExecuteAsync(snapshot, false, false, _ => throw new InvalidOperationException("Clipboard busy")));
+        Assert.Equal(LastDictationCopyResult.ClipboardUnavailable,
+            await LastDictationCopy.ExecuteAsync(snapshot, false, false, _ => Task.FromResult(false)));
         string? copied = null;
-        Assert.Equal(LastDictationCopyResult.Copied, LastDictationCopy.Execute(snapshot, false, false, text => copied = text));
+        Assert.Equal(LastDictationCopyResult.Copied, await LastDictationCopy.ExecuteAsync(snapshot, false, false, text => { copied = text; return Task.FromResult(true); }));
         Assert.Equal(snapshot!.Text, copied);
     }
 }

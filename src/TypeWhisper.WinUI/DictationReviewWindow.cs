@@ -61,7 +61,7 @@ internal sealed class DictationReviewWindow : Window
         var copyStatus = new TextBlock { TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.Resources["TextBrush"] };
         AutomationProperties.SetLiveSetting(copyStatus, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
-        copy.Click += (_, _) => copyStatus.Text = ClipboardText.TrySet(result.Record.FinalText)
+        copy.Click += async (_, _) => copyStatus.Text = await ClipboardText.TrySetAsync(result.Record.FinalText)
             ? Loc.T("Copied. Switch to the field you want to use and paste the text.")
             : Loc.T("Clipboard unavailable. Your text is still here; try copying again.");
         // The session already left a blocked paste on the clipboard; only confirm a copy that succeeded.

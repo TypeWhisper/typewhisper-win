@@ -22,7 +22,7 @@ internal sealed class FlyoutServices
     internal required Func<IReadOnlyList<FlyoutCommand>> Commands { get; init; }
     internal required Func<string, IReadOnlyList<SettingSearchEntry>> FindSettings { get; init; }
     internal required Action<TranscriptionRecord> Insert { get; init; }
-    internal required Func<TranscriptionRecord, bool> Copy { get; init; }
+    internal required Func<TranscriptionRecord, Task<bool>> Copy { get; init; }
     internal required Action<TranscriptionRecord> OpenLarge { get; init; }
     internal required Action<SettingSearchEntry> OpenSetting { get; init; }
     /// <summary>How the window changes a setting itself, or null for one that opens in the large window.</summary>
@@ -438,9 +438,9 @@ internal sealed partial class FlyoutWindow : Window
     // One text at a time: another choice while the first one waits for a held key would only replace the clipboard.
     private void Insert(TranscriptionRecord record) { if (!_keepOpen) _services.Insert(record); }
 
-    private void Copy(TranscriptionRecord record)
+    private async void Copy(TranscriptionRecord record)
     {
-        var copied = _services.Copy(record);
+        var copied = await _services.Copy(record);
         if (copied) _items.FirstOrDefault(item => item.Record == record)?.ShowCopied();
         Say(copied ? Loc.T("Copied to the clipboard.") : Loc.T("Could not copy. Try again."));
     }

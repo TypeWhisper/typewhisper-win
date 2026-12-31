@@ -430,7 +430,7 @@ public sealed partial class RecorderView
     private async void CopyText(string path)
     {
         if (Find(path) is not { State: RecordingState.Ready } item) return;
-        Notify(ClipboardText.TrySet(await WordsOfAsync(item)) ? Loc.T("Transcript copied.") : Loc.T("Clipboard is unavailable. Try again."));
+        Notify(await ClipboardText.TrySetAsync(await WordsOfAsync(item)) ? Loc.T("Transcript copied.") : Loc.T("Clipboard is unavailable. Try again."));
     }
 
     // The models that are ready, for this one text. The one it gets without a choice is marked.

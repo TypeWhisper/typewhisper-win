@@ -49,8 +49,10 @@ internal static class PasteEvidence
     /// <param name="SameField">The focus is still in the field the paste went to.</param>
     /// <param name="Disturbed">Another app kept the clipboard open around the paste.</param>
     /// <param name="KeysRefused">The app has higher rights, so Windows kept Ctrl+V from it.</param>
+    /// <param name="ReadExpected">Earlier pastes into this app were seen being read.</param>
     internal readonly record struct Look(bool Readable, bool TakesText, bool Shown, bool Changed, bool TargetRead,
-        bool ShowsPastes, bool TimeToShow, bool FocusKnown, bool SameField, bool Disturbed = false, bool KeysRefused = false);
+        bool ShowsPastes, bool TimeToShow, bool FocusKnown, bool SameField, bool Disturbed = false, bool KeysRefused = false,
+        bool ReadExpected = false);
 
     /// <summary>The verdict, or null to look again. A read by the target counts where the field cannot show the
     /// text. Editors such as VS Code look like a field that can and never do, so a field has to have shown a paste before
@@ -61,7 +63,7 @@ internal static class PasteEvidence
         var read = look.TargetRead && look.TakesText && (!look.Readable || look.Changed || !look.ShowsPastes && look.TimeToShow);
         if (read && (!submit || look.FocusKnown && (!look.SameField || !look.Readable || look.Changed))) return new(true, look.SameField);
         // A field that shows its text and did not change never gets Enter. One that cannot be read keeps the rule it had.
-        return last ? new(read, look.SameField && !look.Readable, !read && Unchecked(look.Readable || !look.TakesText, look.Disturbed, look.KeysRefused)) : null;
+        return last ? new(read, look.SameField && !look.Readable, !read && Unchecked(look.Readable || !look.TakesText, look.Disturbed, look.KeysRefused, look.ReadExpected)) : null;
     }
 
     /// <summary>Whether missing evidence says nothing. Some apps, such as Alacritty, neither show their text nor tell that
@@ -69,7 +71,9 @@ internal static class PasteEvidence
     /// <param name="canTell">The field shows its text, or takes none.</param>
     /// <param name="disturbed">Another app kept the clipboard open around the paste.</param>
     /// <param name="keysRefused">The app has higher rights, so Windows kept Ctrl+V from it without an error.</param>
-    internal static bool Unchecked(bool canTell, bool disturbed, bool keysRefused) => !canTell && !disturbed && !keysRefused;
+    /// <param name="readExpected">Earlier pastes into this app were seen being read, so one that is not says something.</param>
+    internal static bool Unchecked(bool canTell, bool disturbed, bool keysRefused, bool readExpected = false) =>
+        !canTell && !disturbed && !keysRefused && !readExpected;
 
     private static string Letters(string text) => Only(text, char.IsLetterOrDigit);
     private static string Marks(string text) => Only(text, character => !char.IsWhiteSpace(character) && !char.IsLetterOrDigit(character));

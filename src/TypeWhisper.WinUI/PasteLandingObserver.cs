@@ -65,8 +65,9 @@ internal sealed class PasteLandingObserver : IDisposable
 
     /// <summary>Waits until the pasted text shows or <paramref name="targetRead"/> reports that the target took it.
     /// <paramref name="disturbed"/> tells whether another app kept the clipboard open meanwhile, and
-    /// <paramref name="keysRefused"/> whether Windows kept Ctrl+V from the app.</summary>
-    internal async Task<PasteArrival> WaitAsync(string pasted, bool submit, Func<bool> targetRead, Func<bool> disturbed, bool keysRefused)
+    /// <paramref name="keysRefused"/> whether Windows kept Ctrl+V from the app, and <paramref name="readExpected"/> whether
+    /// earlier pastes into this app were seen being read.</summary>
+    internal async Task<PasteArrival> WaitAsync(string pasted, bool submit, Func<bool> targetRead, Func<bool> disturbed, bool keysRefused, bool readExpected)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var limit = _before is null ? UnreadableLimit : LandingLimit;
@@ -82,7 +83,7 @@ internal sealed class PasteLandingObserver : IDisposable
             var moved = taken && state.FocusText is not null && PasteEvidence.Shows(null, state.FocusText, pasted);
             var look = new PasteEvidence.Look(_before is not null, _takesText, moved || _before is not null && PasteEvidence.Shows(_before, state.Text, pasted, state.Added),
                 !string.IsNullOrEmpty(state.Added) || state.Text is not null && state.Text != _before, taken,
-                !repeats && ShowsPastes.ContainsKey(_kind), clock.Elapsed - readAt >= TimeToShow, state.Known, state.SameField, disturbed(), keysRefused);
+                !repeats && ShowsPastes.ContainsKey(_kind), clock.Elapsed - readAt >= TimeToShow, state.Known, state.SameField, disturbed(), keysRefused, readExpected);
             if (PasteEvidence.Decide(look, submit, last) is { } arrival)
             {
                 if (look.Shown && !moved) ShowsPastes.TryAdd(_kind, true);
