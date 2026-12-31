@@ -3,7 +3,7 @@ namespace TypeWhisper.Presentation;
 /// <summary>Whether a recording holds speech.</summary>
 public enum SpeechVerdict
 {
-    /// <summary>Not checked, too faint or too doubtful to tell, or the check failed; the level decides alone.</summary>
+    /// <summary>Not checked, too doubtful to tell, or the check failed; the level decides alone.</summary>
     Unknown,
     /// <summary>Somebody speaks.</summary>
     Speech,
@@ -28,11 +28,9 @@ public static class SpeechCheck
     // The model rates a whisper low, because it has no voice in it. From here on a sound that also lasts as long as a
     // short word may be one. The rating alone would let clicks pass, and the length alone every fan.
     private const float WhisperRating = 0.1f;
-    private const double WhisperSeconds = 0.3;
-    // The peak a stopped recording is raised to; the model expects a voice at a normal level.
+    private const double WhisperSeconds = 0.2;
+    // The model expects a voice at a normal level, however faint the recording is.
     private const float TargetPeak = 0.707f;
-    // Below this a recording is not raised, as when it stops: that would only make the noise of a silent microphone loud.
-    private const float MinimumPeak = 0.01f;
     // A recording that starts inside a word is rated too low without a moment of silence before it.
     private const int ShortLength = 8000;
 
@@ -46,9 +44,7 @@ public static class SpeechCheck
             if (!float.IsFinite(loudest)) return SpeechVerdict.Unknown;
             if (loudest == 0) return SpeechVerdict.NoSpeech;
             var gain = Gain(loudest);
-            var rating = Listen(samples, loudest < MinimumPeak ? 1 : gain, cancellationToken);
-            // Too faint for a reliable answer; only a clear voice counts.
-            if (loudest < MinimumPeak) return rating >= SpeechRating ? SpeechVerdict.Speech : SpeechVerdict.Unknown;
+            var rating = Listen(samples, gain, cancellationToken);
             // One loud click keeps a quiet voice quiet. Then the voice is raised and the click is cut off.
             var raised = Gain(usual);
             if (rating < SpeechRating && raised > gain * 1.1f) rating = MathF.Max(rating, Listen(samples, raised, cancellationToken));
@@ -99,7 +95,7 @@ public static class SpeechCheck
         return levels.Count(level => level > limit) * (double)SileroSpeechModel.WindowLength / 16000;
     }
 
-    private static float Gain(float peak) => MathF.Max(1, TargetPeak / MathF.Max(peak, MinimumPeak));
+    private static float Gain(float peak) => peak > 0 ? MathF.Max(1, TargetPeak / peak) : 1;
 
     // The peak of the whole recording, and the one that nine of ten windows stay below.
     private static (float Loudest, float Usual) Peaks(ReadOnlySpan<float> samples)
