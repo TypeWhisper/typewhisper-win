@@ -1,4 +1,5 @@
 using TypeWhisper.Core.Models;
+using TypeWhisper.Core.Services.NumberNormalization;
 
 namespace TypeWhisper.Core.Interfaces;
 
@@ -27,6 +28,9 @@ public sealed record PipelineOptions
 
     /// <summary>Global number normalization setting. Workflow/API overrides can supersede this.</summary>
     public bool TranscriptionNumberNormalizationEnabled { get; init; } = true;
+
+    /// <summary>The smallest whole number written as digits. Decimals and digit sequences always are.</summary>
+    public int TranscriptionNumberNormalizationMinimumValue { get; init; } = TranscriptionNumberNormalizationService.DefaultMinimumValue;
 
     /// <summary>Whether model-supplied punctuation is preserved for one- or two-word utterances.</summary>
     public bool ShortUtterancePunctuationEnabled { get; init; } = true;

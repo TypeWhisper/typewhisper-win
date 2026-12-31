@@ -160,6 +160,8 @@ public sealed record BackupPreferences
     public bool SoundFeedbackEnabled { get; init; }
     public bool TranscribeShortQuietClipsAggressively { get; init; }
     public bool TranscriptionNumberNormalizationEnabled { get; init; }
+    // Missing in backups from before the setting existed.
+    public int? TranscriptionNumberNormalizationMinimumValue { get; init; }
     public bool ShortUtterancePunctuationEnabled { get; init; }
     public EnglishOutputVariant EnglishOutputVariant { get; init; }
     public GermanOutputVariant GermanOutputVariant { get; init; }

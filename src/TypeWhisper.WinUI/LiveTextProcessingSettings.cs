@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -43,7 +44,7 @@ internal static class LiveTextProcessingSettings
 
         void AddChoice(string key, string title, IReadOnlyList<Choice> options,
             Func<DictationTextPreferences, string> get, Func<DictationTextPreferences, string, DictationTextPreferences> update,
-            string description)
+            string description, Func<DictationTextPreferences, bool>? isEnabled = null)
         {
             var row = SettingsRow.Require(content, key).Reset(pickers);
             var picker = new ChoicePicker();
@@ -52,6 +53,7 @@ internal static class LiveTextProcessingSettings
             refreshers.Add(() =>
             {
                 picker.SetOptions(options, get(store.Current));
+                picker.IsEnabled = isEnabled?.Invoke(store.Current) ?? true;
                 row.Status = store.Error ?? "";
             });
             picker.SelectionChanged += id =>
@@ -65,6 +67,14 @@ internal static class LiveTextProcessingSettings
             Loc.T("Write spoken numbers as digits where appropriate for the transcript language."),
             preferences => preferences.TranscriptionNumberNormalizationEnabled,
             (preferences, enabled) => preferences with { TranscriptionNumberNormalizationEnabled = enabled });
+        AddChoice("TranscriptionNumberNormalizationMinimumValue", Loc.T("Convert numbers to digits"), [
+            new("0", Loc.T("Always"), ""),
+            new("10", Loc.T("10 and above"), ""),
+            new("100", Loc.T("100 and above"), "")
+        ], preferences => preferences.TranscriptionNumberNormalizationMinimumValue.ToString(CultureInfo.InvariantCulture),
+            (preferences, id) => preferences with { TranscriptionNumberNormalizationMinimumValue = int.Parse(id, CultureInfo.InvariantCulture) },
+            Loc.T("Smaller numbers stay as spoken words. Decimals and digit sequences still convert to digits. Existing digits stay unchanged."),
+            preferences => preferences.TranscriptionNumberNormalizationEnabled);
         AddToggle("ShortUtterancePunctuationEnabled", Loc.T("Keep punctuation in short phrases"),
             Loc.T("Keep model punctuation in one- or two-word phrases. When off, remove greeting commas and ending punctuation from these phrases."),
             preferences => preferences.ShortUtterancePunctuationEnabled,

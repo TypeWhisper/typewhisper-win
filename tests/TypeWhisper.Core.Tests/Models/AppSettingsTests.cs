@@ -41,6 +41,12 @@ public class AppSettingsTests
     }
 
     [Fact]
+    public void DefaultTranscriptionNumberNormalizationMinimumValue_IsTen()
+    {
+        Assert.Equal(10, AppSettings.Default.TranscriptionNumberNormalizationMinimumValue);
+    }
+
+    [Fact]
     public void DefaultShortUtterancePunctuationEnabled_IsTrue()
     {
         Assert.True(AppSettings.Default.ShortUtterancePunctuationEnabled);

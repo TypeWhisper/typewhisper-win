@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TypeWhisper.Core.Services.NumberNormalization;
 
 internal static class ChineseNumberWordParser
@@ -61,7 +63,14 @@ internal static class HanNumberWordParser
             return null;
 
         var parsed = ParseNumberText(numberText);
-        return parsed is null ? null : new NumberWordNormalizer.ParsedWords(parsed, consumedWords);
+        return parsed is null
+            ? null
+            : new NumberWordNormalizer.ParsedWords(
+                parsed,
+                consumedWords,
+                long.TryParse(parsed, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)
+                    ? Math.Abs(value)
+                    : null);
     }
 
     private static string? ParseNumberText(string text)

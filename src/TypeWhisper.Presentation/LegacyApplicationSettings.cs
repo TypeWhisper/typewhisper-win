@@ -33,6 +33,7 @@ public static class LegacyApplicationSettings
             PreferredLanguageHints = string.Join(",", settings.GetLanguageHints()),
             TranscribeShortQuietClipsAggressively = settings.TranscribeShortQuietClipsAggressively,
             TranscriptionNumberNormalizationEnabled = settings.TranscriptionNumberNormalizationEnabled,
+            TranscriptionNumberNormalizationMinimumValue = settings.TranscriptionNumberNormalizationMinimumValue,
             ShortUtterancePunctuationEnabled = settings.ShortUtterancePunctuationEnabled,
             EnglishOutputVariant = settings.EnglishOutputVariant, GermanOutputVariant = settings.GermanOutputVariant,
             SpokenFormattingProfiles = settings.SpokenFormattingProfiles

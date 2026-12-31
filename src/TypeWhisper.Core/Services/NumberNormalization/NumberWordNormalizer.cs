@@ -17,14 +17,20 @@ public static class NumberWordNormalizer
     /// <summary>
     /// Normalizes supported number words in the supplied text for the requested language.
     /// </summary>
-    public static string Normalize(string text, string? language) => Normalize(text, language, null);
+    public static string Normalize(string text, string? language) =>
+        Normalize(text, language, null, 0);
 
     /// <param name="text">The text to normalize.</param>
     /// <param name="language">The language whose number words are read.</param>
     /// <param name="preservedWords">
     /// Words that stay unchanged when they form a number on their own. Longer expressions still convert.
     /// </param>
-    internal static string Normalize(string text, string? language, IReadOnlySet<string>? preservedWords)
+    /// <param name="minimumValue">The smallest whole number written as digits.</param>
+    internal static string Normalize(
+        string text,
+        string? language,
+        IReadOnlySet<string>? preservedWords,
+        int minimumValue)
     {
         var languageCode = NormalizeLanguageCode(language);
         if (languageCode is null || !SupportedLanguageCodes.Contains(languageCode) || string.IsNullOrEmpty(text))
@@ -35,11 +41,11 @@ public static class NumberWordNormalizer
             return text;
 
         return languageCode is "zh" or "ja"
-            ? NormalizeHan(tokens, languageCode)
-            : new LatinNumberWordRewriter(tokens, languageCode, preservedWords).Rewrite();
+            ? NormalizeHan(tokens, languageCode, minimumValue)
+            : new LatinNumberWordRewriter(tokens, languageCode, preservedWords, minimumValue).Rewrite();
     }
 
-    private static string NormalizeHan(List<Token> tokens, string languageCode)
+    private static string NormalizeHan(List<Token> tokens, string languageCode, int minimumValue)
     {
         var result = new StringBuilder();
         var index = 0;
@@ -47,7 +53,10 @@ public static class NumberWordNormalizer
         {
             if (tokens[index].IsWord && ParseHanNumber(index, tokens, languageCode) is { } parsed)
             {
-                result.Append(parsed.Replacement);
+                if (parsed.Words.IsAtLeast(minimumValue))
+                    result.Append(parsed.Words.Value);
+                else
+                    result.AppendJoin("", tokens.Skip(index).Take(parsed.EndIndex - index).Select(static token => token.Text));
                 index = parsed.EndIndex;
             }
             else
@@ -84,7 +93,11 @@ public static class NumberWordNormalizer
         int ConsumedWords,
         long? Magnitude = null,
         bool IsOrdinal = false,
-        bool IsDigitSequence = false);
+        bool IsDigitSequence = false)
+    {
+        /// <summary>Whether this is written as digits. Decimals and digit sequences always are.</summary>
+        public bool IsAtLeast(int minimumValue) => Magnitude is null || IsDigitSequence || Magnitude >= minimumValue;
+    }
 
     internal static string NormalizeWord(string word)
     {
@@ -111,7 +124,7 @@ public static class NumberWordNormalizer
             return null;
 
         var finalTokenIndex = words[parsed.ConsumedWords - 1].TokenIndex;
-        return new ParsedNumber(parsed.Value, finalTokenIndex + 1);
+        return new ParsedNumber(parsed, finalTokenIndex + 1);
     }
 
     internal static List<WordCandidate> WordCandidates(int index, IReadOnlyList<Token> tokens)
@@ -191,6 +204,6 @@ public static class NumberWordNormalizer
         public bool IsWord => Kind is TokenKind.Word or TokenKind.CjkNumber;
     }
 
-    private sealed record ParsedNumber(string Replacement, int EndIndex);
+    private sealed record ParsedNumber(ParsedWords Words, int EndIndex);
     internal sealed record WordCandidate(int TokenIndex, string Text);
 }

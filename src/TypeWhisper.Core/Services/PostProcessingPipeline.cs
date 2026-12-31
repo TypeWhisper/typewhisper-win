@@ -122,7 +122,8 @@ public sealed class PostProcessingPipeline : IPostProcessingPipeline
                 options.ConfiguredLanguage,
                 options.ConfiguredLanguageCandidates,
                 options.TranscriptionNumberNormalizationEnabled,
-                options.NormalizeNumbersOverride))));
+                options.NormalizeNumbersOverride,
+                options.TranscriptionNumberNormalizationMinimumValue))));
 
         if (options.EmailAddressRewriter is not null)
         {

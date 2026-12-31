@@ -50,6 +50,7 @@ internal static partial class SettingsCatalog
         Choice(SettingsPlaces.Memory, "ModelAutoUnloadSeconds", Loc.T("Unload idle models"), "After 10 minutes", [Loc.Mark("Never"), Loc.Mark("Immediately"), Loc.Mark("After 2 minutes"), Loc.Mark("After 5 minutes"), Loc.Mark("After 10 minutes"), Loc.Mark("After 30 minutes"), Loc.Mark("After 1 hour")], Loc.T("Release the memory of local models after inactivity. They load again when needed.")),
         Toggle("Audio", "TranscribeShortQuietClipsAggressively", Loc.T("Recognize short, quiet clips")),
         Toggle("Dictation", "TranscriptionNumberNormalizationEnabled", Loc.T("Normalize numbers"), true),
+        Choice("Dictation", "TranscriptionNumberNormalizationMinimumValue", Loc.T("Convert numbers to digits"), "10 and above", [Loc.Mark("Always"), Loc.Mark("10 and above"), Loc.Mark("100 and above")], Loc.T("Smaller numbers stay as spoken words. Decimals and digit sequences still convert to digits. Existing digits stay unchanged.")),
         Toggle("Dictation", "ShortUtterancePunctuationEnabled", Loc.T("Punctuate short phrases"), true),
         Choice("Dictation", "EnglishOutputVariant", Loc.T("English spelling"), "As transcribed", [Loc.Mark("As transcribed"), Loc.Mark("American"), Loc.Mark("British")]),
         Choice("Dictation", "GermanOutputVariant", Loc.T("German spelling"), "As transcribed", [Loc.Mark("As transcribed"), Loc.Mark("Germany"), Loc.Mark("Switzerland")]),

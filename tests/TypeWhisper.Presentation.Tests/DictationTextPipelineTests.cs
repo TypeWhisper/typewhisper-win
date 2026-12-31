@@ -10,6 +10,7 @@ public sealed class DictationTextPipelineTests
     {
         var result = await DictationTextPipeline.ProcessAsync("I have two favorite colors", new()
         {
+            TranscriptionNumberNormalizationMinimumValue = 0,
             EnglishOutputVariant = EnglishOutputVariant.UnitedKingdom,
             GermanOutputVariant = GermanOutputVariant.Switzerland
         }, "de", detectedLanguage: "de", task: TranscriptionTask.Translate);
@@ -23,6 +24,7 @@ public sealed class DictationTextPipelineTests
         var observed = new List<string>();
         var result = await DictationTextPipeline.ProcessAsync("two.", new()
         {
+            TranscriptionNumberNormalizationMinimumValue = 0,
             ShortUtterancePunctuationEnabled = false,
             EnglishOutputVariant = EnglishOutputVariant.UnitedKingdom
         }, "en", expandSnippets: async (text, ct) =>
@@ -54,8 +56,22 @@ public sealed class DictationTextPipelineTests
         var result = await DictationTextPipeline.ProcessAsync("two.", new()
         {
             TranscriptionNumberNormalizationEnabled = numbers,
+            TranscriptionNumberNormalizationMinimumValue = 0,
             ShortUtterancePunctuationEnabled = punctuation
         }, "en");
+        Assert.Equal(expected, result.Text);
+    }
+
+    [Theory]
+    [InlineData(null, "two or 20 or 200")]
+    [InlineData(0, "2 or 20 or 200")]
+    [InlineData(10, "two or 20 or 200")]
+    [InlineData(100, "two or twenty or 200")]
+    public async Task SmallNumbersStayWordsUpToTheChosenValue(int? minimumValue, string expected)
+    {
+        var preferences = new DictationTextPreferences();
+        if (minimumValue is { } value) preferences = preferences with { TranscriptionNumberNormalizationMinimumValue = value };
+        var result = await DictationTextPipeline.ProcessAsync("two or twenty or two hundred", preferences, "en");
         Assert.Equal(expected, result.Text);
     }
 
@@ -75,7 +91,7 @@ public sealed class DictationTextPipelineTests
     [Fact]
     public async Task OptionalStepFailuresRetainPrecedingTextAndAreReported()
     {
-        var result = await DictationTextPipeline.ProcessAsync("two.", new(), "en",
+        var result = await DictationTextPipeline.ProcessAsync("two.", new() { TranscriptionNumberNormalizationMinimumValue = 0 }, "en",
             expandSnippets: (_, _) => throw new InvalidOperationException("Clipboard unavailable"),
             boostVocabulary: _ => throw new InvalidOperationException("Boosting unavailable"),
             correctDictionary: _ => throw new InvalidOperationException("Dictionary unavailable"));

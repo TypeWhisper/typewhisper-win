@@ -19,7 +19,7 @@ public sealed class LegacyApplicationSettingsTests : IDisposable
             MicrophonePriorityList = [new("device-id", "USB microphone")],
             Language = "de", LanguageHints = ["de", "en"], HasCompletedOnboarding = true,
             SelectedModelId = "plugin:com.typewhisper.groq:whisper-large-v3-turbo",
-            TranscriptionNumberNormalizationEnabled = false, HistoryRetentionMode = HistoryRetentionMode.Forever,
+            TranscriptionNumberNormalizationEnabled = false, TranscriptionNumberNormalizationMinimumValue = 100, HistoryRetentionMode = HistoryRetentionMode.Forever,
             SoundFeedbackEnabled = false, VocabularyBoostingEnabled = true
         };
         var json = JsonSerializer.Serialize(original, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
@@ -28,6 +28,7 @@ public sealed class LegacyApplicationSettingsTests : IDisposable
         Assert.Null(output.Error); Assert.False(output.Current.AutoPaste); Assert.False(output.Current.SaveToHistory);
         Assert.Equal(Presentation.RecordingMode.Hold, new RecordingModePreferencesStore(Path.Combine(_root, "recording-mode.json")).Current);
         Assert.Equal("de,en", new DictationTextPreferencesStore(Path.Combine(_root, "dictation-text.json")).Current.PreferredLanguageHints);
+        Assert.Equal(100, new DictationTextPreferencesStore(Path.Combine(_root, "dictation-text.json")).Current.TranscriptionNumberNormalizationMinimumValue);
         Assert.Equal("Ctrl+Shift+F9,Ctrl+Alt+D", File.ReadAllText(Path.Combine(_root, "dictation-hotkeys.txt")));
         Assert.True(new SetupPreferencesStore(Path.Combine(_root, "setup.json")).Current.Completed);
         // The installed track decides; the upgrade saves no channel of its own.

@@ -9,6 +9,22 @@ namespace TypeWhisper.Core.Services.NumberNormalization;
 public static class TranscriptionNumberNormalizationService
 {
     /// <summary>
+    /// The smallest whole number written as digits, unless the user chose another one.
+    /// </summary>
+    public const int DefaultMinimumValue = 10;
+
+    /// <summary>
+    /// The values the user can choose from: always, from 10 and from 100.
+    /// </summary>
+    public static IReadOnlyList<int> MinimumValues { get; } = [0, DefaultMinimumValue, 100];
+
+    /// <summary>
+    /// The chosen value, or the default for a missing or unknown one.
+    /// </summary>
+    public static int MinimumValueOrDefault(int? value) =>
+        value is { } chosen && MinimumValues.Contains(chosen) ? chosen : DefaultMinimumValue;
+
+    /// <summary>
     /// Resolves whether number normalization is enabled for a transcription request.
     /// </summary>
     public static bool IsEnabled(bool globalEnabled = true, bool? normalizeNumbersOverride = null) =>
@@ -24,7 +40,8 @@ public static class TranscriptionNumberNormalizationService
         string? configuredLanguage,
         IReadOnlyList<string> configuredLanguageCandidates,
         bool globalEnabled = true,
-        bool? normalizeNumbersOverride = null)
+        bool? normalizeNumbersOverride = null,
+        int minimumValue = 0)
     {
         return NormalizeText(
             text,
@@ -34,7 +51,8 @@ public static class TranscriptionNumberNormalizationService
                 configuredLanguage,
                 configuredLanguageCandidates),
             globalEnabled,
-            normalizeNumbersOverride);
+            normalizeNumbersOverride,
+            minimumValue);
     }
 
     /// <summary>
@@ -46,7 +64,8 @@ public static class TranscriptionNumberNormalizationService
         string? configuredLanguage,
         IReadOnlyList<string> configuredLanguageCandidates,
         bool globalEnabled = true,
-        bool? normalizeNumbersOverride = null)
+        bool? normalizeNumbersOverride = null,
+        int minimumValue = 0)
     {
         var languages = NormalizationLanguages(
             transcriptionTask,
@@ -60,12 +79,14 @@ public static class TranscriptionNumberNormalizationService
                 result.Text,
                 languages,
                 globalEnabled,
-                normalizeNumbersOverride),
+                normalizeNumbersOverride,
+                minimumValue),
             Segments = NormalizeSegments(
                 result.Segments,
                 languages,
                 globalEnabled,
-                normalizeNumbersOverride)
+                normalizeNumbersOverride,
+                minimumValue)
         };
     }
 
@@ -79,7 +100,8 @@ public static class TranscriptionNumberNormalizationService
         string? configuredLanguage,
         IReadOnlyList<string> configuredLanguageCandidates,
         bool globalEnabled = true,
-        bool? normalizeNumbersOverride = null)
+        bool? normalizeNumbersOverride = null,
+        int minimumValue = 0)
     {
         var languages = NormalizationLanguages(
             transcriptionTask,
@@ -87,7 +109,7 @@ public static class TranscriptionNumberNormalizationService
             configuredLanguage,
             configuredLanguageCandidates);
 
-        return NormalizeSegments(segments, languages, globalEnabled, normalizeNumbersOverride);
+        return NormalizeSegments(segments, languages, globalEnabled, normalizeNumbersOverride, minimumValue);
     }
 
     internal static IReadOnlyList<string> NormalizationLanguages(
@@ -112,7 +134,8 @@ public static class TranscriptionNumberNormalizationService
         string text,
         IReadOnlyList<string> languages,
         bool globalEnabled,
-        bool? normalizeNumbersOverride)
+        bool? normalizeNumbersOverride,
+        int minimumValue)
     {
         if (!IsEnabled(globalEnabled, normalizeNumbersOverride))
             return text;
@@ -125,7 +148,7 @@ public static class TranscriptionNumberNormalizationService
             if (!NumberWordNormalizer.IsSupportedLanguage(language))
                 break;
 
-            var normalized = NumberWordNormalizer.Normalize(text, language, earlierLanguageWords);
+            var normalized = NumberWordNormalizer.Normalize(text, language, earlierLanguageWords, minimumValue);
             if (!string.Equals(normalized, text, StringComparison.Ordinal))
                 return normalized;
             earlierLanguageWords.UnionWith(NumberWordContext.OrdinaryWords(language));
@@ -138,11 +161,12 @@ public static class TranscriptionNumberNormalizationService
         IReadOnlyList<TranscriptionSegment> segments,
         IReadOnlyList<string> languages,
         bool globalEnabled,
-        bool? normalizeNumbersOverride) =>
+        bool? normalizeNumbersOverride,
+        int minimumValue) =>
         segments
             .Select(segment => segment with
             {
-                Text = NormalizeText(segment.Text, languages, globalEnabled, normalizeNumbersOverride)
+                Text = NormalizeText(segment.Text, languages, globalEnabled, normalizeNumbersOverride, minimumValue)
             })
             .ToList();
 

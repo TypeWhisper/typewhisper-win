@@ -116,6 +116,7 @@ public static class DictationTextPipeline
                     catch (Exception ex) when (ex is not OutOfMemoryException) { workflowFailed = true; throw; }
                 },
                 TranscriptionNumberNormalizationEnabled = preferences.TranscriptionNumberNormalizationEnabled,
+                TranscriptionNumberNormalizationMinimumValue = preferences.TranscriptionNumberNormalizationMinimumValue,
                 ShortUtterancePunctuationEnabled = preferences.ShortUtterancePunctuationEnabled,
                 EnglishOutputVariant = preferences.EnglishOutputVariant,
                 GermanOutputVariant = preferences.GermanOutputVariant,

@@ -13,6 +13,7 @@ internal sealed class LatinNumberWordRewriter
     private readonly IReadOnlyList<Token> _tokens;
     private readonly string _language;
     private readonly IReadOnlySet<string>? _preservedWords;
+    private readonly int _minimumValue;
     private readonly Func<string, string> _normalizeWord;
 
     // Every word takes part in the attempts of all words before it up to the last punctuation mark, so each one is
@@ -23,11 +24,16 @@ internal sealed class LatinNumberWordRewriter
     private int? _numberEnd;
     private int? _clockTimeEnd;
 
-    public LatinNumberWordRewriter(IReadOnlyList<Token> tokens, string language, IReadOnlySet<string>? preservedWords)
+    public LatinNumberWordRewriter(
+        IReadOnlyList<Token> tokens,
+        string language,
+        IReadOnlySet<string>? preservedWords,
+        int minimumValue)
     {
         _tokens = tokens;
         _language = language;
         _preservedWords = preservedWords;
+        _minimumValue = minimumValue;
         _normalizeWord = language == "de" ? GermanNumberWordParser.NormalizeWord : NormalizeWord;
         _normalizedWords = new string?[tokens.Count];
     }
@@ -123,7 +129,9 @@ internal sealed class LatinNumberWordRewriter
             if (pair.IsClockTime)
                 _clockTimeEnd = endIndex;
         }
-        else if (run.Count == 1 ? !KeepsWords(first, around) : IsReadableRun(run))
+        // Numbers side by side are written in one way, never as "two 30".
+        else if (run.Exists(number => number.Words.IsAtLeast(_minimumValue)) &&
+                 (run.Count == 1 ? !KeepsWords(first, around) : IsReadableRun(run)))
         {
             foreach (var number in run)
             {
@@ -206,7 +214,8 @@ internal sealed class LatinNumberWordRewriter
             return (string.Create(CultureInfo.InvariantCulture, $"{first}{second}"), false);
 
         // "from one thirty to three", but not "from one thirty to three hundred"
-        return NumberWordContext.IsHourAndMinute(first, second, around) &&
+        return second >= _minimumValue &&
+               NumberWordContext.IsHourAndMinute(first, second, around) &&
                (NumberWordContext.IsClockTime(around) ||
                 (NumberWordContext.StartsClockRange(around) && EndsClockRange(run[1].EndIndex + 3)))
             ? (string.Create(CultureInfo.InvariantCulture, $"{first}:{second}"), true)
@@ -244,7 +253,8 @@ internal sealed class LatinNumberWordRewriter
             !IsWordConnectorInLine(_tokens[index + 3].Text) ||
             NormalizedWord(index + 2) != "uhr" ||
             (NormalizedWord(index) == "ein" ? 1 : ValueOf(NormalizedWord(index))) is not (>= 0 and <= 23 and var hour) ||
-            ValueOf(NormalizedWord(index + 4)) is not (>= 1 and <= 59 and var minute))
+            ValueOf(NormalizedWord(index + 4)) is not (>= 1 and <= 59 and var minute) ||
+            Math.Max(hour, minute) < _minimumValue)
         {
             return null;
         }

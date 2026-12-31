@@ -26,6 +26,7 @@ public sealed class DictationTextPreferencesTests : IDisposable
             TranscribeShortQuietClipsAggressively = true,
             PreferredLanguageHints = "de,en,fr",
             TranscriptionNumberNormalizationEnabled = false,
+            TranscriptionNumberNormalizationMinimumValue = 100,
             ShortUtterancePunctuationEnabled = false,
             EnglishOutputVariant = EnglishOutputVariant.UnitedKingdom,
             GermanOutputVariant = GermanOutputVariant.Switzerland,
@@ -87,6 +88,27 @@ public sealed class DictationTextPreferencesTests : IDisposable
         Assert.False(File.Exists(PreferencesPath));
     }
 
+    [Fact]
+    public void ProfileFromBeforeTheNumberThresholdUsesTenAndAbove()
+    {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(PreferencesPath, """{"TranscriptionNumberNormalizationEnabled":true,"ShortUtterancePunctuationEnabled":true,"EnglishOutputVariant":"AsTranscribed","GermanOutputVariant":"AsTranscribed"}""");
+        var store = new DictationTextPreferencesStore(PreferencesPath);
+        Assert.Null(store.Error);
+        Assert.Equal(10, store.Current.TranscriptionNumberNormalizationMinimumValue);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    [InlineData(50)]
+    public void UnknownNumberThresholdsCannotBeSaved(int minimumValue)
+    {
+        var store = new DictationTextPreferencesStore(PreferencesPath);
+        Assert.NotNull(store.Save(new() { TranscriptionNumberNormalizationMinimumValue = minimumValue }));
+        Assert.False(File.Exists(PreferencesPath));
+    }
+
     [Theory]
     [InlineData("de,de")]
     [InlineData("de,")]
@@ -107,6 +129,7 @@ public sealed class DictationTextPreferencesTests : IDisposable
         Assert.Equal(expected.PreferredLanguageHints, actual.PreferredLanguageHints);
         Assert.Equal(expected.TranscribeShortQuietClipsAggressively, actual.TranscribeShortQuietClipsAggressively);
         Assert.Equal(expected.TranscriptionNumberNormalizationEnabled, actual.TranscriptionNumberNormalizationEnabled);
+        Assert.Equal(expected.TranscriptionNumberNormalizationMinimumValue, actual.TranscriptionNumberNormalizationMinimumValue);
         Assert.Equal(expected.ShortUtterancePunctuationEnabled, actual.ShortUtterancePunctuationEnabled);
         Assert.Equal(expected.EnglishOutputVariant, actual.EnglishOutputVariant);
         Assert.Equal(expected.GermanOutputVariant, actual.GermanOutputVariant);

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using TypeWhisper.Core.Interfaces;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Models.Backup;
+using TypeWhisper.Core.Services.NumberNormalization;
 using TypeWhisper.Core.Services.Sync;
 
 namespace TypeWhisper.Core.Services;
@@ -1040,6 +1041,7 @@ public sealed class BackupRestoreService : IBackupRestoreService
         SoundFeedbackEnabled = settings.SoundFeedbackEnabled,
         TranscribeShortQuietClipsAggressively = settings.TranscribeShortQuietClipsAggressively,
         TranscriptionNumberNormalizationEnabled = settings.TranscriptionNumberNormalizationEnabled,
+        TranscriptionNumberNormalizationMinimumValue = settings.TranscriptionNumberNormalizationMinimumValue,
         ShortUtterancePunctuationEnabled = settings.ShortUtterancePunctuationEnabled,
         EnglishOutputVariant = settings.EnglishOutputVariant,
         GermanOutputVariant = settings.GermanOutputVariant,
@@ -1096,6 +1098,8 @@ public sealed class BackupRestoreService : IBackupRestoreService
         SoundFeedbackEnabled = preferences.SoundFeedbackEnabled,
         TranscribeShortQuietClipsAggressively = preferences.TranscribeShortQuietClipsAggressively,
         TranscriptionNumberNormalizationEnabled = preferences.TranscriptionNumberNormalizationEnabled,
+        TranscriptionNumberNormalizationMinimumValue = TranscriptionNumberNormalizationService.MinimumValueOrDefault(
+            preferences.TranscriptionNumberNormalizationMinimumValue),
         ShortUtterancePunctuationEnabled = preferences.ShortUtterancePunctuationEnabled,
         EnglishOutputVariant = preferences.EnglishOutputVariant,
         GermanOutputVariant = preferences.GermanOutputVariant,

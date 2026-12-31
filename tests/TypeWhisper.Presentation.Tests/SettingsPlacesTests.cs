@@ -160,6 +160,17 @@ public sealed class SettingsPlacesTests
     }
 
     [Theory]
+    [InlineData("en", "Convert numbers to digits")]
+    [InlineData("en", "numbers")]
+    [InlineData("en", "digits")]
+    [InlineData("de", "Zahlen in Ziffern umwandeln")]
+    [InlineData("de", "Zahlen")]
+    [InlineData("de", "Ziffern")]
+    public void FromWhichNumberOnDigitsAreWrittenIsFound(string language, string query) => In(language, entries =>
+        Assert.Contains(SettingsSearchIndex.Find(entries, query), entry =>
+            entry is { Key: "TranscriptionNumberNormalizationMinimumValue", Category: "Dictation" }));
+
+    [Theory]
     [InlineData("en", "retention")]
     [InlineData("en", "recovery retention")]
     [InlineData("en", "keep recovery")]

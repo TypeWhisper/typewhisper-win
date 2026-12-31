@@ -12,7 +12,7 @@ public sealed class TextProcessorDeliveryTests
     [InlineData(false)]
     public async Task ProcessorFailureAlwaysReviewsAndRespectsHistoryPrivacy(bool save)
     {
-        var pipeline = await DictationTextPipeline.ProcessAsync("two", new(), "en", textProcessors:
+        var pipeline = await DictationTextPipeline.ProcessAsync("two", new() { TranscriptionNumberNormalizationMinimumValue = 0 }, "en", textProcessors:
             [new("failed.plugin", "1.2", 250, (_, _) => throw new IOException("private provider message"))]);
         var record = new TranscriptionRecord { Id = "test", Timestamp = DateTime.UtcNow, RawText = "two",
             FinalText = pipeline.Text, TextProcessors = pipeline.TextProcessors,
