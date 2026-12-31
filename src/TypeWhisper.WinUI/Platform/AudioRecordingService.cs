@@ -851,6 +851,7 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
                 ? $"Audio input capture stopped unexpectedly: {e.Exception!.Message}"
                 : "Audio input capture stopped unexpectedly without an exception.");
 
+            var endedRecording = _isRecording;
             PreserveActiveRecoveryRecording();
             ClearRecordingState();
             DisposeWaveIn(
@@ -859,7 +860,9 @@ public sealed partial class AudioRecordingService : IStreamingAudioSource, IDisp
                 classification: CaptureDisposalClassification.Failure);
             StartDevicePolling();
 
-            if (captureFailed && !activeDeviceAvailable)
+            // A headset that changes its profile, a new format and sleep end the capture of a microphone that stays listed.
+            // Whoever records has to know, or the recording would keep showing and other apps would stay lowered.
+            if (endedRecording || (captureFailed && !activeDeviceAvailable))
                 RaiseDeviceLost();
         }
     }

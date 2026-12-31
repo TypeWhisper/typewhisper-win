@@ -214,10 +214,13 @@ public sealed partial class MainWindow
         ShowNavigationStatus();
     }
 
-    // A dictation that starts while the window is open belongs to the app behind it, not to the window.
-    private void LeaveFlyoutForDictation()
+    // A dictation that starts while the window is open belongs to the app behind it, not to the window. Windows brings that
+    // app back a moment after the request, and the start takes the window that is in front by then.
+    private async Task LeaveFlyoutForDictationAsync()
     {
-        if (_flyout?.IsOpen == true) CloseFlyout();
+        if (_flyout?.IsOpen != true) return;
+        _flyout.Hide();
+        if (_flyoutTarget is { } target) await BringForwardAsync(target);
     }
 
     private void RefreshFlyoutStatus()
@@ -334,7 +337,7 @@ public sealed partial class MainWindow
     // The choice counts for one dictation; after that the rules decide again.
     private async Task StartDictationAsync()
     {
-        LeaveFlyoutForDictation();
+        await LeaveFlyoutForDictationAsync();
         _dictation.LivePreviewEnabled = _transcriptPreviewEnabled;
         var next = NextWorkflow();
         _flyoutWorkflow.NextId = null;

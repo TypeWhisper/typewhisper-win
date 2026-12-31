@@ -56,6 +56,7 @@ internal sealed class ClipboardTextInserter(IntPtr owner) : IDisposable
         private IClipboardLease? _lease;
         private PasteLandingObserver? _landing;
         private ClipboardReadWatch? _watch;
+        private bool _keysRefused;
         public Task<bool> VerifyFieldAsync() => verifyFieldAsync?.Invoke() ?? Task.FromResult(true);
         public bool CanPaste => target != IntPtr.Zero && NativeMethods.GetForegroundWindow() == target && (verifyField?.Invoke() ?? true)
             && !new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(key => (NativeMethods.GetAsyncKeyState(key) & 0x8000) != 0);
@@ -97,12 +98,12 @@ internal sealed class ClipboardTextInserter(IntPtr owner) : IDisposable
                 if (_landing is { } landing)
                 {
                     _landing = null;
-                    using (landing) return await landing.WaitAsync(text, submit, () => watch.TargetRead, () => watch.Disturbed);
+                    using (landing) return await landing.WaitAsync(text, submit, () => watch.TargetRead, () => watch.Disturbed, _keysRefused);
                 }
                 // Without a field only the read by the target tells that the text was taken.
                 while (!watch.TargetRead && watch.SincePaste < UnrecordedLimit) await Task.Delay(15);
                 var taken = watch.TargetRead;
-                var unproven = !taken && PasteEvidence.Unchecked(canTell: false, watch.Disturbed);
+                var unproven = !taken && PasteEvidence.Unchecked(canTell: false, watch.Disturbed, _keysRefused);
                 AppDiagnostics.Write(taken ? "paste.landing.taken" : unproven ? "paste.landing.unchecked" : "paste.landing.unconfirmed");
                 return new(taken, SameField: false, unproven);
             }
@@ -126,6 +127,8 @@ internal sealed class ClipboardTextInserter(IntPtr owner) : IDisposable
             NativeMethods.Input[] inputs = keys.Press(0x11, 0x56);
             _watch?.BeginPaste(_landing?.ProcessId ?? 0);
             var sent = NativeMethods.SendInput(4, inputs, Marshal.SizeOf<NativeMethods.Input>());
+            // Windows reports keys it kept from an app with higher rights as sent. It hides the key states as well.
+            if (_keysRefused = DictationHotkeyRegistration.KeysUnreadable()) AppDiagnostics.Write("clipboard.paste.keys-refused");
             if (sent is > 0 and < 4)
             {
                 NativeMethods.Input[] release = [keys.Up(0x56), keys.Up(0x11)];

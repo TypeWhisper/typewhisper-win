@@ -102,6 +102,18 @@ public class PasteEvidenceTests
         Assert.Equal(new PasteArrival(false, true, Unchecked: true), PasteEvidence.Decide(silent, submit: true, last: true));
     }
 
+    // Windows keeps the keys from an app with higher rights and reports them as sent, so such a paste never arrives.
+    [Fact]
+    public void KeysThatWindowsKeptFromTheAppAreNotAnInsertion()
+    {
+        var elevated = Field with { Readable = false, KeysRefused = true };
+        Assert.Null(PasteEvidence.Decide(elevated, submit: false, last: false));
+        var arrival = PasteEvidence.Decide(elevated, submit: false, last: true)!.Value;
+        Assert.False(arrival.Arrived);
+        Assert.False(arrival.Unchecked);
+        Assert.False(PasteEvidence.Unchecked(canTell: false, disturbed: false, keysRefused: true));
+    }
+
     [Fact]
     public void MissingEvidenceCountsWhereSomethingSuggestsAFailure()
     {

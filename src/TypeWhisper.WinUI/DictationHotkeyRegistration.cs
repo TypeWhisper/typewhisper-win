@@ -246,7 +246,8 @@ internal sealed class DictationHotkeyRegistration : IShortcutRegistrationBackend
         _dispatch(action);
     }
 
-    private static bool KeysUnreadable()
+    /// <summary>Whether an app with higher rights is in front. Windows then hides the keys from TypeWhisper and TypeWhisper's keys from the app.</summary>
+    internal static bool KeysUnreadable()
     {
         Marshal.SetLastPInvokeError(0);
         return NativeMethods.GetAsyncKeyStateOrError(0x11) == 0 && Marshal.GetLastPInvokeError() == AccessDenied;
