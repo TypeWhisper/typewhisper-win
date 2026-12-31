@@ -38,6 +38,14 @@ public sealed class WindowPlacementTests : IDisposable
     }
 
     [Fact]
+    public void ANewWindowGrowsWithTheScalingAndStaysOnItsDisplay()
+    {
+        Assert.Equal(new WindowBounds(2000, 100, 1020, 780), WindowPlacement.At(Right, 2000, 100, 680, 520));
+        // A notebook at 200 %: 1366 x 720 pixels are left.
+        Assert.Equal(new WindowBounds(6, 0, 1360, 720), WindowPlacement.At(new(0, 0, 1366, 720, 2), 300, 200, 680, 520));
+    }
+
+    [Fact]
     public void AWindowBetweenTwoDisplaysGoesToTheOneThatShowsMore() =>
         Assert.Equal(new WindowBounds(1920, 100, 1650, 1200), new WindowPlacement(1700, 100, 1100, 800).Fit([Main, Right]));
 

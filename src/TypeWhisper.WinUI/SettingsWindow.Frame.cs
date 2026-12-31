@@ -136,8 +136,7 @@ public sealed partial class SettingsWindow
         if (_placement.Save(PlacementPath)) _savedPlacement = _placement;
     }
 
-    private static DisplayWorkArea WorkArea(DisplayArea area) =>
-        new(area.WorkArea.X, area.WorkArea.Y, area.WorkArea.Width, area.WorkArea.Height, NativeWindowAppearance.Scale(area));
+    private static DisplayWorkArea WorkArea(DisplayArea area) => NativeWindowAppearance.WorkArea(area);
 
     private static List<DisplayWorkArea> Displays()
     {
