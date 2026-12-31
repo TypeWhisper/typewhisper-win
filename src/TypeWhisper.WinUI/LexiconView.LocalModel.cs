@@ -21,6 +21,7 @@ public sealed partial class LexiconView
         var name = PluginTexts.Name(LocalDictationSession.LocalLlmPluginId, "Local LLM");
         var words = Text("", 14); words.TextWrapping = TextWrapping.Wrap;
         var progress = new ProgressBar { Maximum = 1, Visibility = Visibility.Collapsed };
+        AutomationProperties.SetName(progress, Loc.T("Downloading model…"));
         var status = Text("", 12, true);
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         var (done, closed) = (false, false);

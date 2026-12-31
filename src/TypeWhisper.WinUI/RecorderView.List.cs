@@ -592,6 +592,7 @@ internal sealed partial class RecordingRow : UserControl
             var progress = new Grid { ColumnSpacing = 12 };
             progress.ColumnDefinitions.Add(new() { MaxWidth = 280 }); progress.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
             _bar = new ProgressBar { Maximum = 1, IsIndeterminate = true, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(_bar, Loc.T("Transcribing…"));
             _share = Look.Text(Loc.T("Transcribing…"), 13, "MutedBrush"); _share.TextWrapping = TextWrapping.NoWrap;
             Grid.SetColumn(_share, 1);
             progress.Children.Add(_bar); progress.Children.Add(_share);
@@ -657,6 +658,7 @@ internal sealed partial class RecordingRow : UserControl
         _bar.IsIndeterminate = share is not > 0;
         _bar.Value = share ?? 0;
         _share.Text = share is > 0 ? Loc.T("Transcribing, {0}%", (int)(share.Value * 100)) : Loc.T("Transcribing…");
+        AutomationProperties.SetName(_bar, _share.Text);
     }
 
     private static string Known(RecordingItem item, bool open, string? about)
