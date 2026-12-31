@@ -82,6 +82,7 @@ public sealed partial class MainWindow
             var snapshot = AutomaticWorkflowSnapshot.ForDictationShortcut(workflow);
             _ = _dictationInput?.SubmitAsync(DictationInputAction.Start, async () =>
             {
+                await LeaveFlyoutForDictationAsync();
                 _dictation.LivePreviewEnabled = _transcriptPreviewEnabled;
                 ShowTaskStartError(await _dictation.StartAsync(snapshot), workflow);
             }, () => CanStartDictation(() => _dictation.WorkflowModelShortcutStartRefusal(snapshot.TranscriptionModel)));
