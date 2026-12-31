@@ -39,6 +39,7 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         var model = Assert.Single(await registry.GetModelStatesAsync(Id));
         var result = await registry.UpdateModelDownloadCredentialAsync(model, "token", null);
         Assert.False(result.Succeeded);
+        Assert.Null(result.Message);
         Assert.Equal("fixture-only", Host(Id).GetSetting<string>("downloadCredential"));
     }
 

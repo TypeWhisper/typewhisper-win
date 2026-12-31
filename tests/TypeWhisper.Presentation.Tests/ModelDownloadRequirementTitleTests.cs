@@ -53,4 +53,15 @@ public sealed class ModelDownloadRequirementTitleTests : IDisposable
         Assert.Equal("トークン（任意）", ModelDownloadRequirementTitle.For("トークン（任意）", false));
         Assert.Equal("トークン（任意）", ModelDownloadRequirementTitle.For("トークン", false));
     }
+
+    [Fact]
+    public void SaysInTheInterfaceLanguageWhatHappenedToACredential()
+    {
+        Loc.Use("de");
+
+        Assert.Equal("Download-Zugangsdaten entfernt.", ModelDownloadRequirementTitle.CredentialUpdated(null, succeeded: true, removed: true));
+        Assert.Equal("Die Zugangsdaten konnten nicht entfernt werden.", ModelDownloadRequirementTitle.CredentialUpdated(null, succeeded: false, removed: true));
+        Assert.Equal("Download-Zugangsdaten gespeichert.", ModelDownloadRequirementTitle.CredentialUpdated(null, succeeded: true, removed: false));
+        Assert.Equal("Token abgelehnt", ModelDownloadRequirementTitle.CredentialUpdated("Token abgelehnt", succeeded: false, removed: false));
+    }
 }

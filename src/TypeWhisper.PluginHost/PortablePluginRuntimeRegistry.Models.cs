@@ -50,7 +50,7 @@ public sealed partial class PortablePluginRuntimeRegistry
         }, cancellationToken);
     }
 
-    /// <summary>Updates a model download credential under the captured activation lease. Null clears it.</summary>
+    /// <summary>Updates a model download credential under the captured activation lease. Null clears it; the result then has no message.</summary>
     public Task<PluginModelDownloadRequirementResult> UpdateModelDownloadCredentialAsync(
         PortableDownloadableModel expected, string requirementId, string? credential, CancellationToken cancellationToken = default)
     {
@@ -79,8 +79,8 @@ public sealed partial class PortablePluginRuntimeRegistry
             await providers[0]!.ClearModelDownloadCredentialAsync(expected.ModelId, requirementId, token).ConfigureAwait(false);
             if (providers[0]!.ModelDownloadRequirements.Any(requirement => requirement.ModelId == expected.ModelId
                 && requirement.Id == requirementId && requirement.Kind == PluginModelDownloadRequirementKind.Credential && requirement.IsSatisfied))
-                return new PluginModelDownloadRequirementResult(false, "The provider did not confirm that the download credential was removed.");
-            return new PluginModelDownloadRequirementResult(true, "Download credential removed.");
+                return new PluginModelDownloadRequirementResult(false);
+            return new PluginModelDownloadRequirementResult(true);
         }, cancellationToken, preserveCompletedResult: true);
     }
 

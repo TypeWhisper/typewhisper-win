@@ -1,4 +1,6 @@
 using TypeWhisper.Core;
+using TypeWhisper.PluginHost;
+using TypeWhisper.PluginSDK.Models;
 using TypeWhisper.WinUI;
 using Xunit;
 
@@ -92,4 +94,23 @@ public sealed class PluginTextsTests : IDisposable
     [InlineData("füllw", true), InlineData("filler", true), InlineData("ähm", true), InlineData("groq", false)]
     public void ASearchFindsBothNames(string query, bool found) =>
         Assert.Equal(found, new Plugin("com.typewhisper.filler-words", "Füllwörter", "Entfernt Füllwörter wie „ähm“ und „äh“.", "plugin", "", "", "1.0.0", "1.0.0") { OwnName = "Filler Words" }.Matches(query));
+
+    [Fact]
+    public void TheSettingsOfAPluginWithoutProfilesAreNamedOnce()
+    {
+        Loc.Use("de");
+        Assert.Equal("Einstellungen", PluginTexts.SettingsOf(null));
+        Assert.Equal("Einstellungen für „Arbeit“", PluginTexts.SettingsOf("Arbeit"));
+    }
+
+    [Fact]
+    public void AMissingTokenIsNamedUntilItIsSaved()
+    {
+        Loc.Use("de");
+        PluginModelDownloadRequirement Token(bool required, bool saved) => new("en", "English", "token", PluginModelDownloadRequirementKind.Credential, "Zugriffstoken", "Dieses Paket verlangt ein Token.", required, saved);
+        PortableDownloadableModel Model(params PluginModelDownloadRequirement[] requirements) => new("plugin", "plugin", "1.0.0", 1, Guid.Empty, "en", "English", null, true, false, requirements);
+        Assert.Equal("Zugriffstoken erforderlich · Dieses Paket verlangt ein Token.", PluginTexts.MissingFor(Model(Token(required: true, saved: false))));
+        Assert.Equal("", PluginTexts.MissingFor(Model(Token(required: true, saved: true), Token(required: false, saved: false))));
+        Assert.Equal("", PluginTexts.MissingFor(Model()));
+    }
 }

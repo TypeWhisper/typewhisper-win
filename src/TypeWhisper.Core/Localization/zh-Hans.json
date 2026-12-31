@@ -2306,7 +2306,7 @@
   "The selected backup file is empty.": "所选备份文件为空。",
   "The selected custom workflow requires instructions. Review your transcript; nothing was pasted.": "所选自定义工作流需要填写指令。请检查转录内容；未粘贴任何内容。",
   "The selected file is not a TypeWhisper backup.": "所选文件不是 TypeWhisper 备份。",
-  "The selected file is not a valid TypeWhisper backup: {0}": "所选文件不是有效的 TypeWhisper 备份：{0}",
+  "The selected file is not a valid TypeWhisper backup. It may be damaged or incomplete.": "所选文件不是有效的 TypeWhisper 备份。文件可能已损坏或不完整。",
   "The selected local model cannot translate audio to English. Choose a translation-capable model or switch to Transcribe.": "所选本地模型无法将音频翻译为英语。请选择支持翻译的模型，或切换到“转录”。",
   "The selected media file no longer exists.": "所选媒体文件已不存在。",
   "The selected memory source is unavailable. Enable its plugin or turn memory context off for this workflow.": "所选记忆来源不可用。请启用其插件，或为此工作流关闭记忆上下文。",
@@ -3889,5 +3889,7 @@
   "Writes while you speak": "边说边写",
   "Windows takes screenshots with this combination. Press another one.": "Windows 使用此组合截屏。请按其他组合。",
   "Windows uses this combination itself. Press another one.": "此组合由 Windows 使用。请按其他组合。",
-  "Add shortcut": "添加快捷键"
+  "Add shortcut": "添加快捷键",
+  "Download credential removed.": "下载凭据已移除。",
+  "The credential could not be removed.": "无法移除凭据。"
 }
