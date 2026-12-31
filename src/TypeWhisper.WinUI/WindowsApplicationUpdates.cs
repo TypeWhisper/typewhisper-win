@@ -71,7 +71,12 @@ internal sealed class WindowsApplicationUpdates : IAppUpdateBackend
     public async Task DownloadAsync(AppUpdateOffer offer)
     {
         Validate(offer);
-        await _manager!.DownloadUpdatesAsync(_update!);
+        try { await AppUpdateDownload.RunAsync(() => _manager!.DownloadUpdatesAsync(_update!)); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppDiagnostics.WriteFailure("updates.download.failed", ex);
+            throw;
+        }
     }
     public void Apply(AppUpdateOffer offer)
     {
