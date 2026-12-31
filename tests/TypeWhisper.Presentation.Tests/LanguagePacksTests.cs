@@ -89,4 +89,40 @@ public sealed class LanguagePacksTests
     [InlineData("en", "", "de-pack en-pack es-pack")]
     public void Only_packs_that_no_other_language_needs_can_go(string removed, string remaining, string unneeded) =>
         Assert.Equal(unneeded, string.Join(' ', LanguagePacks.Unneeded(removed, remaining.Split(' ', StringSplitOptions.RemoveEmptyEntries), Packs("de", "en", "es")).Select(pack => pack.ModelId)));
+
+    [Fact]
+    public async Task Packs_are_removed_one_after_the_other_also_while_the_session_still_finishes_the_one_before()
+    {
+        List<string> removed = [];
+        var busy = 0;
+        var error = await LanguagePacks.RemoveAsync(Packs("de", "en")[..2], () => busy-- <= 0, id =>
+        {
+            Assert.True(busy < 0, "The session is still busy.");
+            removed.Add(id); busy = 3;
+            return Task.FromResult<string?>(null);
+        }, TimeSpan.Zero);
+        Assert.Null(error);
+        Assert.Equal(["de-pack", "en-pack"], removed);
+    }
+
+    [Fact]
+    public async Task A_pack_that_cannot_be_removed_does_not_keep_the_others()
+    {
+        List<string> asked = [];
+        var error = await LanguagePacks.RemoveAsync(Packs("de", "en", "es")[..3], () => true, id =>
+        {
+            asked.Add(id);
+            return Task.FromResult(id == "en-pack" ? null : id + " is in use");
+        }, TimeSpan.Zero);
+        Assert.Equal("de-pack is in use", error);
+        Assert.Equal(["de-pack", "en-pack", "es-pack"], asked);
+    }
+
+    [Fact]
+    public async Task A_session_that_stays_busy_is_asked_once_and_says_why()
+    {
+        var asked = 0;
+        Assert.Equal("busy", await LanguagePacks.RemoveAsync(Packs("de")[..1], () => false, _ => { asked++; return Task.FromResult<string?>("busy"); }, TimeSpan.Zero));
+        Assert.Equal(1, asked);
+    }
 }

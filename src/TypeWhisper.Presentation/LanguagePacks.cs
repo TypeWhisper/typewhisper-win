@@ -74,6 +74,27 @@ public static class LanguagePacks
     }
 
     /// <summary>
+    /// Removes packs one after the other. The session is busy with a removal for a moment longer than it takes and refuses
+    /// the next one until then, so each waits for it. A pack that cannot be removed does not keep the others.
+    /// </summary>
+    /// <param name="packs">The packs, see <see cref="Unneeded"/>.</param>
+    /// <param name="ready">Whether the session takes a removal now.</param>
+    /// <param name="remove">Removes the pack of a model and says why it could not, or null.</param>
+    /// <param name="pause">How long to wait before asking again, at most a hundred times for each pack.</param>
+    /// <returns>The first reason, or null when all are gone.</returns>
+    public static async Task<string?> RemoveAsync(IReadOnlyList<LanguagePack> packs, Func<bool> ready, Func<string, Task<string?>> remove, TimeSpan pause)
+    {
+        string? error = null;
+        foreach (var pack in packs)
+        {
+            for (var waited = 0; waited < 100 && !ready(); waited++) await Task.Delay(pause);
+            var refused = await remove(pack.ModelId);
+            error ??= refused;
+        }
+        return error;
+    }
+
+    /// <summary>
     /// The languages that stay after one was removed with its packs. Without any language all packs on this PC would be used
     /// again, so after the last one a pack that could not be removed keeps its languages.
     /// </summary>
