@@ -17,7 +17,14 @@ public static class NumberWordNormalizer
     /// <summary>
     /// Normalizes supported number words in the supplied text for the requested language.
     /// </summary>
-    public static string Normalize(string text, string? language)
+    public static string Normalize(string text, string? language) => Normalize(text, language, null);
+
+    /// <param name="text">The text to normalize.</param>
+    /// <param name="language">The language whose number words are read.</param>
+    /// <param name="preservedWords">
+    /// Words that stay unchanged when they form a number on their own. Longer expressions still convert.
+    /// </param>
+    internal static string Normalize(string text, string? language, IReadOnlySet<string>? preservedWords)
     {
         var languageCode = NormalizeLanguageCode(language);
         if (languageCode is null || !SupportedLanguageCodes.Contains(languageCode) || string.IsNullOrEmpty(text))
@@ -27,14 +34,18 @@ public static class NumberWordNormalizer
         if (!tokens.Any(static token => token.IsWord))
             return text;
 
-        // Every word starts a parse attempt over all words up to the next punctuation mark. Normalizing them inside each
-        // attempt is quadratic in the length of an unpunctuated run, so each word is normalized once for this call.
-        var normalized = new string?[tokens.Count];
+        return languageCode is "zh" or "ja"
+            ? NormalizeHan(tokens, languageCode)
+            : new LatinNumberWordRewriter(tokens, languageCode, preservedWords).Rewrite();
+    }
+
+    private static string NormalizeHan(List<Token> tokens, string languageCode)
+    {
         var result = new StringBuilder();
         var index = 0;
         while (index < tokens.Count)
         {
-            if (tokens[index].IsWord && ParseNumber(index, tokens, normalized, languageCode) is { } parsed)
+            if (tokens[index].IsWord && ParseHanNumber(index, tokens, languageCode) is { } parsed)
             {
                 result.Append(parsed.Replacement);
                 index = parsed.EndIndex;
@@ -63,7 +74,17 @@ public static class NumberWordNormalizer
 
     internal static bool IsSupportedLanguage(string language) => SupportedLanguageCodes.Contains(language);
 
-    internal sealed record ParsedWords(string Value, int ConsumedWords);
+    /// <param name="Value">The digits to write.</param>
+    /// <param name="ConsumedWords">How many words the number spans.</param>
+    /// <param name="Magnitude">The number without its sign, or null for decimals and digit sequences.</param>
+    /// <param name="IsOrdinal">Whether this is an ordinal such as 21st.</param>
+    /// <param name="IsDigitSequence">Whether this was spoken digit by digit.</param>
+    internal sealed record ParsedWords(
+        string Value,
+        int ConsumedWords,
+        long? Magnitude = null,
+        bool IsOrdinal = false,
+        bool IsDigitSequence = false);
 
     internal static string NormalizeWord(string word)
     {
@@ -78,23 +99,14 @@ public static class NumberWordNormalizer
         return builder.ToString().Normalize(NormalizationForm.FormC).ToLowerInvariant();
     }
 
-    private static ParsedNumber? ParseNumber(int index, IReadOnlyList<Token> tokens, string?[] normalized, string languageCode)
+    private static ParsedNumber? ParseHanNumber(int index, IReadOnlyList<Token> tokens, string languageCode)
     {
         var words = WordCandidates(index, tokens);
         if (words.Count == 0)
             return null;
 
-        var parsed = languageCode switch
-        {
-            "en" => EnglishNumberWordParser.ParseNormalized(NormalizedWords(words, normalized, NormalizeWord)),
-            "de" => GermanNumberWordParser.ParseNormalized(NormalizedWords(words, normalized, GermanNumberWordParser.NormalizeWord)),
-            "fr" => FrenchNumberWordParser.ParseNormalized(NormalizedWords(words, normalized, NormalizeWord)),
-            "es" => SpanishNumberWordParser.ParseNormalized(NormalizedWords(words, normalized, NormalizeWord)),
-            "zh" => ChineseNumberWordParser.Parse(words.Select(static word => word.Text).ToArray()),
-            "ja" => JapaneseNumberWordParser.Parse(words.Select(static word => word.Text).ToArray()),
-            _ => null
-        };
-
+        var texts = words.Select(static word => word.Text).ToArray();
+        var parsed = languageCode == "zh" ? ChineseNumberWordParser.Parse(texts) : JapaneseNumberWordParser.Parse(texts);
         if (parsed is null || parsed.ConsumedWords <= 0 || parsed.ConsumedWords > words.Count)
             return null;
 
@@ -102,16 +114,7 @@ public static class NumberWordNormalizer
         return new ParsedNumber(parsed.Value, finalTokenIndex + 1);
     }
 
-    // The candidates' normalized forms, each computed at most once per Normalize call (cached by token index).
-    private static string[] NormalizedWords(List<WordCandidate> words, string?[] normalized, Func<string, string> normalize)
-    {
-        var result = new string[words.Count];
-        for (var i = 0; i < words.Count; i++)
-            result[i] = normalized[words[i].TokenIndex] ??= normalize(words[i].Text);
-        return result;
-    }
-
-    private static List<WordCandidate> WordCandidates(int index, IReadOnlyList<Token> tokens)
+    internal static List<WordCandidate> WordCandidates(int index, IReadOnlyList<Token> tokens)
     {
         var words = new List<WordCandidate>();
         var current = index;
@@ -173,21 +176,21 @@ public static class NumberWordNormalizer
         return char.IsLetter(character) ? TokenKind.Word : TokenKind.Other;
     }
 
-    private static bool IsWordConnector(string text) =>
+    internal static bool IsWordConnector(string text) =>
         text.Length > 0 && text.All(static c => char.IsWhiteSpace(c) || c == '-' || c == '\u2011');
 
-    private enum TokenKind
+    internal enum TokenKind
     {
         Word,
         CjkNumber,
         Other
     }
 
-    private sealed record Token(string Text, TokenKind Kind)
+    internal sealed record Token(string Text, TokenKind Kind)
     {
         public bool IsWord => Kind is TokenKind.Word or TokenKind.CjkNumber;
     }
 
     private sealed record ParsedNumber(string Replacement, int EndIndex);
-    private sealed record WordCandidate(int TokenIndex, string Text);
+    internal sealed record WordCandidate(int TokenIndex, string Text);
 }

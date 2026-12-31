@@ -73,17 +73,36 @@ public class TranscriptionNumberNormalizationServiceTests
         Assert.Equal("Ein Tag hat 24 Stunden.", result);
     }
 
-    [Fact]
-    public void NormalizeText_UnsupportedDetectedLanguage_UsesSupportedLanguageFallback()
+    [Theory]
+    [InlineData("pt", "a casa dos amigos")]
+    [InlineData("cs", "ten soubor je důležitý")]
+    [InlineData("it", "mille grazie")]
+    public void NormalizeText_DetectedLanguageWithoutNumberWords_LeavesTextToThatLanguage(string detected, string text)
     {
         var result = TranscriptionNumberNormalizationService.NormalizeText(
-            "Ein Tag hat vierundzwanzig Stunden.",
+            text,
             TranscriptionTask.Transcribe,
-            detectedLanguage: "xx",
+            detectedLanguage: detected,
+            configuredLanguage: null,
+            configuredLanguageCandidates: ["en", "es"]);
+
+        Assert.Equal(text, result);
+    }
+
+    [Theory]
+    [InlineData("once upon a time")]
+    [InlineData("a casa dos amigos")]
+    [InlineData("no one has a million friends")]
+    public void NormalizeText_AutoWithoutDetectedLanguage_KeepsOrdinaryWords(string text)
+    {
+        var result = TranscriptionNumberNormalizationService.NormalizeText(
+            text,
+            TranscriptionTask.Transcribe,
+            detectedLanguage: null,
             configuredLanguage: null,
             configuredLanguageCandidates: []);
 
-        Assert.Equal("Ein Tag hat 24 Stunden.", result);
+        Assert.Equal(text, result);
     }
 
     [Fact]
