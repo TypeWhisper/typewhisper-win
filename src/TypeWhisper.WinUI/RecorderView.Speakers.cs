@@ -333,7 +333,7 @@ public sealed partial class RecorderView
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level2);
         var (start, length) = (TimeSpan.FromSeconds(speaker.SampleStart), TimeSpan.FromSeconds(Math.Max(1, speaker.SampleEnd - speaker.SampleStart)));
         var play = Look.Button("", "PrimaryButtonStyle"); play.Width = play.Height = 34; play.MinHeight = 0; play.CornerRadius = new CornerRadius(17); play.Padding = new Thickness(0);
-        var wave = new WaveTimeline(Loc.T("Audio position")) { IsHitTestVisible = false };
+        var wave = new WaveTimeline(Loc.T("Audio position"), seekable: false);
         var time = Look.Text(RecordingList.Clock(length), 13, "MutedBrush"); time.VerticalAlignment = VerticalAlignment.Center;
         var sample = new Grid { ColumnSpacing = 10 };
         sample.ColumnDefinitions.Add(new() { Width = GridLength.Auto }); sample.ColumnDefinitions.Add(new()); sample.ColumnDefinitions.Add(new() { Width = GridLength.Auto });

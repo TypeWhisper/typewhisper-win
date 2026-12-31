@@ -398,9 +398,13 @@ public sealed class RecordingTextTests : IAsyncLifetime
     {
         var first = Path.Combine(_directory, "a", "Meeting.wav");
         var second = Path.Combine(_directory, "b", "Meeting.wav");
-        var texts = Texts((path, service, _, _) => Task.FromResult(Output(path + service)));
+        // Everything belongs to one thread in the app. Here the first one waits until the second one is added.
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously), added = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var texts = Texts(async (path, service, _, _) => { started.TrySetResult(); await added.Task; return Output(path + service); });
         texts.Add(first, "cloud");
+        await started.Task;
         texts.Add(second, null);
+        added.SetResult();
         await Until(() => texts.Of(second)?.Status == RecordingTextStatus.Ready);
         await texts.ShutdownAsync();
         var next = Texts((_, _, _, _) => throw new InvalidOperationException());

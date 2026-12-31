@@ -32,7 +32,7 @@ internal sealed class DictationReviewWindow : Window
                 presenter.IsAlwaysOnTop = false;
         });
         Title = result.ReviewTitle + " · TypeWhisper";
-        AppWindow.Resize(new SizeInt32(680, 520));
+        NativeWindowAppearance.Resize(this, 680, 520);
         var body = new Grid { Padding = new Thickness(24), RowSpacing = 16,
             Background = (Brush)Application.Current.Resources["InkBrush"] };
         body.RowDefinitions.Add(new() { Height = GridLength.Auto });
@@ -156,7 +156,7 @@ internal sealed class DictationReviewWindow : Window
         };
         Grid.SetRow(footer, 2); body.Children.Add(footer);
         Content = body;
-        if (available.Length > 0) AppWindow.Resize(new SizeInt32(680, 600));
+        if (available.Length > 0) NativeWindowAppearance.Resize(this, 680, 600);
         body.Loaded += (_, _) => copy.Focus(FocusState.Programmatic);
         AppWindow.Closing += async (_, args) =>
         {

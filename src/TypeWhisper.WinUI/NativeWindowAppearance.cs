@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
+using TypeWhisper.Presentation;
 using TypeWhisper.WinUI.Platform;
 
 namespace TypeWhisper.WinUI;
@@ -132,6 +133,18 @@ internal static class NativeWindowAppearance
 
     /// <summary>How much Windows enlarges a window; 1 at 100 %.</summary>
     internal static double Scale(Window window) => Scale(NativeMethods.GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(window)));
+
+    /// <summary>The part of a display that windows may cover.</summary>
+    internal static DisplayWorkArea WorkArea(DisplayArea area) =>
+        new(area.WorkArea.X, area.WorkArea.Y, area.WorkArea.Width, area.WorkArea.Height, Scale(area));
+
+    /// <summary>Gives a new window a size in units of 100 % scaling and keeps it on its display.</summary>
+    internal static void Resize(Window window, double width, double height)
+    {
+        var at = window.AppWindow.Position;
+        var bounds = WindowPlacement.At(WorkArea(DisplayArea.GetFromWindowId(window.AppWindow.Id, DisplayAreaFallback.Nearest)), at.X, at.Y, width, height);
+        window.AppWindow.MoveAndResize(new(bounds.X, bounds.Y, bounds.Width, bounds.Height));
+    }
 
     /// <summary>How much Windows enlarges windows on a display; 1 at 100 %.</summary>
     internal static double Scale(DisplayArea area) =>

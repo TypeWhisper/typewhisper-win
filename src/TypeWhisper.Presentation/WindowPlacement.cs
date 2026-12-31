@@ -35,13 +35,22 @@ public sealed record WindowPlacement(int X, int Y, double Width, double Height, 
             .OrderByDescending(item => item.Shown).FirstOrDefault();
         // A few pixels at an edge are not enough to call it the same place.
         if (best.Shown < 0.25) return null;
-        var (display, bounds) = (best.Area, best.Bounds);
-        return bounds with
-        {
-            X = Math.Clamp(bounds.X, display.X, display.X + display.Width - bounds.Width),
-            Y = Math.Clamp(bounds.Y, display.Y, display.Y + display.Height - bounds.Height)
-        };
+        return Inside(best.Area, best.Bounds);
     }
+
+    /// <summary>A window of this size, in units of 100 % scaling, at a place on a display. It is moved and shrunk so that it is completely visible.</summary>
+    public static WindowBounds At(DisplayWorkArea display, int x, int y, double width, double height) =>
+        Inside(display, new WindowPlacement(x, y, width, height).On(display));
+
+    /// <summary>The smallest size in pixels that a window may get. A small display that enlarges everything has no room for more than itself.</summary>
+    public static (int Width, int Height) Smallest(DisplayWorkArea display, double width, double height) =>
+        (Pixels(width, display.Scale, display.Width), Pixels(height, display.Scale, display.Height));
+
+    private static WindowBounds Inside(DisplayWorkArea display, WindowBounds bounds) => bounds with
+    {
+        X = Math.Clamp(bounds.X, display.X, Math.Max(display.X, display.X + display.Width - bounds.Width)),
+        Y = Math.Clamp(bounds.Y, display.Y, Math.Max(display.Y, display.Y + display.Height - bounds.Height))
+    };
 
     /// <summary>A window of this size in the middle of a display, with some room around it.</summary>
     public static WindowBounds Center(DisplayWorkArea display, double width, double height)

@@ -93,7 +93,7 @@ internal sealed class PriorityList
             var row = new PriorityRow(item, _rows.Count > 0, _rows.Count < items.Count - 1)
             { MoveUpName = _moveUpName(item.Name), MoveDownName = _moveDownName(item.Name), RemoveName = _removeName(item.Name) };
             row.Up = new ActionCommand(() => Move(row, -1)); row.Down = new ActionCommand(() => Move(row, 1));
-            row.Remove = new ActionCommand(() => { _rows.Remove(row); Commit(); });
+            row.Remove = new ActionCommand(() => Remove(row));
             _rows.Add(row);
         }
     }
@@ -102,7 +102,24 @@ internal sealed class PriorityList
     {
         var index = _rows.IndexOf(row);
         if (index < 0 || index + offset < 0 || index + offset >= _rows.Count) return;
+        var focused = Look.HasFocus(View);
         _rows.Move(index, index + offset); Commit(); View.SelectedIndex = index + offset;
+        if (focused) FocusRow(index + offset);
+    }
+
+    private void Remove(PriorityRow row)
+    {
+        var (index, focused) = (_rows.IndexOf(row), Look.HasFocus(View));
+        _rows.Remove(row); Commit();
+        if (focused) FocusRow(Math.Min(index, _rows.Count - 1));
+    }
+
+    // Saving replaces the rows, and with them the button that was pressed. The keyboard goes on at the entry.
+    private void FocusRow(int index)
+    {
+        if (index < 0 || index >= _rows.Count) return;
+        View.UpdateLayout();
+        (View.ContainerFromIndex(index) as Control)?.Focus(FocusState.Programmatic);
     }
 
     // The rows no longer match what was shown, so the next SetItems replaces them, also after a failed save.
@@ -112,6 +129,8 @@ internal sealed class PriorityList
     {
         internal PriorityItem Item => item;
         public string Name => item.Name;
+        // Narrator calls the row by this.
+        public override string ToString() => item.Name;
         public bool CanMoveUp => canMoveUp;
         public bool CanMoveDown => canMoveDown;
         public string DragTip => Loc.T("Drag to reorder");

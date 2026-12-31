@@ -264,6 +264,8 @@ public sealed partial class SettingsWindow : Window
     internal async Task<bool> TryShowCategoryAsync(string category)
     {
         if (_checkingNavigation || category != _currentCategory && !await ConfirmLeaveIntegrationAsync()) return false;
+        // A page the user asks for, such as the history from the tray, would open unseen behind setup, which returns with the next start.
+        if (SetupHost.Child is not null && category != SettingsPlaces.Start) LeaveSetup();
         ShowCategoryCore(category);
         return true;
     }
@@ -417,13 +419,22 @@ public sealed partial class SettingsWindow : Window
     // for the end of setup.
     private void ExitSetup(string page)
     {
+        if (_returnToTrayAfterSetup && page == "Home")
+        {
+            SetupHost.Child = null; SetupHost.Visibility = Visibility.Collapsed;
+            _returnToTrayAfterSetup = false; Close(); return;
+        }
+        LeaveSetup();
+        ShowCategory(page == "Home" ? SettingsPlaces.Start : page);
+        FocusPage(FocusState.Programmatic);
+    }
+
+    private void LeaveSetup()
+    {
         SetupHost.Child = null; SetupHost.Visibility = Visibility.Collapsed;
-        if (_returnToTrayAfterSetup && page == "Home") { _returnToTrayAfterSetup = false; Close(); return; }
         _returnToTrayAfterSetup = false;
         ShowFrame(settings: true);
         UpdateFooter();
-        ShowCategory(page == "Home" ? SettingsPlaces.Start : page);
-        FocusPage(FocusState.Programmatic);
     }
 
     private void SettingsSearch_KeyDown(object sender, KeyRoutedEventArgs e)

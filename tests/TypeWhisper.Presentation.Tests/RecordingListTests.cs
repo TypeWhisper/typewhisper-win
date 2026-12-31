@@ -133,6 +133,26 @@ public sealed class RecordingListTests : IDisposable
         RecordingItem Only(string query) => Assert.Single(Assert.Single(RecordingList.Days(items, query)).Items);
     }
 
+    // By the rules of a language the search was a hundred times slower and stopped the window at every key.
+    [Fact]
+    public void TheSearchComparesLettersWithoutTheRulesOfALanguage()
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        try { Assert.Single(RecordingList.Days([Item(Entry("recording-INTERVIEW-20261226-112000-" + Id))], "interview")); }
+        finally { CultureInfo.CurrentCulture = before; }
+    }
+
+    [Fact]
+    public void TheKeysMoveSecondsAndNotSharesOfALongRecording()
+    {
+        var hour = RecordingList.KeySteps(TimeSpan.FromHours(1));
+        Assert.Equal((1, 5, 30), (Math.Round(hour.Finest * 3600, 3), Math.Round(hour.Small * 3600, 3), Math.Round(hour.Large * 3600, 3)));
+        // Five seconds would be half of a short one.
+        Assert.Equal((0.001, 0.1, 0.25), RecordingList.KeySteps(TimeSpan.FromSeconds(10)));
+        Assert.Equal((0.001, 0.1, 0.25), RecordingList.KeySteps(TimeSpan.Zero));
+    }
+
     [Theory]
     [InlineData(0, "0:00")]
     [InlineData(59.6, "1:00")]

@@ -153,14 +153,22 @@ public sealed partial class SetupWizard : UserControl
         FocusMain();
     }
 
+    // What is missing for a dictation, or null. The list of microphones stays filled after Windows took the access away.
+    private string? Missing()
+    {
+        var blocked = MicrophoneAccessBlocked;
+        return SetupReadiness.Validate(false, HasShortcut, Ready, blocked || MicrophoneConnected) ?? (blocked ? AccessBlockedText : null);
+    }
+
     private void Finish()
     {
-        // The list of microphones stays filled after Windows took the access away.
-        var blocked = MicrophoneAccessBlocked;
-        _error = SetupReadiness.Validate(false, HasShortcut, Ready, blocked || MicrophoneConnected) ?? (blocked ? AccessBlockedText : _state.Complete());
+        _error = Missing() ?? _state.Complete();
         if (_error is not null) { Refresh(); return; }
         _exit("Home");
     }
+
+    // Without a microphone the first dictation can wait: setup closes and returns with the next start.
+    private void SkipDictation() { if (Missing() is null) Finish(); else Later(); }
 
     // The session and a download report often and from other threads; the page follows once per frame at most.
     private void Changed()
