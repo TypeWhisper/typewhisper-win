@@ -18,8 +18,9 @@ internal sealed partial class PremiumView
     private const double WideLayout = 720;
     private static readonly Uri PricingPage = new("https://www.typewhisper.com/pricing#commercial-table");
     // Darker tones in the light theme keep the pill text and icons readable on their tinted backgrounds.
-    private Color Gold => ActualTheme == ElementTheme.Light ? Color.FromArgb(255, 0x7A, 0x55, 0x00) : Color.FromArgb(255, 235, 188, 64);
-    private Color Green => ActualTheme == ElementTheme.Light ? Color.FromArgb(255, 0x14, 0x6C, 0x30) : Color.FromArgb(255, 48, 209, 88);
+    // A contrast theme has its own colors.
+    private Color Gold => Look.HighContrast ? Look.Color("TextBrush") : ActualTheme == ElementTheme.Light ? Color.FromArgb(255, 0x7A, 0x55, 0x00) : Color.FromArgb(255, 235, 188, 64);
+    private Color Green => Look.HighContrast ? Look.Color("TextBrush") : ActualTheme == ElementTheme.Light ? Color.FromArgb(255, 0x14, 0x6C, 0x30) : Color.FromArgb(255, 48, 209, 88);
     private readonly StackPanel _overview = new() { Spacing = 20 };
     private readonly StackPanel _details = new() { Spacing = 16, Visibility = Visibility.Collapsed };
     private readonly StackPanel _accessDetails = new() { Spacing = 16 };
