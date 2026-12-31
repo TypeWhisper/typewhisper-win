@@ -1469,6 +1469,7 @@
   "Plugin updates could not be checked. Check your connection and try again.": "Plugin-Updates konnten nicht geprüft werden. Prüfe deine Verbindung und versuche es erneut.",
   "Plugins are updated separately from the app. With automatic updates, TypeWhisper checks once a day and downloads new versions in the background. An updated plugin is used after TypeWhisper restarts.": "Plugins werden getrennt von der App aktualisiert. Mit automatischen Updates prüft TypeWhisper einmal täglich und lädt neue Versionen im Hintergrund herunter. Ein aktualisiertes Plugin wird nach einem Neustart von TypeWhisper verwendet.",
   "Plugins run with your Windows user's permissions. Install only publishers you trust.": "Plugins laufen mit den Berechtigungen deines Windows-Benutzers. Installiere nur Plugins von Herausgebern, denen du vertraust.",
+  "This backup contains data that this version of TypeWhisper does not know. It will not be restored: {0}. Keep the file to restore it with a newer version.": "Diese Sicherung enthält Daten, die diese Version von TypeWhisper nicht kennt. Sie werden nicht wiederhergestellt: {0}. Behalte die Datei, um sie mit einer neueren Version wiederherzustellen.",
   "Plugins, shortcuts and preferences are not part of this restore.": "Plugins, Tastenkürzel und Einstellungen sind nicht Teil dieser Wiederherstellung.",
   "Port": "Port",
   "PowerShell examples": "PowerShell-Beispiele",

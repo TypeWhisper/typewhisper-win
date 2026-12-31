@@ -44,10 +44,10 @@ internal sealed partial class WinUIHttpApi
         ct.ThrowIfCancellationRequested();
         if (_closed || _importPending) return Error(503, "The app is shutting down.");
         if (!session.CanRestart) return Error(409, "The app became busy. Retry after processing finishes.");
-        if (preview.ChangedFileCount == 0) return LocalApiResponse.Json(200, new { status = "unchanged", restart_required = false });
+        if (preview.ChangedFileCount == 0) return LocalApiResponse.Json(200, new { status = "unchanged", restart_required = false, warnings = preview.Merge.Warnings });
         // Restore drains all live writers and reopens the profile. Schedule only after the HTTP response.
         handedOff = true;
-        return LocalApiResponse.Json(202, new { status = "restoring", restart_required = true, changed_files = preview.ChangedFileCount }) with
+        return LocalApiResponse.Json(202, new { status = "restoring", restart_required = true, changed_files = preview.ChangedFileCount, warnings = preview.Merge.Warnings }) with
         {
             ResponseFailed = () => dispatcher.Enqueue(() => _importReserved = false),
             AfterResponse = () => dispatcher.Enqueue(async () =>
