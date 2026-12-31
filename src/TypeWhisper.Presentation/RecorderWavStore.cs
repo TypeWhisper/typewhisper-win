@@ -25,6 +25,13 @@ public static class RecorderWavStore
         return name.StartsWith("recording-", StringComparison.OrdinalIgnoreCase) && name.Length > 43 && name[^33] == '-' && Guid.TryParseExact(name[^32..], "N", out _);
     }
 
+    /// <summary>When a file with the name of a recording was saved, in a form that sorts by time.</summary>
+    internal static string TimeInName(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        return name.Length < 48 ? "" : name[^48..^33];
+    }
+
     /// <summary>Whether a WAV of <paramref name="spool"/> was already published into <paramref name="directory"/>.</summary>
     public static bool IsPublished(string directory, RecorderSpool spool)
     {
