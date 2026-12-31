@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using TypeWhisper.Presentation;
+using global::Windows.System;
 
 namespace TypeWhisper.WinUI;
 
@@ -39,6 +40,13 @@ internal sealed class WaveTimeline : UserControl
         _rest.VerticalAlignment = _played.VerticalAlignment = VerticalAlignment.Center;
         _rest.HorizontalAlignment = _played.HorizontalAlignment = HorizontalAlignment.Left;
         _slider.ValueChanged += (_, e) => { if (!_moving) { _share = e.NewValue; Paint(); Sought?.Invoke(e.NewValue); } };
+        // The slider knows the arrow keys, Home and End, but not these two.
+        _slider.KeyDown += (_, e) =>
+        {
+            if (e.Key is not (VirtualKey.PageUp or VirtualKey.PageDown)) return;
+            _slider.Value += e.Key == VirtualKey.PageUp ? _slider.LargeChange : -_slider.LargeChange;
+            e.Handled = true;
+        };
         _slider.GotFocus += (_, _) => _focus.Visibility = _slider.FocusState == FocusState.Keyboard ? Visibility.Visible : Visibility.Collapsed;
         _slider.LostFocus += (_, _) => _focus.Visibility = Visibility.Collapsed;
         Content = new Grid { Children = { _rest, _played, _slider, _focus } };
