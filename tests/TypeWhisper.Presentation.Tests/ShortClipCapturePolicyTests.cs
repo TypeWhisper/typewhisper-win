@@ -19,6 +19,16 @@ public sealed class ShortClipCapturePolicyTests
         ShortClipCaptureDecision expected) =>
         Assert.Equal(expected, ShortClipCapturePolicy.Classify(duration, peak, confirmed, enabled));
 
+    // Recovery audio of a dictation without a text goes only when the check heard nobody and no preview text appeared.
+    [Theory]
+    [InlineData(false, SpeechVerdict.NoSpeech, false)]
+    [InlineData(false, SpeechVerdict.Unknown, true)]
+    [InlineData(false, SpeechVerdict.Speech, true)]
+    [InlineData(true, SpeechVerdict.Unknown, true)]
+    [InlineData(true, SpeechVerdict.NoSpeech, true)]
+    public void OnlyCertainSilenceDropsTheRecoveryAudio(bool confirmed, SpeechVerdict speech, bool expected) =>
+        Assert.Equal(expected, ShortClipCapturePolicy.MayHoldSpeech(confirmed, speech));
+
     [Theory]
     [InlineData(1.2, 0.2, false, false, SpeechVerdict.NoSpeech, ShortClipCaptureDecision.NoSpeech)]
     [InlineData(0.7, 0.2, false, false, SpeechVerdict.NoSpeech, ShortClipCaptureDecision.NoSpeech)]

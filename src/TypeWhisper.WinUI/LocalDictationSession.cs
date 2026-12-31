@@ -1231,15 +1231,23 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // Use captured samples for the policy and history, never decoder padding or elapsed stop time.
             var rawDuration = (samples?.Length ?? 0) / 16000.0;
             var recognizeQuietClips = _textAtStart.TranscribeShortQuietClipsAggressively;
-            var speech = samples is not null && ShortClipCapturePolicy.NeedsSpeechCheck(rawDuration, _hasConfirmedPreviewText, recognizeQuietClips)
+            var speechChecked = samples is not null && ShortClipCapturePolicy.NeedsSpeechCheck(rawDuration, _hasConfirmedPreviewText, recognizeQuietClips);
+            var speech = speechChecked
                 ? await Task.Run(() => SpeechCheck.Check(samples, _operationCancellation.Token), _operationCancellation.Token) : SpeechVerdict.Unknown;
             var captureDecision = ShortClipCapturePolicy.Classify(rawDuration, preGainPeakRms,
                 _hasConfirmedPreviewText, recognizeQuietClips, speech);
             AppDiagnostics.Write($"dictation.captured {ShortClipCapturePolicy.Describe(captureDecision, rawDuration, preGainPeakRms, speech)} streaming={_cloudStream is not null} previewOnly={_cloudStream?.IsPreviewOnly == true}");
             if (samples is null || captureDecision == ShortClipCaptureDecision.TooShort)
             { SetStatus(KeepDictationRefusal() ?? Loc.T("Recording was too short. Hold the shortcut a little longer.")); return; }
+            // The recovery audio goes only once it is certain that nobody spoke, so a recording that skipped the check gets it now.
+            async Task<bool> MayHoldSpeechAsync()
+            {
+                if (!speechChecked && !_hasConfirmedPreviewText && _recoveryAtStart.Enabled)
+                    speech = await Task.Run(() => SpeechCheck.Check(samples, _operationCancellation.Token), _operationCancellation.Token);
+                return ShortClipCapturePolicy.MayHoldSpeech(_hasConfirmedPreviewText, speech);
+            }
             if (captureDecision == ShortClipCaptureDecision.NoSpeech)
-            { SetStatus(KeepDictationRefusal() ?? Loc.T("No speech energy detected. Speak closer to the microphone or enable Recognize short, quiet clips.")); return; }
+            { preserveRecovery = await MayHoldSpeechAsync(); SetStatus(KeepDictationRefusal() ?? Loc.T("No speech energy detected. Speak closer to the microphone or enable Recognize short, quiet clips.")); return; }
             _operationCancellation.Token.ThrowIfCancellationRequested();
             SetStatus(Loc.T("Transcribing with {0}…", ActiveModelName), DictationPhase.Processing);
             var transcriptionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -1254,9 +1262,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             AppDiagnostics.Write($"dictation.transcribed empty={string.IsNullOrWhiteSpace(rawText)}");
             if (FinalSpeechPolicy.ShouldReject(rawText, decoded.NoSpeechProbability,
                 _hasConfirmedPreviewText, _textAtStart.TranscribeShortQuietClipsAggressively))
-            { AppDiagnostics.Write("dictation.no-speech"); SetStatus(Loc.T("No speech recognized. Ready to try again.")); return; }
+            { AppDiagnostics.Write("dictation.no-speech"); preserveRecovery = await MayHoldSpeechAsync(); SetStatus(Loc.T("No speech recognized. Ready to try again.")); return; }
             // Empty final output does not reuse preview text or its unrelated token timings.
-            if (string.IsNullOrWhiteSpace(rawText)) { SetStatus(Loc.T("No speech recognized. Ready to try again.")); return; }
+            if (string.IsNullOrWhiteSpace(rawText)) { preserveRecovery = await MayHoldSpeechAsync(); SetStatus(Loc.T("No speech recognized. Ready to try again.")); return; }
             if (_setupOutputAtStart is { } setupOutput)
             {
                 // A setup sample never pastes into another app or creates a history entry.

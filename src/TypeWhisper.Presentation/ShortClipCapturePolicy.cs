@@ -37,6 +37,12 @@ public static class ShortClipCapturePolicy
     public static bool NeedsSpeechCheck(double rawDuration, bool hasConfirmedText, bool recognizeQuietClips) =>
         rawDuration >= 0.04 && !hasConfirmedText && !recognizeQuietClips;
 
+    /// <summary>
+    /// Whether a dictation without a text may hold speech all the same, so that its recovery audio stays. An engine can miss a
+    /// whisper or drop its text, and a doubtful recording can be too quiet for one.
+    /// </summary>
+    public static bool MayHoldSpeech(bool hasConfirmedText, SpeechVerdict speech) => hasConfirmedText || speech != SpeechVerdict.NoSpeech;
+
     /// <summary>The numbers behind a decision for the diagnostic log. They hold nothing of what was said.</summary>
     public static string Describe(ShortClipCaptureDecision decision, double rawDuration, float preGainPeakRms, SpeechVerdict speech) =>
         FormattableString.Invariant($"decision={decision} durationMs={rawDuration * 1000:F0} peakRms={preGainPeakRms:F4} speech={speech}");

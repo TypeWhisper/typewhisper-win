@@ -322,7 +322,8 @@ public sealed class RecordingTextTests : IAsyncLifetime
         await Until(() => texts.Current == "two.wav");
         foreach (var path in new[] { "one.wav", "three.wav", "two.wav" }) await texts.StopAsync(path);
         Assert.Equal("one.wav", texts.Of("one.wav")!.Text);
-        Assert.Null(texts.Of("two.wav"));
+        // Outside the UI thread, the status follows a moment after the stop.
+        await Until(() => texts.Of("two.wav") is null);
         Assert.Null(texts.Of("three.wav"));
     }
 
@@ -344,7 +345,7 @@ public sealed class RecordingTextTests : IAsyncLifetime
         texts.Add("one.wav", null);
         await Until(() => attempt == 3);
         await texts.StopAsync("one.wav");
-        Assert.True(texts.Of("one.wav") is { RepeatError: null, Text: "text 1", Status: RecordingTextStatus.Ready, Earlier: null });
+        await Until(() => texts.Of("one.wav") is { RepeatError: null, Text: "text 1", Status: RecordingTextStatus.Ready, Earlier: null });
         texts.Add("one.wav", null);
         await Until(() => texts.Of("one.wav") is { Text: "text 4", Earlier: null });
     }

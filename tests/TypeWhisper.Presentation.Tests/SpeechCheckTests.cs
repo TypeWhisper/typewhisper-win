@@ -25,6 +25,7 @@ public sealed class SpeechCheckTests
     [InlineData(1)]
     [InlineData(0.1)]
     [InlineData(0.03)]
+    [InlineData(0.01)]
     public void AVoiceIsHeardAtEveryLevel(float gain) =>
         Assert.Equal(SpeechVerdict.Speech, SpeechCheck.Check(Mix(Room(1, 0.0001f), Scale(Spoken, gain), 0)));
 
@@ -50,6 +51,10 @@ public sealed class SpeechCheckTests
         // Also in a longer recording, where most of the audio is the room.
         Assert.NotEqual(SpeechVerdict.NoSpeech, SpeechCheck.Check(Mix(Room(4, 0.0002f), Whispered, Rate)));
     }
+
+    [Fact]
+    public void AQuarterOfASecondOfWhisperIsNotRefused() =>
+        Assert.Equal(SpeechVerdict.Unknown, SpeechCheck.Check(Mix(Room(0.9, 0.0002f), Whispered.AsSpan(6000, 4500).ToArray(), 4000)));
 
     [Fact]
     public void AShortSoundTheModelDoubtsHoldsNoSpeech() =>
@@ -81,10 +86,10 @@ public sealed class SpeechCheckTests
     {
         var length = (int)(seconds * Rate);
         Assert.Equal(SpeechVerdict.NoSpeech, SpeechCheck.Check(new float[length]));
-        // A muted microphone may still flip the last bit. That is too faint to judge, and the level refuses it.
+        // A muted microphone may still flip the last bit.
         var random = new Random(1);
         var faint = SpeechCheck.Check([.. Enumerable.Range(0, length).Select(_ => random.Next(-1, 2) / 32768f)]);
-        Assert.Equal(SpeechVerdict.Unknown, faint);
+        Assert.Equal(SpeechVerdict.NoSpeech, faint);
         Assert.Equal(ShortClipCaptureDecision.NoSpeech, ShortClipCapturePolicy.Classify(seconds, 1 / 32768f, false, false, faint));
     }
 
