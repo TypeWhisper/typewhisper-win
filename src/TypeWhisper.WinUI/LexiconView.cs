@@ -286,6 +286,7 @@ public sealed partial class LexiconView : UserControl
             if (expanded && aliases.Children.Count == 0) Fill();
             aliases.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
             chevron.Text = expanded ? "⌄" : "›";
+            Look.SetStatus(expand!, expanded ? Loc.T("Expanded") : Loc.T("Collapsed"));
             headingRow.CornerRadius = expand!.CornerRadius = RowCorners(first, last && !expanded);
         }
         expand = Button("", () =>
