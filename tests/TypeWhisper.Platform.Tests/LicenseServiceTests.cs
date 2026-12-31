@@ -474,6 +474,58 @@ public sealed class LicenseServiceTests : IDisposable
     public void ActivationLabel_IsTheComputerNameAndNeverEmpty(string? computerName, string expected) =>
         Assert.Equal(expected, LicenseService.LabelFor(computerName));
 
+    // What happens when the key of this device is entered again: its activation is checked, and a new one is only
+    // created when Polar confirms that the stored one is gone.
+    [Theory]
+    [InlineData(false, "granted")]
+    [InlineData(true, "granted")]
+    [InlineData(false, "gone")]
+    [InlineData(true, "gone")]
+    [InlineData(false, "revoked")]
+    [InlineData(true, "revoked")]
+    [InlineData(false, "unavailable")]
+    [InlineData(true, "unavailable")]
+    public async Task EnteringTheStoredKeyAgain_DoesNotTakeASecondSeat(bool supporter, string answer)
+    {
+        var active = new List<string>();
+        var created = 0;
+        var again = false;
+        var service = CreateService((request, body) =>
+        {
+            using var document = JsonDocument.Parse(body);
+            var id = document.RootElement.TryGetProperty("activation_id", out var property) ? property.GetString()! : "";
+            switch (request.RequestUri!.Segments[^1])
+            {
+                case "activate":
+                    active.Add("activation-" + ++created);
+                    return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new { id = active[^1] }));
+                case "deactivate":
+                    active.Remove(id);
+                    return new HttpResponseMessage(HttpStatusCode.NoContent);
+                default:
+                    if (!again || id != "activation-1" || answer == "granted") return GrantedLicense(supporter);
+                    return answer switch
+                    {
+                        "gone" => PolarError(HttpStatusCode.NotFound, """{"error":"ResourceNotFound","detail":"Not found"}""", PinnedPolarVersion),
+                        "revoked" => Json(HttpStatusCode.OK, """{"status":"revoked"}"""),
+                        _ => Json(HttpStatusCode.ServiceUnavailable, "{}"),
+                    };
+            }
+        });
+        Assert.NotNull(await service.ActivateAnyLicenseKeyAsync("TEST-ONLY"));
+        again = true;
+        // The person removed this device in Polar.
+        if (answer == "gone") active.Clear();
+
+        var entitlement = await service.ActivateAnyLicenseKeyAsync(" TEST-ONLY ");
+
+        Assert.Equal(answer is "granted" or "gone", entitlement is not null);
+        Assert.Equal(answer is "granted" or "gone", service.LicenseActivationError is null);
+        Assert.Equal([answer == "gone" ? "activation-2" : "activation-1"], active);
+        Assert.Equal(active, service.GetDiscordClaimProofCandidates().Select(proof => proof.ActivationId));
+        Assert.Equal(LicenseStatus.Active, supporter ? service.SupporterStatus : service.CommercialStatus);
+    }
+
     [Fact]
     public async Task ActivateAnyLicenseKeyAsync_RoutesCommercialBenefitIntoCommercialState()
     {
