@@ -168,9 +168,15 @@ internal static class EnglishNumberWordParser
         long current = first.Value;
         var index = first.NextIndex;
         int? lastScale = null;
+        var largestScale = 0;
+        var afterLargestScale = (Value: 0L, NextIndex: 0);
 
         while (index < words.Count && ScaleValues.TryGetValue(words[index], out var scale))
         {
+            // In "five thousand million six thousand million" a second number starts behind the first "million".
+            if (scale > lastScale && scale <= largestScale)
+                return afterLargestScale;
+
             // "two thousand million": the larger scale counts everything before it.
             if (scale > lastScale)
                 total = (total + current) * scale;
@@ -180,6 +186,11 @@ internal static class EnglishNumberWordParser
             lastScale = scale;
             current = 0;
             index++;
+            if (scale > largestScale)
+            {
+                largestScale = scale;
+                afterLargestScale = (total, index);
+            }
 
             var groupIndex = joinsAnd ? IndexAfterAnd(words, index) : index;
             if (ParseGroup(words, groupIndex, joinsAnd) is { } group)
@@ -218,7 +229,7 @@ internal static class EnglishNumberWordParser
             value = SmallNumberValue(words[index])!.Value * 100;
             index += 2;
             consumed = true;
-            if (joinsAnd)
+            if (joinsAnd && !IsHundredCount(words, index + 1))
                 index = IndexAfterAnd(words, index);
 
             // In "two hundred three hundred" a second number starts here.
@@ -252,12 +263,12 @@ internal static class EnglishNumberWordParser
 
     /// <summary>
     /// Steps over an "and" only when it leads to the rest of the same number, so that "one hundred and counting"
-    /// keeps its "and" and "one hundred and two hundred" stays two numbers.
+    /// keeps its "and".
     /// </summary>
     private static int IndexAfterAnd(IReadOnlyList<string> words, int index)
     {
         var next = index + 1;
-        if (next >= words.Count || words[index] != "and" || IsHundredCount(words, next))
+        if (next >= words.Count || words[index] != "and")
             return index;
 
         var word = words[next];

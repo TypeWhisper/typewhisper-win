@@ -173,6 +173,9 @@ public static class NumberWordNormalizer
         if (CjkNumberCharacters.Contains(character))
             return TokenKind.CjkNumber;
 
+        if (char.IsDigit(character))
+            return TokenKind.Digit;
+
         return char.IsLetter(character) ? TokenKind.Word : TokenKind.Other;
     }
 
@@ -183,12 +186,15 @@ public static class NumberWordNormalizer
     {
         Word,
         CjkNumber,
+        Digit,
         Other
     }
 
     internal sealed record Token(string Text, TokenKind Kind)
     {
         public bool IsWord => Kind is TokenKind.Word or TokenKind.CjkNumber;
+
+        public bool IsDigit => Kind == TokenKind.Digit;
     }
 
     private sealed record ParsedNumber(string Replacement, int EndIndex);

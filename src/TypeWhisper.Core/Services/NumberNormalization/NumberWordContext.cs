@@ -69,6 +69,10 @@ internal static class NumberWordContext
         if (around.Next is not null && EnglishUnits.Contains(around.Next))
             return true;
 
+        // "one am", but not "I for one am" or "which one am I"
+        if (around.Next is "am")
+            return around.Previous is not "for" && around.AfterNext is not "i";
+
         // "chapter one", but not "the version one would expect"
         if (around.Previous is not null && EnglishLabels.Contains(around.Previous))
             return around.Next is null || !VerbsAfterPronounOne.Contains(around.Next);

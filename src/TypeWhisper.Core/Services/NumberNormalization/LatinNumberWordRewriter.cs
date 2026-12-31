@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using static TypeWhisper.Core.Services.NumberNormalization.NumberWordNormalizer;
 
@@ -207,7 +208,7 @@ internal sealed class LatinNumberWordRewriter
                  index > 1 &&
                  IsWordConnector(_tokens[index - 1].Text) &&
                  NormalizedWord(index - 2) == "between" &&
-                 words.ElementAtOrDefault(parsed.ConsumedWords) != "and")
+                 !EndsRange(parsed.ConsumedWords))
         {
             // "between one hundred and one thousand": the "and" separates two numbers.
             parsed = EnglishNumberWordParser.ParseNormalized(words, joinsAnd: false);
@@ -232,6 +233,26 @@ internal sealed class LatinNumberWordRewriter
         return isArticle || NumberWordContext.IsOne(words[0], _language)
             ? new RunNumber(new ParsedWords("1", 1, 1), index, index + 1, words[0], words[0], isArticle)
             : null;
+
+        // Whether the "and" of "between … and …" is still to come, as in "between one hundred and fifty dollars and …".
+        bool EndsRange(int count)
+        {
+            for (var i = count; i < Math.Min(count + 4, words.Length); i++)
+            {
+                if (words[i] != "and")
+                    continue;
+                if (i == count)
+                    return true;
+                var next = candidates[i].TokenIndex + 2;
+                if (next < _tokens.Count &&
+                    (_tokens[next].IsDigit || (i + 1 < words.Length && ValueOf(words[i + 1]) is not null)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     private ParsedWords? Parse(string[] words) => _language switch
@@ -243,15 +264,20 @@ internal sealed class LatinNumberWordRewriter
         _ => null
     };
 
-    /// <summary>The value of a single normalized word, such as 2 for "two".</summary>
-    private long? ValueOf(string word) => Parse([word])?.Magnitude;
+    /// <summary>The value of a single normalized word, such as 2 for "two" and for "2".</summary>
+    private long? ValueOf(string word) =>
+        long.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : Parse([word])?.Magnitude;
 
     private string NormalizedWord(int index) => _normalizedWords[index] ??= _normalizeWord(_tokens[index].Text);
 
     private NumberWordSurroundings Surroundings(int startIndex, int endIndex)
     {
         string? Word(int index) =>
-            index >= 0 && index < _tokens.Count && _tokens[index].IsWord ? NormalizedWord(index) : null;
+            index >= 0 && index < _tokens.Count && (_tokens[index].IsWord || _tokens[index].IsDigit)
+                ? NormalizedWord(index)
+                : null;
         string Separator(int index) => index >= 0 && index < _tokens.Count ? _tokens[index].Text : "";
         static bool IsComma(string text) => text.Trim() == ",";
 
