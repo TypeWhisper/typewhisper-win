@@ -32,6 +32,15 @@ workflow palette. When a dictation paste is blocked or fails, TypeWhisper leaves
 the text on the clipboard regardless of this setting, as long as the clipboard
 is available.
 
+## When the microphone disappears
+
+If the microphone is unplugged, a headset switches off or Windows ends the
+recording, the dictation stops as if you had stopped it. What you said until then
+is transcribed, processed and inserted. The overlay says "Microphone disconnected ·
+recording stopped" and keeps saying so next to the result. If you hold the shortcut
+to speak, the text is inserted once you release it. After half a minute it stays on
+the clipboard instead. If nothing was recorded, only the message appears.
+
 ## Copying and closing
 
 **Copy text** copies the displayed result without closing it or running a plugin.
