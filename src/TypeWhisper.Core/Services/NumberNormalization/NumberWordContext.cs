@@ -112,8 +112,37 @@ internal static class NumberWordContext
         around is { Previous: "at", Next: not (null or "million" or "times" or "x") } &&
         !EnglishUnits.Contains(around.Next);
 
-    public static bool IsHourAndMinute(long hour, long minute, NumberWordSurroundings around) =>
-        hour is >= 1 and <= 12 && minute is >= 10 and <= 59 && (StandsAlone(around) || IsBeforeHalfOfDay(around));
+    /// <summary>The "oh" in "eleven oh five" and "nineteen oh five".</summary>
+    public static bool IsSpokenZero(string word) => word is "oh" or "o";
+
+    /// <param name="hour">The first number.</param>
+    /// <param name="minute">The second number.</param>
+    /// <param name="hasSpokenZero">Whether "oh" stands in front of the minute, as in "eleven oh five".</param>
+    /// <param name="around">The words around both numbers.</param>
+    /// <param name="valueOf">The value of a single word, such as 2 for "two".</param>
+    public static bool IsHourAndMinute(
+        long hour,
+        long minute,
+        bool hasSpokenZero,
+        NumberWordSurroundings around,
+        Func<string, long?> valueOf)
+    {
+        if (hour is not (>= 1 and <= 12) || !(hasSpokenZero ? minute is >= 1 and <= 9 : minute is >= 10 and <= 59))
+            return false;
+        if (IsBeforeHalfOfDay(around))
+            return true;
+
+        var numberAfterNext = around.AfterNext is null ? null : valueOf(around.AfterNext);
+        return around.Next switch
+        {
+            // "at two ten by twelve inches"
+            "by" => numberAfterNext is null,
+            // "at seven thirty for eight people", but not "at two fifty for two bottles" or "at two fifty for a coffee"
+            "for" when minute == 30 && numberAfterNext is not null => numberAfterNext > 1,
+            "for" => minute is 15 or 30 or 45 && around.AfterNext is "breakfast" or "brunch" or "lunch" or "dinner",
+            _ => StandsAlone(around)
+        };
+    }
 
     /// <summary>
     /// "at one thirty", "five fifteen pm", but not "at two fifty a share" or "priced at five fifty".
@@ -129,6 +158,13 @@ internal static class NumberWordContext
         if (around.Previous is "at" or "by" or "until" or "till")
             return !around.BeforePreviousIsNumber;
 
+        // "we arrived around nine twenty", but not "he weighs around two thirty"
+        if (around.Previous is "around")
+        {
+            return around.BeforePrevious is "arrive" or "arrives" or "arrived" or "arriving" or
+                "meet" or "meets" or "met" or "wake" or "woke";
+        }
+
         // "at one thirty or two fifteen"
         return around is { BeforePreviousIsClockTime: true, Previous: "and" or "or" or "to" };
     }
@@ -140,13 +176,39 @@ internal static class NumberWordContext
     /// <summary>
     /// "in nineteen eighty four", "June twenty twenty six", but not "in twenty twenty minute sessions".
     /// </summary>
-    public static bool IsYear(long century, long year, NumberWordSurroundings around, Func<string, long?> valueOf) =>
+    /// <param name="century">The first number.</param>
+    /// <param name="year">The second number.</param>
+    /// <param name="hasSpokenZero">Whether "oh" stands in front of the year, as in "nineteen oh five".</param>
+    /// <param name="around">The words around both numbers.</param>
+    /// <param name="valueOf">The value of a single word, such as 2 for "two".</param>
+    public static bool IsYear(
+        long century,
+        long year,
+        bool hasSpokenZero,
+        NumberWordSurroundings around,
+        Func<string, long?> valueOf) =>
         century is >= 17 and <= 20 &&
-        year is >= 10 and <= 99 &&
-        StandsAlone(around) &&
-        (around.Previous is "in" or "since" or "year" || around.FollowsMonth) &&
+        (hasSpokenZero ? year is >= 1 and <= 9 : year is >= 10 and <= 99) &&
+        (StandsAlone(around) || around.Next is "for" or "during" or "under") &&
+        IsBeforeYear(year, around) &&
         // "in twenty thirty or forty minutes"
-        (around.Next is not ("and" or "or" or "to") || around.AfterNext is null || valueOf(around.AfterNext) is null);
+        (around.Next is not ("and" or "or" or "to" or "by" or "for") ||
+         around.AfterNext is null ||
+         valueOf(around.AfterNext) is null);
+
+    private static bool IsBeforeYear(long year, NumberWordSurroundings around) =>
+        around.FollowsMonth || around.Previous switch
+        {
+            "in" or "since" or "year" => true,
+            // "the summer of nineteen sixty nine", "the end of twenty twenty six"
+            "of" => around.BeforePrevious is "spring" or "summer" or "autumn" or "winter" or
+                "beginning" or "start" or "middle" or "end" or
+                "january" or "february" or "april" or "june" or "july" or "august" or "september" or "october" or
+                "november" or "december",
+            // "by twenty thirty" is also an amount or a time, "by nineteen eighty four" is not.
+            "by" => year >= 60 && !PrecedesAmount(around.BeforePrevious) && !around.BeforePreviousIsNumber,
+            _ => false
+        };
 
     /// <summary>
     /// Whether nothing is counted: the sentence ends or goes on with a word that no number stands in front of.
@@ -162,7 +224,10 @@ internal static class NumberWordContext
     /// <summary>
     /// "acht Uhr dreißig" is a time in front of these words and at the end, "acht Uhr dreißig Leute" is not.
     /// </summary>
-    public static bool FollowsGermanClockTime(string word) => WordsAfterGermanClockTime.Contains(word);
+    public static bool FollowsGermanClockTime(string word, string writtenWord) =>
+        WordsAfterGermanClockTime.Contains(word) ||
+        // "klingelt", "gibt", "fällt": a counted noun is capitalized, and an adjective in front of it does not end in t.
+        (word.EndsWith('t') && char.IsLower(writtenWord[0]) && !WordsInCountsEndingInT.Contains(word));
 
     /// <summary>"May" and "March" are also verbs, so only the capitalized form counts.</summary>
     public static bool IsMonth(string word, string writtenWord) =>
@@ -337,8 +402,8 @@ internal static class NumberWordContext
 
     private static readonly HashSet<string> WordsAfterClockTimeOrYear = new(StringComparer.Ordinal)
     {
-        "and", "or", "but", "to", "until", "till", "on", "in", "at", "with", "without", "because", "so", "if", "when",
-        "while", "where", "which", "who", "that", "then", "before", "after", "since", "as", "instead", "please",
+        "and", "or", "but", "to", "until", "till", "on", "in", "at", "by", "with", "without", "because", "so", "if",
+        "when", "while", "where", "which", "who", "that", "then", "before", "after", "since", "as", "instead", "please",
         "i", "we", "you", "he", "she", "it", "they", "there", "the", "this", "my", "our", "your", "his", "her", "their",
         "is", "was", "are", "were", "will", "would", "can", "could", "should", "had", "has", "have", "not", "just",
         "today", "tomorrow", "tonight", "yesterday", "every", "sharp",
@@ -350,10 +415,28 @@ internal static class NumberWordContext
         "und", "oder", "aber", "bis", "am", "an", "ab", "auf", "in", "im", "bei", "beim", "mit", "zu", "zum", "zur",
         "vor", "nach", "von", "vom", "los", "statt", "da", "dann", "wenn", "weil", "dass", "sondern", "als",
         "ich", "du", "er", "sie", "es", "wir", "ihr", "man", "der", "die", "das", "den", "dem",
+        "fur", "gegen", "ohne", "durch", "um", "wegen", "trotz", "seit", "wahrend", "bevor", "nachdem", "sobald", "falls",
+        "ob", "obwohl", "denn", "doch", "also", "damit", "hier", "dort", "schon", "wieder", "immer", "wo", "was", "wer",
+        "ein", "eine", "einen", "einem", "einer", "kein", "keine", "keinen", "jeden", "jede", "jedes",
+        "mein", "meine", "meinen", "dein", "deine", "deinen", "seine", "seinen", "unser", "unsere", "unseren",
+        "mich", "mir", "dich", "dir", "uns", "euch", "sich", "ihn", "ihm", "ihnen", "alle", "alles",
+        "wurde", "wurden", "hatte", "hatten", "konnte", "konnten", "wollte", "wollten", "sollte", "sollten",
+        "musste", "mussten", "darf", "durfen", "will", "wollen", "gab", "ging", "gingen", "gehen", "kam", "kamen",
+        "kommen", "fing", "fangen", "begann", "beginnen", "fuhr", "fuhren", "fahren", "starten", "startete", "endete",
+        "fiel", "klingelte", "stand", "stehen", "rief", "traf", "trafen",
         "ist", "war", "sind", "waren", "wird", "werden", "hat", "habe", "haben", "kann", "konnen", "muss", "mussen",
         "soll", "sollen", "geht", "kommt", "beginnt", "startet", "fahrt", "treffen", "sein", "nicht", "noch",
         "heute", "morgen", "ubermorgen", "gestern", "morgens", "vormittags", "mittags", "nachmittags", "abends",
         "nachts", "fruh", "montags", "dienstags", "mittwochs", "donnerstags", "freitags", "samstags", "sonntags"
+    };
+
+    // Units and the adverbs of "dreißig gut gelaunte Gäste".
+    private static readonly HashSet<string> WordsInCountsEndingInT = new(StringComparer.Ordinal)
+    {
+        "prozent", "watt", "kilowatt", "megawatt", "gigawatt", "volt", "kilovolt", "cent", "punkt", "blatt",
+        "bit", "kilobit", "megabit", "gigabit",
+        "gut", "leicht", "schlecht", "schlicht", "echt", "recht", "fast", "meist", "weit", "direkt", "absolut",
+        "komplett", "hochst", "ausserst", "bekannt", "insgesamt", "privat", "selbst"
     };
 
     private static readonly HashSet<string> DaysOfMonth = new(StringComparer.Ordinal)

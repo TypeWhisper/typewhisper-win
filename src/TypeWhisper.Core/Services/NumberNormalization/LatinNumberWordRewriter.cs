@@ -95,6 +95,15 @@ internal sealed class LatinNumberWordRewriter
             return time.EndIndex;
         }
 
+        if (_language == "en" && SpokenZeroPair(index) is { } spoken)
+        {
+            result.Append(spoken.Text);
+            _numberEnd = spoken.EndIndex;
+            if (spoken.IsClockTime)
+                _clockTimeEnd = spoken.EndIndex;
+            return spoken.EndIndex;
+        }
+
         var run = ReadRun(index);
 
         if (!(run.Count >= 3 && run.TrueForAll(static number => number.IsSingleDigit)))
@@ -210,17 +219,70 @@ internal sealed class LatinNumberWordRewriter
             return null;
         }
 
-        if (NumberWordContext.IsYear(first, second, around, ValueOf))
+        if (NumberWordContext.IsYear(first, second, hasSpokenZero: false, around, ValueOf))
             return (string.Create(CultureInfo.InvariantCulture, $"{first}{second}"), false);
 
-        // "from one thirty to three", but not "from one thirty to three hundred"
         return second >= _minimumValue &&
-               NumberWordContext.IsHourAndMinute(first, second, around) &&
-               (NumberWordContext.IsClockTime(around) ||
-                (NumberWordContext.StartsClockRange(around) && EndsClockRange(run[1].EndIndex + 3)))
+               NumberWordContext.IsHourAndMinute(first, second, hasSpokenZero: false, around, ValueOf) &&
+               IsClockTime(run[1].EndIndex, around)
             ? (string.Create(CultureInfo.InvariantCulture, $"{first}:{second}"), true)
             : null;
     }
+
+    // "from one thirty to three", but not "from one thirty to three hundred"
+    private bool IsClockTime(int endIndex, NumberWordSurroundings around) =>
+        NumberWordContext.IsClockTime(around) ||
+        (NumberWordContext.StartsClockRange(around) && EndsClockRange(endIndex + 3));
+
+    /// <summary>
+    /// "at eleven oh five" as 11:05 and "in nineteen oh five" as 1905. Elsewhere, as in "room eleven oh five", all words
+    /// stay, because "11 oh 5" is never right.
+    /// </summary>
+    private (string Text, int EndIndex, bool IsClockTime)? SpokenZeroPair(int index)
+    {
+        // Most words are no number, and most numbers have no "oh" behind them.
+        if (index + 4 >= _tokens.Count ||
+            ValueOf(NormalizedWord(index)) is null ||
+            DigitAfterSpokenZero(index + 1) is not { } digit ||
+            ReadNumber(index) is not { Words: { IsOrdinal: false, Magnitude: { } first } } number ||
+            number.EndIndex != index + 1)
+        {
+            return null;
+        }
+
+        var around = Surroundings(index, digit.EndIndex);
+        if (NumberWordContext.IsYear(first, digit.Value, hasSpokenZero: true, around, ValueOf))
+            return (string.Create(CultureInfo.InvariantCulture, $"{first}0{digit.Value}"), digit.EndIndex, false);
+
+        // The smallest such time is 1:01, so only "100 and above" keeps it in words.
+        if (_minimumValue < 60 &&
+            NumberWordContext.IsHourAndMinute(first, digit.Value, hasSpokenZero: true, around, ValueOf) &&
+            IsClockTime(digit.EndIndex, around))
+        {
+            return (string.Create(CultureInfo.InvariantCulture, $"{first}:0{digit.Value}"), digit.EndIndex, true);
+        }
+
+        // "twelve oh five six" is a code.
+        return around.Next is not null && ValueOf(around.Next) is not null
+            ? null
+            : (string.Concat(_tokens.Skip(index).Take(digit.EndIndex - index).Select(static token => token.Text)),
+                digit.EndIndex,
+                false);
+    }
+
+    /// <summary>
+    /// The digit of "oh five" when "oh" stands behind the separator at <paramref name="index"/>.
+    /// </summary>
+    private (long Value, int EndIndex)? DigitAfterSpokenZero(int index) =>
+        index + 3 < _tokens.Count &&
+        _tokens[index + 1].IsWord &&
+        _tokens[index + 3].IsWord &&
+        IsWordConnectorInLine(_tokens[index].Text) &&
+        IsWordConnectorInLine(_tokens[index + 2].Text) &&
+        NumberWordContext.IsSpokenZero(NormalizedWord(index + 1)) &&
+        ValueOf(NormalizedWord(index + 3)) is >= 1 and <= 9 and var digit
+            ? (digit, index + 4)
+            : null;
 
     /// <summary>
     /// Whether an hour, or an hour and minutes, starts at <paramref name="index"/> and nothing is counted with it.
@@ -231,7 +293,11 @@ internal sealed class LatinNumberWordRewriter
             return false;
 
         var end = hour.EndIndex;
-        if (end < _tokens.Count && IsWordConnector(_tokens[end].Text) && NumberAt(end + 1) is { } minute)
+        if (DigitAfterSpokenZero(end) is { } digit)
+        {
+            end = digit.EndIndex;
+        }
+        else if (end < _tokens.Count && IsWordConnector(_tokens[end].Text) && NumberAt(end + 1) is { } minute)
         {
             if (minute.Words is not { IsOrdinal: false, Magnitude: >= 10 and <= 59 })
                 return false;
@@ -268,7 +334,7 @@ internal sealed class LatinNumberWordRewriter
                 return null;
             if (end + 1 < _tokens.Count &&
                 IsWordConnectorInLine(separator) &&
-                !NumberWordContext.FollowsGermanClockTime(NormalizedWord(end + 1)))
+                !NumberWordContext.FollowsGermanClockTime(NormalizedWord(end + 1), _tokens[end + 1].Text))
             {
                 return null;
             }

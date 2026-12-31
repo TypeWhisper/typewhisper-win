@@ -50,6 +50,7 @@ public class NumberWordNormalizerTests
     [InlineData("en", "twenty-first, one hundred first", "twenty-first, 101st")]
     [InlineData("en", "minus two point five, zero zero zero one", "-2.5, 0001")]
     [InlineData("en", "at one thirty in nineteen eighty four", "at one thirty in 1984")]
+    [InlineData("en", "at eleven oh five in nineteen oh five", "at eleven oh five in 1905")]
     [InlineData("de", "um acht Uhr dreißig, zweihundert Euro", "um acht Uhr dreißig, 200 Euro")]
     [InlineData("zh", "三，九十，一百，二点五", "三，九十，100，2.5")]
     public void Normalize_FromHundred_KeepsWholeExpressionsBelowInWords(string language, string text, string expected) =>
