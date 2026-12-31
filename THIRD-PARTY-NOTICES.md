@@ -26,9 +26,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## Silero VAD
 
-The speech check in `src/TypeWhisper.Presentation/SileroSpeechModel.cs` runs the network of Silero VAD 6.2. Its weights in `src/TypeWhisper.Presentation/Resources/silero-vad-6.2-16k.bin` are converted to half floats from `silero_vad_16k_op15.onnx` at commit `be95df9152c0d7618fa1edfeb296fc3dae32376f`:
+The speech check in `src/TypeWhisper.Presentation/SileroSpeechModel.cs` runs the network of Silero VAD 6.2 and 6.3. Its weights in `src/TypeWhisper.Presentation/Resources/silero-vad-6.2-16k.bin` and `silero-vad-6.3-16k.bin` are converted to half floats from `silero_vad_16k_op15.onnx` at the commits `be95df9152c0d7618fa1edfeb296fc3dae32376f` and `63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01`:
 
 - https://github.com/snakers4/silero-vad/tree/v6.2
+- https://github.com/snakers4/silero-vad/tree/v6.3
 - Copyright (c) 2020-present Silero Team
 
 Silero VAD is distributed under the MIT License:

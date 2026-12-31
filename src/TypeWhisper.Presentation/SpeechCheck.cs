@@ -27,7 +27,7 @@ public static class SpeechCheck
     internal const float SpeechRating = 0.3f;
     // The model rates a whisper low, because it has no voice in it. From here on a sound that also lasts as long as a
     // short word may be one. The rating alone would let clicks pass, and the length alone every fan.
-    private const float WhisperRating = 0.1f;
+    private const float WhisperRating = 0.2f;
     private const double WhisperSeconds = 0.2;
     // The model expects a voice at a normal level, however faint the recording is.
     private const float TargetPeak = 0.707f;
@@ -59,7 +59,7 @@ public static class SpeechCheck
     // The highest rating, or the first one that is speech; not a number when the model has no answer.
     private static float Listen(ReadOnlySpan<float> samples, float gain, CancellationToken cancellationToken)
     {
-        var model = new SileroSpeechModel();
+        var model = new SileroSpeechModel(SileroWeights.V63);
         Span<float> window = stackalloc float[SileroSpeechModel.WindowLength];
         window.Clear();
         if (samples.Length < ShortLength) model.Rate(window);

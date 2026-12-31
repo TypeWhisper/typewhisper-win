@@ -12,8 +12,9 @@
     <ProjectReference Include="../TypeWhisper.Core/TypeWhisper.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Silero VAD 6.2, see THIRD-PARTY-NOTICES.md. -->
-    <EmbeddedResource Include="Resources/silero-vad-6.2-16k.bin" LogicalName="TypeWhisper.SileroVad.bin" />
+    <!-- Silero VAD 6.2 and 6.3, see THIRD-PARTY-NOTICES.md. -->
+    <EmbeddedResource Include="Resources/silero-vad-6.2-16k.bin" LogicalName="TypeWhisper.SileroVad62.bin" />
+    <EmbeddedResource Include="Resources/silero-vad-6.3-16k.bin" LogicalName="TypeWhisper.SileroVad63.bin" />
     <InternalsVisibleTo Include="TypeWhisper.Presentation.Tests" />
   </ItemGroup>
   <ItemGroup>
