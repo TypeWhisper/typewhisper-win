@@ -191,6 +191,16 @@ public static partial class RecordingList
         return Spaces().Replace(text.Length > 300 ? text[..300] : text, " ").Trim();
     }
 
+    /// <summary>
+    /// How far the keys move within a sound of this length, as shares of it: an arrow key five seconds, Page Up and Page
+    /// Down thirty. The finest step is one second or less.
+    /// </summary>
+    public static (double Finest, double Small, double Large) KeySteps(TimeSpan length)
+    {
+        var seconds = Math.Max(1, length.TotalSeconds);
+        return (Math.Min(0.001, 1 / seconds), Math.Min(0.1, 5 / seconds), Math.Min(0.25, 30 / seconds));
+    }
+
     /// <summary>A length as a clock shows it.</summary>
     public static string Clock(TimeSpan length)
     {

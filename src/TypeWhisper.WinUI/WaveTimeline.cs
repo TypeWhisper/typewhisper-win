@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using TypeWhisper.Presentation;
 
 namespace TypeWhisper.WinUI;
 
@@ -46,6 +47,7 @@ internal sealed class WaveTimeline : UserControl
     {
         _share = Math.Clamp(share, 0, 1);
         _moving = true;
+        if (duration is { } length) (_slider.StepFrequency, _slider.SmallChange, _slider.LargeChange) = RecordingList.KeySteps(length);
         _slider.Value = _share;
         _moving = false;
         if (duration is { } whole) AutomationProperties.SetHelpText(_slider, $"{whole * _share:m\\:ss} / {whole:m\\:ss}");
