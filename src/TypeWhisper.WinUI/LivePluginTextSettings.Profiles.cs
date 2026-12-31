@@ -120,7 +120,7 @@ internal sealed partial class LivePluginTextSettings
         var restoredOffset = _profileScrollOffset;
         scroll.Loaded += (_, _) => scroll.ChangeView(null, restoredOffset, null, true);
         scroll.ViewChanged += (_, _) => { if (generation == _generation) _profileScrollOffset = scroll.VerticalOffset; };
-        AutomationProperties.SetName(scroll, Loc.T("Settings for “{0}”", name));
+        AutomationProperties.SetName(scroll, PluginTexts.SettingsOf(generic ? null : name));
         Grid.SetColumn(scroll, 1); layout.Children.Add(scroll);
         if (!generic && !string.IsNullOrWhiteSpace(selector.Description))
             content.Children.Add(ProfileNote(selector.Description));

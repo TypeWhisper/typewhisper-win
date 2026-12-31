@@ -134,6 +134,9 @@ internal sealed partial class LivePortableModelSettings
     {
         if (_working || _reading || _lifetime is not { } lifetime || LanguagePackProvider is not { } provider
             || LanguagePacks.For(code, Packs(provider)) is not { Downloaded: false } pack || provider.ModelStates.FirstOrDefault(model => model.ModelId == pack.ModelId) is not { } model) return;
+        // The download would fail without saying what for. The field is right below the languages.
+        if (PluginTexts.MissingFor(model) is { Length: > 0 } missing)
+        { _failedLanguage = null; _status.Text = missing; RequestRefresh(); ConfigurationChanged?.Invoke(); return; }
         _working = true; _dropped.Clear(); _failedLanguage = null;
         UpdateButtons();
         try

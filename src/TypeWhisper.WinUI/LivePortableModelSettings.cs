@@ -358,7 +358,7 @@ internal sealed partial class LivePortableModelSettings : UserControl
             var loading = ReferenceEquals(_loadingRow, row);
             var selected = _session.IsRegistryModelSelected(model) && provider?.Ready == true;
             var missing = model.SupportsDownload && !model.Downloaded;
-            var required = string.Join("\n", model.Requirements.Where(r => r.IsRequired && !r.IsSatisfied).Select(r => Loc.T("{0} required · {1}", r.Title, r.Description)));
+            var required = PluginTexts.MissingFor(model);
             var refusal = missing ? LocalDictationSession.ModelDownloadRefusal() : null;
             row.CanDownload = available && missing && !running && provider is not null && required.Length == 0 && refusal is null;
             row.CanUse = available && !missing && provider is not null && !selected && (model.SupportsDownload || provider.Ready);

@@ -11,6 +11,13 @@ internal static class PluginTexts
     /// <summary>What a plugin can be for, in the order of the tabs.</summary>
     internal static readonly string[] Purposes = ["speech", "rewrite", "aloud", "speakers", "finish", "apps", "other"];
 
+    /// <summary>What a screen reader calls the settings of a profile, or of the plugin when it has no profiles.</summary>
+    internal static string SettingsOf(string? profile) => profile is null ? Loc.T("Settings") : Loc.T("Settings for “{0}”", profile);
+
+    /// <summary>What a model still needs before it can be downloaded, such as a token, or an empty text.</summary>
+    internal static string MissingFor(PluginHost.PortableDownloadableModel model) => string.Join("\n", model.Requirements
+        .Where(requirement => requirement.IsRequired && !requirement.IsSatisfied).Select(requirement => Loc.T("{0} required · {1}", requirement.Title, requirement.Description)));
+
     /// <summary>The purpose a category of the catalog stands for.</summary>
     internal static string Purpose(string category) => category.ToLowerInvariant() switch
     {
