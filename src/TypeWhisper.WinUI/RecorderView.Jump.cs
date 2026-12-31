@@ -69,7 +69,7 @@ public sealed partial class RecorderView
         _spokenAt = (text, letter);
         if (_follows || IsSeen(text, letter) is not { } now) return;
         if (now.Seen || !_spokenSeen || text.SelectedText.Length > 0 || _player?.PlaybackSession.PlaybackState != MediaPlaybackState.Playing) { _spokenSeen = now.Seen; return; }
-        _follows = _listScroll.ChangeView(null, Math.Max(0, _listScroll.VerticalOffset + now.Top - _listScroll.ViewportHeight / 4), null);
+        _follows = _listScroll.ChangeView(null, Math.Max(0, _listScroll.VerticalOffset + now.Top - _listScroll.ViewportHeight / 4), null, !Look.Motion);
     }
 
     // The words ---------------------------------------------------------------------------
