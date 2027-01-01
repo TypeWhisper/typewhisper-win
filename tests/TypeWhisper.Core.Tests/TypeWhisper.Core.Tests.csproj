@@ -17,6 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../Shared/ResolvedTempFolder.cs" Link="ResolvedTempFolder.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/TypeWhisper.Core/TypeWhisper.Core.csproj" />
   </ItemGroup>
 

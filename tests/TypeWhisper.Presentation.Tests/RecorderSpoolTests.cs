@@ -27,6 +27,24 @@ public sealed class RecorderSpoolTests : IDisposable
     }
 
     [Fact]
+    public void TheFinishedFileIsOnTheDiskBeforeItsTrackFilesCanBeDeleted()
+    {
+        using var spool = new RecorderSpool(_directory);
+        spool.Append(RecorderTrack.Microphone, new float[1600]);
+        Directory.CreateDirectory(_directory);
+        using var output = new WatchedStream(Path.Combine(_directory, "recording.wav"));
+        spool.WriteWave(output);
+        Assert.Equal(output.Length, output.OnDisk);
+    }
+
+    private sealed class WatchedStream(string path) : FileStream(path, FileMode.Create, FileAccess.Write)
+    {
+        /// <summary>How much of the file was forced onto the disk.</summary>
+        public long OnDisk { get; private set; }
+        public override void Flush(bool flushToDisk) { base.Flush(flushToDisk); if (flushToDisk) OnDisk = Length; }
+    }
+
+    [Fact]
     public void NoAudioIsWrittenBeforeTheMarkThatKeepsItFromBecomingText()
     {
         // A file in place of the directory: nothing can be written there.

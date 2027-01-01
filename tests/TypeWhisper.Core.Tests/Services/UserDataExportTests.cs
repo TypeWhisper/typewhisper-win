@@ -286,6 +286,35 @@ public sealed class UserDataExportTests : IDisposable
     }
 
     [Fact]
+    public async Task RecordingsInFoldersOfTheUserAreCopiedAndMissingOnesListed()
+    {
+        string Recording(string folder)
+        {
+            var path = Path.Join(_directory, folder, "talk.wav");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, folder);
+            return path;
+        }
+        var one = Recording("one/Recordings");
+        var two = Recording("two/Recordings");
+        var deleted = Path.Join(_directory, "two", "Recordings", "deleted.wav");
+        var away = Path.Join(_directory, "away");
+
+        var result = await UserDataExport.ExportAsync(Root, Destination, recordingFolders:
+            [new(Path.GetDirectoryName(one)!, [one]), new(Path.GetDirectoryName(two)!, [two, deleted]), new(away, null)]);
+
+        Assert.Equal([away, deleted], result.Skipped.Order(StringComparer.Ordinal));
+        Assert.Equal(2, result.Files);
+        Assert.Equal(["recordings-in-other-folders/Recordings-2/talk.wav", "recordings-in-other-folders/Recordings/talk.wav"],
+            Entries().Where(name => name.StartsWith(UserDataExport.RecordingsFolderName, StringComparison.Ordinal)));
+        using var archive = ZipFile.OpenRead(Destination);
+        using var second = new StreamReader(archive.GetEntry("recordings-in-other-folders/Recordings-2/talk.wav")!.Open());
+        Assert.Equal("two/Recordings", await second.ReadToEndAsync());
+        using var readMe = new StreamReader(archive.GetEntry(UserDataExport.ReadMeEntryName)!.Open());
+        Assert.Contains(Path.GetDirectoryName(one)!, await readMe.ReadToEndAsync());
+    }
+
+    [Fact]
     public async Task CanceledExportLeavesNothingAtTheChosenPath()
     {
         Write("history.json", "[]");

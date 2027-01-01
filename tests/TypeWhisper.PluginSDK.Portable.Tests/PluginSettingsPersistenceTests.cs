@@ -73,6 +73,21 @@ public sealed class PluginSettingsPersistenceTests : IDisposable
         Assert.False(new VocabularyHostServices(_root).GetSetting<bool>("Enabled"));
     }
 
+    [Fact]
+    public void SettingsAreOnTheDiskBeforeTheyReplaceTheEarlierOnes()
+    {
+        var host = new VocabularyHostServices(_root);
+        host.SetSetting("Model", "a");
+        var file = Path.Combine(_root, "settings.json");
+        var onDisk = new List<(string, string)>();
+        FileReplacement.WrittenToDisk = path => onDisk.Add((path, File.ReadAllText(file)));
+        try { host.SetSetting("Model", "b"); }
+        finally { FileReplacement.WrittenToDisk = null; }
+
+        Assert.Equal([(file + ".tmp", "{\"Model\":\"a\"}")], onDisk);
+        Assert.Equal("{\"Model\":\"b\"}", File.ReadAllText(file));
+    }
+
     // Any open handle on the file, even one that shares everything like a virus scanner's, makes Windows refuse to
     // replace it. A scanner checking the last write holds the file for a few milliseconds.
     [WindowsFact]

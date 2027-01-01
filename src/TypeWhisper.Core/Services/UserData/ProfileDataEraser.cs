@@ -101,8 +101,10 @@ public static class ProfileDataEraser
     public static bool CanErase(string root) => Classify(Normalize(root)) != RootKind.Refused;
 
     /// <summary>Records that the person confirmed deleting everything in <paramref name="root"/>.</summary>
+    /// <param name="root">The data folder.</param>
+    /// <param name="recordingFolders">Folders outside it whose recordings the person chose to delete too, or null for none. They are kept with the request, because the settings that name them are deleted with the data.</param>
     /// <exception cref="IOException">The folder is a link, a file or a drive root and is never erased.</exception>
-    public static void RequestErasure(string root)
+    public static void RequestErasure(string root, IReadOnlyList<string>? recordingFolders = null)
     {
         var fullRoot = Normalize(root);
         if (Classify(fullRoot) == RootKind.Refused)
@@ -124,7 +126,22 @@ public static class ProfileDataEraser
             // No marker yet, the usual case.
         }
         using var stream = new FileStream(marker, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-        stream.Write(System.Text.Encoding.UTF8.GetBytes(DateTimeOffset.UtcNow.ToString("O")));
+        stream.Write(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', [DateTimeOffset.UtcNow.ToString("O"), .. recordingFolders ?? []])));
+    }
+
+    /// <summary>
+    /// The folders named with <see cref="RequestErasure"/>, until the erasure has finished. Empty when the person did not
+    /// choose them, or when the request does not say, such as one from an earlier version.
+    /// </summary>
+    public static IReadOnlyList<string> RecordingFoldersOfPendingErasure(string root)
+    {
+        try
+        {
+            using var reader = new StreamReader(OpenFileWithoutFollowing(Path.Join(Normalize(root), PendingMarkerName)));
+            return [.. reader.ReadToEnd().Split('\n').Skip(1).Where(Path.IsPathFullyQualified)];
+        }
+        // A marker that cannot be read cannot be deleted either, so the erasure stays pending.
+        catch (Exception ex) when (IsFileSystemFailure(ex)) { return []; }
     }
 
     /// <summary>Whether a confirmed erasure of <paramref name="root"/> has not finished yet.</summary>

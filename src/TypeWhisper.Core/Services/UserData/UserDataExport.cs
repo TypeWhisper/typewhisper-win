@@ -14,6 +14,11 @@ namespace TypeWhisper.Core.Services.UserData;
 /// </param>
 public sealed record UserDataExportResult(int Files, long Bytes, bool IncludesBackup, IReadOnlyList<string> Skipped);
 
+/// <summary>A folder outside the data folder whose recordings go into the export.</summary>
+/// <param name="Path">The folder.</param>
+/// <param name="Files">The recordings in it, or null when it could not be read.</param>
+public sealed record UserDataExportFolder(string Path, IReadOnlyList<string>? Files);
+
 /// <summary>Progress of a running export.</summary>
 public readonly record struct UserDataExportProgress(int Files, long Bytes);
 
@@ -27,6 +32,8 @@ public readonly record struct UserDataExportProgress(int Files, long Bytes);
 ///
 /// Data an earlier version kept in its own folders, which "Delete all data" removes as well, is copied the same way
 /// under <see cref="PreviousVersionFolderName"/>, without its models and plugin binaries.
+///
+/// Recordings in folders the user chose are copied under <see cref="RecordingsFolderName"/>.
 ///
 /// The archive is written to a temporary file beside the destination and moved over it once complete, so a
 /// failed or canceled export never leaves a partial file under the chosen name.
@@ -44,6 +51,9 @@ public static class UserDataExport
 
     /// <summary>The folder inside the archive holding data an earlier version kept elsewhere, one subfolder per place.</summary>
     public const string PreviousVersionFolderName = "previous-version";
+
+    /// <summary>The folder inside the archive holding recordings from folders the user chose, one subfolder per folder.</summary>
+    public const string RecordingsFolderName = "recordings-in-other-folders";
 
     // The folder that holds one folder per module, and the folder for downloads inside each of them.
     private const string ModuleDataFolderName = "Modules";
@@ -88,13 +98,14 @@ public static class UserDataExport
     /// <param name="destination">The .zip file to write.</param>
     /// <param name="previousVersionData">Places an earlier version kept data in; missing ones are left out.</param>
     /// <param name="progress">Receives the running totals.</param>
+    /// <param name="recordingFolders">Folders outside the data folder with recordings, or null.</param>
     /// <param name="cancellationToken">Stops the export without leaving a file at the destination.</param>
     /// <exception cref="ArgumentException">
     /// The destination is inside the data folder or an earlier version's data, or an earlier version's folder overlaps the data folder.
     /// </exception>
     public static async Task<UserDataExportResult> ExportAsync(string profileRoot, string destination,
         IReadOnlyList<ErasureTarget>? previousVersionData = null, IProgress<UserDataExportProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        IReadOnlyList<UserDataExportFolder>? recordingFolders = null, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(profileRoot);
         ArgumentException.ThrowIfNullOrWhiteSpace(destination);
@@ -125,10 +136,12 @@ public static class UserDataExport
                 var files = 0;
                 long bytes = 0;
                 var hasPreviousVersion = false;
-                foreach (var (path, entryName, skippedName) in EnumerateSources(root, previousVersionData ?? [], skipped))
+                var recordings = EnumerateRecordings(recordingFolders ?? [], skipped);
+                foreach (var (path, entryName, skippedName) in EnumerateSources(root, previousVersionData ?? [], skipped).Concat(recordings))
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    var copied = await TryCopyFileAsync(archive, path, entryName, cancellationToken).ConfigureAwait(false);
+                    var isRecording = entryName.StartsWith(RecordingsFolderName + "/", StringComparison.Ordinal);
+                    var copied = await TryCopyFileAsync(archive, path, entryName, isRecording, cancellationToken).ConfigureAwait(false);
                     if (copied is null) { skipped.Add(skippedName); continue; }
                     files++;
                     hasPreviousVersion |= entryName.StartsWith(PreviousVersionFolderName + "/", StringComparison.Ordinal);
@@ -136,7 +149,7 @@ public static class UserDataExport
                     progress?.Report(new(files, bytes));
                 }
                 result = new(files, bytes, backup is not null, skipped);
-                await WriteTextAsync(archive, ReadMeEntryName, ReadMe(result, hasPreviousVersion), cancellationToken).ConfigureAwait(false);
+                await WriteTextAsync(archive, ReadMeEntryName, ReadMe(result, hasPreviousVersion, recordingFolders ?? []), cancellationToken).ConfigureAwait(false);
             }
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporary, target, overwrite: true);
@@ -194,10 +207,7 @@ public static class UserDataExport
         foreach (var place in previousVersionData)
         {
             var placeRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(place.Root));
-            // Two places with the same folder name must not write the same entries.
-            var name = Path.GetFileName(placeRoot);
-            for (var number = 2; !names.Add(name); number++) name = Path.GetFileName(placeRoot) + "-" + number;
-            var prefix = PreviousVersionFolderName + "/" + name + "/";
+            var prefix = PreviousVersionFolderName + "/" + UniqueName(placeRoot, names) + "/";
             try { File.GetAttributes(placeRoot); }
             // Nothing to copy when the earlier version never used this place, or it was already deleted.
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { continue; }
@@ -214,6 +224,26 @@ public static class UserDataExport
             foreach (var (path, relative) in EnumerateFolder(placeRoot, placeRoot, Excluded, prefix, skipped, required: false))
                 yield return (path, prefix + relative, prefix + relative);
         }
+    }
+
+    private static IEnumerable<(string Path, string EntryName, string SkippedName)> EnumerateRecordings(IReadOnlyList<UserDataExportFolder> folders, List<string> skipped)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in folders)
+        {
+            var name = UniqueName(folder.Path, names);
+            if (folder.Files is null) skipped.Add(folder.Path);
+            foreach (var file in folder.Files ?? []) yield return (file, $"{RecordingsFolderName}/{name}/{Path.GetFileName(file)}", file);
+        }
+    }
+
+    // Two places with the same folder name must not write the same entries.
+    private static string UniqueName(string folder, HashSet<string> names)
+    {
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)) is { Length: > 0 } last ? last : string.Concat(folder.Where(char.IsLetterOrDigit));
+        var unique = name;
+        for (var number = 2; !names.Add(unique); number++) unique = name + "-" + number;
+        return unique;
     }
 
     private static IEnumerable<string> PlacePaths(ErasureTarget place) =>
@@ -274,11 +304,11 @@ public static class UserDataExport
     }
 
     /// <returns>The bytes copied, or null when the file was in use, denied or gone.</returns>
-    private static async Task<long?> TryCopyFileAsync(ZipArchive archive, string path, string entryName, CancellationToken cancellationToken)
+    private static async Task<long?> TryCopyFileAsync(ZipArchive archive, string path, string entryName, bool isRecording, CancellationToken cancellationToken)
     {
         FileStream source;
         // Opened before the entry exists, so a file that cannot be read never leaves an empty entry behind.
-        try { source = ProfileDataEraser.OpenFileWithoutFollowing(path); }
+        try { source = isRecording ? OpenRecording(path) : ProfileDataEraser.OpenFileWithoutFollowing(path); }
         catch (Exception ex) when (IsFileSystemFailure(ex)) { return null; }
         await using (source)
         {
@@ -293,6 +323,11 @@ public static class UserDataExport
         }
     }
 
+    // The folder belongs to the user and can be in OneDrive, whose files look like links but have no target.
+    private static FileStream OpenRecording(string path) => new FileInfo(path).LinkTarget is null
+        ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 81920, useAsync: true)
+        : throw new IOException($"'{path}' is a link.");
+
     private static async Task<string?> TryCreateBackupAsync(string root, CancellationToken cancellationToken)
     {
         try { return await new PersistedProfileBackup(root).ExportAsync(PersistedProfileBackup.SupportedCategories, cancellationToken).ConfigureAwait(false); }
@@ -306,7 +341,7 @@ public static class UserDataExport
         await stream.WriteAsync(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(text), cancellationToken).ConfigureAwait(false);
     }
 
-    private static string ReadMe(UserDataExportResult result, bool hasPreviousVersion)
+    private static string ReadMe(UserDataExportResult result, bool hasPreviousVersion, IReadOnlyList<UserDataExportFolder> recordingFolders)
     {
         var text = new StringBuilder()
             .Append("TypeWhisper data export\r\n")
@@ -315,7 +350,7 @@ public static class UserDataExport
             text.Append(BackupEntryName).Append(": your dictionary, snippets, workflows and history text in TypeWhisper's backup format. ")
                 .Append("Extract it and choose it under Sync & backup > Choose backup to restore.\r\n");
         else
-            text.Append("The restorable backup file could not be created for this data (it may exceed the 64 MB backup limit). ")
+            text.Append("The restorable backup file could not be created for this data (it may exceed the ").Append(PersistedProfileBackup.MaximumMegabytes).Append(" MB backup limit). ")
                 .Append(result.Skipped.Count == 0 ? "The same data is in the profile folder.\r\n" : "The profile folder holds the same data except the items listed at the end.\r\n");
         text.Append(ProfileFolderName).Append("/: a copy of your TypeWhisper data folder, including history and its audio, recordings, ")
             .Append("dictionary, snippets, workflows, preferences and plugin settings.\r\n")
@@ -326,6 +361,9 @@ public static class UserDataExport
         if (hasPreviousVersion)
             text.Append(PreviousVersionFolderName).Append("/: data an earlier TypeWhisper version kept in its own folders, ")
                 .Append("such as archived audio and recordings. Its settings and license files are left out because they can hold API keys.\r\n");
+        if (recordingFolders.Any(folder => folder.Files is { Count: > 0 }))
+            text.Append(RecordingsFolderName).Append("/: the recordings you saved in other folders: ")
+                .AppendJoin(", ", recordingFolders.Where(folder => folder.Files is { Count: > 0 }).Select(folder => folder.Path)).Append(".\r\n");
         text.Append("\r\nNot included: API keys and other stored secrets, licenses and account sign-ins, the local API token, ")
             .Append("downloaded models, installed plugins, folders inside a plugin's folder (models, runtimes and sign-ins ")
             .Append("of tools a plugin uses), the History search index, which TypeWhisper builds again from your history, ")

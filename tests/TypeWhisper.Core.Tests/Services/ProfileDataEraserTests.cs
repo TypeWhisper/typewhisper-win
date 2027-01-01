@@ -251,6 +251,23 @@ public sealed class ProfileDataEraserTests : IDisposable
     }
 
     [Fact]
+    public void FoldersWithRecordingsAreKnownUntilTheErasureHasFinished()
+    {
+        string[] folders = [Path.Join(Outside, "Aufnahmen für später"), Path.Join(_directory, "録音")];
+        ProfileDataEraser.RequestErasure(Root, folders);
+        Assert.Equal(folders, ProfileDataEraser.RecordingFoldersOfPendingErasure(Root));
+
+        Assert.False(ProfileDataEraser.CompletePendingErasure(Root, () => 1)!.Complete);
+        Assert.Equal(folders, ProfileDataEraser.RecordingFoldersOfPendingErasure(Root));
+        Assert.True(ProfileDataEraser.CompletePendingErasure(Root, () => 0)!.Complete);
+        Assert.Empty(ProfileDataEraser.RecordingFoldersOfPendingErasure(Root));
+
+        // A deletion that an earlier version confirmed names none.
+        ProfileDataEraser.RequestErasure(Root);
+        Assert.Empty(ProfileDataEraser.RecordingFoldersOfPendingErasure(Root));
+    }
+
+    [Fact]
     public void CancelReportsSuccessOnlyWhenTheMarkerIsGone()
     {
         Directory.CreateDirectory(Root);

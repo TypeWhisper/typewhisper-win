@@ -16,7 +16,7 @@ namespace TypeWhisper.Core.Services;
 /// </summary>
 public sealed class BackupRestoreService : IBackupRestoreService
 {
-    internal const int MaximumBackupBytes = 64 * 1024 * 1024;
+    internal const int MaximumBackupBytes = PersistedProfileBackup.MaximumMegabytes * 1024 * 1024;
     internal const int MaximumWorkflows = 10_000;
     internal const int MaximumDictionaryEntries = 50_000;
     internal const int MaximumSnippets = 50_000;

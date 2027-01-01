@@ -17,6 +17,20 @@ internal static class FileReplacement
     // instead of guessing how long the retries take.
     [ThreadStatic] internal static Action? WaitingForHeldFile;
 
+    // Tests: called with the path once its new contents are on the disk.
+    [ThreadStatic] internal static Action<string>? WrittenToDisk;
+
+    /// <summary>Writes a file that will replace another one. Its contents reach the disk first, or a power failure could leave the new name with an empty file.</summary>
+    internal static void WriteToDisk(string path, string contents)
+    {
+        using (var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(System.Text.Encoding.UTF8.GetBytes(contents));
+            stream.Flush(flushToDisk: true);
+        }
+        WrittenToDisk?.Invoke(path);
+    }
+
     internal static void Move(string source, string destination)
     {
         foreach (var delay in RetryDelaysMilliseconds)
