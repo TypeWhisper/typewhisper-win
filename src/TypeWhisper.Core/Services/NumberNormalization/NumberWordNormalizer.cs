@@ -47,7 +47,10 @@ public static class NumberWordNormalizer
         {
             if (tokens[index].IsWord && ParseHanNumber(index, tokens, languageCode) is { } parsed)
             {
-                result.Append(parsed.Replacement);
+                if (IsBesideDigits(tokens, index, parsed.EndIndex))
+                    result.AppendJoin("", tokens.Skip(index).Take(parsed.EndIndex - index).Select(static token => token.Text));
+                else
+                    result.Append(parsed.Replacement);
                 index = parsed.EndIndex;
             }
             else
@@ -58,6 +61,23 @@ public static class NumberWordNormalizer
         }
 
         return result.ToString();
+    }
+
+    /// <summary>
+    /// Whether digits touch a Han number or only a space separates them, as in "17百万" and "17 百万". Then the number
+    /// stays as it is, because "17 1000000" is two numbers.
+    /// </summary>
+    private static bool IsBesideDigits(List<Token> tokens, int startIndex, int endIndex)
+    {
+        return IsDigit(startIndex - 1) || IsDigit(endIndex) ||
+               (IsSpace(startIndex - 1) && IsDigit(startIndex - 2)) ||
+               (IsSpace(endIndex) && IsDigit(endIndex + 1));
+
+        bool IsDigit(int index) => index >= 0 && index < tokens.Count && tokens[index].IsDigit;
+
+        bool IsSpace(int index) =>
+            index >= 0 && index < tokens.Count &&
+            tokens[index].Text.All(static c => char.IsWhiteSpace(c) && c is not ('\r' or '\n'));
     }
 
     internal static string? NormalizeLanguageCode(string? language)

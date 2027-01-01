@@ -104,7 +104,8 @@ internal sealed class LatinNumberWordRewriter
 
         var endIndex = run[^1].EndIndex;
         var around = Surroundings(first.StartIndex, endIndex);
-        if (run.Count == 1 ? !KeepsWords(first, around) : IsReadableRun(run, around))
+        if (!IsBesideDigits(run, around) &&
+            (run.Count == 1 ? !KeepsWords(first, around) : IsReadableRun(run, around)))
         {
             foreach (var number in run)
             {
@@ -149,6 +150,56 @@ internal sealed class LatinNumberWordRewriter
         }
 
         return run;
+    }
+
+    /// <summary>
+    /// Whether the run belongs to digits beside it, as in "17 tausend", "3 hundred fifty" and "two 10 minute calls". Then
+    /// it stays spelled out, because "17 1000" is two numbers.
+    /// </summary>
+    private bool IsBesideDigits(List<RunNumber> run, NumberWordSurroundings around)
+    {
+        var start = run[0].StartIndex;
+        var firstWord = NormalizedWord(start);
+        var isScale = NumberWordContext.IsScale(firstWord, ValueOf(firstWord));
+
+        if (isScale && start > 0)
+        {
+            // "17Tausend", "die 17. Million" and "17.Million"
+            var separator = _tokens[start - 1].Text;
+            if (_tokens[start - 1].IsDigit ||
+                (start > 1 && _tokens[start - 2].IsDigit && separator[0] == '.' &&
+                 (separator.Length == 1 || IsWordConnector(separator[1..])) && !HasLineBreak(separator)))
+            {
+                return true;
+            }
+        }
+        else if (run.Count > 2 || run.Exists(static number => number.Words.IsDigitSequence))
+        {
+            // "555 one two three four" is a phone number.
+            return false;
+        }
+
+        for (var current = start; current > 1 && IsGap(current - 1); current -= 2)
+        {
+            if (_tokens[current - 2].IsDigit)
+                return true;
+            if (!_tokens[current - 2].IsWord || !NumberWordContext.ContinuesDigits(NormalizedWord(current - 2)))
+                break;
+        }
+
+        // "December twenty 2026" and "the fifth 10 minute call"
+        var end = run[^1].EndIndex;
+        return !NumberWordContext.FollowsMonth(around) && !run[^1].Words.IsOrdinal &&
+               end + 1 < _tokens.Count && IsGap(end) && _tokens[end + 1].IsDigit;
+
+        // "10-zwanzig Euro" is a range, "17-tausend" is not.
+        bool IsGap(int index)
+        {
+            var text = _tokens[index].Text;
+            return IsWordConnector(text) && !HasLineBreak(text) && (isScale || text.AsSpan().IndexOfAny('-', '\u2011') < 0);
+        }
+
+        static bool HasLineBreak(string text) => text.AsSpan().IndexOfAny('\r', '\n') >= 0;
     }
 
     /// <summary>
