@@ -272,13 +272,17 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         _showModelLoadingForDictation = true;
         Changed?.Invoke();
     }
+    private static string MicrophoneLostText => Loc.T("Microphone disconnected · recording stopped");
+    // What to say about the microphone of the dictation being finished when it went away, otherwise empty. Lasts until its
+    // outcome is replaced; see SetStatus.
+    private string _microphoneLossNotice = "";
     // Set with the Completed phase when Copy to clipboard was chosen, cleared by any other phase.
     private bool _copyChosen;
     // Set with the same phase when a workflow could not tidy up the text.
     private bool _notTidiedUp;
     internal DictationOverlayState OverlayState => new(
         DictationOverlayState.VisiblePhase(_phase, _showModelLoadingForDictation, _earlyCapture, _earlyStopSamples is not null),
-        _audio.IsRecording ? _audio.RecordingDuration : _lastDuration, Status, _targetApp, _targetProcessId, RecordingModePreferences.Current, CancelWarning, Cancelled, _copyChosen, WorkflowNameAtStart ?? "", _notTidiedUp);
+        _audio.IsRecording ? _audio.RecordingDuration : _lastDuration, Status, _targetApp, _targetProcessId, RecordingModePreferences.Current, CancelWarning, Cancelled, _copyChosen, WorkflowNameAtStart ?? "", _notTidiedUp, _microphoneLossNotice);
     internal string Status { get; private set; } = Loc.T("Loading local transcription plugin…");
     internal const string DefaultShortcut = "Ctrl+Shift";
     internal string Shortcut { get; set; } = DefaultShortcut;
@@ -692,12 +696,23 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         _audio.DeviceLost += (_, _) => dispatcher.Enqueue(OnMicrophonesChanged);
         _audio.DeviceLost += (_, _) => dispatcher.Enqueue(() =>
         {
-            if (_disposed || _audio.IsRecording) return;
+            if (_disposed) return;
+            if (_audio.HasKeptRecording)
+            {
+                // The dictation ends as if the user had stopped it, and what was said until then is transcribed. Other
+                // apps are heard again at once, also while the stop still waits for a loading model.
+                AppDiagnostics.Write("dictation.microphone-lost");
+                _effects.End();
+                _ = StopAsync();
+                return;
+            }
+            // A stop under way already takes care of everything, including a microphone that went away meanwhile.
+            if (_audio.IsRecording || _stopPending) return;
             StopSilenceMonitoring();
             _livePreview.Cancel();
             _cloudStream?.Cancel();
             _effects.End();
-            if (_phase == DictationPhase.Recording) SetStatus(Loc.T("Microphone disconnected · recording stopped"), DictationPhase.Error);
+            if (_phase == DictationPhase.Recording) SetStatus(MicrophoneLostText, DictationPhase.Error);
             _ = RestoreAfterCaptureLossAsync();
         });
         try
@@ -1091,7 +1106,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 }
                 if (!adoptEarlyCapture) AppDiagnostics.BeginDictation();
                 AppDiagnostics.Write($"dictation.capture.{(adoptEarlyCapture ? "adopted" : "start")} engine={_engineAtStart} model={_modelAtStart} task={_taskAtStart} setup={_setupOutputAtStart is not null}");
-                if (!adoptEarlyCapture) _audio.StartRecording(enableRecovery: _recoveryAtStart.Enabled && _recoveryAtStart.IsValid);
+                if (!adoptEarlyCapture) _audio.StartRecording(enableRecovery: _recoveryAtStart.Enabled && _recoveryAtStart.IsValid, keepAfterLoss: true);
                 if (!_audio.IsRecording)
                 {
                     AppDiagnostics.Write("dictation.capture.failed");
@@ -1216,6 +1231,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             var captured = await _audio.StopRecordingWithRecoveryAsync();
             recoveryLease = captured.RecoveryLease;
             var samples = captured.Samples;
+            var microphoneLost = captured.MicrophoneLost;
+            // The recording ended with its microphone, not when a loading model let the stop through.
+            _microphoneLossNotice = microphoneLost ? MicrophoneLostText : "";
+            if (microphoneLost) _lastDuration = TimeSpan.FromSeconds((samples?.Length ?? 0) / 16000.0);
             if (_earlyStopSamples is { } spoken)
             {
                 _earlyStopSamples = null;
@@ -1246,8 +1265,15 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             var captureDecision = ShortClipCapturePolicy.Classify(rawDuration, preGainPeakRms,
                 _hasConfirmedPreviewText, recognizeQuietClips, speech);
             AppDiagnostics.Write($"dictation.captured {ShortClipCapturePolicy.Describe(captureDecision, rawDuration, preGainPeakRms, speech)} streaming={_cloudStream is not null} previewOnly={_cloudStream?.IsPreviewOnly == true}");
+            // Advice about holding the shortcut or speaking up does not help when the microphone went away.
+            void EndWithoutText(string reason)
+            {
+                if (KeepDictationRefusal() is { } refused) SetStatus(refused);
+                else if (microphoneLost) SetStatus(MicrophoneLostText, DictationPhase.Error);
+                else SetStatus(reason);
+            }
             if (samples is null || captureDecision == ShortClipCaptureDecision.TooShort)
-            { SetStatus(KeepDictationRefusal() ?? Loc.T("Recording was too short. Hold the shortcut a little longer.")); return; }
+            { EndWithoutText(Loc.T("Recording was too short. Hold the shortcut a little longer.")); return; }
             // The recovery audio goes only once it is certain that nobody spoke, so a recording that skipped the check gets it now.
             async Task<bool> MayHoldSpeechAsync()
             {
@@ -1256,7 +1282,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 return ShortClipCapturePolicy.MayHoldSpeech(_hasConfirmedPreviewText, speech);
             }
             if (captureDecision == ShortClipCaptureDecision.NoSpeech)
-            { preserveRecovery = await MayHoldSpeechAsync(); SetStatus(KeepDictationRefusal() ?? Loc.T("No speech energy detected. Speak closer to the microphone or enable Recognize short, quiet clips.")); return; }
+            { preserveRecovery = await MayHoldSpeechAsync(); EndWithoutText(Loc.T("No speech energy detected. Speak closer to the microphone or enable Recognize short, quiet clips.")); return; }
             _operationCancellation.Token.ThrowIfCancellationRequested();
             SetStatus(Loc.T("Transcribing with {0}…", ActiveModelName), DictationPhase.Processing);
             var transcriptionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -1271,16 +1297,17 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             AppDiagnostics.Write($"dictation.transcribed empty={string.IsNullOrWhiteSpace(rawText)}");
             if (FinalSpeechPolicy.ShouldReject(rawText, decoded.NoSpeechProbability,
                 _hasConfirmedPreviewText, _textAtStart.TranscribeShortQuietClipsAggressively))
-            { AppDiagnostics.Write("dictation.no-speech"); preserveRecovery = await MayHoldSpeechAsync(); SetStatus(Loc.T("No speech recognized. Ready to try again.")); return; }
+            { AppDiagnostics.Write("dictation.no-speech"); preserveRecovery = await MayHoldSpeechAsync(); EndWithoutText(Loc.T("No speech recognized. Ready to try again.")); return; }
             // Empty final output does not reuse preview text or its unrelated token timings.
-            if (string.IsNullOrWhiteSpace(rawText)) { preserveRecovery = await MayHoldSpeechAsync(); SetStatus(Loc.T("No speech recognized. Ready to try again.")); return; }
+            if (string.IsNullOrWhiteSpace(rawText)) { preserveRecovery = await MayHoldSpeechAsync(); EndWithoutText(Loc.T("No speech recognized. Ready to try again.")); return; }
             if (_setupOutputAtStart is { } setupOutput)
             {
                 // A setup sample never pastes into another app or creates a history entry.
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;
                 setupOutput(rawText);
-                SetStatus(Loc.T("Setup dictation completed."), DictationPhase.Completed);
+                _microphoneLossNotice = "";
+                SetStatus(Loc.T("Setup dictation completed.") + (microphoneLost ? " · " + MicrophoneLostText : ""), DictationPhase.Completed);
                 return;
             }
             var dictionary = _dictionarySnapshot is null ? null : await _dictionarySnapshot;
@@ -1338,6 +1365,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             };
             var submitSkipped = false;
             var submitWithheld = false;
+            var enterWithheldAfterLoss = false;
             ClipboardInsertion? unconfirmed = null;
             var uncheckedPaste = false;
             var delivery = new DictationOutputDelivery(_history);
@@ -1350,7 +1378,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     // Recheck after waiting: settings can change while modifiers are held.
                     var keysHeld = System.Diagnostics.Stopwatch.StartNew();
                     var waitedForKeys = false;
-                    for (var attempt = 0; attempt < 40 && ModifiersHeld(); attempt++) { waitedForKeys = true; await Task.Delay(25, _operationCancellation.Token); }
+                    // Whoever holds the shortcut to speak still holds it when the microphone goes away, so the text waits
+                    // up to half a minute for the release. The overlay says meanwhile that the recording has ended.
+                    for (var attempt = 0; attempt < (microphoneLost ? 1200 : 40) && ModifiersHeld(); attempt++) { waitedForKeys = true; await Task.Delay(25, _operationCancellation.Token); }
                     if (waitedForKeys) AppDiagnostics.Write($"delivery.waited-for-keys delayMs={keysHeld.ElapsedMilliseconds}");
                     _operationCancellation.Token.ThrowIfCancellationRequested();
                     if (_disposed || !_outputAtStart.RestrictedBy(OutputPreferences.Current).AutoPaste ||
@@ -1383,7 +1413,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     {
                         // The plugin delivers into its app itself, such as a game's chat with its own Enter per message.
                         // It would send a text that was not tidied up just the same, which nobody can take back.
-                        if (targetDelivers) return !untidied && await DeliverToTargetAsync(text);
+                        // So would a message that ends where the microphone went away, unless the user ended it with Enter.
+                        if (targetDelivers) return !untidied && (!microphoneLost || submitRequested) && await DeliverToTargetAsync(text);
                         // Spacing and casing for the cursor position only reach the target field; history, API and
                         // actions keep the final text. A field without readable context gets the text unchanged.
                         var context = _textAtStart.AppAwareFormattingEnabled ? await InsertionContextReader.ReadAsync(window) : null;
@@ -1397,7 +1428,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                         // A dictation of only a spoken line break must still insert it.
                         if (pasted.Length == 0) pasted = text;
                         var submit = WorkflowAutoEnterResolver.ShouldPressEnterAfterInsertion(autoEnterMode, autoEnter, pasted,
-                            record.Status != TranscriptionRecordStatus.Succeeded);
+                            record.Status != TranscriptionRecordStatus.Succeeded, cutShort: microphoneLost);
                         // A text that was not tidied up is for the user to check before it is sent.
                         submitWithheld = untidied && submit;
                         submit &= !untidied;
@@ -1419,6 +1450,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                         var inserted = insertion.Inserted;
                         if (insertion.Sent && !inserted) unconfirmed = insertion;
                         uncheckedPaste = insertion.Unchecked;
+                        enterWithheldAfterLoss = microphoneLost && insertion.Sent && !submit && !submitWithheld
+                            && WorkflowAutoEnterResolver.ShouldPressEnterAfterInsertion(autoEnterMode, autoEnter, pasted, record.Status != TranscriptionRecordStatus.Succeeded);
                         submitSkipped = insertion.Sent && submit && !insertion.Submitted;
                         // Corrections are learned in the field the user keeps working in, which the target app is not.
                         if (sent is null && inserted && !_disposed && !_operationCancellation.Token.IsCancellationRequested && record.Status == TranscriptionRecordStatus.Succeeded)
@@ -1482,6 +1515,13 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 if (_tidyUpNotices.Failed(_workflowAtStart!.Id ?? "", problem!)) TidyUpSkipped?.Invoke(untidiedText, help!);
             }
             else if (problem is null && _workflowAtStart is { OnlyTidiesUp: true, Id: { } tidied }) _tidyUpNotices.Succeeded(tidied);
+            // The text ends where the microphone went away, which the user has to hear about wherever the text went.
+            if (microphoneLost)
+            {
+                if (enterWithheldAfterLoss) _microphoneLossNotice += " · " + Loc.T("Enter was not pressed.");
+                message += " · " + _microphoneLossNotice;
+                if (outcome.NeedsReview) outcome = outcome with { Message = outcome.Message + " · " + _microphoneLossNotice };
+            }
             _copyChosen = !pasteFailed && !outcome.NeedsReview && outcome.CopiedToClipboard;
             _notTidiedUp = untidied && !pasteFailed && !outcome.NeedsReview;
             SetStatus(snippetError is null ? message : message + " · " + snippetError,
@@ -1598,8 +1638,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         if (_disposed) return;
         if (phase != DictationPhase.LoadingModel) _showModelLoadingForDictation = false;
         Status = status;
+        var finishing = _phase == DictationPhase.Processing;
         _phase = phase ?? (_audio.IsRecording ? DictationPhase.Recording : DictationPhase.Idle);
         if (_phase != DictationPhase.Completed) _copyChosen = _notTidiedUp = false;
+        // Any other processing, such as that of a file, is not about the dictation before it.
+        if (_phase != DictationPhase.Completed && !(finishing && _phase == DictationPhase.Processing)) _microphoneLossNotice = "";
         ObserveDictationTarget();
         Changed?.Invoke();
     }

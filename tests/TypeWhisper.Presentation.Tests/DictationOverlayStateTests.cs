@@ -61,6 +61,20 @@ public sealed class DictationOverlayStateTests
             Assert.Equal(phase is DictationPhase.Error or DictationPhase.Copied, (state with { Phase = phase }).IsImportant);
     }
 
+    [Fact]
+    public void AFinishedDictationWhoseMicrophoneWentAwayShowsWithTheOverlaySwitchedOff()
+    {
+        // The text was inserted, but it ends where the microphone went away.
+        var state = new DictationOverlayState(DictationPhase.Completed, TimeSpan.Zero, "Inserted", "Notepad", Warning: "Microphone disconnected");
+        Assert.True(state.IsImportant);
+        Assert.Equal(OverlayPresence.Dictation, state.PresenceAfterChange(OverlayVisibility.Never, onScreen: true));
+        Assert.Equal(OverlayPresence.Hidden, state.PresenceAfterChange(OverlayVisibility.Never, onScreen: false));
+        // It already says so while the text is on its way, since the user may still be speaking.
+        foreach (var phase in Enum.GetValues<DictationPhase>())
+            Assert.Equal(phase is DictationPhase.Processing or DictationPhase.Completed, (state with { Phase = phase }).ShowsWarning);
+        Assert.False((state with { Warning = "" }).IsImportant);
+    }
+
     [Theory]
     [InlineData(RecordingMode.Hybrid, "Hybrid")]
     [InlineData(RecordingMode.Toggle, "Toggle")]

@@ -300,7 +300,7 @@ public sealed partial class MainWindow : Window
         // app. Errors, copies (also a chosen copy instead of pasting) and the Escape warning still show here, since the
         // app's own display cannot say what happened to the text.
         _targetIndicatorShown = _dictation.ShowsTargetIndicator;
-        if (_targetIndicatorShown && _dictation.OverlayState is { ShowsCancelWarning: false, ShowsCancelled: false, CopyChosen: false } targetState
+        if (_targetIndicatorShown && _dictation.OverlayState is { ShowsCancelWarning: false, ShowsCancelled: false, CopyChosen: false, ShowsWarning: false } targetState
             && targetState.Phase is DictationPhase.Recording or DictationPhase.Processing or DictationPhase.LoadingModel or DictationPhase.Completed)
         {
             _liveOverlay?.HidePreview();
@@ -315,7 +315,7 @@ public sealed partial class MainWindow : Window
             _dictation.OverlayState.Phase is not (DictationPhase.Recording or DictationPhase.Processing or DictationPhase.Error or DictationPhase.Copied or DictationPhase.LoadingModel)) return;
         if (_dictation.OverlayState.Phase != DictationPhase.Completed) _completedPreviewExpired = false;
         else if (_completedPreviewExpired) { RestOverlay(); return; }
-        else if (OverlayPreferences.PreviewBubbleAutoHideMilliseconds == 0)
+        else if (OverlayPreferences.PreviewBubbleAutoHideMilliseconds == 0 && !_dictation.OverlayState.IsImportant)
         {
             _completedPreviewExpired = true;
             RestOverlay();
@@ -390,7 +390,8 @@ public sealed partial class MainWindow : Window
     private async Task HideCompletedOverlayAsync(Guid recordingId)
     {
         _completedRecordingId = recordingId;
-        var delay = OverlayPreferences.PreviewBubbleAutoHideMilliseconds;
+        // A warning stays as long as an error, however short the user wants to see that everything went well.
+        var delay = _dictation.OverlayState.ShowsWarning ? ImportantMessageMilliseconds : OverlayPreferences.PreviewBubbleAutoHideMilliseconds;
         if (delay > 0) await Task.Delay(delay);
         if (_completedRecordingId == recordingId && _dictation.OverlayState.Phase == DictationPhase.Completed)
         {
@@ -398,9 +399,10 @@ public sealed partial class MainWindow : Window
             RestOverlay();
         }
     }
+    private const int ImportantMessageMilliseconds = 5000;
     private async Task HideErrorOverlayAsync(int revision)
     {
-        await Task.Delay(5000);
+        await Task.Delay(ImportantMessageMilliseconds);
         if (_overlayRevision == revision) RestOverlay();
     }
     private OverlayWindow? _overlay;

@@ -96,14 +96,14 @@ public static partial class WorkflowAutoEnterResolver
 
     /// <summary>
     /// Decides whether Enter follows the insertion. Empty text is never submitted, since Enter would send what the
-    /// field already held. Always does not submit a dictation whose processing failed; an explicit request by voice
-    /// or key still does.
+    /// field already held. Always does not submit a dictation whose processing failed, nor one that was cut short, which
+    /// may end in the middle of a sentence; an explicit request by voice or key still does.
     /// </summary>
     public static bool ShouldPressEnterAfterInsertion(WorkflowAutoEnterMode mode, WorkflowAutoEnterResolution resolution,
-        string insertedText, bool processingFailed)
+        string insertedText, bool processingFailed, bool cutShort = false)
     {
         if (string.IsNullOrWhiteSpace(insertedText)) return false;
-        return mode == WorkflowAutoEnterMode.Always ? !processingFailed : resolution.ShouldPressEnter;
+        return mode == WorkflowAutoEnterMode.Always ? !processingFailed && !cutShort : resolution.ShouldPressEnter;
     }
 
     [GeneratedRegex(@"^(.+?)\s+press\s+(?:enter|return)[\s\p{P}\p{S}]*$", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant)]

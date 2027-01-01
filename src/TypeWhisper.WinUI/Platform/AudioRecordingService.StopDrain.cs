@@ -60,6 +60,8 @@ public sealed partial class AudioRecordingService
         var quiet = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_bufferLock)
         {
+            // The microphone is gone, so there is no last word to wait for.
+            if (_keptSamples is not null) return;
             _samplesSinceStopRequest = 0;
             _drainsSpeech = false;
             _quietAfterStopRequest = quiet;

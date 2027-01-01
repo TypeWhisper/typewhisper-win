@@ -9,7 +9,7 @@ internal enum DictationPhase { Idle, Recording, Processing, Error, Configuring, 
 /// <summary>What the overlay is there for right now.</summary>
 internal enum OverlayPresence { Hidden, Waiting, Dictation }
 internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Duration, string Message, string TargetApp, uint TargetProcessId = 0,
-    RecordingMode RecordingMode = RecordingMode.Hybrid, string? CancelWarning = null, bool Cancelled = false, bool CopyChosen = false, string Workflow = "", bool NotTidiedUp = false)
+    RecordingMode RecordingMode = RecordingMode.Hybrid, string? CancelWarning = null, bool Cancelled = false, bool CopyChosen = false, string Workflow = "", bool NotTidiedUp = false, string Warning = "")
 {
     // A pending Escape warning replaces the phase label until it is confirmed or expires. The owner clears it
     // once nothing is cancellable, so it also shows while capture is still starting from an earlier phase.
@@ -18,8 +18,14 @@ internal sealed record DictationOverlayState(DictationPhase Phase, TimeSpan Dura
     internal bool ShowsCancelled => Cancelled && Phase == DictationPhase.Idle;
     internal string AccessibleMessage => ShowsCancelWarning ? CancelWarning! : ShowsCancelled ? Loc.T("Cancelled") : Message;
 
+    /// <summary>
+    /// Whether a dictation that ends needs a word, such as one whose microphone went away: it stopped by itself, and its
+    /// text ends early.
+    /// </summary>
+    internal bool ShowsWarning => Warning.Length > 0 && Phase is DictationPhase.Processing or DictationPhase.Completed;
+
     /// <summary>Whether the user has to hear about it even with the overlay switched off.</summary>
-    internal bool IsImportant => ShowsCancelWarning || Phase is DictationPhase.Error or DictationPhase.Copied;
+    internal bool IsImportant => ShowsCancelWarning || Phase is DictationPhase.Error or DictationPhase.Copied || ShowsWarning;
 
     /// <summary>
     /// What the overlay shows after something other than the dictation changed, such as a setting or a preview that ended.
