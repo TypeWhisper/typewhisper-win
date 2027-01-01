@@ -140,7 +140,7 @@ internal sealed partial class LocalDictationSession
                     // The dependency follows its own allowlist entry even when the engine's state did not change.
                     if (CtcVocabulary.Enabled != (Models.Enabled && CtcAllowed))
                     {
-                        var dependencyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed);
+                        var dependencyError = await FollowPluginWithBoostingAsync();
                         LocalPluginError = Models.Error ?? dependencyError ?? LocalPluginError;
                     }
                     // A refusal that cleared without a state change must not linger: the current errors apply.
@@ -148,7 +148,7 @@ internal sealed partial class LocalDictationSession
                     if (LocalPluginError != previousError) Changed?.Invoke();
                     return;
                 }
-                var vocabularyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed);
+                var vocabularyError = await FollowPluginWithBoostingAsync();
                 LocalPluginError = Models.Error ?? vocabularyError;
                 // Every place that ends a recording must still see that one runs.
                 if (IsRecording) Changed?.Invoke();

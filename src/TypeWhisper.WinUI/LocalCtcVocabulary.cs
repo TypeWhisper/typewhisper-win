@@ -53,6 +53,8 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
         _host = new(dataDirectory, message =>
         {
             _diagnostics.Write(message);
+            // The plugin says so before it fetches and unpacks files, which takes half a minute.
+            if (message.StartsWith("Downloading", StringComparison.Ordinal)) FilesArrive();
             if (!Busy) return;
             void Publish() { if (!Busy) return; Status = message; Changed?.Invoke(); }
             if (_uiContext is not null) _uiContext.Post(_ => Publish(), null);
@@ -96,7 +98,32 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
                 throw new ManagedPolicyDeniedException("model-download", refused);
             return await load(new InstalledFilesHost(_host, installed));
         }
-        finally { _loadMayDownload = false; }
+        finally
+        {
+            _loadMayDownload = false;
+            lock (_textsSync) _filesArrive = false;
+        }
+    }
+
+    // A text being finished, which waits for a load but never for files that have to be downloaded and unpacked first.
+    private sealed class WaitingText(CancellationTokenSource wait)
+    {
+        internal CancellationTokenSource Wait => wait;
+        internal Task Callbacks = Task.CompletedTask;
+        // Callers hold the lock of the texts.
+        internal void End() { if (!wait.IsCancellationRequested) Callbacks = ObserveCancellationAsync(wait.CancelAsync()); }
+    }
+    private readonly Lock _textsSync = new();
+    private readonly HashSet<WaitingText> _texts = [];
+    private bool _filesArrive;
+
+    private void FilesArrive()
+    {
+        lock (_textsSync)
+        {
+            _filesArrive = true;
+            foreach (var text in _texts) text.End();
+        }
     }
 
     /// <summary>
@@ -177,6 +204,21 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
         }
     }
 
+    /// <summary>The load that <see cref="FollowPluginAsync"/> started last. It never fails; <see cref="Error"/> says what went wrong.</summary>
+    internal Task Preparation { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Turns the add-on on or off with its plugin. Its model, and the files that may have to be downloaded and unpacked
+    /// first, follow in <see cref="Preparation"/>: the caller holds the dictation session, and dictation works without them.
+    /// </summary>
+    internal async Task<string?> FollowPluginAsync(bool enabled, CancellationToken ct = default)
+    {
+        if (enabled && Enabled) return Error;
+        var error = await SetEnabledAsync(enabled, ct, load: false);
+        if (enabled && error is null) Preparation = LoadReleasedAsync();
+        return error;
+    }
+
     // Loads the model of an add-on enabled with load: false. A rescoring that comes first waits for this load. As with
     // SetEnabledAsync, a failure turns the add-on off and keeps the reason, so the settings offer Retry setup.
     internal async Task LoadReleasedAsync()
@@ -202,9 +244,16 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
         Trace($"{recording} host-start enabled={Enabled} samples={audio.Length} timings={timings.Count} terms={terms.Count}");
         if (timings.Count == 0 || terms.Count == 0 || audio.Length == 0)
             Trace($"{recording} pipeline-skipped reason={(timings.Count == 0 ? "no-token-timings" : terms.Count == 0 ? "no-terms" : "no-audio")}");
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var waiting = new WaitingText(wait);
+        lock (_textsSync)
+        {
+            _texts.Add(waiting);
+            if (_filesArrive) waiting.End();
+        }
         try
         {
-            var result = await _session.RefineAsync(recording, text, audio, 16000, timings, terms.Select(t => new VocabularyTermHint(t.Original, t.CtcMinSimilarity)).ToArray(), ct);
+            var result = await _session.RefineAsync(recording, text, audio, 16000, timings, terms.Select(t => new VocabularyTermHint(t.Original, t.CtcMinSimilarity)).ToArray(), wait.Token);
             Trace($"{recording} host-finish modified={result.Modified} error={result.Error ?? "none"}");
             return result;
         }
@@ -212,6 +261,17 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) { Trace($"{recording} cancelled"); return new(text, false); }
         catch (ObjectDisposedException) { Trace($"{recording} disposed"); return new(text, false); }
+        finally
+        {
+            lock (_textsSync) _texts.Remove(waiting);
+            await waiting.Callbacks;
+            if (wait.IsCancellationRequested && !ct.IsCancellationRequested)
+            {
+                Trace($"{recording} pipeline-skipped reason=files-arrive");
+                // A download that this text began ended with its wait. The next texts get the files all the same.
+                PrepareForDictation();
+            }
+        }
     }
     /// <summary>
     /// The final decode appends silence (ShortClipCapturePolicy.PadForFinalDecode), so the last tokens can end
