@@ -22,6 +22,7 @@
     <Compile Include="../../src/TypeWhisper.WinUI/DictationDisplays.cs" Link="DictationDisplays.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/FlyoutSettings.cs" Link="FlyoutSettings.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/WorkflowDraft.cs" Link="WorkflowDraft.cs" />
+    <Compile Include="../../src/TypeWhisper.WinUI/WorkflowRequests.cs" Link="WorkflowRequests.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/OverlayPlacement.cs" Link="OverlayPlacement.cs" />
     <Compile Include="../../src/TypeWhisper.WinUI/OverlayPreferencesStore.cs" Link="OverlayPreferencesStore.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

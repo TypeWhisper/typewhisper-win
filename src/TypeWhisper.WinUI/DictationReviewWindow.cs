@@ -20,7 +20,9 @@ internal sealed class DictationReviewWindow : Window
     private bool _closing;
     private bool _allowClose;
 
-    internal DictationReviewWindow(DictationOutputResult result, PortablePluginRuntimeRegistry? registry = null)
+    /// <param name="chooseModel">Opens the choice of a language model, or null when that is no help.</param>
+    /// <param name="insert">Inserts the text where the dictation started, or null when it has no such place.</param>
+    internal DictationReviewWindow(DictationOutputResult result, PortablePluginRuntimeRegistry? registry = null, Action? chooseModel = null, Func<Task<LastDictationPasteResult>>? insert = null)
     {
         this.Track();
         NativeWindowAppearance.ApplyAppTitleBar(this);
@@ -55,8 +57,8 @@ internal sealed class DictationReviewWindow : Window
         AutomationProperties.SetName(transcript, Loc.T("Dictation result"));
         ScrollViewer.SetVerticalScrollBarVisibility(transcript, ScrollBarVisibility.Auto);
         Grid.SetRow(transcript, 1); body.Children.Add(transcript);
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12,
-            HorizontalAlignment = HorizontalAlignment.Right };
+        // The buttons wrap when translated labels do not fit beside each other.
+        var actions = new ShortcutWrapPanel { Spacing = 12, AlignRight = true };
         var copy = new HandCursorButton { Content = Loc.T("Copy text"), Style = (Style)Application.Current.Resources["PrimaryButtonStyle"] };
         var copyStatus = new TextBlock { TextWrapping = TextWrapping.Wrap,
             Foreground = (Brush)Application.Current.Resources["TextBrush"] };
@@ -74,7 +76,31 @@ internal sealed class DictationReviewWindow : Window
             catch (Exception ex) when (ex is not OutOfMemoryException)
             { _actionStatus.Text = Loc.T("This review could not finish closing. Wait for the action to finish and try closing TypeWhisper again."); }
         };
-        actions.Children.Add(close); actions.Children.Add(copy);
+        actions.Children.Add(close);
+        if (chooseModel is not null)
+            actions.Children.Add(Look.Button(Loc.T("Choose model"), "SecondaryButtonStyle", () => { if (!_closing) chooseModel(); }));
+        if (insert is not null)
+        {
+            var insertText = new HandCursorButton { Content = Loc.T("Insert what I said"), Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };
+            insertText.Click += async (_, _) =>
+            {
+                if (_closing) return;
+                insertText.IsEnabled = false;
+                copyStatus.Text = "";
+                LastDictationPasteResult pasted;
+                try { pasted = await insert(); }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.Write("review.insert.failed", ex); pasted = LastDictationPasteResult.NotPasted; }
+                if (_closing) return;
+                if (pasted == LastDictationPasteResult.Pasted) { close.Focus(FocusState.Programmatic); await ShutdownAsync(); return; }
+                insertText.IsEnabled = true;
+                copyStatus.Text = pasted is LastDictationPasteResult.Unconfirmed or LastDictationPasteResult.UnconfirmedClipboardChanged
+                    ? Loc.T("Check whether the text arrived. Otherwise copy it here.")
+                    : Loc.T("The text could not be inserted there. Copy it, then paste it where you want it.");
+                ShowInFront();
+            };
+            actions.Children.Add(insertText);
+        }
+        actions.Children.Add(copy);
         var footer = new StackPanel { Spacing = 10 };
         if (!string.IsNullOrWhiteSpace(result.StorageWarning))
             footer.Children.Add(new TextBlock { Text = result.StorageWarning, TextWrapping = TextWrapping.Wrap,

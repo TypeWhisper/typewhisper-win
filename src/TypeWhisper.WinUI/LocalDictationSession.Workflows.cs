@@ -172,8 +172,11 @@ internal sealed partial class LocalDictationSession
     {
         var snapshot = _workflowAtStart;
         var memory = _workflowMemoryAtStart;
-        return snapshot is null ? null : (text, ct) => snapshot.ProcessAsync(text, configuredLanguage, detectedLanguage,
-            LlmAvailableForWorkflow, usage is null ? ProcessLlmAsync : usage.Wrap(ProcessLlmAsync), ct,
+        if (snapshot is null) return null;
+        Task<string> Process(string provider, string prompt, string text, string model, CancellationToken ct) =>
+            ProcessLlmAsync(provider, prompt, text, model, ct, WorkflowTimeLimit.For(snapshot.OnlyTidiesUp, text));
+        return (text, ct) => snapshot.ProcessAsync(text, configuredLanguage, detectedLanguage,
+            LlmAvailableForWorkflow, usage is null ? Process : usage.Wrap(Process), ct,
             (id, query, token) => RecallMemoryAsync(memory, id, query, token));
     }
 

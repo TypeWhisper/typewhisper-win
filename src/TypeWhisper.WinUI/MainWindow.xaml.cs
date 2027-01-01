@@ -413,11 +413,13 @@ public sealed partial class MainWindow : Window
     private OverlayMode _overlayMode = OverlayPreferences.Default.Mode;
     private LexiconView? _lexicon;
 
-    internal void ShowOutputReview(TypeWhisper.Presentation.DictationOutputResult result)
+    internal void ShowOutputReview(TypeWhisper.Presentation.DictationOutputResult result, WorkflowHelp? help = null)
     {
         if (_closing || _profileRestoreClosing || _reviewAdmissionClosed) return;
         SuppressStartupWhatsNew();
-        var review = new DictationReviewWindow(result, _dictation.PluginRuntime);
+        var review = new DictationReviewWindow(result, _dictation.PluginRuntime,
+            help is { CanChooseModel: true } ? () => ChooseWorkflowModel(help.WorkflowId) : null,
+            help?.Target is { } target ? () => _dictation.InsertIntoAsync(result.Record.FinalText, target) : null);
         _reviewWindows.Add(review);
         review.WhenClosed(() => _reviewWindows.Remove(review));
         review.ShowInFront();
@@ -476,6 +478,7 @@ public sealed partial class MainWindow : Window
         InitializeNavigationStatus();
         _dictation.ReviewRequested += ShowOutputReview;
         InitializeNoTargetHint();
+        InitializeWorkflowProblems();
         _dictation.OutputWarning += message => DispatcherQueue.Enqueue(() =>
         {
             if (!_closing) ShowNotice(new AppNotice(message, Loc.T("Dictation delivered with a warning")));

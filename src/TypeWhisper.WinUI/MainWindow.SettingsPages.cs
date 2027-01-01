@@ -71,7 +71,7 @@ public sealed partial class MainWindow
                 return history;
             case "Workflows":
                 if (entering && !WorkflowsView.IsDetail) SearchWorkflows("");
-                if (entering) WorkflowsView.LoadExamples();
+                if (entering) { WorkflowsView.ForgetUnfinishedSwitch(); WorkflowsView.LoadExamples(); }
                 return WorkflowsView;
             case "Dictionary" or "Snippets":
                 EnsureLexicon();

@@ -15,6 +15,7 @@ public sealed partial class WorkflowsView
     {
         DefaultsSaved?.Invoke();
         if (_page == Page.Configuration) UpdateConfigurationState();
+        RefreshModelProblems();
     }
     private WorkflowLlmSelection? ReadDefaults()
     {
@@ -132,6 +133,7 @@ public sealed partial class WorkflowsView
             if (!_closing)
             {
                 if (_page == Page.Configuration) { ConfigureModels(ConfigModel.SelectedId); UpdateConfigurationState(); }
+                RefreshModelProblems();
             }
             completion.TrySetResult();
         }

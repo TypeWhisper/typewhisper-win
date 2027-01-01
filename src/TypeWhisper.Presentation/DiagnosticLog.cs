@@ -101,6 +101,8 @@ public sealed partial class DiagnosticLogFile
         "missing", "invalid-id", "incomplete", "limit", "duplicate", "reserved", "failed", "unknown-hotkey-action",
         "invalid-name", "unknown-kind", "reserved-name", "enumeration-maximum", "marker-conflict", "case-conflict", "kind-conflict",
         "declaration-conflict",
+        // A workflow that did not change the text of a dictation, beside "failed".
+        "no-model", "model-unavailable", "no-answer", "too-slow", "policy", "settings",
     }.ToFrozenSet(StringComparer.Ordinal);
     // Only these keys are recorded, each with its own value domain, so a new key cannot carry
     // content by accident: it is dropped until it is added here.
