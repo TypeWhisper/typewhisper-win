@@ -11,12 +11,15 @@ public sealed class RecordingTextTests : IAsyncLifetime
     private readonly ManualClock _clock = new();
 
     private readonly List<RecordingTexts> _started = [];
+    // In the app, everything about the texts belongs to the UI thread. Here this scheduler never runs two steps at once.
+    private readonly TaskScheduler _turns = new ConcurrentExclusiveSchedulerPair().ExclusiveScheduler;
+    private Task OneAtATime(Func<Task> test) => Task.Factory.StartNew(test, CancellationToken.None, TaskCreationOptions.None, _turns).Unwrap();
 
     public Task InitializeAsync() => Task.CompletedTask;
     public async Task DisposeAsync()
     {
         // A text counts as ready before its file is written.
-        foreach (var texts in _started) await texts.ShutdownAsync();
+        await OneAtATime(async () => { foreach (var texts in _started) await texts.ShutdownAsync(); });
         if (Directory.Exists(_directory)) Directory.Delete(_directory, true);
     }
 
@@ -209,7 +212,7 @@ public sealed class RecordingTextTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RecordingsAreTranscribedOneAfterAnotherAndTheTextsStay()
+    public Task RecordingsAreTranscribedOneAfterAnotherAndTheTextsStay() => OneAtATime(async () =>
     {
         var running = 0;
         var texts = Texts(async (path, service, _, ct) =>
@@ -227,10 +230,10 @@ public sealed class RecordingTextTests : IAsyncLifetime
         await next.ResumeAsync(Found("one.wav", "two.wav"));
         Assert.Equal("one.wav ", next.Of("one.wav")!.Text);
         Assert.Equal(new TranscriptionSegment("a", 0, 1), Assert.Single(next.Of("one.wav")!.Segments));
-    }
+    });
 
     [Fact]
-    public async Task AFailureKeepsItsReasonAndCanBeTriedAgain()
+    public Task AFailureKeepsItsReasonAndCanBeTriedAgain() => OneAtATime(async () =>
     {
         var fail = true;
         var texts = Texts((_, _, _, _) => fail ? throw new IOException("no answer") : Task.FromResult(Output("text")));
@@ -240,10 +243,10 @@ public sealed class RecordingTextTests : IAsyncLifetime
         fail = false;
         texts.Add("one.wav", null);
         await Until(() => texts.Of("one.wav")?.Status == RecordingTextStatus.Ready);
-    }
+    });
 
     [Fact]
-    public async Task AServiceTheUserDidNotAllowLeadsToTheQuestion()
+    public Task AServiceTheUserDidNotAllowLeadsToTheQuestion() => OneAtATime(async () =>
     {
         var texts = Texts((_, service, _, _) => service == "new" ? Task.FromResult(Output("text")) : throw new RecordingServiceNotAllowedException("Cloud"));
         texts.Add("one.wav", "old"); texts.Add("two.wav", null);
@@ -252,10 +255,10 @@ public sealed class RecordingTextTests : IAsyncLifetime
         texts.Answer(["two.wav"], null, transcribe: false);
         await Until(() => texts.Of("one.wav")?.Status == RecordingTextStatus.Ready);
         Assert.Null(texts.Of("two.wav"));
-    }
+    });
 
     [Fact]
-    public async Task AModelAskedForOnceIsNotReplacedWhenItsServiceIsNotAllowed()
+    public Task AModelAskedForOnceIsNotReplacedWhenItsServiceIsNotAllowed() => OneAtATime(async () =>
     {
         var texts = Texts((_, _, _, _) => throw new RecordingServiceNotAllowedException("Cloud"));
         texts.Add("one.wav", null, new("provider", "model"));
@@ -264,10 +267,10 @@ public sealed class RecordingTextTests : IAsyncLifetime
         // The answer about the model for all recordings does not start it.
         texts.Answer(["one.wav"], "other", transcribe: true);
         Assert.Equal(RecordingTextStatus.Failed, texts.Of("one.wav")!.Status);
-    }
+    });
 
     [Fact]
-    public async Task ClosingTheAppGoesOnWithTheNextStartButNotForever()
+    public Task ClosingTheAppGoesOnWithTheNextStartButNotForever() => OneAtATime(async () =>
     {
         var started = new TaskCompletionSource();
         async Task<FileTranscriptionOutput> Endless(string path, string? service, IProgress<double> progress, CancellationToken ct)
@@ -285,10 +288,10 @@ public sealed class RecordingTextTests : IAsyncLifetime
         await Until(() => next.Of("two.wav")?.Status == RecordingTextStatus.Ready);
         Assert.Equal(RecordingTextStatus.Failed, next.Of("one.wav")!.Status);
         Assert.Null(next.Of("never-asked.wav"));
-    }
+    });
 
     [Fact]
-    public async Task AFolderThatIsSlowToAnswerHoldsNobodyUp()
+    public Task AFolderThatIsSlowToAnswerHoldsNobodyUp() => OneAtATime(async () =>
     {
         var store = new RecordingTextStore(_directory);
         foreach (var path in new[] { "here.wav", "far.wav" }) store.Write(path, new() { Status = RecordingTextStatus.Waiting });
@@ -306,7 +309,7 @@ public sealed class RecordingTextTests : IAsyncLifetime
         answer.SetResult();
         await resumed;
         await Until(() => texts.Of("far.wav")?.Status == RecordingTextStatus.Ready);
-    }
+    });
 
     private static async IAsyncEnumerable<IReadOnlyList<string>> Found(params string[] recordings)
     {
@@ -315,20 +318,19 @@ public sealed class RecordingTextTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task StoppingKeepsAFinishedTextAndDropsAWaitingOne()
+    public Task StoppingKeepsAFinishedTextAndDropsAWaitingOne() => OneAtATime(async () =>
     {
         var texts = Texts(async (path, _, _, ct) => { if (path != "one.wav") await Task.Delay(Timeout.Infinite, ct); return Output(path); });
         texts.Add("one.wav", null); texts.Add("two.wav", null); texts.Add("three.wav", null);
         await Until(() => texts.Current == "two.wav");
         foreach (var path in new[] { "one.wav", "three.wav", "two.wav" }) await texts.StopAsync(path);
         Assert.Equal("one.wav", texts.Of("one.wav")!.Text);
-        // Outside the UI thread, the status follows a moment after the stop.
-        await Until(() => texts.Of("two.wav") is null);
+        Assert.Null(texts.Of("two.wav"));
         Assert.Null(texts.Of("three.wav"));
-    }
+    });
 
     [Fact]
-    public async Task TheTextFromBeforeStaysWhenItIsNotWrittenAgain()
+    public Task TheTextFromBeforeStaysWhenItIsNotWrittenAgain() => OneAtATime(async () =>
     {
         var attempt = 0;
         var texts = Texts(async (_, _, _, ct) =>
@@ -348,10 +350,10 @@ public sealed class RecordingTextTests : IAsyncLifetime
         await Until(() => texts.Of("one.wav") is { RepeatError: null, Text: "text 1", Status: RecordingTextStatus.Ready, Earlier: null });
         texts.Add("one.wav", null);
         await Until(() => texts.Of("one.wav") is { Text: "text 4", Earlier: null });
-    }
+    });
 
     [Fact]
-    public async Task ForgettingWaitsUntilNothingReadsTheRecording()
+    public Task ForgettingWaitsUntilNothingReadsTheRecording() => OneAtATime(async () =>
     {
         var reading = false;
         var texts = Texts(async (_, _, _, ct) =>
@@ -366,10 +368,10 @@ public sealed class RecordingTextTests : IAsyncLifetime
         Assert.False(reading);
         Assert.Null(texts.Of("one.wav"));
         Assert.Empty(Directory.EnumerateFiles(_directory));
-    }
+    });
 
     [Fact]
-    public async Task AModelForThisOneTimeStaysWithTheRecordingOnlyUntilItsTextIsThere()
+    public Task AModelForThisOneTimeStaysWithTheRecordingOnlyUntilItsTextIsThere() => OneAtATime(async () =>
     {
         var asked = new List<RecordingModel?>();
         var hold = new TaskCompletionSource();
@@ -392,10 +394,10 @@ public sealed class RecordingTextTests : IAsyncLifetime
         again.Add("one.wav", null);
         await Until(() => asked.Count == 3 && again.Of("one.wav")?.Status == RecordingTextStatus.Ready);
         Assert.Equal([new("groq", "large"), new("groq", "large"), null], asked);
-    }
+    });
 
     [Fact]
-    public async Task RenamedRecordingsKeepSeparateTextsAndPermissionsAcrossDeletion()
+    public Task RenamedRecordingsKeepSeparateTextsAndPermissionsAcrossDeletion() => OneAtATime(async () =>
     {
         var first = Path.Combine(_directory, "a", "Meeting.wav");
         var second = Path.Combine(_directory, "b", "Meeting.wav");
@@ -418,10 +420,10 @@ public sealed class RecordingTextTests : IAsyncLifetime
         Assert.Null(next.Of(first));
         Assert.Equal(second, next.Of(second)?.Text);
         Assert.Equal(second, Assert.Single(await new RecordingTextStore(_directory).ReadAllAsync()).Value.Text);
-    }
+    });
 
     [Fact]
-    public async Task LegacyTextMovesOnlyForAUniqueNameAcrossAllFolders()
+    public Task LegacyTextMovesOnlyForAUniqueNameAcrossAllFolders() => OneAtATime(async () =>
     {
         Directory.CreateDirectory(_directory);
         var first = Path.Combine(_directory, "a", "Meeting.wav");
@@ -451,7 +453,7 @@ public sealed class RecordingTextTests : IAsyncLifetime
         await again.ResumeAsync(Found(unique));
         Assert.Equal("old", again.Of(unique)?.Text);
         Assert.Null(again.Of(Path.Combine("other", "Notes.wav")));
-    }
+    });
 
     private RecordingTexts Texts(Func<string, string?, IProgress<double>, CancellationToken, Task<FileTranscriptionOutput>> transcribe)
     {
