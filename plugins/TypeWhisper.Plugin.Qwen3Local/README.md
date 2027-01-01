@@ -52,8 +52,11 @@ so the plugin leaves that result field empty. Translation, live preview,
 streaming and dictionary prompts are not advertised.
 
 Long audio is split into windows of at most ten seconds, preferring a low-energy
-boundary in the final three seconds. Segments represent these decoding windows,
-not word-aligned timestamps. Quiet input is raised to the 0.707 peak the recorder
+boundary in the final three seconds. A rest of less than a second stays with the window before it, which then lasts
+up to eleven seconds. Any window after the first is skipped when less than 0.2 seconds of it are louder than a tenth of
+the recording's loud level (90th percentile of its 20 ms levels), because the models invent words for such windows.
+Speech that quiet is skipped with it. Segments represent these decoding windows,
+not word-aligned timestamps. Control tokens such as `<|endoftext|>` are removed from the text. Quiet input is raised to the 0.707 peak the recorder
 uses for dictation, so files and API audio are decoded at the same level; the
 1.7B model drops whole windows of quiet speech otherwise. A `language X<asr_text>`
 marker that the 1.7B model sometimes emits as plain text is removed, and so is the

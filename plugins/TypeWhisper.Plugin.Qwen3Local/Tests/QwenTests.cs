@@ -274,7 +274,7 @@ public sealed class QwenTests : IDisposable
         var samples = Enumerable.Repeat(.1f, QwenAudio.SampleRate * 40).ToArray();
         var result = await plugin.TranscribePcmAsync(samples, "de-DE", false, default);
         Assert.Equal(samples.Length, decoder.Lengths.Sum());
-        Assert.All(decoder.Lengths, length => Assert.InRange(length, 1, QwenAudio.ChunkSamples));
+        Assert.All(decoder.Lengths, length => Assert.InRange(length, 1, QwenAudio.ChunkSamples + QwenAudio.MinimumRestSamples));
         Assert.Equal(40, result.DurationSeconds);
         Assert.True(result.Segments.Count >= 4);
         Assert.Equal("German", decoder.Language);
@@ -418,6 +418,125 @@ public sealed class QwenTests : IDisposable
         Assert.All(decoder.Peaks, value => Assert.Equal(expected, value, 4));
     }
 
+    // Generated speech-like audio: a 200 Hz tone whose level changes at the given seconds.
+    private static float[] Tone(double seconds, Func<double, double> level) =>
+        [.. Enumerable.Range(0, (int)Math.Round(seconds * QwenAudio.SampleRate)).Select(i =>
+            (float)(level(i / (double)QwenAudio.SampleRate) * Math.Sin(2 * Math.PI * 200 * i / QwenAudio.SampleRate)))];
+
+    private async Task<(FakeRecognizer Decoder, TypeWhisper.PluginSDK.Models.PluginTranscriptionResult Result)> Transcribe(float[] samples)
+    {
+        var bytes = Archive();
+        var decoder = new FakeRecognizer();
+        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(bytes)), _ => decoder, Source(bytes));
+        await plugin.ActivateAsync(new TestHost(_root));
+        await plugin.DownloadModelAsync(Qwen3LocalPlugin.ModelId, null, default);
+        return (decoder, await plugin.TranscribePcmAsync(samples, null, false, default));
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(10.02)]
+    [InlineData(10.9)]
+    public async Task ARestOfLessThanASecondStaysWithTheWindowBefore(double seconds)
+    {
+        var samples = Tone(seconds, _ => .5);
+        var (decoder, result) = await Transcribe(samples);
+        Assert.Equal([samples.Length], decoder.Lengths);
+        Assert.Equal(seconds, Assert.Single(result.Segments).End, 3);
+    }
+
+    [Fact]
+    public async Task ARestOfMoreThanASecondIsAWindowOfItsOwn()
+    {
+        var samples = Tone(11.5, _ => .5);
+        var (decoder, _) = await Transcribe(samples);
+        Assert.Equal(2, decoder.Lengths.Count);
+        Assert.Equal(samples.Length, decoder.Lengths.Sum());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(.1)]
+    public async Task ALaterWindowWithoutSpeechIsSkipped(double click)
+    {
+        // Room noise at a fiftieth of the speech level, with or without a 0.1 s click.
+        var (decoder, result) = await Transcribe(Tone(14, t => t < 9 || t >= 12 && t < 12 + click ? .5 : .01));
+        Assert.Single(decoder.Lengths);
+        Assert.Equal("Test transcript.", result.Text);
+    }
+
+    [Fact]
+    public async Task AShortWordInALaterWindowIsKept()
+    {
+        var (decoder, _) = await Transcribe(Tone(14, t => t < 9 || t is >= 12 and < 12.3 ? .5 : .01));
+        Assert.Equal(2, decoder.Lengths.Count);
+    }
+
+    [Fact]
+    public async Task TheFirstWindowIsDecodedEvenWithoutSpeech()
+    {
+        var (decoder, _) = await Transcribe(Tone(20, t => t < 11 ? .005 : .5));
+        Assert.Equal(.005 * .707 / .5, decoder.Peaks[0], 3);
+        Assert.Equal(20 * QwenAudio.SampleRate, decoder.Lengths.Sum());
+    }
+
+    [Theory]
+    [InlineData(.0005)]
+    [InlineData(.002)]
+    [InlineData(.02)]
+    public async Task AQuietDictationStaysComplete(double level)
+    {
+        var samples = Tone(35, t => t % 3 < 2.5 ? level : level / 50);
+        var (decoder, _) = await Transcribe(samples);
+        Assert.Equal(samples.Length, decoder.Lengths.Sum());
+    }
+
+    [Fact]
+    public async Task SpeechAfterALongPauseIsDecodedCompletely()
+    {
+        var samples = Tone(45, t => t is < 8 or >= 31 ? .5 : .002);
+        var (decoder, result) = await Transcribe(samples);
+        // At least one window of the pause is skipped, and every sample spoken before and after it is decoded.
+        Assert.True(decoder.Lengths.Sum() < samples.Length);
+        Assert.Equal(samples.Count(value => Math.Abs(value) > .01), decoder.Windows.Sum(window => window.Count(value => Math.Abs(value) > .01 * .707 / .5)));
+        Assert.Contains(result.Segments, segment => segment.Start <= 31 && segment.End > 31);
+        Assert.Equal(45, result.Segments[^1].End, 3);
+    }
+
+    [Fact]
+    public async Task VeryQuietSpeechAfterLoudSpeechIsKept()
+    {
+        // An eighth of the loud level (18 dB below) is still above the limit of a tenth.
+        var samples = Tone(28, t => t < 12 ? .6 : .6 / 8);
+        var (decoder, _) = await Transcribe(samples);
+        Assert.Equal(samples.Length, decoder.Lengths.Sum());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(3)]
+    [InlineData(25)]
+    public async Task EmptyAndSilentRecordingsReturnNoText(double seconds)
+    {
+        var (decoder, result) = await Transcribe(new float[(int)(seconds * QwenAudio.SampleRate)]);
+        Assert.Empty(decoder.Lengths);
+        Assert.Empty(result.Text);
+        Assert.Empty(result.Segments);
+    }
+
+    [Theory]
+    [InlineData("Das ist et<|endoftext|>", "Das ist et")]
+    [InlineData("<|im_start|>Hello there.<|im_end|>", "Hello there.")]
+    [InlineData("One <|endoftext|> two.", "One two.")]
+    [InlineData("One<|audio_pad|><|audio_end|>two.", "One two.")]
+    [InlineData("<non_speech><blank27><nodigits>Hello.", "Hello.")]
+    [InlineData("language German<|endoftext|>", "")]
+    [InlineData("<|endoftext|>", "")]
+    [InlineData("Write end of text, then <think> and <b>bold</b>.", "Write end of text, then <think> and <b>bold</b>.")]
+    [InlineData("a <| b |> c <|custom|> <blank> <blank28>", "a <| b |> c <|custom|> <blank> <blank28>")]
+    public void ControlTokensAreRemovedAndOtherTextStays(string raw, string expected) =>
+        Assert.Equal(expected, QwenRecognizer.DecodeWithLanguageRetry(_ => raw, null));
+
     [Theory]
     [InlineData("language German<asr_text>Es leben noch viele Menschen.", "Es leben noch viele Menschen.")]
     [InlineData("Nachdem der Damm erbaut war. language German<asr_text>Kamen die Fluten.", "Nachdem der Damm erbaut war. Kamen die Fluten.")]
@@ -528,10 +647,11 @@ public sealed class QwenTests : IDisposable
     {
         public List<int> Lengths { get; } = [];
         public List<float> Peaks { get; } = [];
+        public List<float[]> Windows { get; } = [];
         public string? Language; public bool Disposed; public Action? AfterDecode;
         public string Decode(float[] samples, string? language)
         {
-            Lengths.Add(samples.Length); Peaks.Add(samples.Max(MathF.Abs)); Language = language;
+            Windows.Add(samples); Lengths.Add(samples.Length); Peaks.Add(samples.Max(MathF.Abs)); Language = language;
             AfterDecode?.Invoke(); return "Test transcript.";
         }
         public void Dispose() => Disposed = true;

@@ -75,11 +75,24 @@ internal sealed partial class QwenRecognizer : IQwenRecognizer
     // hint is stable, so such a window is decoded once more with it.
     internal static string DecodeWithLanguageRetry(Func<string?, string> decode, string? language)
     {
-        var raw = decode(language);
+        var raw = RemoveControlTokens(decode(language));
         if (language is not null || LanguageOnlyMarker.Match(raw) is not { Success: true } tagOnly) return StripLanguageMarkers(raw);
-        var retried = decode(tagOnly.Groups["name"].Value);
+        var retried = RemoveControlTokens(decode(tagOnly.Groups["name"].Value));
         return LanguageOnlyMarker.IsMatch(retried) ? "" : StripLanguageMarkers(retried);
     }
+
+    // sherpa-onnx ends a decode only at <|im_end|> and writes the models' other control tokens out as text. These are
+    // the control tokens of the three tokenizers (tokenizer_config.json). <think>, <tool_call> and <tool_response> are
+    // ordinary tokens there and can appear in dictated text about prompts, so they stay, as does any other <tag>.
+    internal static string RemoveControlTokens(string text) =>
+        ControlToken().IsMatch(text) ? ControlToken().Replace(text, " ").Trim() : text;
+
+    [GeneratedRegex(@"(?:\s*(?:<\|(?:endoftext|im_start|im_end|object_ref_start|object_ref_end|box_start|box_end|quad_start|quad_end|" +
+        @"vision_start|vision_end|vision_pad|image_pad|video_pad|audio_start|audio_end|audio_pad|" +
+        @"fim_prefix|fim_middle|fim_suffix|fim_pad|repo_name|file_sep)\|>|" +
+        @"<(?:tts_pad|tts_text_bos|tts_text_eod|tts_text_bos_single|non_speech|blank(?:[1-9]|1[0-9]|2[0-7])|" +
+        @"digits|nodigits|filler|nofiller|verbatim|noverbatim)>))+\s*", RegexOptions.CultureInvariant)]
+    private static partial Regex ControlToken();
 
     // sherpa-onnx strips the "language X<asr_text>" prefix for the 0.6B model, but the 1.7B export leaves it
     // in the text of some windows, sometimes mid-window, so any remaining marker is removed here. Rumble-2-Flash
