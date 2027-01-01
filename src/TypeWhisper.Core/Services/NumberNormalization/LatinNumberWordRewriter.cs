@@ -162,6 +162,8 @@ internal sealed class LatinNumberWordRewriter
         var firstWord = NormalizedWord(start);
         var isScale = NumberWordContext.IsScale(firstWord, ValueOf(firstWord));
 
+        // "555 one two three four" is a phone number.
+        var isCode = run.Count > 2 || run.Exists(static number => number.Words.IsDigitSequence);
         if (isScale && start > 0)
         {
             // "17Tausend", "die 17. Million" and "17.Million"
@@ -173,9 +175,8 @@ internal sealed class LatinNumberWordRewriter
                 return true;
             }
         }
-        else if (run.Count > 2 || run.Exists(static number => number.Words.IsDigitSequence))
+        else if (isCode)
         {
-            // "555 one two three four" is a phone number.
             return false;
         }
 
@@ -189,7 +190,7 @@ internal sealed class LatinNumberWordRewriter
 
         // "December twenty 2026" and "the fifth 10 minute call"
         var end = run[^1].EndIndex;
-        return !NumberWordContext.FollowsMonth(around) && !run[^1].Words.IsOrdinal &&
+        return !isCode && !NumberWordContext.FollowsMonth(around) && !run[^1].Words.IsOrdinal &&
                end + 1 < _tokens.Count && IsGap(end) && _tokens[end + 1].IsDigit;
 
         // "10-zwanzig Euro" is a range, "17-tausend" is not.
