@@ -778,30 +778,68 @@ public sealed class LicenseService
         ExpectedLicenseEntitlementKind expectedEntitlement,
         CancellationToken ct)
     {
+        // The key this device already holds is checked. Activating it again would take a second seat.
+        if (await ReuseStoredActivationAsync(key, expectedEntitlement, ct) is { } reused)
+            return reused;
+
         var activation = await ActivateCoreAsync(key, ct);
         var activationId = activation.Id
             ?? throw LicenseFailure(LicenseFailureReason.MissingActivationId);
 
         try
         {
-            var validation = await ValidateCoreAsync(key, activationId, ct);
-            if (!string.Equals(validation.Status, "granted", StringComparison.OrdinalIgnoreCase))
-                throw LicenseFailure(LicenseFailureReason.InactiveEntitlement);
-
-            var entitlement = ClassifyGrantedValidation(validation);
-            EnsureExpectedEntitlement(entitlement, expectedEntitlement);
-            // The first license of this device was activated after the start, which had nothing to remember this for.
-            TrackAutomaticChecks();
-            ApplyActivatedEntitlement(entitlement, key, activationId);
-            PersistStore();
-            NotifyStateChanged();
-            return entitlement;
+            return ApplyValidatedActivation(await ValidateCoreAsync(key, activationId, ct), key, activationId, expectedEntitlement);
         }
         catch
         {
             await TryDeactivateCoreAsync(key, activationId, ct);
             throw;
         }
+    }
+
+    // Null when no activation is stored for the key, or when Polar confirmed that it is gone. A stored activation is
+    // never deactivated here: it belongs to this device and stays when the check fails.
+    private async Task<ActivatedLicenseEntitlement?> ReuseStoredActivationAsync(
+        string key,
+        ExpectedLicenseEntitlementKind expectedEntitlement,
+        CancellationToken ct)
+    {
+        var commercial = HasCommercialActivation && string.Equals(_commercialLicenseKey, key, StringComparison.Ordinal);
+        if (!commercial && !(HasSupporterActivation && string.Equals(_supporterLicenseKey, key, StringComparison.Ordinal)))
+            return null;
+
+        var activationId = commercial ? _commercialActivationId! : _supporterActivationId!;
+        try
+        {
+            return ApplyValidatedActivation(await ValidateCoreAsync(key, activationId, ct), key, activationId, expectedEntitlement);
+        }
+        catch (PolarApiException ex) when (IsPolarResourceMissing(ex))
+        {
+            if (commercial) ResetCommercialState(clearSecrets: true);
+            else ResetSupporterState(clearSecrets: true);
+            PersistStore();
+            NotifyStateChanged();
+            return null;
+        }
+    }
+
+    private ActivatedLicenseEntitlement ApplyValidatedActivation(
+        PolarValidationResponse validation,
+        string key,
+        string activationId,
+        ExpectedLicenseEntitlementKind expectedEntitlement)
+    {
+        if (!string.Equals(validation.Status, "granted", StringComparison.OrdinalIgnoreCase))
+            throw LicenseFailure(LicenseFailureReason.InactiveEntitlement);
+
+        var entitlement = ClassifyGrantedValidation(validation);
+        EnsureExpectedEntitlement(entitlement, expectedEntitlement);
+        // The first license of this device was activated after the start, which had nothing to remember this for.
+        TrackAutomaticChecks();
+        ApplyActivatedEntitlement(entitlement, key, activationId);
+        PersistStore();
+        NotifyStateChanged();
+        return entitlement;
     }
 
     private async Task ValidateCommercialLicenseCoreAsync(bool reportErrors, CancellationToken ct)
