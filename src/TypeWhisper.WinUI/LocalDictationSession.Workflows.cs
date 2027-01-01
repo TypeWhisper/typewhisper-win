@@ -191,9 +191,9 @@ internal sealed partial class LocalDictationSession
     // reason instead of reading as merely unavailable.
     private bool LlmAvailableForWorkflow(string provider, string model)
     {
-        if (LlmProviders.Any(item => item.SelectionId == provider && item.Ready && item.Models.Any(candidate => candidate.Id == model))) return true;
-        if ((PluginRuntime.LlmRefusal(provider) ?? PluginRuntime.SelectionPackageRefusal(provider)) is { } refused)
+        // A provider the organization turned off can still be listed as ready.
+        if ((PluginRuntime.LlmRefusal(provider, model) ?? PluginRuntime.SelectionPackageRefusal(provider)) is { } refused)
             throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("llm", refused);
-        return false;
+        return LlmProviders.Any(item => item.SelectionId == provider && item.Ready && item.Models.Any(candidate => candidate.Id == model));
     }
 }

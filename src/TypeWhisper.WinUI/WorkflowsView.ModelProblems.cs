@@ -98,7 +98,7 @@ public sealed partial class WorkflowsView
         if (_waitsForModel is not { } id || _page != Page.List || IsBusy) return;
         if (_workflows.FirstOrDefault(workflow => workflow.Id == id) is not { IsEnabled: false } workflow) { _waitsForModel = null; return; }
         // While a model loads there is no problem to name, but no model either.
-        if (!EffectiveAvailable(workflow.ProviderId, workflow.ModelId)) return;
+        if (ModelProblem(workflow) is not null || !EffectiveAvailable(workflow.ProviderId, workflow.ModelId)) return;
         _waitsForModel = null;
         SetEnabled(workflow, true);
         if (_workflows.Any(item => item.Id == id && item.IsEnabled)) SwitchedOn?.Invoke(workflow.Title);
