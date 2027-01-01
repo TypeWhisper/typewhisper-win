@@ -114,6 +114,20 @@ public sealed partial class IsolatedTranscriptionEngine : IPcmTranscriptionEngin
     public void SetAccelerationPreference(TranscriptionAccelerationPreference preference) => _inner.SetAccelerationPreference(preference);
     public bool IsModelDownloaded(string modelId) => _inner.IsModelDownloaded(modelId);
     public Task DownloadModelAsync(string modelId, IProgress<double>? progress, CancellationToken ct) => _inner.DownloadModelAsync(modelId, progress, ct);
+    public long? ModelUpdateBytes(string modelId) => _inner.ModelUpdateBytes(modelId);
+    public string? ModelUpdateSummary(string modelId) => _inner.ModelUpdateSummary(modelId);
+    public Task DownloadModelUpdateAsync(string modelId, IProgress<double>? progress, CancellationToken ct) => _inner.DownloadModelUpdateAsync(modelId, progress, ct);
+
+    public async Task FinishModelUpdateAsync(string modelId, CancellationToken ct)
+    {
+        // A load that runs now may still read the older files, so it ends first. Every later one takes the newer ones.
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        var loaded = _worker is { IsAlive: true } worker && worker.State?.LoadedModelId == modelId;
+        _gate.Release();
+        // The worker lets go of the older files when it loads the model again.
+        if (loaded) await RunAsync(new() { Command = TranscriptionWorkerCommands.Load, ModelId = modelId }, default, ct).ConfigureAwait(false);
+        await _inner.FinishModelUpdateAsync(modelId, ct).ConfigureAwait(false);
+    }
 
     public async Task RemoveModelAsync(string modelId, CancellationToken ct)
     {

@@ -272,6 +272,88 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         finally { Host(Id).Release.TrySetResult(null); await uninstall; }
     }
 
+    // A registry with an installed model that has a newer version, whose download waits for the host's Release.
+    private async Task<(PortablePluginRuntimeRegistry Registry, PortableDownloadableModel Model)> UpdatableModel()
+    {
+        var registry = await LocalModelRegistry();
+        foreach (var setting in new[] { "Downloaded", "Updatable", "HoldUpdate", "ModelRemoval" }) Host(Id).SetSetting(setting, true);
+        return (registry, Assert.Single(await registry.GetModelStatesAsync(Id)));
+    }
+
+    [Fact]
+    public async Task TranscriptionsAndModelChoicesDoNotWaitForTheDownloadOfANewerVersion()
+    {
+        var (registry, model) = await UpdatableModel();
+        await using var _ = registry;
+        Assert.Equal((652_000_000L, "Better."), (model.UpdateBytes!.Value, model.UpdateSummary));
+        var download = registry.DownloadModelUpdateAsync(model);
+        try
+        {
+            await Host(Id).Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var result = await registry.UseTranscriptionAsync(Id, (plugin, ct) => plugin.TranscribeAsync([], "de", false, null, ct)).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal("transcribed", result.Text);
+            await registry.SelectModelAsync(model).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.False(download.IsCompleted);
+
+            // The files that are being replaced stay until then, and there is one download at a time.
+            var state = Assert.Single(await registry.GetModelStatesAsync(Id));
+            Assert.Contains("newer version", state.RemovalBlockedReason);
+            await Assert.ThrowsAnyAsync<InvalidOperationException>(() => registry.RemoveModelAsync(state));
+            Assert.Equal(0, Host(Id).GetSetting<int>("removeCalls"));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => registry.DownloadModelUpdateAsync(model));
+        }
+        finally { Host(Id).Release.TrySetResult(null); }
+        await download.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(0, Host(Id).GetSetting<int>("finishCalls"));
+        await registry.FinishModelUpdateAsync(model);
+        Assert.Equal(1, Host(Id).GetSetting<int>("finishCalls"));
+        var current = Assert.Single(await registry.GetModelStatesAsync(Id));
+        Assert.Null(current.UpdateBytes);
+        Assert.Null(current.RemovalBlockedReason);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TurningThePluginOffOrQuittingEndsTheDownloadOfANewerVersionFirst(bool quit)
+    {
+        var (registry, model) = await UpdatableModel();
+        await using var _ = registry;
+        var download = registry.DownloadModelUpdateAsync(model);
+        await Host(Id).Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var ending = quit ? registry.DisposeAsync().AsTask() : registry.SetEnabledAsync(Id, false);
+        try
+        {
+            Assert.False(ending.IsCompleted);
+            Assert.Equal(0, Host(Id).GetSetting<int>("disposals"));
+        }
+        finally { Host(Id).Release.TrySetResult(null); }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download.WaitAsync(TimeSpan.FromSeconds(10)));
+        await ending.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(1, Host(Id).GetSetting<int>("disposals"));
+        Assert.True(Host(Id).GetSetting<bool>("Updatable"));
+    }
+
+    [Fact]
+    public async Task ACanceledOrIncompleteNewerVersionIsOfferedAgain()
+    {
+        var (registry, model) = await UpdatableModel();
+        await using var _ = registry;
+        using var cancellation = new CancellationTokenSource();
+        var download = registry.DownloadModelUpdateAsync(model, cancellationToken: cancellation.Token);
+        await Host(Id).Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await cancellation.CancelAsync();
+        Host(Id).Release.TrySetResult(null);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.NotNull(Assert.Single(await registry.GetModelStatesAsync(Id)).UpdateBytes);
+
+        Host(Id).SetSetting("UpdateMissing", true);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => registry.DownloadModelUpdateAsync(model));
+        Host(Id).SetSetting("UpdateMissing", false);
+        await registry.DownloadModelUpdateAsync(model);
+        Assert.Null(Assert.Single(await registry.GetModelStatesAsync(Id)).UpdateBytes);
+    }
+
     [Fact]
     public async Task SelectionCanAwaitWorkerNotificationThatReadsRegistryState()
     {

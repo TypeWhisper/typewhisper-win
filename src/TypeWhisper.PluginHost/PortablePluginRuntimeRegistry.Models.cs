@@ -14,6 +14,10 @@ public sealed record PortableDownloadableModel(string PluginId, string Selection
     public bool SupportsRemoval { get; init; }
     /// <summary>Why removal is currently blocked: an unsupported provider or a model a request override uses.</summary>
     public string? RemovalBlockedReason { get; init; }
+    /// <summary>How many bytes a newer version of the downloaded model takes, or null when there is none.</summary>
+    public long? UpdateBytes { get; init; }
+    /// <summary>What the newer version does better, in the plugin's own words.</summary>
+    public string? UpdateSummary { get; init; }
 }
 
 public sealed partial class PortablePluginRuntimeRegistry
@@ -92,11 +96,13 @@ public sealed partial class PortablePluginRuntimeRegistry
             selectionId, engine.PluginVersion, owner.Generation, identity, model.Id, model.DisplayName,
             model.SizeDescription, engine.SupportsModelDownload, engine.IsModelDownloaded(model.Id),
             Array.AsReadOnly(requirements.Where(item => item.ModelId == model.Id).ToArray()))
-            { SupportsRemoval = engine.SupportsModelRemoval, RemovalBlockedReason = RemovalBlock(engine, model.Id) }).ToArray());
+            { SupportsRemoval = engine.SupportsModelRemoval, RemovalBlockedReason = RemovalBlock(owner, engine, model.Id),
+                UpdateBytes = engine.ModelUpdateBytes(model.Id), UpdateSummary = engine.ModelUpdateSummary(model.Id) }).ToArray());
     }
 
-    private string? RemovalBlock(ITranscriptionEnginePlugin engine, string modelId)
+    private string? RemovalBlock(Slot owner, ITranscriptionEnginePlugin engine, string modelId)
     {
+        lock (_sync) if (owner.Update?.ModelId == modelId) return "A newer version of this model is being downloaded. Cancel that first.";
         if (!engine.SupportsModelRemoval) return "This provider does not support removing model files.";
         // A request override uses the reported model and returns to the saved one when it ends.
         if (_modelEngineIdentities.TryGetValue(engine, out var identity) && identity.Overriding
@@ -131,7 +137,7 @@ public sealed partial class PortablePluginRuntimeRegistry
                 throw new InvalidOperationException("The captured model provider version changed.");
             if (!engine.TranscriptionModels.Any(model => model.Id == expected.ModelId))
                 throw new InvalidOperationException("The model is no longer available.");
-            if (RemovalBlock(engine, expected.ModelId) is { } blocked)
+            if (RemovalBlock(owner, engine, expected.ModelId) is { } blocked)
                 throw new InvalidOperationException(blocked);
             token.ThrowIfCancellationRequested();
             // The SDK has no loaded-model query, and even a failed or canceled load can retain native resources. A
@@ -207,6 +213,75 @@ public sealed partial class PortablePluginRuntimeRegistry
             // A cancellation the policy pass caused is reported as the refusal, not as a cancelled download.
             if (Policy.ModelDownloadRefusal() is { } refusedMeanwhile)
                 throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("model-download", refusedMeanwhile);
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Downloads the newer version of a captured model beside the queue that serializes other plugin calls, so neither a
+    /// transcription nor another model waits for it. The installed version stays in use until
+    /// <see cref="FinishModelUpdateAsync"/>. Disabling or unloading the package cancels the download, and its release waits
+    /// until the plugin returned.
+    /// </summary>
+    public async Task DownloadModelUpdateAsync(PortableDownloadableModel expected, IProgress<double>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        TranscriptionRole? role;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken lifetime;
+        lock (_sync)
+        {
+            if (_disposed || !_index.Transcription.TryGetValue(expected.SelectionId, out role) || !MatchesModelOwner(role, expected)
+                || !role.Owner.Accepting || role.Owner.Stopping)
+                throw new InvalidOperationException("The captured model provider is no longer available.");
+            if (role.Owner.Update is not null) throw new InvalidOperationException("Another newer version is already being downloaded.");
+            if (SlotRefusal(role.Owner) is { } refusedPackage) throw new ManagedPolicyDeniedException("plugin", refusedPackage);
+            // Judged and published under one lock, so a policy pass either is seen here or finds the download to cancel.
+            if (Policy.ModelDownloadRefusal() is { } refused) throw new ManagedPolicyDeniedException("model-download", refused);
+            role.Owner.Update = (expected.ModelId, request);
+            role.Owner.TargetCalls++;
+            lifetime = role.Owner.TargetLifetime.Token;
+        }
+        try
+        {
+            using var running = CancellationTokenSource.CreateLinkedTokenSource(request.Token, lifetime);
+            using var reports = new ModelDownloadProgress(progress, running.Token);
+            // Plugins read files before they first wait, which is not for the caller's thread.
+            await Task.Run(() => role.Engine.DownloadModelUpdateAsync(expected.ModelId, reports, running.Token), running.Token).ConfigureAwait(false);
+            running.Token.ThrowIfCancellationRequested();
+            if (role.Engine.ModelUpdateBytes(expected.ModelId) is not null)
+                throw new InvalidOperationException("The plugin did not confirm that the newer version was downloaded.");
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && Policy.ModelDownloadRefusal() is { } refusedMeanwhile)
+        { throw new ManagedPolicyDeniedException("model-download", refusedMeanwhile); }
+        finally
+        {
+            lock (_sync) role.Owner.Update = null;
+            ExitDictationTarget(role.Owner);
+            QueueRefresh();
+        }
+    }
+
+    /// <summary>
+    /// Takes the newer version of a captured model into use, under the package lease: a loaded model is loaded again, and
+    /// the files it replaces are deleted.
+    /// </summary>
+    public Task FinishModelUpdateAsync(PortableDownloadableModel expected, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        Slot owner;
+        lock (_sync)
+        {
+            if (!_index.Transcription.TryGetValue(expected.SelectionId, out var role) || !MatchesModelOwner(role, expected))
+                throw new InvalidOperationException("The captured model provider is no longer available.");
+            owner = role.Owner;
+        }
+        return UseAsync(owner, async token =>
+        {
+            if (!_index.Transcription.TryGetValue(expected.SelectionId, out var role) || role.Owner != owner || !MatchesModelOwner(role, expected))
+                throw new InvalidOperationException("The captured model provider changed.");
+            await role.Engine.FinishModelUpdateAsync(expected.ModelId, token).ConfigureAwait(false);
+            return true;
         }, cancellationToken);
     }
 

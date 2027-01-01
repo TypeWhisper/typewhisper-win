@@ -71,6 +71,22 @@ public class RuntimeProbePlugin : ITranscriptionEnginePlugin, ILlmProviderPlugin
         progress?.Report(1);
     }
     /// <inheritdoc />
+    public long? ModelUpdateBytes(string modelId) => _host?.GetSetting<bool>("Updatable") == true ? 652_000_000 : null;
+    /// <inheritdoc />
+    public string? ModelUpdateSummary(string modelId) => ModelUpdateBytes(modelId) is null ? null : "Better.";
+    /// <inheritdoc />
+    public async Task DownloadModelUpdateAsync(string modelId, IProgress<double>? progress, CancellationToken ct)
+    {
+        progress?.Report(0.25);
+        _host!.Log(PluginLogLevel.Info, "request-start");
+        if (_host.GetSetting<bool>("HoldUpdate")) await _host.LoadSecretAsync("hold"); // Deliberately ignores cancellation until drained.
+        ct.ThrowIfCancellationRequested();
+        if (!_host.GetSetting<bool>("UpdateMissing")) _host.SetSetting("Updatable", false);
+    }
+    /// <inheritdoc />
+    public Task FinishModelUpdateAsync(string modelId, CancellationToken ct)
+    { _host!.SetSetting("finishCalls", _host.GetSetting<int>("finishCalls") + 1); return Task.CompletedTask; }
+    /// <inheritdoc />
     public async Task LoadModelAsync(string modelId, CancellationToken ct)
     {
         _host!.SetSetting("loadCalls", _host.GetSetting<int>("loadCalls") + 1);

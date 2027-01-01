@@ -27,6 +27,8 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     private IPluginHostServices? _host;
     private IQwenRecognizer? _recognizer;
     private string? _loaded;
+    // The folder it was loaded from, which a newer version does not share.
+    private string? _loadedDirectory;
     private string? _selected;
     private bool _disposed;
 
@@ -73,7 +75,7 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     [
         new(ModelId, "Qwen3-ASR 0.6B INT8")
         {
-            Publisher = "Qwen", SizeDescription = "Low memory · ~990 MB download · ~990 MB installed · ~2.5 GB RAM", EstimatedSizeMB = 990,
+            Publisher = "Qwen", SizeDescription = "~990 MB download · ~990 MB installed · ~2.5 GB RAM", EstimatedSizeMB = 990,
             IsRecommended = true, LanguageCount = Languages.Count, LanguageCodes = Languages.Keys.ToArray()
         },
         new(LargeModelId, "Qwen3-ASR 1.7B INT8")
@@ -102,9 +104,15 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     /// <inheritdoc />
     public async Task DeactivateAsync()
     {
+        // A download still writes into the folders of this activation.
+        foreach (var assets in _assets.Values) await assets.Files.WaitAsync().ConfigureAwait(false);
         await _gate.WaitAsync().ConfigureAwait(false);
         try { Release(); _host = null; }
-        finally { _gate.Release(); }
+        finally
+        {
+            _gate.Release();
+            foreach (var assets in _assets.Values) assets.Files.Release();
+        }
     }
     /// <inheritdoc />
     public void SelectModel(string modelId)
@@ -120,47 +128,82 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     // For a model with older files this installs the current ones; the older ones stay in use until those are verified.
     public async Task DownloadModelAsync(string modelId, IProgress<double>? progress, CancellationToken ct)
     {
+        await DownloadFilesAsync(modelId, progress, ct).ConfigureAwait(false);
+        await FinishModelUpdateAsync(modelId, ct).ConfigureAwait(false);
+    }
+    /// <inheritdoc />
+    public long? ModelUpdateBytes(string modelId) =>
+        _assets.TryGetValue(modelId, out var assets) && _host is not null && assets.IsReplaceable(ModelDirectory(modelId)) ? assets.Size : null;
+    /// <inheritdoc />
+    public string? ModelUpdateSummary(string modelId) =>
+        ModelUpdateBytes(modelId) is null ? null : "Makes fewer mistakes, needs a little more memory.";
+    /// <inheritdoc />
+    public Task DownloadModelUpdateAsync(string modelId, IProgress<double>? progress, CancellationToken ct) => DownloadFilesAsync(modelId, progress, ct);
+    // Without _gate: a transcription goes on with the installed files meanwhile.
+    private async Task DownloadFilesAsync(string modelId, IProgress<double>? progress, CancellationToken ct)
+    {
         ValidateModel(modelId);
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        var assets = _assets[modelId];
+        await assets.Files.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             EnsureActive();
-            var (assets, directory) = (_assets[modelId], ModelDirectory(modelId));
-            var before = assets.InstalledDirectory(directory);
-            await assets.DownloadAsync(directory, progress, ct).ConfigureAwait(false);
-            // The next transcription loads the new files.
-            if (_loaded == modelId && assets.InstalledDirectory(directory) != before) Release();
-            assets.RemoveOlder(directory);
+            await assets.DownloadAsync(ModelDirectory(modelId), progress, ct).ConfigureAwait(false);
             _host!.NotifyCapabilitiesChanged();
         }
-        finally { _gate.Release(); }
+        finally { assets.Files.Release(); }
+    }
+    /// <inheritdoc />
+    public async Task FinishModelUpdateAsync(string modelId, CancellationToken ct)
+    {
+        ValidateModel(modelId);
+        var assets = _assets[modelId];
+        await assets.Files.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                EnsureActive();
+                if (_loaded == modelId) await LoadInstalledAsync(modelId, ct).ConfigureAwait(false);
+                assets.RemoveOlder(ModelDirectory(modelId));
+            }
+            finally { _gate.Release(); }
+        }
+        finally { assets.Files.Release(); }
     }
     // The host's Remove button calls this for any downloaded model, including the selected or loaded one.
     /// <inheritdoc />
     public async Task RemoveModelAsync(string modelId, CancellationToken ct)
     {
         ValidateModel(modelId);
-        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        var assets = _assets[modelId];
+        await assets.Files.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            EnsureActive(); ct.ThrowIfCancellationRequested();
-            if (_loaded == modelId) Release();
-            _assets[modelId].Remove(ModelDirectory(modelId));
-            if (_selected == modelId)
+            await _gate.WaitAsync(ct).ConfigureAwait(false);
+            try
             {
-                _host!.SetSetting<string?>("selectedModel", null);
-                _selected = null;
+                EnsureActive(); ct.ThrowIfCancellationRequested();
+                if (_loaded == modelId) Release();
+                assets.Remove(ModelDirectory(modelId));
+                if (_selected == modelId)
+                {
+                    _host!.SetSetting<string?>("selectedModel", null);
+                    _selected = null;
+                }
+                _host!.NotifyCapabilitiesChanged();
             }
-            _host!.NotifyCapabilitiesChanged();
+            finally { _gate.Release(); }
         }
-        finally { _gate.Release(); }
+        finally { assets.Files.Release(); }
     }
     /// <inheritdoc />
     public async Task LoadModelAsync(string modelId, CancellationToken ct)
     {
         ValidateModel(modelId);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try { await EnsureLoadedAsync(modelId, ct).ConfigureAwait(false); }
+        try { await LoadInstalledAsync(modelId, ct).ConfigureAwait(false); }
         finally { _gate.Release(); }
     }
     /// <inheritdoc />
@@ -217,20 +260,27 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     private string ModelDirectory(string modelId) => Path.Join(_host!.PluginAssetDirectory, "Models", modelId);
     private void EnsureActive()
     { ObjectDisposedException.ThrowIf(_disposed, this); if (_host is null) throw new InvalidOperationException("Qwen plugin is not active."); }
-    private async Task EnsureLoadedAsync(string modelId, CancellationToken ct)
+    private Task EnsureLoadedAsync(string modelId, CancellationToken ct)
     {
         EnsureActive(); ct.ThrowIfCancellationRequested();
-        if (_recognizer is not null && _loaded == modelId) return;
+        // A loaded model goes on as it is, also when newer files have arrived: a dictation does not wait for their load.
+        return _recognizer is not null && _loaded == modelId ? Task.CompletedTask : LoadInstalledAsync(modelId, ct);
+    }
+    private async Task LoadInstalledAsync(string modelId, CancellationToken ct)
+    {
+        EnsureActive(); ct.ThrowIfCancellationRequested();
         var directory = _assets[modelId].InstalledDirectory(ModelDirectory(modelId))
             ?? throw new InvalidOperationException("Download the Qwen3-ASR model before using it.");
+        if (_recognizer is not null && _loaded == modelId && _loadedDirectory == directory) return;
         // Only one model stays resident; the 1.7B model alone needs several gigabytes.
         Release();
         var loaded = await Task.Run(() => _factory(directory), ct).ConfigureAwait(false);
         if (ct.IsCancellationRequested) { loaded.Dispose(); ct.ThrowIfCancellationRequested(); }
         _recognizer = loaded;
         _loaded = modelId;
+        _loadedDirectory = directory;
     }
-    private void Release() { _recognizer?.Dispose(); _recognizer = null; _loaded = null; }
+    private void Release() { _recognizer?.Dispose(); _recognizer = null; _loaded = _loadedDirectory = null; }
     private void ValidateModel(string modelId)
     { if (!_assets.ContainsKey(modelId)) throw new ArgumentException("Unknown Qwen model.", nameof(modelId)); }
     internal static string? NormalizeLanguage(string? language)

@@ -303,6 +303,40 @@ public sealed class QwenTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task AnOlderModelTranscribesWhileTheNewOneDownloadsAndIsReplacedAfterwards()
+    {
+        var (plugin, _, older, current, loaded) = await WithOlderModel(() => new ByteArrayContent(ModelFile));
+        using (plugin)
+        {
+            Assert.True(plugin.ModelUpdateBytes(Qwen3LocalPlugin.ModelId) > 0);
+            Assert.NotNull(plugin.ModelUpdateSummary(Qwen3LocalPlugin.ModelId));
+            Assert.Null(plugin.ModelUpdateBytes(Qwen3LocalPlugin.LargeModelId));
+            using var held = new ManualResetEventSlim();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var download = Task.Run(() => plugin.DownloadModelUpdateAsync(Qwen3LocalPlugin.ModelId,
+                new CallbackProgress(_ => { if (started.TrySetResult()) held.Wait(TimeSpan.FromSeconds(30)); }), default));
+            try
+            {
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+                await plugin.TranscribePcmAsync(new[] { .5f }, null, false, default).WaitAsync(TimeSpan.FromSeconds(10));
+                plugin.SelectModel(Qwen3LocalPlugin.ModelId);
+                Assert.False(download.IsCompleted);
+            }
+            finally { held.Set(); }
+            await download;
+
+            // The loaded model goes on until the host takes the new files into use.
+            await plugin.TranscribePcmAsync(new[] { .5f }, null, false, default);
+            Assert.Equal([older], loaded);
+            AssertOlderSetIsComplete(older);
+            Assert.Null(plugin.ModelUpdateBytes(Qwen3LocalPlugin.ModelId));
+            await plugin.FinishModelUpdateAsync(Qwen3LocalPlugin.ModelId, default);
+            Assert.Equal([older, current], loaded);
+            Assert.False(Directory.Exists(older));
+        }
+    }
+
     [Theory]
     [InlineData("offline")]
     [InlineData("damaged")]

@@ -341,6 +341,54 @@ public sealed class LocalModelManagementTests : IDisposable
         Assert.False(runtime.Busy); Assert.Null(runtime.DownloadingModelId); Assert.Null(runtime.Error);
         Assert.True(runtime.Ready); Assert.Contains("canceled", runtime.Feedback);
     }
+    // An installed Parakeet whose newer version downloads until the returned source ends it.
+    private (TaskCompletionSource Started, TaskCompletionSource End) NewerVersion()
+    {
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously), end = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        long? size = 622_000_000;
+        _engine.Setup(e => e.ModelUpdateBytes(LocalTranscriptionPlugin.ModelId)).Returns(() => size);
+        _engine.Setup(e => e.DownloadModelUpdateAsync(LocalTranscriptionPlugin.ModelId, It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+            .Returns(async (string _, IProgress<double> _, CancellationToken ct) => { started.SetResult(); await end.Task.WaitAsync(ct); size = null; });
+        _engine.Setup(e => e.FinishModelUpdateAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        return (started, end);
+    }
+    [Fact]
+    public async Task DictationsAndAnotherModelDoNotWaitForTheDownloadOfANewerVersion()
+    {
+        _downloaded.Add("canary");
+        _engine.Setup(e => e.TranscribePcmAsync(It.IsAny<ReadOnlyMemory<float>>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PluginTranscriptionResult("text", "en", 1, null));
+        var (started, end) = NewerVersion();
+        await using var runtime = Create(); await runtime.InitializeAsync();
+        Assert.Equal(622_000_000, runtime.Models.Single(m => m.Model.Id == LocalTranscriptionPlugin.ModelId).UpdateBytes);
+        var updating = runtime.DownloadUpdateAsync(LocalTranscriptionPlugin.ModelId, null, default);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal((false, true, LocalTranscriptionPlugin.ModelId), (runtime.Busy, runtime.Ready, runtime.UpdatingModelId));
+        Assert.Equal("text", (await runtime.DecodeAsync(new float[1600], false).WaitAsync(TimeSpan.FromSeconds(10))).Text);
+        await runtime.ActivateAsync("canary").WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("canary", runtime.ActiveModelId);
+        Assert.False(updating.IsCompleted);
+        end.SetResult(); await updating;
+        Assert.Null(runtime.UpdatingModelId);
+        await runtime.FinishUpdateAsync(LocalTranscriptionPlugin.ModelId);
+        _engine.Verify(e => e.FinishModelUpdateAsync(LocalTranscriptionPlugin.ModelId, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.False(runtime.Busy);
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TurningThePluginOffOrQuittingCancelsTheDownloadOfANewerVersionBeforeTheRelease(bool quit)
+    {
+        var (started, _) = NewerVersion();
+        await using var runtime = Create(); await runtime.InitializeAsync();
+        var updating = runtime.DownloadUpdateAsync(LocalTranscriptionPlugin.ModelId, null, default);
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var ending = quit ? runtime.DisposeAsync().AsTask() : runtime.SetEnabledAsync(false);
+        await ending.WaitAsync(TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => updating.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(_lifetime.Disposed);
+        Assert.Null(runtime.UpdatingModelId);
+    }
     [Fact]
     public async Task FailedDownloadCanBeRetried()
     {

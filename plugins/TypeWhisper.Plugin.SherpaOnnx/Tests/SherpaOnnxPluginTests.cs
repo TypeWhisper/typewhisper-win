@@ -587,6 +587,30 @@ public class SherpaOnnxPluginTests
         });
     }
 
+    // The older file has one name for both earlier versions of the encoder, so the offer reaches everybody who has one.
+    [Fact]
+    public async Task TheNewerEncoderIsOfferedAndReplacesTheOlderOneOnlyWhenItIsTakenIntoUse()
+    {
+        var loads = 0;
+        await WithOlderUltraAsync(Encoding.ASCII.GetBytes("new encoder"), async (sut, directory, _) =>
+        {
+            Assert.Equal(SherpaOnnxPlugin.DefaultModels.Single(model => model.Id == UltraId).Files
+                .Single(file => file.OlderFileName is not null).EstimatedSizeMB * 1_000_000L, sut.ModelUpdateBytes(UltraId));
+            Assert.NotNull(sut.ModelUpdateSummary(UltraId));
+            await sut.LoadModelAsync(UltraId, CancellationToken.None);
+
+            await sut.DownloadModelUpdateAsync(UltraId, null, CancellationToken.None);
+            Assert.True(File.Exists(Path.Join(directory, "encoder.int8.onnx")));
+            Assert.Null(sut.ModelUpdateBytes(UltraId));
+            Assert.Null(sut.ModelUpdateSummary(UltraId));
+
+            await sut.FinishModelUpdateAsync(UltraId, CancellationToken.None);
+            Assert.False(File.Exists(Path.Join(directory, "encoder.int8.onnx")));
+            Assert.Equal("encoder.v3.int8.onnx", EncoderInUse(directory));
+        }, (_, _) => { loads++; return null!; });
+        Assert.Equal(1, loads);
+    }
+
     [Theory]
     [InlineData("offline")]
     [InlineData("damaged")]

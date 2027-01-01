@@ -3892,5 +3892,15 @@
   "Windows uses this combination itself. Press another one.": "この組み合わせはWindowsが使用しています。別の組み合わせを押してください。",
   "Add shortcut": "ショートカットを追加",
   "Download credential removed.": "ダウンロード用の認証情報を削除しました。",
-  "The credential could not be removed.": "認証情報を削除できませんでした。"
+  "The credential could not be removed.": "認証情報を削除できませんでした。",
+  "New version.": "新しいバージョンがあります。",
+  "Downloading the new version.": "新しいバージョンをダウンロードしています。",
+  "You can keep dictating with the current one.": "今のバージョンで引き続き音声入力できます。",
+  "Makes fewer mistakes, needs a little more memory.": "誤りが減りますが、メモリを少し多く使います。",
+  "A little faster, needs less memory.": "少し速くなり、使うメモリが減ります。",
+  "Updating {0}": "{0} を更新中",
+  "{0} of {1} MB": "{0} / {1} MB",
+  "{0} of {1} GB": "{0} / {1} GB",
+  "{0} MB": "{0} MB",
+  "{0} GB": "{0} GB"
 }

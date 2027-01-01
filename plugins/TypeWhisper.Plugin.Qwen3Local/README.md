@@ -7,18 +7,18 @@ sherpa-onnx 2.0.0 runtime. Plugin ID: `com.typewhisper.qwen3-local`.
 
 | Model | Tier | Download | Installed | Working memory |
 | --- | --- | ---: | ---: | ---: |
-| Qwen3-ASR 0.6B INT8 (recommended) | Low memory | 990 MB | 990 MB | ~2.5 GB |
+| Qwen3-ASR 0.6B INT8 (recommended) | | 990 MB | 990 MB | ~2.5 GB |
 | Qwen3-ASR 1.7B INT8 | Higher accuracy, slower | 2.4 GB | 2.4 GB | ~3.8 GB |
 | Rumble-2-Flash INT8 | Higher accuracy, fast | 658 MB | 658 MB | ~1.6 GB |
 
-All models run on the CPU only; no GPU execution provider is used. The settings page shows the tier at the start of each model's size line. Working memory varies by device and recording.
+All models run on the CPU only; no GPU execution provider is used. The settings page shows the tier, if there is one, at the start of a model's size line. Working memory varies by device and recording.
 
 The macOS plugin offers MLX models at 4, 5, 6 and 8 bit and BF16. Windows has no
 validated sherpa-onnx artifact for those precisions, so its tiers are the two INT8
 models above; the names state the ONNX precision and are not byte-equivalent to
 the MLX models. On macOS the quick picks are low memory (0.6B 6-bit), balanced
-(1.7B 6-bit) and high quality (1.7B 8-bit). On Windows, 0.6B INT8 covers low
-memory and 1.7B INT8 covers higher accuracy.
+(1.7B 6-bit) and high quality (1.7B 8-bit). On Windows, 1.7B INT8 covers
+higher accuracy, and Rumble-2-Flash needs the least memory.
 
 ## Use
 

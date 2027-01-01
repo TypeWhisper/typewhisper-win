@@ -59,6 +59,11 @@ internal sealed class QwenModelAssets(HttpClient http, QwenAssetSource source, F
         "decoder.int8.onnx", "tokenizer/merges.txt", "tokenizer/vocab.json", "tokenizer/tokenizer_config.json"];
     private readonly QwenAssetSource _source = source;
 
+    /// <summary>Held by whoever adds or removes files of this model. Taken before the plugin's own gate.</summary>
+    internal SemaphoreSlim Files { get; } = new(1);
+
+    internal long Size => _source.Size;
+
     private string CurrentDirectory(string directory) => directory + _source.FolderSuffix;
 
     /// <summary>
@@ -68,6 +73,9 @@ internal sealed class QwenModelAssets(HttpClient http, QwenAssetSource source, F
     internal string? InstalledDirectory(string directory) =>
         IsComplete(CurrentDirectory(directory), _source.Sha256) ? CurrentDirectory(directory)
         : _source.OlderSha256 is { } older && IsComplete(directory, older) ? directory : null;
+
+    /// <summary>Whether only the older set is installed.</summary>
+    internal bool IsReplaceable(string directory) => InstalledDirectory(directory) is { } installed && installed != CurrentDirectory(directory);
 
     internal bool IsReady(string directory) => InstalledDirectory(directory) is not null;
 

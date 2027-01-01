@@ -3892,5 +3892,15 @@
   "Windows uses this combination itself. Press another one.": "此组合由 Windows 使用。请按其他组合。",
   "Add shortcut": "添加快捷键",
   "Download credential removed.": "下载凭据已移除。",
-  "The credential could not be removed.": "无法移除凭据。"
+  "The credential could not be removed.": "无法移除凭据。",
+  "New version.": "有新版本。",
+  "Downloading the new version.": "正在下载新版本。",
+  "You can keep dictating with the current one.": "你可以继续使用当前版本听写。",
+  "Makes fewer mistakes, needs a little more memory.": "错误更少，占用内存略多。",
+  "A little faster, needs less memory.": "速度略快，占用内存更少。",
+  "Updating {0}": "正在更新 {0}",
+  "{0} of {1} MB": "{0} / {1} MB",
+  "{0} of {1} GB": "{0} / {1} GB",
+  "{0} MB": "{0} MB",
+  "{0} GB": "{0} GB"
 }

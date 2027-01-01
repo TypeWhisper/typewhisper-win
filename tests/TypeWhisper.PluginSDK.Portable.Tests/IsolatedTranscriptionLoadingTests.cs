@@ -41,6 +41,25 @@ public sealed class IsolatedTranscriptionLoadingTests
         Assert.False(engine.UsesCpuFallback);
     }
 
+    [Theory]
+    [InlineData("small", true)]
+    [InlineData("large", false)]
+    public async Task ANewerVersionIsLoadedBeforeTheOlderFilesAreDeleted(string updated, bool reloads)
+    {
+        var inner = new Mock<ITranscriptionEnginePlugin>();
+        inner.SetupGet(e => e.SelectedModelId).Returns("small");
+        var worker = new Worker(TranscriptionAccelerationPreference.Auto);
+        inner.Setup(e => e.FinishModelUpdateAsync(updated, It.IsAny<CancellationToken>()))
+            .Returns(() => { worker.Commands.Add("delete"); return Task.CompletedTask; });
+        await using var engine = new IsolatedTranscriptionEngine(inner.Object, (_, _) => Task.FromResult<ITranscriptionWorkerConnection>(worker), (_, _) => { });
+        await engine.TranscribePcmAsync(new float[] { 0 }, null, false, default);
+        worker.Commands.Clear();
+
+        await engine.FinishModelUpdateAsync(updated, default);
+
+        Assert.Equal(reloads ? ["load:small:0", "delete"] : ["delete"], worker.Commands);
+    }
+
     private sealed class Worker(TranscriptionAccelerationPreference acceleration) : ITranscriptionWorkerConnection
     {
         internal List<string> Commands { get; } = [];

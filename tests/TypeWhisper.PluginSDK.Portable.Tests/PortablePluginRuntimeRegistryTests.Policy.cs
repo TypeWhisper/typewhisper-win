@@ -587,6 +587,34 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         await reapplied.WaitAsync(TimeSpan.FromSeconds(10));
     }
 
+    // The rule ends the download of a newer version, and the installed version goes on transcribing.
+    [Fact]
+    public async Task ModelDownloadPolicyEndsOnlyTheDownloadOfANewerVersion()
+    {
+        var store = await Store();
+        foreach (var setting in new[] { "LocalModels", "Downloaded", "Updatable", "HoldUpdate" }) Host(Id).SetSetting(setting, true);
+        var policy = Policy();
+        await using var registry = PolicyRegistry(store, () => policy);
+        Assert.Null(await registry.SetEnabledAsync(Id, true));
+        var model = Assert.Single(registry.TranscriptionProviders).ModelStates.First();
+
+        var download = registry.DownloadModelUpdateAsync(model);
+        Task reapplied;
+        try
+        {
+            await Host(Id).Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            policy = Policy(modelDownloads: false);
+            reapplied = registry.ReapplyPolicyAsync();
+        }
+        finally { Host(Id).Release.TrySetResult(null); }
+
+        var denied = await Assert.ThrowsAsync<ManagedPolicyDeniedException>(() => download.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal("model-download", denied.PolicyKey);
+        await reapplied.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("transcribed", (await registry.UseTranscriptionAsync(Id, (plugin, ct) => plugin.TranscribeAsync([], "de", false, null, ct))).Text);
+        await Assert.ThrowsAsync<ManagedPolicyDeniedException>(() => registry.DownloadModelUpdateAsync(model));
+    }
+
     [Fact]
     public async Task CallerCancellationOfARegistryDownloadStaysACancellationWhileThePolicyRefusesIt()
     {

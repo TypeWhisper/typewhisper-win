@@ -473,6 +473,25 @@ is disabled or unloaded. The plugins in this repository use `plugins/shared/Conn
 Implementing it does not raise `minHostVersion`: older hosts never call it. Implement it as a public
 member, because the plugin does not load in these hosts with an explicit interface implementation.
 
+## Newer versions of a model (plugin API 1.4.4)
+
+A plugin update can bring better files for a model the user has already downloaded. Keep loading the
+installed files, also offline, and let the host offer the new ones. `ITranscriptionEnginePlugin` has
+these members for it:
+
+- `ModelUpdateBytes` returns the download size while only the older files are installed, otherwise
+  null. It is called often, so it reads only what is on this PC.
+- `ModelUpdateSummary` says in one English sentence what the new files do better.
+- `DownloadModelUpdateAsync` downloads and verifies the new files beside the installed ones. The host
+  runs it beside other calls: a transcription with the same model must not wait for it, and the
+  installed files stay untouched. Disabling or unloading the package cancels it.
+- `FinishModelUpdateAsync` runs while the engine does nothing else. It loads the model again if it is
+  loaded and deletes the files that were replaced. It can be missing after a download, when the app
+  was closed, so the next load has to take the newer files by itself.
+
+The host never downloads a newer version on its own. Implementing these members does not raise
+`minHostVersion`. Implement them as public members, as for the connection above.
+
 ## Voices of speakers (plugin API 1.4.3)
 
 A diarization provider can describe voices, so that the host recognizes somebody the user has named in a later

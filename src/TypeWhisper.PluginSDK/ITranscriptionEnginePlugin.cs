@@ -81,6 +81,33 @@ public interface ITranscriptionEnginePlugin : ITypeWhisperPlugin
     Task DownloadModelAsync(string modelId, IProgress<double>? progress, CancellationToken ct)
         => Task.CompletedTask;
 
+    /// <summary>
+    /// How many bytes a newer version of a downloaded model takes to download, or null when the installed files are the
+    /// current ones. Reads only what is on this PC. The installed version has to stay usable, also offline, until the
+    /// newer one is complete. The host offers the newer version and never downloads it on its own. Plugin API 1.4.4.
+    /// </summary>
+    /// <remarks>
+    /// Engines override this member and the three below as public methods, so packages also load in hosts that predate them.
+    /// </remarks>
+    long? ModelUpdateBytes(string modelId) => null;
+
+    /// <summary>What the newer version does better, as one English sentence that the host can translate, or null. Plugin API 1.4.4.</summary>
+    string? ModelUpdateSummary(string modelId) => null;
+
+    /// <summary>
+    /// Downloads the newer version beside the installed one and verifies it. The host runs this beside other calls to the
+    /// engine, such as transcriptions with the same model, so it neither waits for them nor holds them up, and it leaves
+    /// the installed files alone. A cancellation or failure changes nothing for the user. Plugin API 1.4.4.
+    /// </summary>
+    Task DownloadModelUpdateAsync(string modelId, IProgress<double>? progress, CancellationToken ct) =>
+        throw new NotSupportedException("This transcription engine has no newer versions of its models.");
+
+    /// <summary>
+    /// Takes a downloaded newer version into use: loads the model again if it is loaded, and deletes the files it replaces.
+    /// The host calls this while the engine does nothing else. Plugin API 1.4.4.
+    /// </summary>
+    Task FinishModelUpdateAsync(string modelId, CancellationToken ct) => Task.CompletedTask;
+
     /// <summary>Whether this engine can remove downloaded files for an individual model.</summary>
     bool SupportsModelRemoval => false;
 

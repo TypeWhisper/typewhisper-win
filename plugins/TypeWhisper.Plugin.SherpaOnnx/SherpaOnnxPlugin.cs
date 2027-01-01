@@ -323,7 +323,41 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     {
         var model = GetModelDefinition(modelId);
         if (DownloadsForGpu(model)) await DownloadGpuFilesAsync(model, progress, ct);
-        else await DownloadCpuFilesAsync(model, replaceOlder: true, progress, ct);
+        else
+        {
+            await DownloadCpuFilesAsync(model, replaceOlder: true, progress, ct);
+            RemoveReplacedFiles(model, GetModelDirectory(modelId));
+        }
+    }
+
+    /// <summary>
+    /// The size of the newer encoder for a model whose older one is installed, whichever earlier version that is. None for
+    /// a model that runs on the graphics card, which has files of its own.
+    /// </summary>
+    public long? ModelUpdateBytes(string modelId)
+    {
+        var model = GetModelDefinition(modelId);
+        if (!IsCpuReady(model) || _accelerationPreference != TranscriptionAccelerationPreference.Cpu && IsGpuReady(model)) return null;
+        var dir = GetModelDirectory(modelId);
+        var megabytes = model.Files.Where(file => file.OlderFileName is not null && !HasFile(dir, file.FileName)).Sum(file => file.EstimatedSizeMB);
+        return megabytes == 0 ? null : megabytes * 1_000_000L;
+    }
+
+    /// <summary>What the newer version does better.</summary>
+    public string? ModelUpdateSummary(string modelId) => ModelUpdateBytes(modelId) is null ? null : "A little faster, needs less memory.";
+
+    /// <summary>Downloads the newer files beside the older ones, which stay in use.</summary>
+    public Task DownloadModelUpdateAsync(string modelId, IProgress<double>? progress, CancellationToken ct) =>
+        DownloadCpuFilesAsync(GetModelDefinition(modelId), replaceOlder: true, progress, ct);
+
+    /// <summary>Loads the newer files if the model is loaded, and deletes the older ones.</summary>
+    public async Task FinishModelUpdateAsync(string modelId, CancellationToken ct)
+    {
+        var model = GetModelDefinition(modelId);
+        bool loaded;
+        lock (_sync) loaded = _recognizer is not null && _loadedModelId == modelId;
+        if (loaded) await LoadModelAsync(modelId, ct);
+        RemoveReplacedFiles(model, GetModelDirectory(modelId));
     }
 
     private async Task DownloadCpuFilesAsync(ModelDefinition model, bool replaceOlder, IProgress<double>? progress, CancellationToken ct)
@@ -365,7 +399,6 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
             progress?.Report(completed / total);
         }
         if (wanted.Count == 0) progress?.Report(1);
-        RemoveReplacedFiles(model, dir);
     }
 
     // The Vulkan runtime is shared by every model; each model keeps its GGUF next to its CPU files, so removing the
