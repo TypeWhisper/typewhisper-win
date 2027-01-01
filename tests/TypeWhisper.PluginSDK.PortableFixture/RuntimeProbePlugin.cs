@@ -81,6 +81,7 @@ public class RuntimeProbePlugin : ITranscriptionEnginePlugin, ILlmProviderPlugin
         _host!.Log(PluginLogLevel.Info, "request-start");
         if (_host.GetSetting<bool>("HoldUpdate")) await _host.LoadSecretAsync("hold"); // Deliberately ignores cancellation until drained.
         ct.ThrowIfCancellationRequested();
+        if (_host.GetSetting<bool>("UpdateTimesOut")) throw new TaskCanceledException("fixture timeout");
         if (!_host.GetSetting<bool>("UpdateMissing")) _host.SetSetting("Updatable", false);
     }
     /// <inheritdoc />

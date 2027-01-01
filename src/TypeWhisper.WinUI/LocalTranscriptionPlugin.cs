@@ -587,7 +587,9 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         try
         {
             if ((PackageRefusal?.Invoke() ?? ModelDownloadRefusal?.Invoke()) is { } refused) throw new ManagedPolicyDeniedException("model-download", refused);
-            await Task.Run(() => engine.DownloadModelUpdateAsync(modelId, progress, cancellation.Token), cancellation.Token);
+            try { await Task.Run(() => engine.DownloadModelUpdateAsync(modelId, progress, cancellation.Token), cancellation.Token); }
+            // HttpClient reports a timeout as a cancellation nobody asked for.
+            catch (OperationCanceledException ex) when (!cancellation.IsCancellationRequested) { throw new TimeoutException(ex.Message, ex); }
             cancellation.Token.ThrowIfCancellationRequested();
             if (engine.ModelUpdateBytes(modelId) is not null) throw new IOException(Loc.T("The download did not produce a complete model."));
         }

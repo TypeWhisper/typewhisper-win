@@ -5,6 +5,19 @@ namespace TypeWhisper.Presentation.Tests;
 
 public sealed class ModelDownloadControllerTests
 {
+    // Turning a plugin off ends its download. That is what the user asked for and no error.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADownloadThatEndsWithItsPluginIsCanceledWhereTheControllerSaysSo(bool endsWithItsPlugin)
+    {
+        var controller = new ModelDownloadController { EndsWithItsPlugin = endsWithItsPlugin };
+        await controller.RunAsync((_, _) => throw new OperationCanceledException());
+        Assert.Equal((endsWithItsPlugin, false, false), (controller.State.Canceled, controller.State.Succeeded, controller.State.IsBusy));
+        await controller.RunAsync((_, _) => throw new TimeoutException());
+        Assert.False(controller.State.Canceled);
+    }
+
     [Fact]
     public async Task CancelAfterProviderSuccessBeforePublicationWinsFinalTransition()
     {

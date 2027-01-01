@@ -9,7 +9,7 @@ internal sealed partial class LocalDictationSession
     /// <summary>A model that gets its newer version.</summary>
     internal sealed record ModelUpdate(string PluginId, string ModelId, string Name, long Bytes);
 
-    internal ModelDownloadController ModelUpdateDownload { get; } = new(ModelDownloadFailure.Describe);
+    internal ModelDownloadController ModelUpdateDownload { get; } = new(ModelDownloadFailure.Describe) { EndsWithItsPlugin = true };
     /// <summary>The model whose newer version is being downloaded or taken into use.</summary>
     internal ModelUpdate? UpdatingModel { get; private set; }
 

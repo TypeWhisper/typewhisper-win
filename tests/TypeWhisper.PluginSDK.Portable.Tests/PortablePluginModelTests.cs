@@ -350,6 +350,10 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         Host(Id).SetSetting("UpdateMissing", true);
         await Assert.ThrowsAsync<InvalidOperationException>(() => registry.DownloadModelUpdateAsync(model));
         Host(Id).SetSetting("UpdateMissing", false);
+        // A lost connection is an error the user sees, not a cancellation.
+        Host(Id).SetSetting("UpdateTimesOut", true);
+        await Assert.ThrowsAsync<TimeoutException>(() => registry.DownloadModelUpdateAsync(model));
+        Host(Id).SetSetting("UpdateTimesOut", false);
         await registry.DownloadModelUpdateAsync(model);
         Assert.Null(Assert.Single(await registry.GetModelStatesAsync(Id)).UpdateBytes);
     }

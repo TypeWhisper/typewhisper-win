@@ -247,7 +247,9 @@ public sealed partial class PortablePluginRuntimeRegistry
             using var running = CancellationTokenSource.CreateLinkedTokenSource(request.Token, lifetime);
             using var reports = new ModelDownloadProgress(progress, running.Token);
             // Plugins read files before they first wait, which is not for the caller's thread.
-            await Task.Run(() => role.Engine.DownloadModelUpdateAsync(expected.ModelId, reports, running.Token), running.Token).ConfigureAwait(false);
+            try { await Task.Run(() => role.Engine.DownloadModelUpdateAsync(expected.ModelId, reports, running.Token), running.Token).ConfigureAwait(false); }
+            // HttpClient reports a timeout as a cancellation nobody asked for.
+            catch (OperationCanceledException ex) when (!running.IsCancellationRequested) { throw new TimeoutException(ex.Message, ex); }
             running.Token.ThrowIfCancellationRequested();
             if (role.Engine.ModelUpdateBytes(expected.ModelId) is not null)
                 throw new InvalidOperationException("The plugin did not confirm that the newer version was downloaded.");

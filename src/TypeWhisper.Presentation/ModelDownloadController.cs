@@ -36,6 +36,12 @@ public sealed class ModelDownloadController
         _describeDownloadFailure = describeDownloadFailure;
     }
 
+    /// <summary>
+    /// Whether an operation that ends with an <see cref="OperationCanceledException"/> of its own was canceled as well,
+    /// because its plugin was turned off for example. Such an operation must report a timeout as another exception.
+    /// </summary>
+    public bool EndsWithItsPlugin { get; init; }
+
     /// <summary>Raised after state changes; throwing listeners cannot prevent operation drain.</summary>
     public event Action? Changed;
     /// <summary>Returns the current immutable state.</summary>
@@ -104,7 +110,7 @@ public sealed class ModelDownloadController
     private async Task RunCoreAsync(Func<IProgress<double>, CancellationToken, Task> download,
         CancellationTokenSource request, long generation, TaskCompletionSource completion, bool removal)
     {
-        var succeeded = false;
+        bool succeeded = false, ended = false;
         string message;
         Exception? fatal = null;
         try
@@ -117,7 +123,7 @@ public sealed class ModelDownloadController
             message = removal ? Loc.T("Model files removed.") : Loc.T("Model downloaded. Select it explicitly to use it.");
         }
         catch (OperationCanceledException)
-        { message = CanceledMessage(removal); }
+        { message = CanceledMessage(removal); ended = EndsWithItsPlugin; }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         { message = removal ? Loc.T("The model could not be removed. Refresh model status; some files may have been removed.") : DownloadFailureMessage(ex, ref fatal); }
         catch (Exception ex)
@@ -133,7 +139,7 @@ public sealed class ModelDownloadController
         lock (_sync)
         {
             // Cancellation wins until completion is published under this same admission lock.
-            var canceled = false;
+            var canceled = ended;
             if (generation != _generation || request.IsCancellationRequested || _state.IsClosing)
             {
                 succeeded = false;

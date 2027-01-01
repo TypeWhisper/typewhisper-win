@@ -390,6 +390,16 @@ public sealed class LocalModelManagementTests : IDisposable
         Assert.Null(runtime.UpdatingModelId);
     }
     [Fact]
+    public async Task ALostConnectionDuringTheDownloadOfANewerVersionIsNoCancellation()
+    {
+        var (_, _) = NewerVersion();
+        _engine.Setup(e => e.DownloadModelUpdateAsync(It.IsAny<string>(), It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException("timeout"));
+        await using var runtime = Create(); await runtime.InitializeAsync();
+        await Assert.ThrowsAsync<TimeoutException>(() => runtime.DownloadUpdateAsync(LocalTranscriptionPlugin.ModelId, null, default));
+        Assert.Null(runtime.UpdatingModelId);
+    }
+    [Fact]
     public async Task FailedDownloadCanBeRetried()
     {
         _engine.SetupSequence(e => e.DownloadModelAsync("canary", It.IsAny<IProgress<double>>(), It.IsAny<CancellationToken>()))
