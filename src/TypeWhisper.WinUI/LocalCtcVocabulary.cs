@@ -18,7 +18,9 @@ internal sealed class LocalCtcVocabulary : IAsyncDisposable
     // only Premium can download.
     // 1.4.1: several spoken languages for local engines (IPcmTranscriptionEnginePlugin.SupportsPcmLanguageHints).
     // 1.4.2: a connection opened before the transcription (ITranscriptionEnginePlugin.PrepareConnectionAsync).
-    internal static readonly Version HostVersion = new(1, 4, 2);
+    // 1.4.3: voices of known speakers (IAudioDiarizationProvider.DescribeSpeakerVoicesAsync and the members beside it) and
+    // models that are language packs (ITranscriptionEnginePlugin.ModelsAreLanguagePacks).
+    internal static readonly Version HostVersion = new(1, 4, 3);
     internal event Action? Changed;
     internal bool Busy { get; private set; }
     internal string? Status { get; private set; }

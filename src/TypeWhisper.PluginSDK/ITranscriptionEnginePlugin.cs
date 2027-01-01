@@ -131,7 +131,7 @@ public interface ITranscriptionEnginePlugin : ITypeWhisperPlugin
     /// Whether the models are packs of languages that work together, instead of alternatives to choose from. The host then
     /// asks for the spoken languages, downloads the packs they need and shows the engine as one model. The engine uses every
     /// downloaded pack, whichever is selected, and selects one itself while a downloaded pack is there. Each model lists its
-    /// languages in <see cref="PluginModelInfo.LanguageCodes"/>, and of two with the same language the first is preferred.
+    /// languages in <see cref="PluginModelInfo.LanguageCodes"/>, and of two with the same language the first is preferred. Plugin API 1.4.3.
     /// </summary>
     bool ModelsAreLanguagePacks => false;
 

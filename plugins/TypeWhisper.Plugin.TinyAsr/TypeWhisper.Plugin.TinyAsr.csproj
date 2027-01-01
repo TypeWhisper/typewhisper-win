@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.2.1</Version>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Tests/**/*.cs" />
+    <Compile Include="../shared/StalledDownloadHandler.cs;../shared/PluginLocalization.cs;../shared/PortableLocalization.cs" LinkBase="Shared" />
+    <Using Include="TypeWhisper.Plugin.Shared" />
+    <InternalsVisibleTo Include="TypeWhisper.Plugin.TinyAsr.Tests" />
+    <ProjectReference Include="../../src/TypeWhisper.PluginSDK/TypeWhisper.PluginSDK.csproj" />
+    <!-- The recognition is a separate GPL program. The folder holds it with its license, its notices and its source code. -->
+    <Content Include="manifest.json;THIRD-PARTY-NOTICES.md;Helper/**/*" Exclude="Helper/.gitignore;Helper/source/target/**/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="StagePortablePackage" AfterTargets="Build">
+    <PropertyGroup>
+      <PackageDirectory>$(MSBuildProjectDirectory)/bin/$(Configuration)/portable-host/Plugins/com.typewhisper.tinyasr/</PackageDirectory>
+    </PropertyGroup>
+    <ItemGroup>
+      <PackageFile Include="$(TargetPath);$(TargetDir)$(TargetName).deps.json;$(ProjectDir)manifest.json;$(ProjectDir)THIRD-PARTY-NOTICES.md" />
+      <HelperFile Include="$(ProjectDir)Helper/**/*" Exclude="$(ProjectDir)Helper/.gitignore;$(ProjectDir)Helper/source/target/**/*" />
+    </ItemGroup>
+    <RemoveDir Directories="$(PackageDirectory)" />
+    <MakeDir Directories="$(PackageDirectory)" />
+    <Copy SourceFiles="@(PackageFile)" DestinationFolder="$(PackageDirectory)" />
+    <Copy SourceFiles="@(HelperFile)" DestinationFiles="@(HelperFile->'$(PackageDirectory)Helper/%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Error Condition="'$(Configuration)' == 'Release' and !Exists('$(PackageDirectory)Helper/tinyasr-helper.exe')" Text="The TinyASR helper program is missing. Helper/build-windows.sh builds it." />
+    <Error Condition="!Exists('$(PackageDirectory)Helper/LICENSE')" Text="The license of the TinyASR helper program is missing." />
+    <Error Condition="!Exists('$(PackageDirectory)Helper/THIRD-PARTY-LICENSES.txt')" Text="The licenses of the libraries in the TinyASR helper program are missing." />
+  </Target>
+</Project>

@@ -153,5 +153,6 @@ public sealed class DictationOverlayStateTests
         var chosen = new DictationOverlayState(DictationPhase.Completed, TimeSpan.Zero, "Copied to clipboard", "Notepad", CopyChosen: true);
         Assert.Equal("COPIED", chosen.Label);
         Assert.Equal("DONE", (chosen with { CopyChosen = false }).Label);
+        Assert.Equal("NOT TIDIED UP", (chosen with { CopyChosen = false, NotTidiedUp = true }).Label);
     }
 }
