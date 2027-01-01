@@ -74,13 +74,10 @@ internal sealed class WhatsNewWindow : Window
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(0, 0, 12, 0) };
         Grid.SetRow(scroll, 1); shell.Children.Add(scroll);
 
-        var footer = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10 };
-        var skip = new HandCursorButton { Content = Loc.T("Skip"), MinHeight = 36, Style = (Style)Application.Current.Resources["SecondaryButtonStyle"] };
-        var done = new HandCursorButton { Content = Loc.T("Got it"), MinHeight = 36, Style = (Style)Application.Current.Resources["PrimaryButtonStyle"] };
-        skip.Click += (_, _) => Close();
+        var done = new HandCursorButton { Content = Loc.T("Got it"), MinHeight = 36, HorizontalAlignment = HorizontalAlignment.Right,
+            Style = (Style)Application.Current.Resources["PrimaryButtonStyle"] };
         done.Click += (_, _) => Close();
-        footer.Children.Add(skip); footer.Children.Add(done);
-        Grid.SetRow(footer, 2); shell.Children.Add(footer);
+        Grid.SetRow(done, 2); shell.Children.Add(done);
         shell.KeyDown += (_, e) =>
         {
             if (e.Key != global::Windows.System.VirtualKey.Escape) return;
