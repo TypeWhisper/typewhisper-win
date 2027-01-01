@@ -284,6 +284,7 @@ internal sealed partial class ModelsView : UserControl
         private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Margin = new Thickness(0, 6, 0, 0) };
         private readonly StackPanel _right;
         private readonly HandCursorButton _action;
+        private string? _key;
 
         internal NewerVersion(ModelsView view, Func<ModelEntry?> entry)
         {
@@ -311,13 +312,13 @@ internal sealed partial class ModelsView : UserControl
             if (entry.Newer is not { } newer) { Visibility = Visibility.Collapsed; return; }
             Visibility = Visibility.Visible;
             var title = newer.Runs ? Loc.T("Downloading the new version.") : Loc.T("New version.");
-            if (_title.Text != title)
-            {
-                var changed = _title.Text.Length > 0;
-                _title.Text = title;
-                _about.Text = newer.Runs ? Loc.T("You can keep dictating with the current one.") : newer.Benefit;
-                if (changed) Look.Announce(_text);
-            }
+            var about = newer.Runs ? Loc.T("You can keep dictating with the current one.") : newer.Benefit;
+            // The card of the model in use also shows the next one that is chosen.
+            var (changed, other) = (_title.Text.Length > 0 && _title.Text != title, _key != entry.Key);
+            _key = entry.Key;
+            if (_title.Text != title) _title.Text = title;
+            if (_about.Text != about) _about.Text = about;
+            if (changed && !other) Look.Announce(_text);
             var size = newer.Runs ? ModelTexts.Amount(newer.Progress, newer.Bytes) : ModelTexts.Amount(newer.Bytes);
             if (_size.Text != size) _size.Text = size;
             _progress.Visibility = newer.Runs ? Visibility.Visible : Visibility.Collapsed;
@@ -332,9 +333,9 @@ internal sealed partial class ModelsView : UserControl
                     Orientation = Orientation.Horizontal, Spacing = 8,
                     Children = { new TypeWhisperGlyph { Kind = "download", Width = 16, Height = 16 }, new TextBlock { Text = action } }
                 };
-                AutomationProperties.SetName(_action, action + ": " + entry.Name);
-                AutomationProperties.SetName(_progress, title);
             }
+            AutomationProperties.SetName(_action, action + ": " + entry.Name);
+            AutomationProperties.SetName(_progress, title);
             // A button that turns off gives its focus to the next model, where a second press would choose that one. So it
             // stays on while this model is updated, and a press that comes too early does nothing.
             _action.IsEnabled = _view.CanUpdate(entry) || _view.Updates(entry.PluginId, entry.ModelId!);
