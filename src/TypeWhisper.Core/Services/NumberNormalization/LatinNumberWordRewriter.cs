@@ -266,7 +266,7 @@ internal sealed class LatinNumberWordRewriter
     {
         if (_language != "en" ||
             run is not [{ Words.Magnitude: { } first }, { Words: { IsOrdinal: false, Magnitude: { } second } }] ||
-            run[0].Words.Value.StartsWith('-'))
+            run.Exists(static number => number.Words.Value.StartsWith('-')))
         {
             return null;
         }
@@ -370,15 +370,29 @@ internal sealed class LatinNumberWordRewriter
             !IsWordConnectorInLine(_tokens[index + 1].Text) ||
             !IsWordConnectorInLine(_tokens[index + 3].Text) ||
             NormalizedWord(index + 2) != "uhr" ||
-            (NormalizedWord(index) == "ein" ? 1 : ValueOf(NormalizedWord(index))) is not (>= 0 and <= 23 and var hour) ||
-            ValueOf(NormalizedWord(index + 4)) is not (>= 1 and <= 59 and var minute) ||
-            Math.Max(hour, minute) < _minimumValue)
+            (NormalizedWord(index) == "ein" ? 1 : ValueOf(NormalizedWord(index))) is not (>= 0 and <= 23 and var hour))
         {
             return null;
         }
 
-        // "acht Uhr dreißig Leute", "acht Uhr zwanzig hungrige Gäste", "acht Uhr dreißig 5 Leute"
         var end = index + 5;
+        var minute = ValueOf(NormalizedWord(index + 4));
+
+        // "acht Uhr fünf und zwanzig"
+        if (end + 3 < _tokens.Count &&
+            _tokens[end + 1].IsWord && _tokens[end + 3].IsWord &&
+            IsWordConnectorInLine(_tokens[end].Text) && IsWordConnectorInLine(_tokens[end + 2].Text) &&
+            NormalizedWord(end + 1) == "und" &&
+            Parse([NormalizedWord(index + 4), "und", NormalizedWord(end + 3)]) is { ConsumedWords: 3 } number)
+        {
+            minute = number.Magnitude;
+            end += 4;
+        }
+
+        if (minute is not (>= 1 and <= 59) || Math.Max(hour, minute.Value) < _minimumValue)
+            return null;
+
+        // "acht Uhr dreißig Leute", "acht Uhr zwanzig hungrige Gäste", "acht Uhr dreißig 5 Leute"
         if (end + 1 < _tokens.Count &&
             IsWordConnectorInLine(_tokens[end].Text) &&
             (_tokens[end + 1].IsDigit ||
@@ -476,29 +490,41 @@ internal sealed class LatinNumberWordRewriter
 
             // "fifty" cannot end a range that starts with "one hundred", so any number behind a later "and" does. "One
             // thousand" can, and "between one hundred and one thousand people came and two left" has no other end.
-            var canEndRange = ValueBehind(first.ConsumedWords) > firstValue;
+            // A smaller number ends the range if it counts the same: "between one hundred and fifty thousand dollars and
+            // twenty thousand dollars".
+            var canEndRange = NumberBehind(first.ConsumedWords)?.Value > firstValue;
+            var noun = number.ConsumedWords < words.Length ? words[number.ConsumedWords] : null;
             for (var i = number.ConsumedWords; i < words.Length; i++)
             {
-                if (words[i] == "and" && ValueBehind(i) is { } last && (!canEndRange || last > numberValue))
+                if (words[i] == "and" && NumberBehind(i) is { } last &&
+                    (!canEndRange || last.Value > numberValue || (noun is not null && last.Noun == noun)))
+                {
                     return true;
+                }
             }
 
             return false;
         }
 
-        // The value of the number, in words or digits, right behind the word at "position".
-        long? ValueBehind(int position)
+        // The value of the number, in words or digits, right behind the word at "position", and what it counts.
+        (long Value, string? Noun)? NumberBehind(int position)
         {
             var next = candidates[position].TokenIndex + 2;
             if (next >= _tokens.Count)
                 return null;
             if (_tokens[next].IsDigit)
-                return ValueOf(NormalizedWord(next));
+                return ValueOf(NormalizedWord(next)) is { } digits ? (digits, Noun(next)) : null;
             var start = position + 1;
-            return start < words.Length
-                ? Parse(words[start..Math.Min(start + MaximumRangeEndWords, words.Length)])?.Magnitude
+            return start < words.Length &&
+                   Parse(words[start..Math.Min(start + MaximumRangeEndWords, words.Length)]) is { Magnitude: { } value } parsed
+                ? (value, Noun(candidates[position + parsed.ConsumedWords].TokenIndex))
                 : null;
         }
+
+        string? Noun(int numberIndex) =>
+            numberIndex + 2 < _tokens.Count && _tokens[numberIndex + 2].IsWord && IsWordConnector(_tokens[numberIndex + 1].Text)
+                ? NormalizedWord(numberIndex + 2)
+                : null;
     }
 
     private ParsedWords? Parse(string[] words) => _language switch
