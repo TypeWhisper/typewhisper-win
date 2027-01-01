@@ -141,6 +141,29 @@ public sealed class RecordingsElsewhereTests : IDisposable
         Assert.Empty(ProfileDataEraser.RecordingFoldersOfPendingErasure(Profile));
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("2026-12-31T10:15:00.0000000+00:00")]
+    public async Task RecordingsStayUnlessTheirDeletionWasChosen(string? earlierRequest)
+    {
+        var recording = await SaveAsync(Chosen);
+        var settings = Path.Combine(Profile, "recorder.json");
+        var store = new RecorderPreferencesStore(settings);
+        Assert.Null(store.Save(store.Current with { Folder = Chosen }));
+        // An earlier choice does not count for a new request. One of an earlier version, or a damaged one, names no folders.
+        ProfileDataEraser.RequestErasure(Profile, [Chosen]);
+        if (earlierRequest is null) ProfileDataEraser.RequestErasure(Profile);
+        else File.WriteAllText(Path.Combine(Profile, ProfileDataEraser.PendingMarkerName), earlierRequest);
+
+        var folders = ProfileDataEraser.RecordingFoldersOfPendingErasure(Profile);
+        Assert.Empty(folders);
+        Assert.True(ProfileDataEraser.CompletePendingErasure(Profile, () => RecordingsElsewhere.Delete(folders))!.Complete);
+
+        Assert.False(File.Exists(settings));
+        Assert.True(File.Exists(recording));
+    }
+
     [Fact]
     public async Task TheExportHoldsWhatTheAppListsInTheseFolders()
     {

@@ -199,12 +199,21 @@ internal sealed class SyncBackupView : UserControl
         var understood = new CheckBox { Content = Loc.T("I understand that this cannot be undone") };
         var content = new StackPanel { Spacing = 12, MaxWidth = 460 };
         content.Children.Add(Copy(Loc.T("This permanently deletes everything TypeWhisper stores on this PC: history and its audio, recordings, dictionary, snippets, workflows, settings, plugin settings and API keys, downloaded models, and the license and account sign-in saved on this PC."), 14));
-        if (recordingFolders.Count > 0)
-            content.Children.Add(Copy(Loc.T("TypeWhisper recordings in {0} are deleted too, including those from another PC that uses the same folder. All other files there stay, and so do recordings you renamed and files that are only online.", string.Join(", ", recordingFolders)), 13, true));
-        if (away.Count > 0)
-            content.Children.Add(Copy(Loc.T("Cannot be reached right now, so recordings there stay: {0}", string.Join(", ", away)), 13, true));
         content.Children.Add(Copy(Loc.T("Use Export all data first if you want to keep a copy. Files in your cloud sync folder, your TypeWhisper account and your license activations are not changed; to move a license to another PC, use Deactivate this device under Premium first."), 13, true));
         content.Children.Add(Copy(Loc.T("Active work stops, Start with Windows is turned off and the command line tool installed from this profile is removed, then TypeWhisper restarts and opens setup like a new installation."), 13, true));
+        // These folders belong to the user, and another PC may save there too, so their recordings only go when asked for.
+        CheckBox? recordingsToo = null;
+        if (recordingFolders.Count > 0)
+        {
+            var label = Loc.T("Also delete recordings in {0}", string.Join(", ", recordingFolders));
+            var explanation = Loc.T("If this is off, recordings there stay where they are. If it is on, TypeWhisper recordings from another PC that uses the same folder are deleted too. Other files always stay, and so do recordings you renamed and files that are only online.");
+            recordingsToo = new CheckBox { Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap } };
+            AutomationProperties.SetName(recordingsToo, label);
+            AutomationProperties.SetHelpText(recordingsToo, explanation);
+            content.Children.Add(new StackPanel { Spacing = 4, Children = { recordingsToo, Copy(explanation, 13, true) } });
+        }
+        if (away.Count > 0)
+            content.Children.Add(Copy(Loc.T("Cannot be reached right now, so recordings there stay: {0}", string.Join(", ", away)), 13, true));
         content.Children.Add(understood);
         var dialog = Dialogs.Confirmation(Loc.T("Delete all TypeWhisper data?"), content, Loc.T("Delete everything and restart"), destructive: true);
         dialog.IsPrimaryButtonEnabled = false;
@@ -216,7 +225,7 @@ internal sealed class SyncBackupView : UserControl
         finally { _dialog = null; }
         if (_unloaded) return;
         if (choice != ContentDialogResult.Primary || understood.IsChecked != true) { _dataNotice.Text = Loc.T("Nothing was deleted."); return; }
-        await _deleteAllData(recordingFolders);
+        await _deleteAllData(recordingsToo?.IsChecked == true ? recordingFolders : []);
     }
 
     private static string Size(long bytes) => bytes switch
