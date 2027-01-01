@@ -124,6 +124,7 @@ public static class DictationTextPipeline
                 }
             },
             TranscriptionNumberNormalizationEnabled = preferences.TranscriptionNumberNormalizationEnabled,
+            TranscriptionNumberNormalizationMinimumValue = preferences.TranscriptionNumberNormalizationMinimumValue,
             ShortUtterancePunctuationEnabled = preferences.ShortUtterancePunctuationEnabled,
             EnglishOutputVariant = preferences.EnglishOutputVariant,
             GermanOutputVariant = preferences.GermanOutputVariant,

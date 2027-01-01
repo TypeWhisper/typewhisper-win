@@ -112,6 +112,7 @@ public class SettingsServiceTests : IDisposable
             WorkflowPaletteHotkey = "Ctrl+Alt+W",
             TranscribeShortQuietClipsAggressively = true,
             TranscriptionNumberNormalizationEnabled = false,
+            TranscriptionNumberNormalizationMinimumValue = 100,
             ShortUtterancePunctuationEnabled = false,
             EnglishOutputVariant = EnglishOutputVariant.UnitedStates,
             GermanOutputVariant = GermanOutputVariant.Switzerland,
@@ -161,6 +162,7 @@ public class SettingsServiceTests : IDisposable
         Assert.Equal("Ctrl+Alt+W", sut2.Current.WorkflowPaletteHotkey);
         Assert.True(sut2.Current.TranscribeShortQuietClipsAggressively);
         Assert.False(sut2.Current.TranscriptionNumberNormalizationEnabled);
+        Assert.Equal(100, sut2.Current.TranscriptionNumberNormalizationMinimumValue);
         Assert.False(sut2.Current.ShortUtterancePunctuationEnabled);
         Assert.Equal(EnglishOutputVariant.UnitedStates, sut2.Current.EnglishOutputVariant);
         Assert.Equal(GermanOutputVariant.Switzerland, sut2.Current.GermanOutputVariant);

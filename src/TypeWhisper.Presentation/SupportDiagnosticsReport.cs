@@ -61,7 +61,7 @@ public sealed record SupportDiagnosticsReport(
         int ModelAutoUnloadSeconds, bool WhisperModeEnabled, bool AudioDuckingEnabled, float AudioDuckingLevel,
         bool PauseMediaDuringRecording, bool SoundFeedbackEnabled, bool SpokenFeedbackEnabled,
         bool SilenceAutoStopEnabled, int SilenceAutoStopSeconds, bool TranscribeShortQuietClipsAggressively,
-        bool NumberNormalizationEnabled, bool ShortUtterancePunctuationEnabled, bool AppAwareFormattingEnabled,
+        bool NumberNormalizationEnabled, int NumberNormalizationMinimumValue, bool ShortUtterancePunctuationEnabled, bool AppAwareFormattingEnabled,
         bool StripFinalPeriodFromStandaloneValues,
         IReadOnlyList<string> UnavailablePreferences);
 

@@ -1,9 +1,69 @@
+using System.Text.Json;
+using TypeWhisper.Core.Interfaces;
 using TypeWhisper.Core.Services.NumberNormalization;
 
 namespace TypeWhisper.Core.Tests.Services;
 
 public class NumberWordNormalizerTests
 {
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
+    private sealed record SharedCase(string[] Languages, string Text, string Expected, string? ExpectedFromTen);
+
+    // The list is shared with the Mac app, which also reads Dutch and Polish numbers. "expected" applies when every
+    // number is converted, "expectedFromTen" with the default setting when it differs.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void Normalize_SharedCases_ConvertNumbersAndKeepOrdinaryWords(int minimumValue)
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "NumberWords", "number-words.json");
+        var cases = JsonSerializer.Deserialize<SharedCase[]>(File.ReadAllText(path), WebJson)!
+            .Where(static sharedCase => sharedCase.Languages.All(static language => language is "en" or "de" or "fr" or "es"))
+            .ToArray();
+        Assert.True(cases.Length > 200);
+
+        var failures = cases
+            .Select(sharedCase => (
+                Case: sharedCase,
+                Actual: NormalizeShared(sharedCase, minimumValue),
+                Expected: minimumValue == 0 ? sharedCase.Expected : sharedCase.ExpectedFromTen ?? sharedCase.Expected))
+            .Where(static result => result.Actual != result.Expected)
+            .Select(static result =>
+                $"{string.Join(",", result.Case.Languages)}: {result.Case.Text} -> {result.Actual}, expected {result.Expected}");
+        Assert.Empty(failures);
+    }
+
+    private static string NormalizeShared(SharedCase sharedCase, int minimumValue) =>
+        sharedCase.Languages is [var language]
+            ? NumberWordNormalizer.Normalize(sharedCase.Text, language, null, minimumValue)
+            : TranscriptionNumberNormalizationService.NormalizeText(
+                sharedCase.Text,
+                TranscriptionTask.Transcribe,
+                detectedLanguage: null,
+                configuredLanguage: null,
+                configuredLanguageCandidates: sharedCase.Languages,
+                minimumValue: minimumValue);
+
+    [Theory]
+    [InlineData("en", "Twenty-Three, one hundred, one hundred and one", "Twenty-Three, 100, 101")]
+    [InlineData("en", "twenty-first, one hundred first", "twenty-first, 101st")]
+    [InlineData("en", "minus two point five, zero zero zero one", "-2.5, 0001")]
+    [InlineData("en", "at one thirty in nineteen eighty four", "at one thirty in 1984")]
+    [InlineData("en", "at eleven oh five in nineteen oh five", "at eleven oh five in 1905")]
+    [InlineData("de", "um acht Uhr dreißig, zweihundert Euro", "um acht Uhr dreißig, 200 Euro")]
+    [InlineData("zh", "三，九十，一百，二点五", "三，九十，100，2.5")]
+    public void Normalize_FromHundred_KeepsWholeExpressionsBelowInWords(string language, string text, string expected) =>
+        Assert.Equal(expected, NumberWordNormalizer.Normalize(text, language, null, 100));
+
+    [Fact]
+    public void Normalize_NumbersOnSeparateLines_StaySeparate() =>
+        Assert.Equal("11\n12", NumberWordNormalizer.Normalize("eleven\ntwelve", "en"));
+
+    [Fact]
+    public void Normalize_GermanMillionenWithoutNumberWord_StaysAWord() =>
+        Assert.Equal("200 Millionen Euro", NumberWordNormalizer.Normalize("200 Millionen Euro", "de"));
+
     [Fact]
     public void Normalize_EnglishSimpleNumber_ReturnsDigits()
     {
@@ -131,6 +191,17 @@ public class NumberWordNormalizerTests
         Assert.Equal("23個のファイル", NumberWordNormalizer.Normalize("二十三個のファイル", "ja"));
         Assert.Equal("1234", NumberWordNormalizer.Normalize("千二百三十四", "ja"));
         Assert.Equal("-2.5", NumberWordNormalizer.Normalize("負二点五", "ja"));
+    }
+
+    [Theory]
+    [InlineData("17百万个")]
+    [InlineData("2.5亿元")]
+    [InlineData("3万5千个")]
+    [InlineData("三万5千个")]
+    public void Normalize_HanNumberTouchingDigits_IsPreserved(string text)
+    {
+        Assert.Equal(text, NumberWordNormalizer.Normalize(text, "zh"));
+        Assert.Equal(text, NumberWordNormalizer.Normalize(text, "ja"));
     }
 
     [Fact]

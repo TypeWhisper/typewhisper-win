@@ -54,7 +54,7 @@ internal sealed partial class LocalDictationSession
             audio.WhisperModeEnabled, audio.AudioDuckingEnabled, audio.AudioDuckingLevel,
             audio.PauseMediaDuringRecording, audio.SoundFeedbackEnabled, audio.SpokenFeedbackEnabled,
             audio.SilenceAutoStopEnabled, audio.SilenceAutoStopSeconds, text.TranscribeShortQuietClipsAggressively,
-            text.TranscriptionNumberNormalizationEnabled, text.ShortUtterancePunctuationEnabled,
+            text.TranscriptionNumberNormalizationEnabled, text.TranscriptionNumberNormalizationMinimumValue, text.ShortUtterancePunctuationEnabled,
             text.AppAwareFormattingEnabled, text.StripFinalPeriodFromStandaloneValues, unavailable);
     }
 }

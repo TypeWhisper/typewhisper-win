@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using TypeWhisper.Core.Services.NumberNormalization;
 using TypeWhisper.Core.Services.Sync;
 
 namespace TypeWhisper.Core.Models;
@@ -293,6 +294,10 @@ public record AppSettings
     /// Gets or sets whether spoken number words are normalized in transcription output.
     /// </summary>
     public bool TranscriptionNumberNormalizationEnabled { get; init; } = true;
+    /// <summary>
+    /// Gets or sets the smallest whole number written as digits: 0 (always), 10 or 100.
+    /// </summary>
+    public int TranscriptionNumberNormalizationMinimumValue { get; init; } = TranscriptionNumberNormalizationService.DefaultMinimumValue;
 
     /// <summary>
     /// Gets or sets whether model-supplied punctuation is preserved for one- or two-word utterances.

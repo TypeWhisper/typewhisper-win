@@ -9,7 +9,7 @@ public sealed class DictationTextProcessorTests
         var steps = new List<string>();
         DictationTextProcessor Processor(string id, int priority) => new(id, "1", priority, (text, _) =>
         { steps.Add(id + ":" + text); return Task.FromResult(text + id); });
-        var result = await DictationTextPipeline.ProcessAsync("two", new(), "en",
+        var result = await DictationTextPipeline.ProcessAsync("two", new() { TranscriptionNumberNormalizationMinimumValue = 0 }, "en",
             expandSnippets: (text, _) => { steps.Add("snippet:" + text); return Task.FromResult(text + "S"); },
             textProcessors: [Processor("z", 250), Processor("after", 501), Processor("a", 250)]);
         Assert.Equal(new[] { "a:2", "z:2a", "snippet:2az", "after:2azS" }, steps);
@@ -21,7 +21,7 @@ public sealed class DictationTextProcessorTests
     [Fact]
     public async Task FailureRetainsPrecedingTextAndRecordsOnlySanitizedProvenance()
     {
-        var result = await DictationTextPipeline.ProcessAsync("two", new(), "en", textProcessors:
+        var result = await DictationTextPipeline.ProcessAsync("two", new() { TranscriptionNumberNormalizationMinimumValue = 0 }, "en", textProcessors:
         [new("broken", "2.1", 250, (_, _) => throw new IOException("secret transcript"))]);
         Assert.Equal("2", result.Text);
         Assert.DoesNotContain("secret transcript", Assert.Single(result.Warnings));

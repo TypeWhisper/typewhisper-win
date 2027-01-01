@@ -17,8 +17,8 @@ internal static partial class SettingsCatalog
         }
 
         Card(Loc.T("Pasting"), "AutoPaste", "LockPasteToFocusedField", "PreserveClipboard");
-        var text = Card(Loc.T("Text"), "TranscriptionNumberNormalizationEnabled", "ShortUtterancePunctuationEnabled",
-            "EnglishOutputVariant", "GermanOutputVariant");
+        var text = Card(Loc.T("Text"), "TranscriptionNumberNormalizationEnabled", "TranscriptionNumberNormalizationMinimumValue",
+            "ShortUtterancePunctuationEnabled", "EnglishOutputVariant", "GermanOutputVariant");
 
         var vocabularyToggle = AppToggleSwitch.Create(DictionaryBoostingPreferences.Load());
         AutomationProperties.SetName(vocabularyToggle, Loc.T("Vocabulary boosting"));

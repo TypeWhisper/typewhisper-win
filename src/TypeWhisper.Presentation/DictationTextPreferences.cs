@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using TypeWhisper.Core.Models;
 using TypeWhisper.Core.Services;
+using TypeWhisper.Core.Services.NumberNormalization;
 
 namespace TypeWhisper.Presentation;
 
@@ -17,6 +18,8 @@ public sealed record DictationTextPreferences
     public bool TranscribeShortQuietClipsAggressively { get; init; }
     /// <summary>Converts recognized spoken numbers using the transcript language.</summary>
     public bool TranscriptionNumberNormalizationEnabled { get; init; } = true;
+    /// <summary>The smallest whole number written as digits: 0 (always), 10 or 100. Decimals and digit sequences always are.</summary>
+    public int TranscriptionNumberNormalizationMinimumValue { get; init; } = TranscriptionNumberNormalizationService.DefaultMinimumValue;
     /// <summary>Preserves model punctuation on one- and two-word utterances when enabled.</summary>
     public bool ShortUtterancePunctuationEnabled { get; init; } = true;
     /// <summary>Regional spelling applied to English output after corrections.</summary>
@@ -34,6 +37,7 @@ public sealed record DictationTextPreferences
     internal bool IsValid => PreferredLanguageHints is not null &&
         (PreferredLanguageHints.Length == 0 || (PreferredLanguageHints.Split(',').All(code => code.Length is 2 or 3 && code.All(c => c is >= 'a' and <= 'z')) &&
             PreferredLanguageHints.Split(',').Distinct(StringComparer.Ordinal).Count() == PreferredLanguageHints.Split(',').Length)) &&
+        TranscriptionNumberNormalizationService.MinimumValues.Contains(TranscriptionNumberNormalizationMinimumValue) &&
         Enum.IsDefined(EnglishOutputVariant) &&
         (GermanOutputVariant is GermanOutputVariant.AsTranscribed or GermanOutputVariant.Switzerland) &&
         SpokenFormattingProfiles is not null && SpokenFormattingProfiles.All(profile => profile is not null &&

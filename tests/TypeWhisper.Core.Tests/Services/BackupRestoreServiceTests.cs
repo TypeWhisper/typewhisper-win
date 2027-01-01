@@ -315,6 +315,34 @@ public sealed class BackupRestoreServiceTests : IDisposable
         Assert.Single(destination.History.Records);
     }
 
+    [Theory]
+    [InlineData(100, 100)]
+    [InlineData(0, 0)]
+    [InlineData(null, 10)]
+    [InlineData(7, 10)]
+    public async Task Import_ReadsTheNumberThresholdAndFallsBackToTen(int? stored, int expected)
+    {
+        var source = CreateProfile("source-number-threshold");
+        var json = JsonNode.Parse(await source.Backup.ExportAsync(new BackupExportOptions { Categories = BackupCategory.Preferences }))!;
+        var preferences = PreferencesWithNumberThreshold(json)!;
+        if (stored is null) preferences.Remove("transcriptionNumberNormalizationMinimumValue");
+        else preferences["transcriptionNumberNormalizationMinimumValue"] = stored;
+        var destination = CreateProfile("destination-number-threshold");
+        destination.Settings.Save(destination.Settings.Current with { TranscriptionNumberNormalizationMinimumValue = 100 });
+
+        var result = await destination.Backup.ImportAsync(json.ToJsonString());
+
+        Assert.True(result.Success, result.Error);
+        Assert.Equal(expected, destination.Settings.Current.TranscriptionNumberNormalizationMinimumValue);
+    }
+
+    private static JsonObject? PreferencesWithNumberThreshold(JsonNode? node) => node switch
+    {
+        JsonObject item when item.ContainsKey("transcriptionNumberNormalizationMinimumValue") => item,
+        JsonObject item => item.Select(property => PreferencesWithNumberThreshold(property.Value)).FirstOrDefault(found => found is not null),
+        _ => null
+    };
+
     [Fact]
     public async Task Import_PreservesMachineLocalDestinationSettings()
     {
