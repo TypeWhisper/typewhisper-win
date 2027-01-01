@@ -423,10 +423,10 @@ public sealed class QwenTests : IDisposable
         [.. Enumerable.Range(0, (int)Math.Round(seconds * QwenAudio.SampleRate)).Select(i =>
             (float)(level(i / (double)QwenAudio.SampleRate) * Math.Sin(2 * Math.PI * 200 * i / QwenAudio.SampleRate)))];
 
-    private async Task<(FakeRecognizer Decoder, TypeWhisper.PluginSDK.Models.PluginTranscriptionResult Result)> Transcribe(float[] samples)
+    private async Task<(FakeRecognizer Decoder, TypeWhisper.PluginSDK.Models.PluginTranscriptionResult Result)> Transcribe(float[] samples, Func<int, string>? raw = null)
     {
         var bytes = Archive();
-        var decoder = new FakeRecognizer();
+        var decoder = new FakeRecognizer { Raw = raw };
         using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(bytes)), _ => decoder, Source(bytes));
         await plugin.ActivateAsync(new TestHost(_root));
         await plugin.DownloadModelAsync(Qwen3LocalPlugin.ModelId, null, default);
@@ -525,17 +525,35 @@ public sealed class QwenTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Das ist et<|endoftext|>", "Das ist et")]
     [InlineData("<|im_start|>Hello there.<|im_end|>", "Hello there.")]
-    [InlineData("One <|endoftext|> two.", "One two.")]
+    [InlineData("One <|im_end|> two.", "One two.")]
     [InlineData("One<|audio_pad|><|audio_end|>two.", "One two.")]
     [InlineData("<non_speech><blank27><nodigits>Hello.", "Hello.")]
     [InlineData("language German<|endoftext|>", "")]
-    [InlineData("<|endoftext|>", "")]
     [InlineData("Write end of text, then <think> and <b>bold</b>.", "Write end of text, then <think> and <b>bold</b>.")]
     [InlineData("a <| b |> c <|custom|> <blank> <blank28>", "a <| b |> c <|custom|> <blank> <blank28>")]
     public void ControlTokensAreRemovedAndOtherTextStays(string raw, string expected) =>
         Assert.Equal(expected, QwenRecognizer.DecodeWithLanguageRetry(_ => raw, null));
+
+    // The first six are what the models wrote for public recordings (VoxPopuli, MLS, Bundestag, FLEURS).
+    [Theory]
+    [InlineData("e di suscettere auton<|endoftext|>#language Italian", "e di suscettere auton")]
+    [InlineData("este corpo que me dest<|endoftext|>Humanelyrics", "este corpo que me dest")]
+    [InlineData("Das ist et<|endoftext|>", "Das ist et")]
+    [InlineData("c<|endoftext|>Humanize", "c")]
+    [InlineData("geen prachtige ver<|endoftext|> (", "geen prachtige ver")]
+    [InlineData("перебои объявляются в<|endoftext|>", "перебои объявляются в")]
+    [InlineData("<|endoftext|>", "")]
+    [InlineData("<|endoftext|>Humanize", "")]
+    public void TextAfterTheEndTokenIsDropped(string raw, string expected) =>
+        Assert.Equal(expected, QwenRecognizer.DecodeWithLanguageRetry(_ => raw, null));
+
+    [Fact]
+    public async Task TheEndTokenOnlyEndsItsOwnWindow()
+    {
+        var (_, result) = await Transcribe(Tone(25, _ => .5), window => window == 2 ? "Two.<|endoftext|>Humanize" : $"Window {window}.");
+        Assert.Equal("Window 1. Two. Window 3.", result.Text);
+    }
 
     [Theory]
     [InlineData("language German<asr_text>Es leben noch viele Menschen.", "Es leben noch viele Menschen.")]
@@ -648,11 +666,11 @@ public sealed class QwenTests : IDisposable
         public List<int> Lengths { get; } = [];
         public List<float> Peaks { get; } = [];
         public List<float[]> Windows { get; } = [];
-        public string? Language; public bool Disposed; public Action? AfterDecode;
+        public string? Language; public bool Disposed; public Action? AfterDecode; public Func<int, string>? Raw;
         public string Decode(float[] samples, string? language)
         {
             Windows.Add(samples); Lengths.Add(samples.Length); Peaks.Add(samples.Max(MathF.Abs)); Language = language;
-            AfterDecode?.Invoke(); return "Test transcript.";
+            AfterDecode?.Invoke(); return Raw is null ? "Test transcript." : QwenRecognizer.DecodeWithLanguageRetry(_ => Raw(Lengths.Count), language);
         }
         public void Dispose() => Disposed = true;
     }

@@ -84,10 +84,15 @@ internal sealed partial class QwenRecognizer : IQwenRecognizer
     // sherpa-onnx ends a decode only at <|im_end|> and writes the models' other control tokens out as text. These are
     // the control tokens of the three tokenizers (tokenizer_config.json). <think>, <tool_call> and <tool_response> are
     // ordinary tokens there and can appear in dictated text about prompts, so they stay, as does any other <tag>.
-    internal static string RemoveControlTokens(string text) =>
-        ControlToken().IsMatch(text) ? ControlToken().Replace(text, " ").Trim() : text;
+    // <|endoftext|> is the model's end of the window; what it writes after that ("Humanize") was not spoken.
+    internal static string RemoveControlTokens(string text)
+    {
+        var end = text.IndexOf("<|endoftext|>", StringComparison.Ordinal);
+        if (end >= 0) text = text[..end].TrimEnd();
+        return ControlToken().IsMatch(text) ? ControlToken().Replace(text, " ").Trim() : text;
+    }
 
-    [GeneratedRegex(@"(?:\s*(?:<\|(?:endoftext|im_start|im_end|object_ref_start|object_ref_end|box_start|box_end|quad_start|quad_end|" +
+    [GeneratedRegex(@"(?:\s*(?:<\|(?:im_start|im_end|object_ref_start|object_ref_end|box_start|box_end|quad_start|quad_end|" +
         @"vision_start|vision_end|vision_pad|image_pad|video_pad|audio_start|audio_end|audio_pad|" +
         @"fim_prefix|fim_middle|fim_suffix|fim_pad|repo_name|file_sep)\|>|" +
         @"<(?:tts_pad|tts_text_bos|tts_text_eod|tts_text_bos_single|non_speech|blank(?:[1-9]|1[0-9]|2[0-7])|" +
