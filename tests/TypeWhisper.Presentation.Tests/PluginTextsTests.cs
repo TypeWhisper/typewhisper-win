@@ -65,7 +65,7 @@ public sealed class PluginTextsTests : IDisposable
         "AssemblyAI", "Cerebras", "Claude", "Cloudflare Workers AI", "Cohere", "Deepgram", "ElevenLabs", "Fireworks AI", "Fish Audio",
         "GigaAM", "GitHub Copilot", "Gladia", "Google Gemini", "Groq", "Linear", "Meta", "Microsoft AI", "Mistral", "NVIDIA Parakeet",
         "Obsidian", "OpenAI / ChatGPT", "OpenRouter", "Reson8", "Smallest AI", "Soniox", "Speechify", "Speechmatics", "Supertonic TTS",
-        "Webhook", "xAI / Grok", "Zoom Scribe"
+        "TinyASR", "Webhook", "xAI / Grok", "Zoom Scribe"
     ];
 
     [Theory]

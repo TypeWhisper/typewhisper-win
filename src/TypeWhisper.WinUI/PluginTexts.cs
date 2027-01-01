@@ -84,6 +84,7 @@ internal static class PluginTexts
         "granite-speech" => OfflineSpeech("IBM Granite"),
         "qwen3-local" => OfflineSpeech("Qwen3"),
         "sherpa-onnx" => OfflineSpeech("NVIDIA Parakeet"),
+        "tinyasr" => OfflineSpeech("TinyASR"),
         "voxtral-local" => OfflineSpeech("Voxtral"),
         "whisper-cpp" => OfflineSpeech("Whisper"),
         "elevenlabs" => LiveSpeech("ElevenLabs Scribe"),
