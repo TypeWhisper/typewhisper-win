@@ -240,6 +240,17 @@ public sealed class ModelTextsTests : IDisposable
         Assert.Null(ModelTexts.Size(null));
     }
 
+    // What a plugin says beside the size is English and far too long for the row of a model.
+    [Theory]
+    [InlineData("Low memory · ~879 MB download · ~940 MB installed · ~2 GB RAM", "en", "879 MB")]
+    [InlineData("Higher accuracy, slower · ~2.4 GB download · ~2.4 GB installed · ~3.8 GB RAM", "de", "2,4 GB")]
+    [InlineData("~990 MB download · ~990 MB installed · ~2.5 GB RAM", "de", "990 MB")]
+    [InlineData("~5–8 GB (runtime + model)", "en", "5–8 GB")]
+    [InlineData("383 MB · CPU · 10 voices", "en", "383 MB")]
+    [InlineData("Free", "en", "Free")]
+    [InlineData(" ", "en", null)]
+    public void ARowShowsOnlyTheSizeOfTheDownload(string line, string language, string? size) => Assert.Equal(size, ModelTexts.Size(line, language));
+
     [Fact]
     public void TheModelInUseSaysWhereItWorks()
     {
