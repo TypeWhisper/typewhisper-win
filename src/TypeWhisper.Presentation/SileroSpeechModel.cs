@@ -4,23 +4,33 @@ using System.Runtime.InteropServices;
 
 namespace TypeWhisper.Presentation;
 
+/// <summary>The weights of <see cref="SileroSpeechModel"/>. Both versions share one network.</summary>
+internal enum SileroWeights
+{
+    /// <summary>Silero VAD 6.2, for the user's own speech in recorded calls. There 6.3 takes the echo of the others for the user more often.</summary>
+    V62,
+    /// <summary>Silero VAD 6.3, for dictations. It misses fewer short and quiet words.</summary>
+    V63
+}
+
 /// <summary>
-/// Runs the 16 kHz network of Silero VAD 6.2 (MIT) in managed code: a spectrum, four small convolutions and one LSTM.
+/// Runs the 16 kHz network of Silero VAD 6.2 or 6.3 (MIT) in managed code: a spectrum, four small convolutions and one LSTM.
 /// It needs no native library and rates 32 ms of audio in well under a millisecond on one core.
 /// </summary>
 /// <remarks>
 /// The embedded weights are those of the published <c>silero_vad_16k_op15.onnx</c> as half floats, convolutions stored
 /// as output, time, input. An instance follows one recording and is not thread safe; the weights are shared.
 /// </remarks>
-internal sealed class SileroSpeechModel
+internal sealed class SileroSpeechModel(SileroWeights version)
 {
     /// <summary>The samples of one rating.</summary>
     internal const int WindowLength = 512;
     private const int Context = 64, Transform = 256, Hop = 128, Bins = Transform / 2 + 1, Frames = 4, Units = 128;
 
-    private static readonly Lazy<Weights> Shared = new(Weights.Load);
+    private static readonly Lazy<Weights> V62 = new(() => Weights.Load("TypeWhisper.SileroVad62.bin"));
+    private static readonly Lazy<Weights> V63 = new(() => Weights.Load("TypeWhisper.SileroVad63.bin"));
 
-    private readonly Weights _weights = Shared.Value;
+    private readonly Weights _weights = (version == SileroWeights.V62 ? V62 : V63).Value;
     // The context before the window, the window, and its mirrored end.
     private readonly float[] _input = new float[Context + WindowLength + Context];
     private readonly float[] _hidden = new float[Units];
@@ -111,9 +121,8 @@ internal sealed class SileroSpeechModel
         internal required float[] Output { get; init; }
         internal required float OutputBias { get; init; }
 
-        internal static Weights Load()
+        internal static Weights Load(string name)
         {
-            const string name = "TypeWhisper.SileroVad.bin";
             using var stream = typeof(SileroSpeechModel).Assembly.GetManifestResourceStream(name)
                 ?? throw new InvalidDataException("Missing resource: " + name);
             var bytes = new byte[stream.Length];

@@ -7,18 +7,24 @@ public sealed class SpeechCheckTests
     // "No" of a real person in one second. The model hears it badly when it is quiet or starts inside the word.
     private static readonly float[] Spoken = Read("spoken-no.wav");
     private const int Loudest = 3103;
-    // Real whispering that the model rates 0.27 at most.
+    // Real whispering. As a whole the model rates it 0.44 at most, and some of its parts only between 0.2 and 0.3.
     private static readonly float[] Whispered = Read("whispered.wav");
+
+    // The ratings of silero_vad_16k_op15.onnx in ONNX Runtime for the same windows.
+    private static readonly float[] Original62 = [0.019f, 0.575f, 0.637f, 0.643f, 0.789f, 0.644f, 0.647f, 0.567f, 0.505f, 0.452f, 0.461f, 0.526f, 0.329f, 0.198f, 0.109f, 0.073f,
+        0.054f, 0.039f, 0.032f, 0.038f, 0.025f, 0.030f, 0.025f, 0.023f, 0.016f, 0.019f, 0.014f, 0.013f, 0.017f, 0.014f, 0.010f];
+    private static readonly float[] Original63 = [0.029f, 0.786f, 0.953f, 0.948f, 0.934f, 0.952f, 0.968f, 0.956f, 0.954f, 0.905f, 0.912f, 0.829f, 0.639f, 0.391f, 0.250f, 0.234f,
+        0.159f, 0.111f, 0.057f, 0.033f, 0.015f, 0.013f, 0.011f, 0.006f, 0.006f, 0.007f, 0.005f, 0.004f, 0.003f, 0.002f, 0.002f];
 
     [Fact]
     public void TheManagedModelRatesLikeTheOriginal()
     {
-        // The ratings of silero_vad_16k_op15.onnx in ONNX Runtime for the same windows.
-        float[] expected = [0.019f, 0.575f, 0.637f, 0.643f, 0.789f, 0.644f, 0.647f, 0.567f, 0.505f, 0.452f, 0.461f, 0.526f, 0.329f, 0.198f, 0.109f, 0.073f,
-            0.054f, 0.039f, 0.032f, 0.038f, 0.025f, 0.030f, 0.025f, 0.023f, 0.016f, 0.019f, 0.014f, 0.013f, 0.017f, 0.014f, 0.010f];
-        var model = new SileroSpeechModel();
-        for (var i = 0; i < expected.Length; i++)
-            Assert.Equal(expected[i], model.Rate(Spoken.AsSpan(i * SileroSpeechModel.WindowLength, SileroSpeechModel.WindowLength)), 0.02f);
+        foreach (var (weights, expected) in new[] { (SileroWeights.V62, Original62), (SileroWeights.V63, Original63) })
+        {
+            var model = new SileroSpeechModel(weights);
+            for (var i = 0; i < expected.Length; i++)
+                Assert.Equal(expected[i], model.Rate(Spoken.AsSpan(i * SileroSpeechModel.WindowLength, SileroSpeechModel.WindowLength)), 0.02f);
+        }
     }
 
     [Theory]
@@ -44,30 +50,37 @@ public sealed class SpeechCheckTests
         Assert.Equal(SpeechVerdict.Speech, SpeechCheck.Check(Spoken.AsSpan(start, length)));
 
     [Fact]
-    public void AWhisperTheModelDoubtsIsLeftToTheLevel()
+    public void AWhisperIsHeard()
     {
-        Assert.Equal(SpeechVerdict.Unknown, SpeechCheck.Check(Whispered));
-        Assert.Equal(ShortClipCaptureDecision.Transcribe, ShortClipCapturePolicy.Classify(Whispered.Length / (double)Rate, 0.011f, false, false, SpeechCheck.Check(Whispered)));
+        Assert.Equal(SpeechVerdict.Speech, SpeechCheck.Check(Whispered));
         // Also in a longer recording, where most of the audio is the room.
         Assert.NotEqual(SpeechVerdict.NoSpeech, SpeechCheck.Check(Mix(Room(4, 0.0002f), Whispered, Rate)));
     }
 
     [Fact]
+    public void AWhisperTheModelDoubtsIsLeftToTheLevel()
+    {
+        var doubtful = Whispered.AsSpan(500, 6000);
+        Assert.Equal(SpeechVerdict.Unknown, SpeechCheck.Check(doubtful));
+        Assert.Equal(ShortClipCaptureDecision.Transcribe, ShortClipCapturePolicy.Classify(doubtful.Length / (double)Rate, 0.011f, false, false, SpeechCheck.Check(doubtful)));
+    }
+
+    [Fact]
     public void AQuarterOfASecondOfWhisperIsNotRefused() =>
-        Assert.Equal(SpeechVerdict.Unknown, SpeechCheck.Check(Mix(Room(0.9, 0.0002f), Whispered.AsSpan(6000, 4500).ToArray(), 4000)));
+        Assert.Equal(SpeechVerdict.Unknown, SpeechCheck.Check(Mix(Room(0.9, 0.0002f), Whispered.AsSpan(3500, 4000).ToArray(), 4000)));
+
+    [Fact]
+    public void ALongEnoughSoundBelowTheWhisperRatingHoldsNoSpeech() =>
+        // Rated 0.17: 0.1, the limit for the old weights, would let it through.
+        Assert.Equal(SpeechVerdict.NoSpeech, SpeechCheck.Check(Mix(Room(0.7, 0.0002f), Whispered.AsSpan(4000, 4000).ToArray(), 4000)));
 
     [Fact]
     public void AShortSoundTheModelDoubtsHoldsNoSpeech() =>
-        Assert.Equal(SpeechVerdict.NoSpeech, SpeechCheck.Check(Mix(Room(0.7, 0.0002f), Whispered.AsSpan(7000, 3000).ToArray(), 4000)));
+        Assert.Equal(SpeechVerdict.NoSpeech, SpeechCheck.Check(Mix(Room(0.7, 0.0002f), Whispered.AsSpan(3500, 2500).ToArray(), 4000)));
 
     [Fact]
-    public void ASteadySoundTheModelDoubtsHoldsNoSpeech()
-    {
-        // A piece of the whispered breath forwards and backwards again and again, as even as a fan.
-        var piece = Whispered[..3000];
-        float[] turn = [.. piece, .. piece.Reverse()];
-        Assert.Equal(SpeechVerdict.NoSpeech, SpeechCheck.Check([.. turn, .. turn, .. turn]));
-    }
+    public void ADoubtfulSoundThatDoesNotStandOutFromTheRoomHoldsNoSpeech() =>
+        Assert.Equal(SpeechVerdict.NoSpeech, SpeechCheck.Check(Mix(Room(Whispered.Length / (double)Rate, 0.004f), Whispered, 0)));
 
     [Fact]
     public void AWordAfterAMinuteOfSilenceIsHeard() =>

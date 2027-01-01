@@ -94,7 +94,7 @@ internal static class SpeakerChannelMeter
                 // The network needs a moment to get used to the sound.
                 var first = (int)(Math.Max(0, range.Start - from - Slack) * Rate) / window.Length;
                 var last = (int)Math.Min(samples.Length, Math.Max(0, range.End - from) * Rate) / window.Length;
-                var model = new SileroSpeechModel();
+                var model = new SileroSpeechModel(SileroWeights.V62);
                 for (var index = first; index < last; index++)
                 {
                     for (var i = 0; i < window.Length; i++) window[i] = Math.Clamp(samples[index * window.Length + i] * gain, -1f, 1f);
