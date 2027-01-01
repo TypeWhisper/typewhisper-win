@@ -1,8 +1,5 @@
-using System.Formats.Tar;
 using System.Net;
 using System.Security.Cryptography;
-using SharpCompress.Compressors;
-using SharpCompress.Compressors.BZip2;
 using TypeWhisper.Plugin.Qwen3Local;
 using TypeWhisper.PluginSDK;
 
@@ -25,68 +22,47 @@ public sealed class QwenTests : IDisposable
     [Fact]
     public async Task VerifiedDownloadPublishesOnlyCompleteAssetsAndRepairsTruncation()
     {
-        var bytes = Archive();
         var requests = 0;
-        using var http = Http(() => { requests++; return new ByteArrayContent(bytes); });
-        var assets = new QwenModelAssets(http, Source(bytes));
+        using var http = Http(() => { requests++; return new ByteArrayContent(ModelFile); });
+        var assets = new QwenModelAssets(http, Source());
         Assert.False(assets.IsReady(_root));
         await assets.DownloadAsync(_root, null, default);
         Assert.True(assets.IsReady(_root));
         await assets.DownloadAsync(_root, null, default);
-        Assert.Equal(1, requests);
+        Assert.Equal(6, requests);
         File.WriteAllText(Path.Combine(_root, "encoder.int8.onnx"), "");
         Assert.False(assets.IsReady(_root));
         await assets.DownloadAsync(_root, null, default);
         Assert.True(assets.IsReady(_root));
-        Assert.Equal(2, requests);
-    }
-
-    [Theory]
-    [InlineData("checksum")]
-    [InlineData("missing")]
-    [InlineData("traversal")]
-    [InlineData("duplicate")]
-    [InlineData("truncated")]
-    public async Task InvalidDownloadsNeverBecomeReady(string failure)
-    {
-        var bytes = Archive(failure);
-        var source = Source(bytes);
-        if (failure == "checksum") source = source with { Sha256 = new string('0', 64) };
-        using var http = Http(() => new ByteArrayContent(failure == "truncated" ? bytes[..^1] : bytes));
-        var assets = new QwenModelAssets(http, source);
-        await Assert.ThrowsAsync<InvalidDataException>(() => assets.DownloadAsync(_root, null, default));
-        Assert.False(assets.IsReady(_root));
-        Assert.False(Directory.Exists(_root));
-        Assert.Empty(Directory.GetDirectories(Path.GetDirectoryName(_root)!, Path.GetFileName(_root) + ".download-*"));
+        Assert.Equal(12, requests);
     }
 
     [Fact]
     public async Task InsufficientDiskSpaceStopsBeforeDownloadAfterRemovingAbandonedStaging()
     {
-        var bytes = Archive();
         var requests = 0;
-        using var http = Http(() => { requests++; return new ByteArrayContent(bytes); });
-        var source = Source(bytes) with { ExtractedSize = 1_000_000 };
+        using var http = Http(() => { requests++; return new ByteArrayContent(ModelFile); });
+        var source = Source() with { Size = 1_000_000 };
         var parent = Path.GetDirectoryName(_root)!;
         var abandoned = _root + ".download-" + Guid.NewGuid().ToString("N");
         var active = _root + ".download-" + Guid.NewGuid().ToString("N");
         var unrelated = _root + ".download-backup";
         foreach (var directory in new[] { abandoned, active, unrelated }) Directory.CreateDirectory(directory);
-        File.WriteAllBytes(Path.Join(abandoned, "model.tar.bz2"), new byte[16]);
-        File.WriteAllBytes(Path.Join(active, "model.tar.bz2"), new byte[16]);
+        File.WriteAllBytes(Path.Join(abandoned, "encoder.int8.onnx"), new byte[16]);
+        File.WriteAllBytes(Path.Join(active, "encoder.int8.onnx"), new byte[16]);
         try
         {
             string? probed = null;
             var assets = new QwenModelAssets(http, source, directory => { probed = directory; return 1_000_000; });
             TypeWhisper.PluginSDK.Helpers.InsufficientModelStorageException error;
-            using (new FileStream(Path.Join(active, "model.tar.bz2"), FileMode.Open, FileAccess.Write, FileShare.None))
+            using (new FileStream(Path.Join(active, "encoder.int8.onnx"), FileMode.Open, FileAccess.Write, FileShare.None))
                 error = await Assert.ThrowsAsync<TypeWhisper.PluginSDK.Helpers.InsufficientModelStorageException>(
                     () => assets.DownloadAsync(_root, null, default));
 
             Assert.Equal(parent, probed);
             Assert.Equal(0, requests);
-            Assert.Equal(bytes.Length + 1_000_000 + TypeWhisper.PluginSDK.Helpers.ModelStorageSpace.ReserveBytes, error.RequiredBytes);
-            Assert.StartsWith("Not enough free disk space to download Qwen3-ASR 0.6B.", error.Message);
+            Assert.Equal(1_000_000 + TypeWhisper.PluginSDK.Helpers.ModelStorageSpace.ReserveBytes, error.RequiredBytes);
+            Assert.StartsWith("Not enough free disk space to download Qwen3-ASR 1.7B.", error.Message);
             Assert.False(Directory.Exists(abandoned));
             Assert.True(Directory.Exists(active));
             Assert.True(Directory.Exists(unrelated));
@@ -132,7 +108,7 @@ public sealed class QwenTests : IDisposable
         foreach (var (name, bytes) in files) Assert.Equal(bytes, File.ReadAllBytes(Path.Join(_root, name)));
 
         // Changing any pinned hash changes the identity, so the files are downloaded again.
-        var repinned = source with { Files = source.Files!.Select((file, index) => index == 0 ? file with { Sha256 = new string('0', 64) } : file).ToArray() };
+        var repinned = source with { Files = source.Files.Select((file, index) => index == 0 ? file with { Sha256 = new string('0', 64) } : file).ToArray() };
         Assert.False(new QwenModelAssets(http, QwenAssetSource.FromFiles(repinned.Name, repinned.Url, [.. repinned.Files!])).IsReady(_root));
     }
 
@@ -180,24 +156,42 @@ public sealed class QwenTests : IDisposable
     [Fact]
     public void FileModelsPinRevisionAndEveryRequiredFile()
     {
-        foreach (var source in new[] { QwenModelAssets.Model17B, QwenModelAssets.ModelRumble })
+        foreach (var source in new[] { QwenModelAssets.Model06B, QwenModelAssets.Model17B, QwenModelAssets.ModelRumble })
         {
             Assert.Matches("/resolve/[0-9a-f]{40}$", source.Url);
-            Assert.Equal(QwenModelAssets.RequiredFiles, source.Files!.Select(file => file.Name));
-            Assert.All(source.Files!, file => { Assert.Matches("^[0-9a-f]{64}$", file.Sha256); Assert.True(file.Size > 0); });
-            Assert.Equal(source.Files!.Sum(file => file.Size), source.Size);
+            Assert.Equal(QwenModelAssets.RequiredFiles, source.Files.Select(file => file.Name));
+            Assert.All(source.Files, file => { Assert.Matches("^[0-9a-f]{64}$", file.Sha256); Assert.True(file.Size > 0); });
+            Assert.Equal(source.Files.Sum(file => file.Size), source.Size);
+            Assert.StartsWith("https://huggingface.co/TypeWhisper/", source.Url);
+            Assert.Equal(".v2", source.FolderSuffix);
+            Assert.NotEqual(source.Sha256, source.OlderSha256);
         }
-        Assert.Null(QwenModelAssets.Model06B.Files);
+        // What plugin versions up to 1.2.5 wrote into ready.json: the archive's hash for 0.6B, the hash over the file list
+        // for the others. Installed models are recognized by these values.
+        Assert.Equal("393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96", QwenModelAssets.Model06B.OlderSha256);
+        Assert.Equal(QwenAssetSource.FromFiles("", "",
+            new("conv_frontend.onnx", "3cb27a9fe94d95c938e476f2012b21aba2ec0bfceef33b0e58acd208946bafdd", 48080441),
+            new("encoder.int8.onnx", "a5deedae034ece715de8ed204378d8c77f889af3a60c2566581135e84cced7cd", 314222162),
+            new("decoder.int8.onnx", "c43c853fa6e97d08365cb8a5502b360b595cd43c00dc60e4d8ca7cc18cad460b", 2037458645),
+            new("tokenizer/merges.txt", "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5", 1671853),
+            new("tokenizer/vocab.json", "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910", 2776833),
+            new("tokenizer/tokenizer_config.json", "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c", 12487)).Sha256, QwenModelAssets.Model17B.OlderSha256);
+        Assert.Equal(QwenAssetSource.FromFiles("", "",
+            new("conv_frontend.onnx", "00c48c47db2937884636a3d99f23166390088e8c939ff7e9e803e69b8af4c0b5", 44148280),
+            new("encoder.int8.onnx", "e6b4847992553dfa57bffda161b8c62d0af79c952c73269e6a2f6dc887f3e5dd", 182491662),
+            new("decoder.int8.onnx", "e9be29023d0d52518e75cc4b77abbfc569564c7453ad1f546e50174c9a8b426c", 426507858),
+            new("tokenizer/merges.txt", "ca57770275b525f8766ed68bf4b2d1d66b85adc41b06d8b5686cc3ca2b808aa9", 1075910),
+            new("tokenizer/vocab.json", "c5e356c0638515539c196bca5da724fcf35a91fceaf1a2204c2a7193adc21059", 1961918),
+            new("tokenizer/tokenizer_config.json", "c812aa17410d17b1b8c12f499d5359d6d9bd7395729bc7a7e1742aaa21f2b7df", 13585)).Sha256, QwenModelAssets.ModelRumble.OlderSha256);
     }
 
     [Fact]
     public async Task ModelsAreDownloadedSelectedLoadedAndRemovedIndependently()
     {
-        var bytes = Archive();
         var host = new TestHost(_root);
         var loaded = new List<(string Directory, FakeRecognizer Recognizer)>();
-        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(bytes)), directory =>
-        { var recognizer = new FakeRecognizer(); loaded.Add((directory, recognizer)); return recognizer; }, Source(bytes));
+        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(ModelFile)), directory =>
+        { var recognizer = new FakeRecognizer(); loaded.Add((directory, recognizer)); return recognizer; }, Source());
         await plugin.ActivateAsync(host);
         Assert.Equal([Qwen3LocalPlugin.ModelId, Qwen3LocalPlugin.LargeModelId, Qwen3LocalPlugin.RumbleModelId],
             plugin.TranscriptionModels.Select(model => model.Id));
@@ -248,12 +242,136 @@ public sealed class QwenTests : IDisposable
         Assert.False(plugin.IsConfigured);
     }
 
+    private const string OlderSet = "older-set";
+
+    // A plugin whose 0.6B model was installed by an earlier version, and the folders each loaded recognizer came from.
+    private async Task<(Qwen3LocalPlugin Plugin, TestHost Host, string Older, string Current, List<string> Loaded)> WithOlderModel(
+        Func<HttpContent> served, Func<string, long?>? availableBytes = null)
+    {
+        var host = new TestHost(_root);
+        var older = Path.Join(((IPluginHostServices)host).PluginAssetDirectory, "Models", Qwen3LocalPlugin.ModelId);
+        Directory.CreateDirectory(Path.Join(older, "tokenizer"));
+        foreach (var name in QwenModelAssets.RequiredFiles) File.WriteAllText(Path.Join(older, name), "older");
+        File.WriteAllText(Path.Join(older, "ready.json"), System.Text.Json.JsonSerializer.Serialize(
+            new { Sha256 = OlderSet, Files = QwenModelAssets.RequiredFiles.ToDictionary(name => name, _ => 5L) }));
+        var loaded = new List<string>();
+        var plugin = new Qwen3LocalPlugin(Http(served), directory => { loaded.Add(directory); return new FakeRecognizer(); },
+            Source() with { FolderSuffix = ".v2", OlderSha256 = OlderSet }, availableBytes);
+        await plugin.ActivateAsync(host);
+        plugin.SelectModel(Qwen3LocalPlugin.ModelId);
+        return (plugin, host, older, older + ".v2", loaded);
+    }
+
+    private static void AssertOlderSetIsComplete(string older) =>
+        Assert.All(QwenModelAssets.RequiredFiles, name => Assert.Equal("older", File.ReadAllText(Path.Join(older, name))));
+
+    [Fact]
+    public async Task AnInstalledOlderModelTranscribesWithoutAnyDownload()
+    {
+        var requests = 0;
+        var (plugin, _, older, current, loaded) = await WithOlderModel(() => { requests++; throw new HttpRequestException("offline"); });
+        using (plugin)
+        {
+            Assert.True(plugin.IsConfigured);
+            Assert.Equal("Test transcript.", (await plugin.TranscribePcmAsync(new[] { .5f }, null, false, default)).Text);
+            Assert.Equal([older], loaded);
+            Assert.Equal(0, requests);
+            Assert.False(Directory.Exists(current));
+        }
+    }
+
+    [Fact]
+    public async Task AnOlderModelIsReplacedOnceTheNewOneIsVerified()
+    {
+        var (plugin, _, older, current, loaded) = await WithOlderModel(() => new ByteArrayContent(ModelFile));
+        using (plugin)
+        {
+            await plugin.TranscribePcmAsync(new[] { .5f }, null, false, default);
+            // Until the last file is verified the older set is complete and the new one is not visible.
+            await plugin.DownloadModelAsync(Qwen3LocalPlugin.ModelId, new CallbackProgress(value =>
+            { if (value < 1) { AssertOlderSetIsComplete(older); Assert.False(Directory.Exists(current)); } }), default);
+
+            Assert.True(plugin.IsConfigured);
+            Assert.False(Directory.Exists(older));
+            await plugin.TranscribePcmAsync(new[] { .5f }, null, false, default);
+            Assert.Equal([older, current], loaded);
+            Assert.All(QwenModelAssets.RequiredFiles, name => Assert.Equal(ModelFile, File.ReadAllBytes(Path.Join(current, name))));
+
+            await plugin.RemoveModelAsync(Qwen3LocalPlugin.ModelId, default);
+            Assert.False(Directory.Exists(current));
+            Assert.False(plugin.IsModelDownloaded(Qwen3LocalPlugin.ModelId));
+        }
+    }
+
+    [Theory]
+    [InlineData("offline")]
+    [InlineData("damaged")]
+    [InlineData("canceled")]
+    [InlineData("disk full")]
+    public async Task AFailedReplacementLeavesTheOlderModelInUse(string failure)
+    {
+        var requests = 0;
+        using var cancellation = new CancellationTokenSource();
+        // Fails at the last file, when everything before it is complete.
+        var (plugin, _, older, current, loaded) = await WithOlderModel(() =>
+        {
+            if (++requests < QwenModelAssets.RequiredFiles.Length) return new ByteArrayContent(ModelFile);
+            if (failure == "offline") throw new HttpRequestException("offline");
+            if (failure == "canceled") cancellation.Cancel();
+            return new ByteArrayContent(failure == "damaged" ? "test-modem"u8.ToArray() : ModelFile);
+        }, _ => failure == "disk full" ? 1 : long.MaxValue);
+        using (plugin)
+        {
+            await plugin.LoadModelAsync(Qwen3LocalPlugin.ModelId, default);
+            await Assert.ThrowsAnyAsync<Exception>(() => plugin.DownloadModelAsync(Qwen3LocalPlugin.ModelId, null, cancellation.Token));
+
+            Assert.Equal(failure == "disk full" ? 0 : QwenModelAssets.RequiredFiles.Length, requests);
+            AssertOlderSetIsComplete(older);
+            // Neither the new folder nor what was downloaded for it is left.
+            Assert.Equal([older], Directory.GetDirectories(Path.GetDirectoryName(older)!));
+            await plugin.UnloadModelAsync();
+            Assert.Equal("Test transcript.", (await plugin.TranscribePcmAsync(new[] { .5f }, null, false, default)).Text);
+            Assert.Equal([older, older], loaded);
+        }
+    }
+
+    [Theory]
+    [InlineData("partial download")]
+    [InlineData("new folder without receipt")]
+    [InlineData("both complete")]
+    public async Task ARestartInTheMiddleOfTheReplacementUsesACompleteSet(string state)
+    {
+        var (first, host, older, current, _) = await WithOlderModel(() => new ByteArrayContent(ModelFile));
+        using (first)
+        {
+            var target = state == "partial download" ? Path.Join(current + ".download-" + Guid.NewGuid().ToString("N"), "model") : current;
+            Directory.CreateDirectory(Path.Join(target, "tokenizer"));
+            foreach (var name in QwenModelAssets.RequiredFiles.Take(state == "partial download" ? 2 : 6)) File.WriteAllBytes(Path.Join(target, name), ModelFile);
+            if (state == "both complete")
+                File.WriteAllText(Path.Join(target, "ready.json"), System.Text.Json.JsonSerializer.Serialize(
+                    new { Source().Sha256, Files = QwenModelAssets.RequiredFiles.ToDictionary(name => name, _ => (long)ModelFile.Length) }));
+        }
+        var loaded = new List<string>();
+        using var restarted = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(ModelFile)), directory => { loaded.Add(directory); return new FakeRecognizer(); },
+            Source() with { FolderSuffix = ".v2", OlderSha256 = OlderSet });
+        await restarted.ActivateAsync(host);
+
+        Assert.True(restarted.IsConfigured);
+        await restarted.TranscribePcmAsync(new[] { .5f }, null, false, default);
+        Assert.Equal([state == "both complete" ? current : older], loaded);
+        if (state == "both complete") Assert.False(Directory.Exists(older)); else AssertOlderSetIsComplete(older);
+
+        // The next attempt clears what was left and completes the replacement.
+        await restarted.DownloadModelAsync(Qwen3LocalPlugin.ModelId, null, default);
+        Assert.Equal([current], Directory.GetDirectories(Path.GetDirectoryName(older)!));
+        Assert.True(restarted.IsConfigured);
+    }
+
     [Fact]
     public async Task CancelledDownloadCleansStagingAndCanRetry()
     {
-        var bytes = Archive();
-        using var http = Http(() => new ByteArrayContent(bytes));
-        var assets = new QwenModelAssets(http, Source(bytes));
+        using var http = Http(() => new ByteArrayContent(ModelFile));
+        var assets = new QwenModelAssets(http, Source());
         using var cts = new CancellationTokenSource();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => assets.DownloadAsync(_root, new CallbackProgress(_ => cts.Cancel()), cts.Token));
         Assert.False(assets.IsReady(_root));
@@ -264,9 +382,8 @@ public sealed class QwenTests : IDisposable
     [Fact]
     public async Task LongAudioIsFullyCoveredAndCancellationDoesNotReturnPartialSuccess()
     {
-        var bytes = Archive();
         var decoder = new FakeRecognizer();
-        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(bytes)), _ => decoder, Source(bytes));
+        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(ModelFile)), _ => decoder, Source());
         await plugin.ActivateAsync(new TestHost(_root));
         await plugin.DownloadModelAsync(Qwen3LocalPlugin.ModelId, null, default);
         Assert.Null(plugin.SelectedModelId);
@@ -293,10 +410,9 @@ public sealed class QwenTests : IDisposable
     [Fact]
     public async Task ReadinessRequiresSelectedIntactAssetsAndRemovalUnloadsSelectedModel()
     {
-        var bytes = Archive();
         var host = new TestHost(_root);
         var decoder = new FakeRecognizer();
-        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(bytes)), _ => decoder, Source(bytes));
+        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(ModelFile)), _ => decoder, Source());
         Assert.False(plugin.IsConfigured);
         await plugin.ActivateAsync(host);
         plugin.SelectModel(Qwen3LocalPlugin.ModelId);
@@ -328,9 +444,8 @@ public sealed class QwenTests : IDisposable
     [Fact]
     public async Task SelectionSurvivesReactivationAndRestartButRemovalClearsIt()
     {
-        var bytes = Archive();
         var host = new TestHost(_root);
-        using (var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(bytes)), _ => new FakeRecognizer(), Source(bytes)))
+        using (var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(ModelFile)), _ => new FakeRecognizer(), Source()))
         {
             await plugin.ActivateAsync(host);
             await plugin.DownloadModelAsync(Qwen3LocalPlugin.ModelId, null, default);
@@ -340,7 +455,7 @@ public sealed class QwenTests : IDisposable
             await plugin.ActivateAsync(host);
             Assert.Equal(Qwen3LocalPlugin.ModelId, plugin.SelectedModelId);
         }
-        using var restarted = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(bytes)), _ => new FakeRecognizer(), Source(bytes));
+        using var restarted = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(ModelFile)), _ => new FakeRecognizer(), Source());
         await restarted.ActivateAsync(host);
         Assert.Equal(Qwen3LocalPlugin.ModelId, restarted.SelectedModelId);
         Assert.True(restarted.IsModelDownloaded(Qwen3LocalPlugin.ModelId));
@@ -357,11 +472,10 @@ public sealed class QwenTests : IDisposable
     [Fact]
     public async Task UnloadWaitsForNativeDecodeToFinish()
     {
-        var bytes = Archive();
         using var started = new ManualResetEventSlim();
         using var finish = new ManualResetEventSlim();
         var decoder = new FakeRecognizer { AfterDecode = () => { started.Set(); Assert.True(finish.Wait(TimeSpan.FromSeconds(10))); } };
-        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(bytes)), _ => decoder, Source(bytes));
+        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(ModelFile)), _ => decoder, Source());
         await plugin.ActivateAsync(new TestHost(_root)); await plugin.DownloadModelAsync(Qwen3LocalPlugin.ModelId, null, default);
         var decode = plugin.TranscribePcmAsync(new[] { .5f }, null, false, default);
         try
@@ -407,9 +521,8 @@ public sealed class QwenTests : IDisposable
     [InlineData(.005f, .005f)]
     public async Task QuietAudioIsRaisedToTheRecorderLevelBeforeDecoding(float peak, float expected)
     {
-        var bytes = Archive();
         var decoder = new FakeRecognizer();
-        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(bytes)), _ => decoder, Source(bytes));
+        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(ModelFile)), _ => decoder, Source());
         await plugin.ActivateAsync(new TestHost(_root));
         await plugin.DownloadModelAsync(Qwen3LocalPlugin.ModelId, null, default);
         var samples = Enumerable.Range(0, QwenAudio.SampleRate * 12).Select(i => i % 100 == 0 ? peak : peak / 4).ToArray();
@@ -425,9 +538,8 @@ public sealed class QwenTests : IDisposable
 
     private async Task<(FakeRecognizer Decoder, TypeWhisper.PluginSDK.Models.PluginTranscriptionResult Result)> Transcribe(float[] samples, Func<int, string>? raw = null)
     {
-        var bytes = Archive();
         var decoder = new FakeRecognizer { Raw = raw };
-        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(bytes)), _ => decoder, Source(bytes));
+        using var plugin = new Qwen3LocalPlugin(Http(() => new ByteArrayContent(ModelFile)), _ => decoder, Source());
         await plugin.ActivateAsync(new TestHost(_root));
         await plugin.DownloadModelAsync(Qwen3LocalPlugin.ModelId, null, default);
         return (decoder, await plugin.TranscribePcmAsync(samples, null, false, default));
@@ -614,30 +726,9 @@ public sealed class QwenTests : IDisposable
         writer.Write("data"u8); writer.Write(4); writer.Write((short)-16384); writer.Write((short)16384);
         memory.Position = 4; writer.Write((int)memory.Length - 8); return memory.ToArray();
     }
-    private static byte[] Archive(string? failure = null)
-    {
-        using var rawTar = new MemoryStream();
-        using var memory = new MemoryStream();
-        using (var tar = new TarWriter(rawTar, leaveOpen: true))
-        {
-            foreach (var file in QwenModelAssets.RequiredFiles)
-            {
-                if (failure == "missing" && file == "encoder.int8.onnx") continue;
-                using var data = new MemoryStream("test-model"u8.ToArray());
-                tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, "model/" + file) { DataStream = data });
-            }
-            if (failure is "traversal" or "duplicate")
-            {
-                using var data = new MemoryStream("invalid"u8.ToArray());
-                tar.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, failure == "traversal" ? "model/../bad" : "model/encoder.int8.onnx") { DataStream = data });
-            }
-        }
-        rawTar.Position = 0;
-        using (var zip = BZip2Stream.Create(memory, CompressionMode.Compress, false, leaveOpen: true))
-        { rawTar.CopyTo(zip); zip.Finish(); }
-        return memory.ToArray();
-    }
-    private static QwenAssetSource Source(byte[] bytes) => new("Qwen3-ASR 0.6B", "https://fixture.invalid/model", Convert.ToHexString(SHA256.HashData(bytes)), bytes.Length);
+    // Every model file holds these bytes, so a test server needs only one answer.
+    private static readonly byte[] ModelFile = "test-model"u8.ToArray();
+    private static QwenAssetSource Source() => FileSource(QwenModelAssets.RequiredFiles.ToDictionary(name => name, _ => ModelFile));
     private static QwenAssetSource FileSource(Dictionary<string, byte[]> files) =>
         QwenAssetSource.FromFiles("Qwen3-ASR 1.7B", "https://fixture.invalid/pinned", files.Select(file =>
             new QwenAssetFile(file.Key, Convert.ToHexStringLower(SHA256.HashData(file.Value)), file.Value.Length)).ToArray());

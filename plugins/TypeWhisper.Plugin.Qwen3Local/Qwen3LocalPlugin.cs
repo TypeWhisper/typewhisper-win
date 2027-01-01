@@ -50,7 +50,7 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     /// <inheritdoc />
     public string PluginName => "Qwen3 ASR (Local)";
     /// <inheritdoc />
-    public string PluginVersion => "1.2.5";
+    public string PluginVersion => "1.2.6";
     /// <inheritdoc />
     public string ProviderId => "qwen3-local";
     /// <inheritdoc />
@@ -73,19 +73,19 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     [
         new(ModelId, "Qwen3-ASR 0.6B INT8")
         {
-            Publisher = "Qwen", SizeDescription = "Low memory · ~879 MB download · ~1 GB installed · ~2 GB RAM", EstimatedSizeMB = 879,
+            Publisher = "Qwen", SizeDescription = "Low memory · ~990 MB download · ~990 MB installed · ~2.5 GB RAM", EstimatedSizeMB = 990,
             IsRecommended = true, LanguageCount = Languages.Count, LanguageCodes = Languages.Keys.ToArray()
         },
         new(LargeModelId, "Qwen3-ASR 1.7B INT8")
         {
-            Publisher = "Qwen", SizeDescription = "Higher accuracy, slower · ~2.4 GB download · ~2.4 GB installed · ~3.5 GB RAM", EstimatedSizeMB = 2404,
+            Publisher = "Qwen", SizeDescription = "Higher accuracy, slower · ~2.4 GB download · ~2.4 GB installed · ~3.8 GB RAM", EstimatedSizeMB = 2408,
             LanguageCount = Languages.Count, LanguageCodes = Languages.Keys.ToArray()
         },
         // Same languages as Qwen3-ASR. sherpa-onnx would split Rumble's control tokens (<digits> and so on) into plain
         // text, so the model runs without them.
         new(RumbleModelId, "Rumble-2-Flash INT8")
         {
-            Publisher = "Reson8", SizeDescription = "Higher accuracy, fast · ~624 MB download · ~624 MB installed · ~1.2 GB RAM", EstimatedSizeMB = 624,
+            Publisher = "Reson8", SizeDescription = "Higher accuracy, fast · ~658 MB download · ~658 MB installed · ~1.6 GB RAM", EstimatedSizeMB = 658,
             LanguageCount = Languages.Count, LanguageCodes = Languages.Keys.ToArray()
         }
     ];
@@ -96,6 +96,7 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
         ObjectDisposedException.ThrowIf(_disposed, this);
         _host = host;
         _selected = host.GetSetting<string>("selectedModel") is { } saved && _assets.ContainsKey(saved) ? saved : null;
+        foreach (var (id, assets) in _assets) assets.RemoveOlder(ModelDirectory(id));
         return Task.CompletedTask;
     }
     /// <inheritdoc />
@@ -116,11 +117,22 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     public bool IsModelDownloaded(string modelId) =>
         _assets.TryGetValue(modelId, out var assets) && _host is not null && assets.IsReady(ModelDirectory(modelId));
     /// <inheritdoc />
+    // For a model with older files this installs the current ones; the older ones stay in use until those are verified.
     public async Task DownloadModelAsync(string modelId, IProgress<double>? progress, CancellationToken ct)
     {
         ValidateModel(modelId);
         await _gate.WaitAsync(ct).ConfigureAwait(false);
-        try { EnsureActive(); await _assets[modelId].DownloadAsync(ModelDirectory(modelId), progress, ct).ConfigureAwait(false); _host!.NotifyCapabilitiesChanged(); }
+        try
+        {
+            EnsureActive();
+            var (assets, directory) = (_assets[modelId], ModelDirectory(modelId));
+            var before = assets.InstalledDirectory(directory);
+            await assets.DownloadAsync(directory, progress, ct).ConfigureAwait(false);
+            // The next transcription loads the new files.
+            if (_loaded == modelId && assets.InstalledDirectory(directory) != before) Release();
+            assets.RemoveOlder(directory);
+            _host!.NotifyCapabilitiesChanged();
+        }
         finally { _gate.Release(); }
     }
     // The host's Remove button calls this for any downloaded model, including the selected or loaded one.
@@ -133,7 +145,7 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
         {
             EnsureActive(); ct.ThrowIfCancellationRequested();
             if (_loaded == modelId) Release();
-            if (Directory.Exists(ModelDirectory(modelId))) Directory.Delete(ModelDirectory(modelId), true);
+            _assets[modelId].Remove(ModelDirectory(modelId));
             if (_selected == modelId)
             {
                 _host!.SetSetting<string?>("selectedModel", null);
@@ -209,10 +221,10 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     {
         EnsureActive(); ct.ThrowIfCancellationRequested();
         if (_recognizer is not null && _loaded == modelId) return;
-        if (!_assets[modelId].IsReady(ModelDirectory(modelId))) throw new InvalidOperationException("Download the Qwen3-ASR model before using it.");
+        var directory = _assets[modelId].InstalledDirectory(ModelDirectory(modelId))
+            ?? throw new InvalidOperationException("Download the Qwen3-ASR model before using it.");
         // Only one model stays resident; the 1.7B model alone needs several gigabytes.
         Release();
-        var directory = ModelDirectory(modelId);
         var loaded = await Task.Run(() => _factory(directory), ct).ConfigureAwait(false);
         if (ct.IsCancellationRequested) { loaded.Dispose(); ct.ThrowIfCancellationRequested(); }
         _recognizer = loaded;
