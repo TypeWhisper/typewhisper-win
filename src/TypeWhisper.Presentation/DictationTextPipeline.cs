@@ -11,8 +11,11 @@ public sealed record DictationTextPipelineResult
     public required string Text { get; init; }
     /// <summary>User-facing failures in execution order.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
-    /// <summary>A required workflow failure; hosts must retain the text for review and disable automatic insertion.</summary>
-    public string? WorkflowError { get; init; }
+    /// <summary>
+    /// Why the workflow did not change the text, which then went through every other step as it does without a workflow.
+    /// Hosts insert it only when the workflow merely tidies up, and otherwise hold it back.
+    /// </summary>
+    public WorkflowProblem? WorkflowProblem { get; init; }
     /// <summary>Executed processor identities and sanitized success or failure status in execution order.</summary>
     public IReadOnlyList<TextProcessorProvenance> TextProcessors { get; init; } = [];
 }
@@ -40,7 +43,8 @@ public static class DictationTextPipeline
         string? modelId = null,
         Func<string, CancellationToken, Task<string>>? workflow = null,
         IReadOnlyList<DictationTextProcessor>? textProcessors = null,
-        Func<string, string>? writeEmailAddresses = null)
+        Func<string, string>? writeEmailAddresses = null,
+        Action<WorkflowProblem, Exception>? workflowFailed = null)
     {
         ArgumentNullException.ThrowIfNull(rawText);
         ArgumentNullException.ThrowIfNull(preferences);
@@ -97,54 +101,45 @@ public static class DictationTextPipeline
                 }
             }));
         }
-        var workflowFailed = false;
-        try
+        WorkflowProblem? problem = null;
+        var result = await new PostProcessingPipeline().ProcessAsync(rawText, new PipelineOptions
         {
-            var result = await new PostProcessingPipeline().ProcessAsync(rawText, new PipelineOptions
+            RequireLlmSuccess = workflow is not null,
+            LlmHandler = workflow is null ? null : async (text, token) =>
             {
-                RequireLlmSuccess = workflow is not null,
-                LlmHandler = workflow is null ? null : async (text, token) =>
+                try
                 {
-                    try
-                    {
-                        var output = await workflow(text, token);
-                        token.ThrowIfCancellationRequested();
-                        if (string.IsNullOrWhiteSpace(output)) throw new InvalidOperationException("The workflow returned no text.");
-                        return output;
-                    }
-                    catch (OperationCanceledException) { throw; }
-                    catch (Exception ex) when (ex is not OutOfMemoryException) { workflowFailed = true; throw; }
-                },
-                TranscriptionNumberNormalizationEnabled = preferences.TranscriptionNumberNormalizationEnabled,
-                TranscriptionNumberNormalizationMinimumValue = preferences.TranscriptionNumberNormalizationMinimumValue,
-                ShortUtterancePunctuationEnabled = preferences.ShortUtterancePunctuationEnabled,
-                EnglishOutputVariant = preferences.EnglishOutputVariant,
-                GermanOutputVariant = preferences.GermanOutputVariant,
-                TranscriptionTask = task,
-                ConfiguredLanguage = configuredLanguage,
-                DetectedLanguage = detectedLanguage,
-                PluginPostProcessors = processors,
-                TargetProcessName = targetProcessName,
-                AppFormatter = preferences.AppAwareFormattingEnabled ? (text, process) => AppFormatterService.Format(text, process) : null,
-                EmailAddressRewriter = writeEmailAddresses,
-                SpokenFormatter = text => DictationFormatting.Apply(text, spokenFormatting),
-                VocabularyBooster = Protect(Loc.T("Vocabulary boosting failed. Text from the preceding step was retained."), boostVocabulary),
-                DictionaryCorrector = Protect(Loc.T("Dictionary corrections failed. Text from the preceding step was retained."), correctDictionary)
-            }, ct);
-            ct.ThrowIfCancellationRequested();
-            return new() { Text = result.Text, Warnings = warnings.ToArray(), TextProcessors = provenance.ToArray() };
-        }
-        catch (Exception ex) when (workflowFailed && ex is not OutOfMemoryException && ex is not OperationCanceledException)
-        {
-            ct.ThrowIfCancellationRequested();
-            return new()
-            {
-                Text = rawText, Warnings = warnings.ToArray(), TextProcessors = provenance.ToArray(),
-                // A policy refusal names its reason; the generic wording would hide an administrator's decision.
-                WorkflowError = (ex as ManagedPolicyDeniedException ?? ex.InnerException as ManagedPolicyDeniedException) is { } denied
-                    ? denied.Message
-                    : Loc.T("Workflow processing failed. Your transcript was retained for review; nothing was pasted.")
-            };
-        }
+                    var output = await workflow(text, token);
+                    token.ThrowIfCancellationRequested();
+                    if (string.IsNullOrWhiteSpace(output)) throw new WorkflowProblemException(WorkflowProblemKind.Failed, Loc.T("The workflow returned no text."));
+                    return output;
+                }
+                // A request can also be cancelled from within, such as by the time limit of its connection. Only an
+                // aborted dictation ends here.
+                catch (Exception ex) when (ex is not OutOfMemoryException && !token.IsCancellationRequested)
+                {
+                    problem = WorkflowProblem.From(ex);
+                    workflowFailed?.Invoke(problem, ex);
+                    return text;
+                }
+            },
+            TranscriptionNumberNormalizationEnabled = preferences.TranscriptionNumberNormalizationEnabled,
+            TranscriptionNumberNormalizationMinimumValue = preferences.TranscriptionNumberNormalizationMinimumValue,
+            ShortUtterancePunctuationEnabled = preferences.ShortUtterancePunctuationEnabled,
+            EnglishOutputVariant = preferences.EnglishOutputVariant,
+            GermanOutputVariant = preferences.GermanOutputVariant,
+            TranscriptionTask = task,
+            ConfiguredLanguage = configuredLanguage,
+            DetectedLanguage = detectedLanguage,
+            PluginPostProcessors = processors,
+            TargetProcessName = targetProcessName,
+            AppFormatter = preferences.AppAwareFormattingEnabled ? (text, process) => AppFormatterService.Format(text, process) : null,
+            EmailAddressRewriter = writeEmailAddresses,
+            SpokenFormatter = text => DictationFormatting.Apply(text, spokenFormatting),
+            VocabularyBooster = Protect(Loc.T("Vocabulary boosting failed. Text from the preceding step was retained."), boostVocabulary),
+            DictionaryCorrector = Protect(Loc.T("Dictionary corrections failed. Text from the preceding step was retained."), correctDictionary)
+        }, ct);
+        ct.ThrowIfCancellationRequested();
+        return new() { Text = result.Text, Warnings = warnings.ToArray(), TextProcessors = provenance.ToArray(), WorkflowProblem = problem };
     }
 }

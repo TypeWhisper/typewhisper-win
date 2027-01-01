@@ -33,3 +33,6 @@
 *.bin binary
 *.pfx binary
 *.snk binary
+
+# License texts of others stay exactly as they were published, trailing spaces included.
+plugins/TypeWhisper.Plugin.TinyAsr/Helper/COPYING.MinGW-w64-runtime.txt -whitespace
