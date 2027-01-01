@@ -16,7 +16,8 @@ public sealed class AutomaticWorkflowTests
             workflow: (_, _) => Task.FromException<string>(new ManagedPolicyDeniedException("llm", "Cloud text processing is turned off by your organization.")));
 
         Assert.Equal("retained transcript", pipeline.Text);
-        Assert.Equal("Cloud text processing is turned off by your organization.", pipeline.WorkflowError);
+        Assert.Equal("Cloud text processing is turned off by your organization.", pipeline.WorkflowProblem?.Message);
+        Assert.Equal(WorkflowProblemKind.Refused, pipeline.WorkflowProblem?.Kind);
     }
 
     [Theory]
@@ -30,7 +31,7 @@ public sealed class AutomaticWorkflowTests
         {
             Id = "workflow-failure", Timestamp = DateTime.UtcNow, RawText = "retained transcript", FinalText = pipeline.Text,
             WorkflowId = "selected", ProfileName = "Selected workflow",
-            Status = TranscriptionRecordStatus.WorkflowPostProcessingFailed, WorkflowFailureMessage = pipeline.WorkflowError
+            Status = TranscriptionRecordStatus.WorkflowPostProcessingFailed, WorkflowFailureMessage = pipeline.WorkflowProblem?.Message
         };
         var history = new Mock<IHistoryService>(MockBehavior.Strict);
         if (save)
@@ -128,21 +129,34 @@ public sealed class AutomaticWorkflowTests
         var snapshot = AutomaticWorkflowSnapshot.Select([rule, Rule("fallback", WorkflowTrigger.Global())], "editor")!;
         Assert.Equal("selected", snapshot.Id);
         Assert.NotNull(snapshot.Error);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => snapshot.ProcessAsync("source", null, null,
+        var error = await Assert.ThrowsAsync<WorkflowProblemException>(() => snapshot.ProcessAsync("source", null, null,
             (_, _) => throw new Exception("Must not check provider"),
             (_, _, _, _, _) => throw new Exception("Must not invoke provider"), default));
+        Assert.Equal(new WorkflowProblem(WorkflowProblemKind.Settings, snapshot.Error!), WorkflowProblem.From(error));
     }
 
-    [Fact]
-    public async Task MissingExactProviderRetainsTextAndStopsBeforeSnippets()
+    [Theory]
+    [InlineData("provider", "model", WorkflowProblemKind.ModelUnavailable)]
+    [InlineData(null, null, WorkflowProblemKind.NoModel)]
+    [InlineData("none", "", WorkflowProblemKind.NoModel)]
+    [InlineData("provider", "", WorkflowProblemKind.NoModel)]
+    public async Task WithoutItsModelTheTextGoesThroughTheOtherStepsAsWithoutAWorkflow(string? provider, string? model, WorkflowProblemKind kind)
     {
-        var snapshot = AutomaticWorkflowSnapshot.Select([Rule("selected", WorkflowTrigger.Global())], null)!;
-        var result = await DictationTextPipeline.ProcessAsync("source", new(), "en",
-            expandSnippets: (_, _) => throw new Exception("Must not expand snippets"),
-            workflow: (text, ct) => snapshot.ProcessAsync(text, "en", null, (_, _) => false,
-                (_, _, _, _, _) => throw new Exception("Must not invoke provider"), ct));
-        Assert.Equal("source", result.Text);
-        Assert.NotNull(result.WorkflowError);
+        var rule = Rule("selected", WorkflowTrigger.Global());
+        var snapshot = AutomaticWorkflowSnapshot.Select([rule with { Behavior = rule.Behavior with { ProviderOverride = provider, ModelOverride = model } }], null)!;
+        WorkflowProblem? reported = null;
+        Task<DictationTextPipelineResult> Run(Func<string, CancellationToken, Task<string>>? workflow) => DictationTextPipeline.ProcessAsync(
+            "i have twenty three snippets", new() { TranscriptionNumberNormalizationEnabled = true }, "en",
+            expandSnippets: (text, _) => Task.FromResult(text.Replace("snippets", "expanded")), correctDictionary: text => text.Replace("i have", "I have"),
+            workflow: workflow, workflowFailed: (problem, _) => reported = problem);
+
+        var result = await Run((text, ct) => snapshot.ProcessAsync(text, "en", null, (_, _) => false,
+            (_, _, _, _, _) => throw new Exception("Must not invoke provider"), ct));
+
+        Assert.Equal("I have 23 expanded", result.Text);
+        Assert.Equal((await Run(null)).Text, result.Text);
+        Assert.Equal(kind, result.WorkflowProblem?.Kind);
+        Assert.Equal(result.WorkflowProblem, reported);
         Assert.Empty(result.Warnings);
     }
 
@@ -156,7 +170,7 @@ public sealed class AutomaticWorkflowTests
             boostVocabulary: text => { steps.Add("boost"); return text; },
             correctDictionary: text => { steps.Add("correct"); return text; });
         Assert.Equal(new[] { "workflow", "snippets", "boost", "correct" }, steps);
-        Assert.Null(result.WorkflowError);
+        Assert.Null(result.WorkflowProblem);
     }
 
     [Theory]
@@ -167,8 +181,8 @@ public sealed class AutomaticWorkflowTests
         var result = await DictationTextPipeline.ProcessAsync("original transcript", new(), "en",
             workflow: (_, _) => fail ? Task.FromException<string>(new IOException("private provider details")) : Task.FromResult(" "));
         Assert.Equal("original transcript", result.Text);
-        Assert.NotNull(result.WorkflowError);
-        Assert.DoesNotContain("private provider details", result.WorkflowError);
+        Assert.Equal(WorkflowProblemKind.Failed, result.WorkflowProblem?.Kind);
+        Assert.DoesNotContain("private provider details", result.WorkflowProblem!.Message);
     }
 
     [Fact]

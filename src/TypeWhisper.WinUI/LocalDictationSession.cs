@@ -61,7 +61,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     }
     private DictationTextPreferences _textAtStart = new();
     private DictationOutputPreferences _outputAtStart = new();
-    internal event Action<DictationOutputResult>? ReviewRequested;
+    internal event Action<DictationOutputResult, WorkflowHelp?>? ReviewRequested;
     internal event Action<string>? OutputWarning;
     internal event Action<Guid>? OutputCompleted;
     internal bool LivePreviewEnabled { get; set; } = true;
@@ -123,7 +123,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     internal LocalTranscriptionPlugin Models => _transcriptionPlugin;
     internal PortablePluginRuntimeRegistry PluginRuntime => _plugins.Runtime;
     internal IReadOnlyList<PortableLlmProvider> LlmProviders => PluginRuntime.LlmProviders;
-    internal async Task<string> ProcessLlmAsync(string selectionId, string systemPrompt, string text, string model, CancellationToken ct)
+    internal Task<string> ProcessLlmAsync(string selectionId, string systemPrompt, string text, string model, CancellationToken ct) =>
+        ProcessLlmAsync(selectionId, systemPrompt, text, model, ct, null);
+    /// <param name="limit">How long a dictation waits for the answer. It counts once the model is loaded, which can take longer the first time.</param>
+    private async Task<string> ProcessLlmAsync(string selectionId, string systemPrompt, string text, string model, CancellationToken ct, TimeSpan? limit)
     {
         ct.ThrowIfCancellationRequested();
         // Give foreground workflows priority over cancellable settings downloads.
@@ -134,11 +137,14 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         // Judged again inside the lease before every attempt: a pair enforced meanwhile wins over a queued request or a
         // retry. The registry cancels the running attempt once the pair no longer allows this model.
         return await PluginRuntime.UseLlmAsync(selectionId, (provider, token) =>
-            PluginRequestRetry.RunAsync(provider.PluginId, attempt =>
+        {
+            return limit is { } allowed ? WorkflowRequests.RunAsync(allowed, Request, token) : Request(token);
+            Task<string> Request(CancellationToken requested) => PluginRequestRetry.RunAsync(provider.PluginId, attempt =>
             {
                 if (PluginRuntime.LlmRefusal(selectionId, model) is { } refusedNow) throw new ManagedPolicyDeniedException("llm", refusedNow);
                 return provider.ProcessAsync(systemPrompt, text, model, attempt);
-            }, token), ct, model);
+            }, requested);
+        }, ct, model);
     }
     private string _providerId = "local";
     internal bool UsesRegistryProvider => _providerId != "local";
@@ -271,9 +277,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
     private bool _microphoneLost;
     // Set with the Completed phase when Copy to clipboard was chosen, cleared by any other phase.
     private bool _copyChosen;
+    // Set with the same phase when a workflow could not tidy up the text.
+    private bool _notTidiedUp;
     internal DictationOverlayState OverlayState => new(
         DictationOverlayState.VisiblePhase(_phase, _showModelLoadingForDictation, _earlyCapture, _earlyStopSamples is not null),
-        _audio.IsRecording ? _audio.RecordingDuration : _lastDuration, Status, _targetApp, _targetProcessId, RecordingModePreferences.Current, CancelWarning, Cancelled, _copyChosen, WorkflowNameAtStart ?? "", _microphoneLost ? MicrophoneLostText : "");
+        _audio.IsRecording ? _audio.RecordingDuration : _lastDuration, Status, _targetApp, _targetProcessId, RecordingModePreferences.Current, CancelWarning, Cancelled, _copyChosen, WorkflowNameAtStart ?? "", _notTidiedUp, _microphoneLost ? MicrophoneLostText : "");
     internal string Status { get; private set; } = Loc.T("Loading local transcription plugin…");
     internal const string DefaultShortcut = "Ctrl+Shift";
     internal string Shortcut { get; set; } = DefaultShortcut;
@@ -760,6 +768,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // thread, which also serves the keyboard hooks; the steps below still follow it here, in order.
             await Task.Run(PluginRuntime.InitializeAsync);
             if (_disposed) return;
+            _pluginsStarted = true;
             AppDiagnostics.Write("startup.plugins-active");
             await EndLoanOfLastSessionAsync();
             if (_disposed) return;
@@ -1323,9 +1332,13 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 ReadSnippetClipboardAsync, _operationCancellation.Token, _taskAtStart, _targetApp, _engineAtStart, _modelAtStart,
                 WorkflowProcessor(_languageAtStart, decoded.DetectedLanguage, llmUsage),
                 BindTextProcessors(_processorsAtStart, DictationProvenance.ResolveLanguage(decoded.DetectedLanguage, _languageAtStart),
-                    _targetApp, _workflowAtStart?.Name, rawDuration));
+                    _targetApp, _workflowAtStart?.Name, rawDuration), LogWorkflowProblem);
             var notices = processed.Warnings.ToList();
-            if (processed.WorkflowError is { } workflowError) notices.Add(workflowError);
+            // A workflow that only tidies up leaves a text that is good enough to insert. Every other one promised
+            // something else, so its text waits for the user.
+            var problem = processed.WorkflowProblem;
+            var untidied = problem is not null && _workflowAtStart?.OnlyTidiesUp == true;
+            var heldBack = problem is not null && !untidied;
             var text = processed.Text;
             _operationCancellation.Token.ThrowIfCancellationRequested();
             if (_disposed) return;
@@ -1336,10 +1349,10 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 Id = recordingId.ToString(), Timestamp = _started, CreatedAt = DateTime.UtcNow,
                 SourceKind = "dictation",
                 WorkflowId = _workflowAtStart?.Id, ProfileName = _workflowAtStart?.Name,
-                Status = processed.WorkflowError is not null ? TranscriptionRecordStatus.WorkflowPostProcessingFailed
+                Status = heldBack ? TranscriptionRecordStatus.WorkflowPostProcessingFailed
                     : processed.TextProcessors?.Any(item => item.Status == "failed") == true ? TranscriptionRecordStatus.TextProcessorFailed : TranscriptionRecordStatus.Succeeded,
                 TextProcessors = processed.TextProcessors?.ToArray(),
-                WorkflowFailureMessage = processed.WorkflowError,
+                WorkflowFailureMessage = problem?.Message,
                 RawText = rawText, FinalText = text, DurationSeconds = rawDuration,
                 EngineUsed = _engineAtStart, ModelUsed = _modelAtStart, TranscriptionTaskUsed = _taskAtStart == TranscriptionTask.Translate ? "translate" : "transcribe",
                 TranscriptionSeconds = transcriptionSeconds,
@@ -1350,13 +1363,14 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 AppUrl = _targetHostAtStart
             };
             var submitSkipped = false;
+            var submitWithheld = false;
             ClipboardInsertion? unconfirmed = null;
             var uncheckedPaste = false;
             var delivery = new DictationOutputDelivery(_history);
             _targetAppMissing = null;
             AppDiagnostics.Write("delivery.begin");
             var outcome = PageOutput is { } page ? await DeliverToPageAsync(page, delivery, record, samples)
-                : await delivery.DeliverAsync(record, processed.WorkflowError is null && !_reviewAfterTargetChange ? _outputAtStart : _outputAtStart with { AutoPaste = false },
+                : await delivery.DeliverAsync(record, !heldBack && !_reviewAfterTargetChange ? _outputAtStart : _outputAtStart with { AutoPaste = false },
                 () => OutputPreferences.Current, async () =>
                 {
                     // Recheck after waiting: settings can change while modifiers are held.
@@ -1396,7 +1410,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     try
                     {
                         // The plugin delivers into its app itself, such as a game's chat with its own Enter per message.
-                        if (targetDelivers) return await DeliverToTargetAsync(text);
+                        // It would send a text that was not tidied up just the same, which nobody can take back.
+                        if (targetDelivers) return !untidied && await DeliverToTargetAsync(text);
                         // Spacing and casing for the cursor position only reach the target field; history, API and
                         // actions keep the final text. A field without readable context gets the text unchanged.
                         var context = _textAtStart.AppAwareFormattingEnabled ? await InsertionContextReader.ReadAsync(window) : null;
@@ -1411,6 +1426,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                         if (pasted.Length == 0) pasted = text;
                         var submit = WorkflowAutoEnterResolver.ShouldPressEnterAfterInsertion(autoEnterMode, autoEnter, pasted,
                             record.Status != TranscriptionRecordStatus.Succeeded);
+                        // A text that was not tidied up is for the user to check before it is sent.
+                        submitWithheld = untidied && submit;
+                        submit &= !untidied;
                         var insertion = await _inserter.InsertAsync(pasted, window, () =>
                             !_disposed && !_operationCancellation.Token.IsCancellationRequested &&
                             _outputAtStart.RestrictedBy(OutputPreferences.Current).AutoPaste &&
@@ -1468,6 +1486,13 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // The review names the workflow's target app that was not open, instead of a field to check.
             if (pasteFailed && _targetAppMissing is { } closedApp)
                 outcome = outcome with { Message = Loc.T("{0} is not open, so nothing was inserted. Open {0}, then paste the text there.", closedApp) };
+            var help = problem is null ? null : HelpWith(problem);
+            if (heldBack) outcome = outcome with
+            {
+                Title = WorkflowProblemTexts.Title(_workflowAtStart?.Template, _workflowAtStart?.Name), Message = WorkflowProblemTexts.HeldBack(problem!)
+            };
+            else if (untidied && outcome.NeedsReview)
+                outcome = outcome with { Message = WorkflowProblemTexts.NotTidiedUp(problem!, false, false) + " " + outcome.Message };
             var message = !pasteFailed ? outcome.Message
                 : arrivalUnknown ? outcome.CopiedToClipboard ? Loc.T("Check whether the text arrived. It is also on the clipboard.")
                     : outcome.Saved ? Loc.T("Check whether the text arrived. It is also in the history.")
@@ -1478,6 +1503,13 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 : outcome.CopiedToClipboard
                 ? Loc.T("Not inserted. The text is on the clipboard.") : Loc.T("Not inserted. Copy the text from the review window.");
             if (submitSkipped) message += " · " + Loc.T("Enter was not pressed.");
+            if (untidied && !outcome.NeedsReview)
+            {
+                var untidiedText = WorkflowProblemTexts.NotTidiedUp(problem!, outcome.Inserted && PageOutput is null, submitWithheld);
+                message = pasteFailed ? untidiedText + " " + message : untidiedText;
+                if (_tidyUpNotices.Failed(_workflowAtStart!.Id ?? "", problem!)) TidyUpSkipped?.Invoke(untidiedText, help!);
+            }
+            else if (problem is null && _workflowAtStart is { OnlyTidiesUp: true, Id: { } tidied }) _tidyUpNotices.Succeeded(tidied);
             // The text ends where the microphone went away, which the user has to hear about wherever the text went.
             if (microphoneLost)
             {
@@ -1485,10 +1517,11 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 if (outcome.NeedsReview) outcome = outcome with { Message = outcome.Message + " · " + MicrophoneLostText };
             }
             _copyChosen = !pasteFailed && !outcome.NeedsReview && outcome.CopiedToClipboard;
+            _notTidiedUp = untidied && !pasteFailed && !outcome.NeedsReview;
             SetStatus(snippetError is null ? message : message + " · " + snippetError,
                 pasteFailed ? outcome.CopiedToClipboard ? DictationPhase.Copied : DictationPhase.Error
                     : outcome.NeedsReview ? DictationPhase.Idle : DictationPhase.Completed);
-            if (outcome.NeedsReview) ReviewRequested?.Invoke(outcome);
+            if (outcome.NeedsReview) ReviewRequested?.Invoke(outcome, heldBack ? help : null);
             else
             {
                 OutputCompleted?.Invoke(recordingId);
@@ -1601,7 +1634,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         Status = status;
         var finishing = _phase == DictationPhase.Processing;
         _phase = phase ?? (_audio.IsRecording ? DictationPhase.Recording : DictationPhase.Idle);
-        if (_phase != DictationPhase.Completed) _copyChosen = false;
+        if (_phase != DictationPhase.Completed) _copyChosen = _notTidiedUp = false;
         // Any other processing, such as that of a file, is not about the dictation before it.
         if (_phase != DictationPhase.Completed && !(finishing && _phase == DictationPhase.Processing)) _microphoneLost = false;
         ObserveDictationTarget();

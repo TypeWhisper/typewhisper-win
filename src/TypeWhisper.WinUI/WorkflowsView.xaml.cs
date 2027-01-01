@@ -121,7 +121,7 @@ public sealed partial class WorkflowsView : UserControl
 
     private void RuntimeChanged() => DispatcherQueue.Enqueue(() =>
     {
-        if (_page != Page.Configuration) return;
+        if (_page != Page.Configuration) { RefreshModelProblems(); return; }
         ConfigureActionTargets(ConfigActionTarget.SelectedId);
         ConfigureMemorySources(ConfigMemory.SelectedId);
         ConfigProvider.SetOptions(ProvidersFor(ConfigProvider.SelectedId), ConfigProvider.SelectedId, Loc.T("{0} (unavailable)", ConfigProvider.SelectedId));
@@ -326,7 +326,7 @@ public sealed partial class WorkflowsView : UserControl
 
         var advanced = new SettingsCard(Loc.T("Advanced"));
         advanced.Children.Add(ConfigProviderSection.Set(Loc.T("Provider"),
-            Loc.T("Manual workflows run when you choose Run. Selected-text shortcuts send your selection and instructions to the configured provider and open the result for review. App, Website and Global workflows run on matching dictations and use dictation output settings; failures open review without pasting."), ConfigProvider));
+            Loc.T("Manual workflows run when you choose Run. Selected-text shortcuts send your selection and instructions to the configured provider and open the result for review. App, Website and Global workflows run on matching dictations and use dictation output settings. If the model fails, a text to tidy up is inserted as you said it, and every other one opens for review."), ConfigProvider));
         advanced.Children.Add(ConfigModelSection.Set(Loc.T("Model"), control: ConfigModel).Below(ConfigModelLoad));
         advanced.Children.Add(ConfigInstructionSection.Set(Loc.T("Instructions (required)")).Below(ConfigInstruction));
         advanced.Children.Add(new SettingsRow().Set(Loc.T("Priority"), Loc.T("Lower numbers win."), "", ConfigPriority));
@@ -457,6 +457,14 @@ public sealed partial class WorkflowsView : UserControl
     private void SetEnabled(WorkflowDraft workflow, bool enabled)
     {
         if (_closing || _run is not null || _store is null || _loadError is not null) return;
+        if (!enabled) _waitsForModel = null;
+        else if (workflow.IsEditable && ModelProblem(workflow) is { } problem)
+        {
+            // Rebuilding the list puts the switch back.
+            Filter(_query);
+            SwitchOnWithModel(workflow, problem);
+            return;
+        }
         try
         {
             RequireUnchangedApiWorkflow(workflow);
@@ -549,6 +557,7 @@ public sealed partial class WorkflowsView : UserControl
         yield return new(Loc.T("Delete workflow"), () => Delete(selected), !IsBusy);
         if (selected is not { IsEditable: true } workflow) yield break;
         yield return new(Loc.T("Edit workflow"), () => Edit(workflow), !IsBusy);
+        if (ModelProblem(workflow) is not null && _session?.CanChooseTextModel == true) yield return new(Loc.T("Choose model"), () => ChooseModel(workflow), !IsBusy);
         yield return new(Loc.T("Test workflow…"), () => TestWorkflow(workflow), !IsBusy);
         yield return new(Loc.T("Set shortcut for selected text…"), () => ConfigureShortcut("Hotkey"), !IsBusy);
         yield return new(Loc.T("Set shortcut for dictation…"), () => ConfigureShortcut("DictationHotkey"), !IsBusy);
@@ -748,7 +757,8 @@ public sealed partial class WorkflowsView : UserControl
             : template == WorkflowTemplate.Dictation ? Loc.T("No LLM processing. Dictation uses your selected transcription model.")
             // The model note below the picker reports a running load.
             : !ConfigModelLoad.IsLoading && EffectiveConfigurationError(ConfigProvider.SelectedId, ConfigModel.SelectedId) is { } providerError
-                ? providerError + " " + Loc.T("You can save now and complete the setup later.")
+                ? SavesBeforeModel ? Loc.T("This workflow needs a language model. Save it, then choose one. It switches on by itself after that.")
+                    : providerError + " " + Loc.T("You can save now and complete the setup later.")
                 : _session?.WorkflowDefaults.Enforced is { } required
                 ? Loc.T("Managed by your organization") + ": " + (Providers.FirstOrDefault(p => p.Id == required.Provider)?.Label ?? required.Provider) + " · " + required.Model
                 : (ConfigTrigger.SelectedId == "DictationHotkey" ? Loc.T("Press once to start and again to stop. Applies only to this recording and uses your dictation paste and history settings.")
@@ -765,6 +775,8 @@ public sealed partial class WorkflowsView : UserControl
         // A test runs the saved workflow, so it waits until the changes are saved.
         TestWorkflowButton.IsEnabled = !dirty && !prompting && _apiConfigurationConflict is null && !ConfigModelLoad.IsLoading;
     }
+
+    private bool SavesBeforeModel => (_creating || _opened is { IsEnabled: false }) && ConfigProvider.SelectedId == WorkflowLlmDefaults.Inherit && _session?.CanChooseTextModel == true;
 
     private void SaveConfiguration()
     {
@@ -785,6 +797,17 @@ public sealed partial class WorkflowsView : UserControl
             MemoryPluginId = string.IsNullOrEmpty(ConfigMemory.SelectedId) ? null : ConfigMemory.SelectedId,
             ProviderId = ConfigProvider.SelectedId, ModelId = ConfigModel.SelectedId,
             IsEnabled = ConfigEnabled.IsOn, Description = ConfigEnabled.IsOn ? Loc.T("Manual workflow") : Loc.T("Disabled manual workflow") };
+        // A workflow that is new or switched on here waits for its model. One that was on before stays as it is.
+        var problem = updated.IsEnabled && (_creating || !_opened.IsEnabled) ? ModelProblem(updated) : null;
+        if (problem is not null && !IsInherited(updated) && _session?.CanChooseTextModel == true)
+        {
+            ConfigurationValidation.Text = Loc.T("{0} Choose one here, or switch the workflow off to save it.", problem.Message);
+            Look.Announce(ConfigurationValidation);
+            ConfigProvider.Focus(FocusState.Programmatic);
+            Reveal(ConfigProviderSection);
+            return;
+        }
+        if (problem is not null) updated = updated with { IsEnabled = false, Description = Loc.T("Disabled manual workflow") };
         try
         {
             updated = Store(_opened, updated);
@@ -808,6 +831,7 @@ public sealed partial class WorkflowsView : UserControl
         }
         else WorkflowSummary.Text = Loc.T("Workflow saved");
         ConfigurationSaved?.Invoke(updated.Id);
+        if (problem is not null) SwitchOnWithModel(updated, problem);
     }
 
     private async void Delete(WorkflowDraft workflow)

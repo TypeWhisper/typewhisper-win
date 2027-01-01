@@ -32,8 +32,10 @@ public sealed record DictationOutputResult(TranscriptionRecord Record, bool Save
     public DictationReviewReason ReviewReason { get; init; }
     /// <summary>A storage problem that must not prevent successful text delivery.</summary>
     public string? StorageWarning { get; init; }
+    /// <summary>A title that says more than the reason, such as what a workflow did not do.</summary>
+    public string? Title { get; init; }
     /// <summary>Describes the result rather than requiring an unexplained review step.</summary>
-    public string ReviewTitle => ReviewReason switch
+    public string ReviewTitle => Title ?? ReviewReason switch
     {
         DictationReviewReason.PasteFailed => Loc.T("Text could not be inserted"),
         DictationReviewReason.ProcessingFailed => Loc.T("Text processing did not finish"),

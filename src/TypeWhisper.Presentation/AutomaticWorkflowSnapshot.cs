@@ -47,6 +47,14 @@ public sealed class AutomaticWorkflowSnapshot
         && _workflow!.Output.SubmitWithoutFieldCheck;
     /// <summary>The app that receives the text instead of the window the dictation started in; null inserts there.</summary>
     public string? TargetApp => _workflow is { } workflow && Error is null ? WorkflowTargetApp.Of(workflow) : null;
+    /// <summary>What the workflow does, or null when the workflows could not be read.</summary>
+    public WorkflowTemplate? Template => _workflow?.Template;
+    /// <summary>
+    /// Whether the workflow only tidies up the text and inserts it. Its result without a language model is then the
+    /// dictated text, which any other workflow would pass off as a translation, a summary or the input of an action.
+    /// </summary>
+    public bool OnlyTidiesUp => _workflow is { Template: WorkflowTemplate.CleanedText } workflow && Error is null
+        && string.IsNullOrWhiteSpace(workflow.Output.TargetActionPluginId);
     /// <summary>Whether the workflow translates, so its output can be in another language than the dictation.</summary>
     public bool Translates => _workflow?.Template == WorkflowTemplate.Translation;
     /// <summary>A recoverable configuration error that prevents automatic insertion.</summary>
@@ -131,19 +139,19 @@ public sealed class AutomaticWorkflowSnapshot
         Func<string, string, CancellationToken, Task<IReadOnlyList<string>>>? recall = null)
     {
         ct.ThrowIfCancellationRequested();
-        if (Error is not null) throw new InvalidOperationException(Error);
+        if (Error is not null) throw new WorkflowProblemException(WorkflowProblemKind.Settings, Error);
         var workflow = _workflow!;
         if (workflow.Template == WorkflowTemplate.Dictation) return text;
         var provider = workflow.Behavior.ProviderOverride;
         var model = workflow.Behavior.ModelOverride;
-        if (string.IsNullOrWhiteSpace(provider) || string.IsNullOrWhiteSpace(model) || !available(provider, model))
-            throw new InvalidOperationException(Loc.T("The workflow provider or model is unavailable."));
+        if (!WorkflowProblem.NamesModel(provider, model)) throw new WorkflowProblemException(WorkflowProblemKind.NoModel);
+        if (!available(provider!, model!)) throw new WorkflowProblemException(WorkflowProblemKind.ModelUnavailable);
         var prompt = workflow.SystemPrompt(detectedLanguage: detectedLanguage, configuredLanguage: configuredLanguage);
-        if (string.IsNullOrWhiteSpace(prompt)) throw new InvalidOperationException(Loc.T("The workflow has no instructions."));
+        if (string.IsNullOrWhiteSpace(prompt)) throw new WorkflowProblemException(WorkflowProblemKind.Settings, Loc.T("The workflow has no instructions."));
         var context = await WorkflowMemoryContext.PrepareAsync(workflow.Behavior.MemoryPluginId, prompt, text, recall, ct);
-        var result = await process(provider, context.Prompt, context.Input, model, ct);
+        var result = await process(provider!, context.Prompt, context.Input, model!, ct);
         ct.ThrowIfCancellationRequested();
-        if (string.IsNullOrWhiteSpace(result)) throw new InvalidOperationException(Loc.T("The workflow returned no text."));
+        if (string.IsNullOrWhiteSpace(result)) throw new WorkflowProblemException(WorkflowProblemKind.Failed, Loc.T("The workflow returned no text."));
         return result;
     }
 }

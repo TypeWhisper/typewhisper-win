@@ -23,11 +23,14 @@ internal static class OverlayContents
             DictationPhase.Error => new(OverlayMark.Error, Message: Words(state)),
             DictationPhase.Copied => new(OverlayMark.Warning, Message: Words(state)),
             DictationPhase.Completed when state.ShowsWarning => new(OverlayMark.Warning,
-                Message: (state.CopyChosen ? Loc.T("Copied") : Loc.T("Done")) + " · " + state.Warning),
-            DictationPhase.Completed => new(OverlayMark.Done, Status: state.CopyChosen ? Loc.T("Copied") : Loc.T("Done")),
+                Message: Outcome(state) + " · " + state.Warning),
+            DictationPhase.Completed => new(OverlayMark.Done, Status: Outcome(state)),
             _ => new(OverlayMark.App, Status: state.Message)
         };
     }
+
+    private static string Outcome(DictationOverlayState state) =>
+        state.NotTidiedUp ? Loc.T("Not tidied up") : state.CopyChosen ? Loc.T("Copied") : Loc.T("Done");
 
     private static string Words(DictationOverlayState state) => string.IsNullOrWhiteSpace(state.Message) ? state.Label : state.Message;
 }
