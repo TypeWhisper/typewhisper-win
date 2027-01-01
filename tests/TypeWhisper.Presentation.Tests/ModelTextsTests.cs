@@ -329,9 +329,11 @@ public sealed class ModelTextsTests : IDisposable
     [Theory]
     [InlineData("en", null, 652_000_000, "652 MB")]
     [InlineData("en", .5, 652_000_000, "326 of 652 MB")]
-    [InlineData("en", 0.0, 2_480_000_000, "0.0 of 2.4 GB")]
-    [InlineData("en", 1.0, 2_480_000_000, "2.4 of 2.4 GB")]
-    [InlineData("de", .5, 2_480_000_000, "1,2 von 2,4 GB")]
+    [InlineData("en", null, 989_800_000, "990 MB")]
+    [InlineData("en", .999, 989_800_000, "988 of 990 MB")]
+    [InlineData("en", 0.0, 2_409_000_000, "0.0 of 2.4 GB")]
+    [InlineData("en", 1.0, 2_409_000_000, "2.4 of 2.4 GB")]
+    [InlineData("de", .5, 2_409_000_000, "1,2 von 2,4 GB")]
     public void AnAmountUsesTheUnitOfTheWholeDownload(string language, double? share, long bytes, string expected)
     { Loc.Use(language); Assert.Equal(expected, ModelTexts.Amount(share, bytes)); }
 

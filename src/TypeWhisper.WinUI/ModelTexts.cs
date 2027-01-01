@@ -287,13 +287,15 @@ internal static partial class ModelTexts
     };
 
     /// <summary>The size of a download, such as “652 MB” or “2.4 GB”.</summary>
-    internal static string Amount(long bytes) => bytes < Gigabyte ? Loc.T("{0} MB", Megabytes(bytes)) : Loc.T("{0} GB", Gigabytes(bytes));
+    internal static string Amount(long bytes) => bytes < Gigabyte ? Loc.T("{0} MB", Megabytes(Whole(bytes, 1e6))) : Loc.T("{0} GB", Gigabytes(Whole(bytes, 1e8)));
 
     /// <summary>How far a download is, in the unit of its size, such as “1.0 of 2.4 GB”.</summary>
     internal static string Amount(double? share, long bytes) => share is not { } part ? Amount(bytes)
-        : bytes < Gigabyte ? Loc.T("{0} of {1} MB", Megabytes(part * bytes), Megabytes(bytes)) : Loc.T("{0} of {1} GB", Gigabytes(part * bytes), Gigabytes(bytes));
+        : bytes < Gigabyte ? Loc.T("{0} of {1} MB", Megabytes(part * bytes), Megabytes(Whole(bytes, 1e6))) : Loc.T("{0} of {1} GB", Gigabytes(part * bytes), Gigabytes(Whole(bytes, 1e8)));
 
     private const double Gigabyte = 1e9;
+    // The size is rounded, as in the model list. What has arrived is rounded down, so it never runs ahead.
+    private static double Whole(long bytes, double unit) => Math.Round(bytes / unit) * unit;
     private static string Megabytes(double bytes) => Math.Floor(bytes / 1e6).ToString("0", Culture);
     private static string Gigabytes(double bytes) => (Math.Floor(bytes / 1e8) / 10).ToString("0.0", Culture);
     private static System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(Loc.Language);
