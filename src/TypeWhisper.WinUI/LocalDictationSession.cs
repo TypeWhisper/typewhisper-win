@@ -273,15 +273,16 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         Changed?.Invoke();
     }
     private static string MicrophoneLostText => Loc.T("Microphone disconnected · recording stopped");
-    // Whether the microphone of the dictation being finished went away. Lasts until its outcome is replaced; see SetStatus.
-    private bool _microphoneLost;
+    // What to say about the microphone of the dictation being finished when it went away, otherwise empty. Lasts until its
+    // outcome is replaced; see SetStatus.
+    private string _microphoneLossNotice = "";
     // Set with the Completed phase when Copy to clipboard was chosen, cleared by any other phase.
     private bool _copyChosen;
     // Set with the same phase when a workflow could not tidy up the text.
     private bool _notTidiedUp;
     internal DictationOverlayState OverlayState => new(
         DictationOverlayState.VisiblePhase(_phase, _showModelLoadingForDictation, _earlyCapture, _earlyStopSamples is not null),
-        _audio.IsRecording ? _audio.RecordingDuration : _lastDuration, Status, _targetApp, _targetProcessId, RecordingModePreferences.Current, CancelWarning, Cancelled, _copyChosen, WorkflowNameAtStart ?? "", _notTidiedUp, _microphoneLost ? MicrophoneLostText : "");
+        _audio.IsRecording ? _audio.RecordingDuration : _lastDuration, Status, _targetApp, _targetProcessId, RecordingModePreferences.Current, CancelWarning, Cancelled, _copyChosen, WorkflowNameAtStart ?? "", _notTidiedUp, _microphoneLossNotice);
     internal string Status { get; private set; } = Loc.T("Loading local transcription plugin…");
     internal const string DefaultShortcut = "Ctrl+Shift";
     internal string Shortcut { get; set; } = DefaultShortcut;
@@ -1232,7 +1233,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             var samples = captured.Samples;
             var microphoneLost = captured.MicrophoneLost;
             // The recording ended with its microphone, not when a loading model let the stop through.
-            _microphoneLost = microphoneLost;
+            _microphoneLossNotice = microphoneLost ? MicrophoneLostText : "";
             if (microphoneLost) _lastDuration = TimeSpan.FromSeconds((samples?.Length ?? 0) / 16000.0);
             if (_earlyStopSamples is { } spoken)
             {
@@ -1305,7 +1306,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                 _operationCancellation.Token.ThrowIfCancellationRequested();
                 if (_disposed) return;
                 setupOutput(rawText);
-                _microphoneLost = false;
+                _microphoneLossNotice = "";
                 SetStatus(Loc.T("Setup dictation completed.") + (microphoneLost ? " · " + MicrophoneLostText : ""), DictationPhase.Completed);
                 return;
             }
@@ -1364,6 +1365,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             };
             var submitSkipped = false;
             var submitWithheld = false;
+            var enterWithheldAfterLoss = false;
             ClipboardInsertion? unconfirmed = null;
             var uncheckedPaste = false;
             var delivery = new DictationOutputDelivery(_history);
@@ -1411,7 +1413,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                     {
                         // The plugin delivers into its app itself, such as a game's chat with its own Enter per message.
                         // It would send a text that was not tidied up just the same, which nobody can take back.
-                        if (targetDelivers) return !untidied && await DeliverToTargetAsync(text);
+                        // So would a message that ends where the microphone went away, unless the user ended it with Enter.
+                        if (targetDelivers) return !untidied && (!microphoneLost || submitRequested) && await DeliverToTargetAsync(text);
                         // Spacing and casing for the cursor position only reach the target field; history, API and
                         // actions keep the final text. A field without readable context gets the text unchanged.
                         var context = _textAtStart.AppAwareFormattingEnabled ? await InsertionContextReader.ReadAsync(window) : null;
@@ -1425,7 +1428,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                         // A dictation of only a spoken line break must still insert it.
                         if (pasted.Length == 0) pasted = text;
                         var submit = WorkflowAutoEnterResolver.ShouldPressEnterAfterInsertion(autoEnterMode, autoEnter, pasted,
-                            record.Status != TranscriptionRecordStatus.Succeeded);
+                            record.Status != TranscriptionRecordStatus.Succeeded, cutShort: microphoneLost);
                         // A text that was not tidied up is for the user to check before it is sent.
                         submitWithheld = untidied && submit;
                         submit &= !untidied;
@@ -1447,6 +1450,8 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
                         var inserted = insertion.Inserted;
                         if (insertion.Sent && !inserted) unconfirmed = insertion;
                         uncheckedPaste = insertion.Unchecked;
+                        enterWithheldAfterLoss = microphoneLost && insertion.Sent && !submit && !submitWithheld
+                            && WorkflowAutoEnterResolver.ShouldPressEnterAfterInsertion(autoEnterMode, autoEnter, pasted, record.Status != TranscriptionRecordStatus.Succeeded);
                         submitSkipped = insertion.Sent && submit && !insertion.Submitted;
                         // Corrections are learned in the field the user keeps working in, which the target app is not.
                         if (sent is null && inserted && !_disposed && !_operationCancellation.Token.IsCancellationRequested && record.Status == TranscriptionRecordStatus.Succeeded)
@@ -1513,8 +1518,9 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
             // The text ends where the microphone went away, which the user has to hear about wherever the text went.
             if (microphoneLost)
             {
-                message += " · " + MicrophoneLostText;
-                if (outcome.NeedsReview) outcome = outcome with { Message = outcome.Message + " · " + MicrophoneLostText };
+                if (enterWithheldAfterLoss) _microphoneLossNotice += " · " + Loc.T("Enter was not pressed.");
+                message += " · " + _microphoneLossNotice;
+                if (outcome.NeedsReview) outcome = outcome with { Message = outcome.Message + " · " + _microphoneLossNotice };
             }
             _copyChosen = !pasteFailed && !outcome.NeedsReview && outcome.CopiedToClipboard;
             _notTidiedUp = untidied && !pasteFailed && !outcome.NeedsReview;
@@ -1636,7 +1642,7 @@ internal sealed partial class LocalDictationSession : IAsyncDisposable
         _phase = phase ?? (_audio.IsRecording ? DictationPhase.Recording : DictationPhase.Idle);
         if (_phase != DictationPhase.Completed) _copyChosen = _notTidiedUp = false;
         // Any other processing, such as that of a file, is not about the dictation before it.
-        if (_phase != DictationPhase.Completed && !(finishing && _phase == DictationPhase.Processing)) _microphoneLost = false;
+        if (_phase != DictationPhase.Completed && !(finishing && _phase == DictationPhase.Processing)) _microphoneLossNotice = "";
         ObserveDictationTarget();
         Changed?.Invoke();
     }

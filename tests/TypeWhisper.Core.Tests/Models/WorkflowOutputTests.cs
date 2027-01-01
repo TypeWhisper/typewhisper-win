@@ -127,6 +127,20 @@ public class WorkflowOutputTests
     }
 
     [Fact]
+    public void ShouldPressEnterAfterInsertion_KeepsACutShortDictationFromBeingSentByItself()
+    {
+        // The microphone went away, so the text may end in the middle of a sentence although its processing worked.
+        bool Presses(WorkflowAutoEnterMode mode, bool cutShort) =>
+            WorkflowAutoEnterResolver.ShouldPressEnterAfterInsertion(mode, new("hello", true), "hello", processingFailed: false, cutShort);
+
+        Assert.True(Presses(WorkflowAutoEnterMode.Always, cutShort: false));
+        Assert.False(Presses(WorkflowAutoEnterMode.Always, cutShort: true));
+        // Whoever said or pressed Enter had finished.
+        Assert.True(Presses(WorkflowAutoEnterMode.SpokenCommand, cutShort: true));
+        Assert.True(Presses(WorkflowAutoEnterMode.DuringDictation, cutShort: true));
+    }
+
+    [Fact]
     public void ShouldPressEnterAfterInsertion_SkipsFailedAlwaysAndEmptyExplicitSubmissions()
     {
         var always = WorkflowAutoEnterResolver.Resolve("text", WorkflowAutoEnterMode.Always);
