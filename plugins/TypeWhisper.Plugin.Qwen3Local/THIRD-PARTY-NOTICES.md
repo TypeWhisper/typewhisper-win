@@ -1,11 +1,11 @@
 # Third-party notices
 
-- Qwen3-ASR 0.6B and 1.7B: Alibaba Qwen team, Apache-2.0. Models: https://huggingface.co/Qwen/Qwen3-ASR-0.6B and https://huggingface.co/Qwen/Qwen3-ASR-1.7B
-- Rumble-2-Flash: Reson8, Apache-2.0. Model: https://huggingface.co/Reson8/Rumble-2-Flash
+- Qwen3-ASR 0.6B, Copyright 2026 Alibaba Cloud, licensed under Apache-2.0. ONNX files from the sherpa-onnx project, encoder and decoder changed by TypeWhisper (quantization). Model: https://huggingface.co/Qwen/Qwen3-ASR-0.6B
+- Qwen3-ASR 1.7B, Copyright 2026 Alibaba Cloud, licensed under Apache-2.0. ONNX files by thieunv-asilla, encoder and decoder changed by TypeWhisper (quantization). Model: https://huggingface.co/Qwen/Qwen3-ASR-1.7B
+- Rumble-2-Flash by Reson8, licensed under Apache-2.0. Converted to ONNX and changed by TypeWhisper (quantization of encoder and decoder). Model: https://huggingface.co/Reson8/Rumble-2-Flash
 - sherpa-onnx 2.0.0: Xiaomi Corporation and contributors, Apache-2.0. https://github.com/k2-fsa/sherpa-onnx
 - ONNX Runtime (distributed by sherpa-onnx): Microsoft Corporation, MIT. https://github.com/microsoft/onnxruntime
-- SharpCompress 0.50.7: Adam Hathcock and contributors, MIT. https://github.com/adamhathcock/sharpcompress
 
-The models are downloaded separately. The 0.6B model comes from the official sherpa-onnx ASR model release; see https://k2-fsa.github.io/sherpa/onnx/qwen3-asr/pretrained.html for its provenance. The 1.7B model comes from the community export https://huggingface.co/thieunv-asilla/sherpa-onnx-qwen3-asr-1.7B-int8 (Apache-2.0), pinned to revision 69eb686fd94a4a865bb5340a3d6ac0d7f1fec0d5. Rumble-2-Flash comes from TypeWhisper's export https://huggingface.co/TypeWhisper/Rumble-2-Flash-sherpa-onnx-int8 (Apache-2.0), pinned to revision a8128305e8e8c4aa5bf6fcd0a8454347ff80d6d1. All three conversions use https://github.com/Wasser1462/Qwen3-ASR-onnx.
+The models are downloaded separately from https://huggingface.co/TypeWhisper/Qwen3-ASR-0.6B-sherpa-onnx-int8 (revision 35a2aa261ebd001d6b543a628be436ab2b6bc20b), https://huggingface.co/TypeWhisper/Qwen3-ASR-1.7B-sherpa-onnx-int8 (revision 267b07914bd08e39c37c6f7c0604bef89c879bea) and https://huggingface.co/TypeWhisper/Rumble-2-Flash-sherpa-onnx-int8 (revision f7fe1517d3defc4b8d4d6158ca1d928f6c826603). Each repository contains the Apache-2.0 license text. The 0.6B export they start from is described at https://k2-fsa.github.io/sherpa/onnx/qwen3-asr/pretrained.html, the 1.7B export at https://huggingface.co/thieunv-asilla/sherpa-onnx-qwen3-asr-1.7B-int8.
 
-The packaged Windows sherpa-onnx import name is changed from `onnxruntime.dll` to `qwenort.dll` to isolate the CPU runtime from other plugins. Model weights are not modified.
+The packaged Windows sherpa-onnx import name is changed from `onnxruntime.dll` to `qwenort.dll` to isolate the CPU runtime from other plugins.

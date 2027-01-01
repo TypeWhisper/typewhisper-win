@@ -19,7 +19,7 @@ public sealed record SetupEngine(string PluginId, string ModelId, string Name, i
         ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"]);
 
     /// <summary>Qwen3-ASR: Asian languages, Arabic, Turkish and more.</summary>
-    public static SetupEngine Qwen { get; } = new("com.typewhisper.qwen3-local", "qwen3-asr-0.6b-int8", "Qwen3-ASR 0.6B", 880,
+    public static SetupEngine Qwen { get; } = new("com.typewhisper.qwen3-local", "qwen3-asr-0.6b-int8", "Qwen3-ASR 0.6B", 990,
         ["zh", "en", "yue", "ar", "de", "fr", "es", "pt", "id", "it", "ko", "ru", "th", "vi", "ja", "tr", "hi", "ms", "nl", "sv",
             "da", "fi", "pl", "cs", "fil", "fa", "el", "hu", "mk", "ro"]);
 

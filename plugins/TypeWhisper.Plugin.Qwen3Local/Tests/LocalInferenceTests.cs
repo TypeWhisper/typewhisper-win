@@ -38,7 +38,7 @@ public sealed class LocalInferenceTests(ITestOutputHelper output)
             var host = new TestHost(Path.Combine(root, "assets"));
             var entry = new PortableCatalogEntry
             {
-                Id = "com.typewhisper.qwen3-local", Name = "Qwen3 ASR (Local)", Version = "1.2.4", MinHostVersion = "1.3.0",
+                Id = "com.typewhisper.qwen3-local", Name = "Qwen3 ASR (Local)", Version = "1.2.6", MinHostVersion = "1.3.0",
                 DownloadUrl = "https://github.com/TypeWhisper/typewhisper-win/releases/download/plugin-fixture-v1.0.0/qwen.zip", Size = new FileInfo(zip).Length,
                 Sha256 = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(zip))),
                 SupportedArchitectures = ["x64", "arm64"], Categories = ["transcription"]
@@ -68,7 +68,8 @@ public sealed class LocalInferenceTests(ITestOutputHelper output)
             }
             await File.WriteAllTextAsync(Path.Combine(modelDirectory, "ready.json"), JsonSerializer.Serialize(new
             {
-                QwenModelAssets.Model06B.Sha256,
+                // Installed by an earlier plugin version, whose files stay usable.
+                Sha256 = QwenModelAssets.Model06B.OlderSha256,
                 Files = QwenModelAssets.RequiredFiles.ToDictionary(name => name, _ => 7L)
             }));
             await using (var registry = new PortablePluginRuntimeRegistry(restarted, new(1, 3, 0), _ => host))
@@ -96,15 +97,9 @@ public sealed class LocalInferenceTests(ITestOutputHelper output)
         }
     }
 
-    [LocalModelFact("QWEN_LOCAL_TEST_ARCHIVE")]
-    public async Task RealCpuInferenceGermanEnglishLongAudioCancellationAndReload()
-    {
-        var archive = Environment.GetEnvironmentVariable("QWEN_LOCAL_TEST_ARCHIVE")!;
-        // Exercise the production download, hash verification and extraction code against
-        // the previously downloaded official archive. No audio leaves the process.
-        using var http = QwenTests.Http(() => new StreamContent(File.OpenRead(archive)));
-        await RunRealInferenceAsync(new QwenModelAssets(http, QwenModelAssets.Model06B), Qwen3LocalPlugin.ModelId);
-    }
+    [LocalModelFact("QWEN_LOCAL_TEST_FILES")]
+    public Task RealCpuInferenceGermanEnglishLongAudioCancellationAndReload() =>
+        RunPinnedFilesAsync("QWEN_LOCAL_TEST_FILES", QwenModelAssets.Model06B, Qwen3LocalPlugin.ModelId);
 
     [LocalModelFact("QWEN_LOCAL_TEST_LARGE_FILES")]
     public Task RealCpuInferenceWithPinnedLargeModel() =>
