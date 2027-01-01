@@ -220,8 +220,15 @@ internal static partial class ModelTexts
     internal static string OtherServices(IEnumerable<string> installed) =>
         Services.Where(service => !installed.Contains(service.PluginId)).Select(service => service.Name).Take(3).ToArray() is [var first, var second, var third] ? Loc.T("{0}, {1}, {2} and more", first, second, third) : "";
 
-    /// <summary>The size of the model alone, without a sign for an estimate and without what else its plugin loads.</summary>
-    internal static string? Size(string? size, string? language = null) => size?.Split(" + ")[0].TrimStart('~', '≈', ' ') is { Length: > 0 } model ? Decimal().Replace(model, System.Globalization.CultureInfo.GetCultureInfo(language ?? Loc.Language).NumberFormat.NumberDecimalSeparator) : null;
+    /// <summary>
+    /// The size of the model alone, without a sign for an estimate and without what else its plugin says there, such as
+    /// its memory. The settings of the plugin show all of it.
+    /// </summary>
+    internal static string? Size(string? size, string? language = null) => (size is not null && FileSize().Match(size) is { Success: true } first ? first.Value : size?.Trim()) is { Length: > 0 } model ? Decimal().Replace(model, System.Globalization.CultureInfo.GetCultureInfo(language ?? Loc.Language).NumberFormat.NumberDecimalSeparator) : null;
+
+    // The first size in the line of a plugin is that of its download, such as “5–8 GB (runtime + model)”.
+    [System.Text.RegularExpressions.GeneratedRegex(@"\d[\d.,]*(?:\s?[–-]\s?\d[\d.,]*)?\s?[MGT]B\b")]
+    private static partial System.Text.RegularExpressions.Regex FileSize();
 
     // The point in a number that a plugin writes, such as “1.5 GB”.
     [System.Text.RegularExpressions.GeneratedRegex(@"(?<=\d)\.(?=\d)")]
