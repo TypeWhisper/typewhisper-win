@@ -335,7 +335,9 @@ internal sealed partial class ModelsView : UserControl
                 AutomationProperties.SetName(_action, action + ": " + entry.Name);
                 AutomationProperties.SetName(_progress, title);
             }
-            _action.IsEnabled = _view.CanUpdate(entry);
+            // A button that turns off gives its focus to the next model, where a second press would choose that one. So it
+            // stays on while this model is updated, and a press that comes too early does nothing.
+            _action.IsEnabled = _view.CanUpdate(entry) || _view.Updates(entry.PluginId, entry.ModelId!);
             // Without room beside the text the button goes below it.
             Grid.SetRow(_right, _view._narrow ? 1 : 0); Grid.SetColumn(_right, _view._narrow ? 0 : 1);
             Grid.SetColumnSpan(_right, _view._narrow ? 2 : 1);
