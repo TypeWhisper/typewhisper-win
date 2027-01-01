@@ -50,7 +50,7 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
     /// <inheritdoc />
     public string PluginName => "Qwen3 ASR (Local)";
     /// <inheritdoc />
-    public string PluginVersion => "1.2.4";
+    public string PluginVersion => "1.2.5";
     /// <inheritdoc />
     public string ProviderId => "qwen3-local";
     /// <inheritdoc />
@@ -178,10 +178,13 @@ public sealed class Qwen3LocalPlugin : IPcmTranscriptionEnginePlugin
             {
                 var segments = new List<PluginTranscriptionSegment>();
                 var gain = QwenAudio.NormalizationGain(samples.Span);
+                var speech = QwenAudio.SpeechFrames(samples.Span);
                 for (var offset = 0; offset < samples.Length;)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var length = QwenAudio.ChunkLength(samples.Span[offset..]);
+                    // The first window is always decoded, so a recording is never dropped as a whole.
+                    if (offset > 0 && !QwenAudio.HasSpeech(speech, offset, length)) { offset += length; continue; }
                     var chunk = samples.Slice(offset, length).ToArray();
                     if (gain > 1) for (var i = 0; i < chunk.Length; i++) chunk[i] *= gain;
                     // Native decoding cannot be interrupted safely. Drain the current bounded
