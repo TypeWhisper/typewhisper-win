@@ -12,6 +12,12 @@ internal static class CompleteDecoding
 {
     internal const int PartSeconds = 30;
     private const int SampleRate = SherpaOnnxPlugin.SampleRate;
+    private const int LongestPart = PartSeconds * SampleRate;
+    /// <summary>The longest part for a stretch that left no text, and for one that left none again. In even shorter parts
+    /// the model hears words in plain noise.</summary>
+    private const int LongestAgain = LongestPart / 2, LongestAfterSilence = LongestPart / 4;
+    /// <summary>How much earlier the pass begins that has to hear the same words, 400 ms.</summary>
+    private const int Shift = SampleRate * 2 / 5;
     private const int Frame = SampleRate / 50;
     private const double FrameSeconds = 1.0 / 50;
     /// <summary>Time between the starts of two tokens from which speech may be missing between them.</summary>
@@ -22,6 +28,13 @@ internal static class CompleteDecoding
     private const int MinimumSpeechFrames = 25;
     /// <summary>Quiet frames that count as a pause, 200 ms.</summary>
     private const int MinimumPauseFrames = 10;
+    private const int FramesPerSecond = 50;
+    /// <summary>The part of the loud level that speech reaches.</summary>
+    private const double LoudShare = .1;
+    /// <summary>How much before and after a second its own loud level is taken from, 2 s.</summary>
+    private const int AroundFrames = 2 * FramesPerSecond;
+    /// <summary>Nothing below this level counts as speech, however quiet the rest is.</summary>
+    private const double FaintestSpeech = .0002;
 
     /// <summary>Text of a decoder pass and the times of its tokens, from the start of the decoded samples.</summary>
     internal readonly record struct Decoded(string Text, IReadOnlyList<VocabularyTokenTiming> Tokens);
@@ -31,7 +44,7 @@ internal static class CompleteDecoding
     {
         var speech = Speech(samples);
         var duration = samples.Length / (double)SampleRate;
-        var parts = Parts(samples, speech).Select(part => At(part.Offset, part.Count)).ToList();
+        var parts = Parts(samples, speech, LongestPart).Select(part => At(part.Offset, part.Count)).ToList();
         // Without times for every text there is no telling where one is missing.
         if (parts.Any(part => part.Tokens.Count == 0 && part.Text.Length > 0))
             return new(parts.Aggregate(string.Empty, (text, part) => Join(text, part.Text)), []);
@@ -88,16 +101,12 @@ internal static class CompleteDecoding
         {
             if (before - (after ?? 0) <= GapSeconds) return [];
             var begin = after + TokenSeconds ?? 0;
-            var end = Math.Min(speech.Length, (int)(before / FrameSeconds));
-            var spoken = 0;
-            for (var frame = (int)(begin / FrameSeconds); frame < end; frame++) if (speech[frame]) spoken++;
-            if (spoken < MinimumSpeechFrames) return [];
+            if (Spoken((int)(begin / FrameSeconds), (int)(before / FrameSeconds)) < MinimumSpeechFrames) return [];
             var offset = Math.Max(0, (int)((begin - .2) * SampleRate));
-            var gap = samples.AsSpan(offset, Math.Min(samples.Length, (int)((before + .1) * SampleRate)) - offset);
             var found = new List<Decoded>();
-            foreach (var part in Parts(gap, speech.AsSpan(Math.Min(speech.Length, offset / Frame))))
+            foreach (var heard in Again(offset, Math.Min(samples.Length, (int)((before + .1) * SampleRate)) - offset))
             {
-                var tokens = At(offset + part.Offset, part.Count).Tokens.Where(token => !(token.StartSeconds <= after + .1) && token.StartSeconds < before - .05).ToList();
+                var tokens = heard.Where(token => !(token.StartSeconds <= after + .1) && token.StartSeconds < before - .05).ToList();
                 // The rest of the word before the gap has been written already. Further on, a first token without a word mark is
                 // a word of its own, since the graphics card path returns it that way.
                 while (found.Count == 0 && tokens.Count > 0 && !StartsWord(tokens[0]) && tokens[0].StartSeconds < after + TokenSeconds * 2) tokens.RemoveAt(0);
@@ -105,27 +114,68 @@ internal static class CompleteDecoding
             }
             return found.Any(piece => piece.Text.Any(char.IsLetterOrDigit)) ? found : [];
         }
+
+        // Decodes a stretch that left no text. A part that stays silent again is decoded in shorter ones, since the same
+        // samples would only give the same silence.
+        IEnumerable<IReadOnlyList<VocabularyTokenTiming>> Again(int offset, int count)
+        {
+            foreach (var part in PartsOf(offset, count, LongestAgain))
+            {
+                if (Certain(part.Offset, part.Count) is { } heard) yield return heard;
+                else if (part.Count > LongestAfterSilence)
+                    foreach (var shorter in PartsOf(part.Offset, part.Count, LongestAfterSilence))
+                        if (Certain(shorter.Offset, shorter.Count) is { } again) yield return again;
+            }
+        }
+
+        // What the decoder hears in a part that left no text before, or null when it may have made that up: in knocks, barks
+        // or hiss it finds words as well. Those are few for the length of the sound, or others once the part begins earlier.
+        IReadOnlyList<VocabularyTokenTiming>? Certain(int offset, int count)
+        {
+            var spoken = Spoken(offset / Frame, (offset + count) / Frame);
+            if (spoken < MinimumSpeechFrames) return null;
+            var heard = At(offset, count).Tokens;
+            // People say two or three words a second. One word more leaves room for a long one. The graphics card path does not
+            // mark the first word.
+            if ((heard.Where((token, index) => index == 0 || StartsWord(token)).Count() + 1) * FramesPerSecond < spoken) return null;
+            var from = Math.Max(0, offset - Shift);
+            var to = Math.Min(samples.Length, offset + count + (from == offset ? Shift : 0));
+            var words = Words(heard);
+            return words.Length > 0 && InCommon(words, Words(At(from, to - from).Tokens)) * 2 >= words.Length ? heard : null;
+        }
+
+        IEnumerable<(int Offset, int Count)> PartsOf(int offset, int count, int longest) =>
+            Parts(samples.AsSpan(offset, count), speech.AsSpan(Math.Min(speech.Length, offset / Frame)), longest)
+                .Select(part => (offset + part.Offset, part.Count));
+
+        // The number of frames with speech.
+        int Spoken(int from, int to)
+        {
+            to = Math.Min(to, speech.Length);
+            return from < to ? speech.AsSpan(from, to - from).Count(true) : 0;
+        }
     }
 
     /// <summary>Cuts a recording in the middle of its longest pauses, so that no part is longer than
-    /// <see cref="PartSeconds"/>. Without a pause the quietest moment is taken.</summary>
-    internal static IReadOnlyList<(int Offset, int Count)> Parts(ReadOnlySpan<float> samples) => Parts(samples, Speech(samples));
+    /// <see cref="PartSeconds"/>. Without a pause the quietest moment is taken. No part is shorter than a third of that.</summary>
+    internal static IReadOnlyList<(int Offset, int Count)> Parts(ReadOnlySpan<float> samples) => Parts(samples, Speech(samples), LongestPart);
 
-    private static List<(int Offset, int Count)> Parts(ReadOnlySpan<float> samples, ReadOnlySpan<bool> speech)
+    private static List<(int Offset, int Count)> Parts(ReadOnlySpan<float> samples, ReadOnlySpan<bool> speech, int longest)
     {
-        const int longest = PartSeconds * SampleRate;
         var parts = new List<(int, int)>();
         var start = 0;
         while (samples.Length - start > longest)
         {
             int best = 0, cut = 0, run = 0;
-            var end = Math.Min(speech.Length, (start + longest) / Frame);
+            // The last part is not left with a second or two either.
+            var latest = Math.Min(start + longest, samples.Length - longest / 3);
+            var end = Math.Min(speech.Length, latest / Frame);
             for (var frame = (start + longest / 3) / Frame; frame < end; frame++)
             {
                 if (speech[frame]) run = 0;
                 else if (++run >= best) { best = run; cut = (frame - run / 2) * Frame; }
             }
-            if (best < MinimumPauseFrames) cut = Quietest(samples, start + longest * 2 / 3, start + longest);
+            if (best < MinimumPauseFrames) cut = Quietest(samples, latest - longest / 3, latest);
             parts.Add((start, cut - start));
             start = cut;
         }
@@ -146,15 +196,32 @@ internal static class CompleteDecoding
         return cut;
     }
 
-    // Speech is what reaches a tenth of the recording's loud level.
-    private static bool[] Speech(ReadOnlySpan<float> samples)
+    // Speech is what reaches a tenth of the recording's loud level. A quiet stretch is also measured by the seconds around it,
+    // as somebody far from the microphone stays below that.
+    internal static bool[] Speech(ReadOnlySpan<float> samples)
     {
         var levels = new double[samples.Length / Frame];
         for (var frame = 0; frame < levels.Length; frame++) levels[frame] = Math.Sqrt(Energy(samples.Slice(frame * Frame, Frame)) / Frame);
         if (levels.Length == 0) return [];
-        var sorted = levels.Order().ToArray();
-        var limit = Math.Max(sorted[(int)(sorted.Length * .9)] * .1, .002);
-        return Array.ConvertAll(levels, level => level > limit);
+        var limit = Math.Max(Ranked(levels, 90) * LoudShare, .002);
+        var speech = new bool[levels.Length];
+        for (var second = 0; second < levels.Length; second += FramesPerSecond)
+        {
+            var end = Math.Min(levels.Length, second + FramesPerSecond);
+            var around = levels.AsSpan(Math.Max(0, second - AroundFrames)..Math.Min(levels.Length, end + AroundFrames));
+            // Steady noise stays near its own quiet level, and speech rises above it.
+            var nearby = Math.Max(Math.Max(Ranked(around, 90) * LoudShare, Ranked(around, 10) * 3), FaintestSpeech);
+            for (var frame = second; frame < end; frame++) speech[frame] = levels[frame] > Math.Min(nearby, limit);
+        }
+        return speech;
+    }
+
+    // The level that this percentage of the levels stays below.
+    private static double Ranked(ReadOnlySpan<double> levels, int percent)
+    {
+        var sorted = levels.ToArray();
+        Array.Sort(sorted);
+        return sorted[sorted.Length * percent / 100];
     }
 
     private static double Energy(ReadOnlySpan<float> samples)
@@ -181,6 +248,27 @@ internal static class CompleteDecoding
     }
 
     private static bool StartsWord(VocabularyTokenTiming token) => token.Text.Length > 0 && token.Text[0] is ' ' or '▁';
+
+    private static string[] Words(IReadOnlyList<VocabularyTokenTiming> tokens) =>
+        new string([.. string.Concat(tokens.Select(token => token.Text)).Select(c => char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : ' ')])
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+    // How many words two texts have in common, in the same order.
+    private static int InCommon(string[] words, string[] others)
+    {
+        var common = new int[others.Length + 1];
+        foreach (var word in words)
+        {
+            var diagonal = 0;
+            for (var at = 1; at <= others.Length; at++)
+            {
+                var above = common[at];
+                common[at] = word == others[at - 1] ? diagonal + 1 : Math.Max(above, common[at - 1]);
+                diagonal = above;
+            }
+        }
+        return common[^1];
+    }
 
     private static Decoded Slice(IReadOnlyList<VocabularyTokenTiming> tokens, int from, int to)
     {

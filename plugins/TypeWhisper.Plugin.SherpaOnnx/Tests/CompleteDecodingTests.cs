@@ -49,7 +49,8 @@ public sealed class CompleteDecodingTests
         var recording = new Recording(28) { Skipped = (10, 16) };
         var decoded = recording.Transcribe();
         Assert.Equal(Words((0, 28)), decoded.Text);
-        Assert.Equal(2, recording.Passes.Count);
+        // The whole, the gap, and the gap once more from a little earlier.
+        Assert.Equal(3, recording.Passes.Count);
         Assert.Equal(Enumerable.Range(0, 28).Select(second => (double)second), decoded.Tokens.Select(token => Math.Round(token.StartSeconds)));
     }
 
@@ -87,8 +88,14 @@ public sealed class CompleteDecodingTests
     [Fact]
     public void FirstWordOfTheGapNeedsNoWordMark()
     {
-        var recording = new Recording(28) { Skipped = (10, 11) };
-        recording.Write = word => recording.Passes.Count > 1 ? word : "▁" + word;
+        var recording = new Recording(28) { Skipped = (10, 11), Late = .2 };
+        var pass = 1;
+        recording.Write = word =>
+        {
+            var first = recording.Passes.Count > pass;
+            pass = recording.Passes.Count;
+            return first ? word : "▁" + word;
+        };
         Assert.Equal(Words((0, 28)), recording.Transcribe().Text);
     }
 
@@ -96,14 +103,84 @@ public sealed class CompleteDecodingTests
     [Fact]
     public void PartsOfALongGapAreWordsOfTheirOwn()
     {
-        var samples = Enumerable.Repeat(.5f, 70 * Rate).ToArray();
+        // Sound for a second in every seven, so that one word is enough for it.
+        var samples = Enumerable.Range(0, 70 * Rate).Select(at => at % (7 * Rate) < Rate ? .5f : 0f).ToArray();
         var (passes, first) = (0, CompleteDecoding.Parts(samples).Count);
-        var decoded = CompleteDecoding.Transcribe(samples, part => ++passes == 1 ? new("Hello", [new("▁Hello", 0, .3)])
-            : passes < first ? new("", [])
-            : passes == first ? new("world", [new("▁world", part.Length / (double)Rate - .5, part.Length / (double)Rate)])
-            : new("again", [new("again", 2, 2.4)]), SherpaOnnxPlugin.AppendTranscript, default);
-        Assert.True(passes - first > 1);
-        Assert.Equal("Hello " + string.Join(' ', Enumerable.Repeat("again", passes - first)) + " world", decoded.Text);
+        var decoded = CompleteDecoding.Transcribe(samples, part => ++passes <= first ? new("", []) : new("again", [new("again", 2, 2.4)]),
+            SherpaOnnxPlugin.AppendTranscript, default);
+        var words = decoded.Text.Split(' ');
+        Assert.True(words.Length > 4);
+        Assert.All(words, word => Assert.Equal("again", word));
+    }
+
+    [Fact]
+    public void PartThatStaysSilentIsDecodedInShorterOnes()
+    {
+        var recording = new Recording(28) { Skipped = (0, 28) };
+        Assert.Equal(Words((0, 28)), recording.Transcribe().Text);
+        // The whole and its two halves stay silent.
+        Assert.Equal(3, recording.Passes.Count(length => length >= 10));
+    }
+
+    [Fact]
+    public void OneLongWordIsTaken()
+    {
+        var samples = Enumerable.Range(0, 5 * Rate).Select(at => at is > Rate and < Rate * 27 / 10 ? .5f : 0f).ToArray();
+        var passes = 0;
+        var decoded = CompleteDecoding.Transcribe(samples, _ => ++passes == 1 ? new("", [])
+            : new("Donaudampfschifffahrt", [new("▁Donau", 1, 1.5), new("dampf", 1.5, 2), new("schifffahrt", 2, 2.7)]), SherpaOnnxPlugin.AppendTranscript, default);
+        Assert.Equal("Donaudampfschifffahrt", decoded.Text);
+    }
+
+    [Fact]
+    public void FewWordsForSecondsOfSoundAreNotTaken()
+    {
+        var samples = Enumerable.Repeat(.5f, 28 * Rate).ToArray();
+        Assert.Equal("", CompleteDecoding.Transcribe(samples, part => part.Length == samples.Length ? new("", [])
+            : new("Yeah.", [new("▁Yeah.", 2, 2.4)]), SherpaOnnxPlugin.AppendTranscript, default).Text);
+    }
+
+    // In knocks the decoder hears words too, but others with every beginning.
+    [Theory]
+    [InlineData("one two three four", "one two three four", "one two three four")]
+    [InlineData("one two three four", "zero one two free four", "one two three four")]
+    [InlineData("one two three four", "five six seven four", "")]
+    [InlineData("one two three four", "", "")]
+    public void WordsCountOnlyWhenAPassFromALittleEarlierHearsThemToo(string heard, string earlier, string expected)
+    {
+        var samples = Enumerable.Range(0, 7 * Rate).Select(at => at is > Rate and < 4 * Rate ? .5f : 0f).ToArray();
+        var texts = new Queue<string>(["", heard, earlier]);
+        var decoded = CompleteDecoding.Transcribe(samples, _ =>
+        {
+            var words = texts.Dequeue().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return new(string.Join(' ', words), [.. words.Select((word, at) => new VocabularyTokenTiming("▁" + word, 1 + at * .5, 1.4 + at * .5))]);
+        }, SherpaOnnxPlugin.AppendTranscript, default);
+        Assert.Equal(expected, decoded.Text);
+        Assert.Empty(texts);
+    }
+
+    // Seconds 10 to 16 are spoken at a hundredth of the loud level.
+    [Fact]
+    public void QuietSpeechBetweenLoudSpeechIsDecodedAgain()
+    {
+        var samples = Enumerable.Range(0, 28 * Rate).Select(at => at % Rate >= Rate * 3 / 4 ? 0f : at / Rate is >= 10 and < 16 ? .001f : .1f).ToArray();
+        var loud = Enumerable.Range(0, 28).Where(second => second is < 10 or >= 16).Select(second => new VocabularyTokenTiming("▁loud", second, second + .7)).ToArray();
+        var quiet = Enumerable.Range(1, 5).Select(second => new VocabularyTokenTiming("▁quiet", second, second + .7)).ToArray();
+        var decoded = CompleteDecoding.Transcribe(samples, part => part.Length == samples.Length ? new("loud", loud) : new("quiet", quiet),
+            SherpaOnnxPlugin.AppendTranscript, default);
+        Assert.Equal(string.Join(' ', [.. Enumerable.Repeat("loud", 10), .. Enumerable.Repeat("quiet", 5), .. Enumerable.Repeat("loud", 12)]), decoded.Text);
+    }
+
+    [Theory]
+    [InlineData(.001f)]
+    [InlineData(.01f)]
+    public void SteadyNoiseIsNotSpeech(float level)
+    {
+        var random = new Random(1);
+        var samples = Enumerable.Range(0, 25 * Rate).Select(at => at < 5 * Rate ? .3f : (random.NextSingle() - .5f) * level).ToArray();
+        var speech = CompleteDecoding.Speech(samples);
+        Assert.DoesNotContain(false, speech[..250]);
+        Assert.DoesNotContain(true, speech[250..]);
     }
 
     // The gap begins with a comma, which replaces the full stop before it.
@@ -113,7 +190,7 @@ public sealed class CompleteDecodingTests
     [InlineData("?!", ",")]
     public void TokensFollowPunctuationThatIsReplaced(string before, string first)
     {
-        var samples = Enumerable.Repeat(.5f, 6 * Rate).ToArray();
+        var samples = Enumerable.Range(0, 6 * Rate).Select(at => at < 2 * Rate || at >= 4 * Rate ? .5f : 0f).ToArray();
         var passes = 0;
         var decoded = CompleteDecoding.Transcribe(samples, _ => ++passes == 1
             ? new("Hello" + before + " world", [new("▁Hello", 0, .3), new(before, .3, .4), new("▁world", 4, 4.4)])
@@ -125,7 +202,7 @@ public sealed class CompleteDecodingTests
     [Fact]
     public void PunctuationWithinATokenIsReplacedToo()
     {
-        var samples = Enumerable.Repeat(.5f, 6 * Rate).ToArray();
+        var samples = Enumerable.Range(0, 6 * Rate).Select(at => at < 2 * Rate || at >= 4 * Rate ? .5f : 0f).ToArray();
         var passes = 0;
         var decoded = CompleteDecoding.Transcribe(samples, _ => ++passes == 1
             ? new("Hello. world", [new("▁Hello.", 0, .3), new("▁world", 4, 4.4)])
@@ -157,7 +234,7 @@ public sealed class CompleteDecodingTests
     {
         var samples = Enumerable.Repeat(.5f, 95 * Rate).ToArray();
         var parts = CompleteDecoding.Parts(samples);
-        Assert.All(parts, part => Assert.InRange(part.Count, 1, CompleteDecoding.PartSeconds * Rate));
+        Assert.All(parts, part => Assert.InRange(part.Count, CompleteDecoding.PartSeconds * Rate / 3, CompleteDecoding.PartSeconds * Rate));
         Assert.Equal(samples.Length, parts.Sum(part => part.Count));
         Assert.Equal(parts.Skip(1).Select(part => part.Offset), parts.SkipLast(1).Select(part => part.Offset + part.Count));
     }
