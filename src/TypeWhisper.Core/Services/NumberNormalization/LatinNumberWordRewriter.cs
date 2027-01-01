@@ -180,6 +180,9 @@ internal sealed class LatinNumberWordRewriter
             : NumberWordContext.KeepsDecimal(number.Words.Value, around, _language);
     }
 
+    /// <summary>How many words the number at the end of "between … and …" may have.</summary>
+    private const int MaximumRangeEndWords = 16;
+
     private RunNumber? ReadNumber(int index)
     {
         var candidates = WordCandidates(index, _tokens);
@@ -208,10 +211,12 @@ internal sealed class LatinNumberWordRewriter
                  index > 1 &&
                  IsWordConnector(_tokens[index - 1].Text) &&
                  NormalizedWord(index - 2) == "between" &&
-                 !EndsRange(parsed.ConsumedWords))
+                 EnglishNumberWordParser.ParseNormalized(words, joinsAnd: false) is { } first &&
+                 first.ConsumedWords < parsed.ConsumedWords &&
+                 !EndsRange(parsed, first))
         {
             // "between one hundred and one thousand": the "and" separates two numbers.
-            parsed = EnglishNumberWordParser.ParseNormalized(words, joinsAnd: false);
+            parsed = first;
         }
 
         if (parsed is not null)
@@ -234,24 +239,39 @@ internal sealed class LatinNumberWordRewriter
             ? new RunNumber(new ParsedWords("1", 1, 1), index, index + 1, words[0], words[0], isArticle)
             : null;
 
-        // Whether the "and" of "between … and …" is still to come, as in "between one hundred and fifty dollars and …".
-        bool EndsRange(int count)
+        // Whether the "and" of "between … and …" is still to come behind the number, as in "between one hundred and fifty
+        // dollars per night and two hundred dollars". "first" is the part of the number before its own "and".
+        bool EndsRange(ParsedWords number, ParsedWords first)
         {
-            for (var i = count; i < Math.Min(count + 4, words.Length); i++)
+            if (number.ConsumedWords < words.Length && words[number.ConsumedWords] == "and")
+                return true;
+            if (first.Magnitude is not { } firstValue || number.Magnitude is not { } numberValue)
+                return false;
+
+            // "fifty" cannot end a range that starts with "one hundred", so any number behind a later "and" does. "One
+            // thousand" can, and "between one hundred and one thousand people came and two left" has no other end.
+            var canEndRange = ValueBehind(first.ConsumedWords) > firstValue;
+            for (var i = number.ConsumedWords; i < words.Length; i++)
             {
-                if (words[i] != "and")
-                    continue;
-                if (i == count)
+                if (words[i] == "and" && ValueBehind(i) is { } last && (!canEndRange || last > numberValue))
                     return true;
-                var next = candidates[i].TokenIndex + 2;
-                if (next < _tokens.Count &&
-                    (_tokens[next].IsDigit || (i + 1 < words.Length && ValueOf(words[i + 1]) is not null)))
-                {
-                    return true;
-                }
             }
 
             return false;
+        }
+
+        // The value of the number, in words or digits, right behind the word at "position".
+        long? ValueBehind(int position)
+        {
+            var next = candidates[position].TokenIndex + 2;
+            if (next >= _tokens.Count)
+                return null;
+            if (_tokens[next].IsDigit)
+                return ValueOf(NormalizedWord(next));
+            var start = position + 1;
+            return start < words.Length
+                ? Parse(words[start..Math.Min(start + MaximumRangeEndWords, words.Length)])?.Magnitude
+                : null;
         }
     }
 
