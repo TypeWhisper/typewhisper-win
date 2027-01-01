@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TypeWhisper.Core.Services.NumberNormalization;
 
 internal static class GermanNumberWordParser
@@ -48,7 +50,8 @@ internal static class GermanNumberWordParser
             return null;
 
         index = integer.Value.NextIndex;
-        var replacement = integer.Value.Value.ToString();
+        var replacement = integer.Value.Value.ToString(CultureInfo.InvariantCulture);
+        long? magnitude = integer.Value.Value;
 
         if (index < normalizedWords.Length && normalizedWords[index] == "komma")
         {
@@ -57,78 +60,59 @@ internal static class GermanNumberWordParser
             {
                 replacement += "," + decimalPart.Digits;
                 index = decimalPart.NextIndex;
+                magnitude = null;
             }
         }
 
         if (isNegative)
             replacement = "-" + replacement;
 
-        return new NumberWordNormalizer.ParsedWords(replacement, index);
+        return new NumberWordNormalizer.ParsedWords(replacement, index, magnitude);
     }
 
-    private static (int Value, int NextIndex)? ParseInteger(IReadOnlyList<string> words, int startIndex)
+    private static (long Value, int NextIndex)? ParseInteger(IReadOnlyList<string> words, int startIndex)
     {
-        if (startIndex >= words.Count)
-            return null;
-
-        var total = 0;
-        var current = 0;
+        var number = new NumberWordAccumulator();
         var index = startIndex;
-        var consumed = false;
-        var lastWasPlainSmallNumber = false;
 
         while (index < words.Count)
         {
             var word = words[index];
 
             if (word == "und" &&
-                current > 0 &&
-                current < 10 &&
                 index + 1 < words.Count &&
-                Tens.TryGetValue(words[index + 1], out var tenValue))
+                Tens.TryGetValue(words[index + 1], out var tenValue) &&
+                number.AddTensAfterUnit(tenValue))
             {
-                current += tenValue;
                 index += 2;
-                consumed = true;
-                lastWasPlainSmallNumber = false;
-                continue;
             }
-
-            if (word == "hundert")
+            else if (word == "hundert")
             {
-                current = Math.Max(current, 1) * 100;
+                if (!number.ApplyHundred())
+                    break;
                 index++;
-                consumed = true;
-                lastWasPlainSmallNumber = false;
-                continue;
             }
-
-            if (word is "tausend" or "million" or "millionen")
+            else if (word is "tausend" or "million" or "millionen")
             {
-                var scale = word == "tausend" ? 1_000 : 1_000_000;
-                total += Math.Max(current, 1) * scale;
-                current = 0;
+                // "Millionen" always counts something said before it. Without a number word there, as in
+                // "200 Millionen" or "Millionen Menschen", it is not a number on its own.
+                if (word == "millionen" && !number.IsStarted)
+                    break;
+                if (!number.ApplyScale(word == "tausend" ? 1_000 : 1_000_000))
+                    break;
                 index++;
-                consumed = true;
-                lastWasPlainSmallNumber = false;
-                continue;
+            }
+            else
+            {
+                if (ParseCompound(word, AllowsArticleOne(index, words)) is not { } value || !number.Add(value))
+                    break;
+                index++;
             }
 
-            var allowsArticleOne = AllowsArticleOne(index, words);
-            var value = ParseCompound(word, allowsArticleOne);
-            if (value is null)
-                break;
-
-            if (lastWasPlainSmallNumber && value.Value < 10)
-                break;
-
-            current += value.Value;
-            index++;
-            consumed = true;
-            lastWasPlainSmallNumber = value.Value < 10 && !allowsArticleOne;
+            number.Advance(index);
         }
 
-        return consumed ? (total + current, index) : null;
+        return number.Result;
     }
 
     private static (string Digits, int NextIndex) ParseDecimalDigits(IReadOnlyList<string> words, int startIndex)
@@ -221,8 +205,19 @@ internal static class GermanNumberWordParser
 
     private static int? DigitValue(string word) => DirectUnitValue(word, false);
 
-    private static bool AllowsArticleOne(int index, IReadOnlyList<string> words) =>
-        index + 1 < words.Count && words[index + 1] is "hundert" or "tausend" or "million" or "millionen";
+    private static bool AllowsArticleOne(int index, IReadOnlyList<string> words)
+    {
+        if (index + 1 >= words.Count)
+            return false;
+        if (words[index + 1] is "hundert" or "tausend" or "million" or "millionen")
+            return true;
+
+        // "ein Komma fünf" and "ein und zwanzig", but not "ein Komma setzen".
+        return words[index] == "ein" &&
+               index + 2 < words.Count &&
+               ((words[index + 1] == "komma" && DigitValue(words[index + 2]) is not null) ||
+                (words[index + 1] == "und" && Tens.ContainsKey(words[index + 2])));
+    }
 
     internal static string NormalizeWord(string word) =>
         NumberWordNormalizer.NormalizeWord(word).Replace("ß", "ss", StringComparison.Ordinal);

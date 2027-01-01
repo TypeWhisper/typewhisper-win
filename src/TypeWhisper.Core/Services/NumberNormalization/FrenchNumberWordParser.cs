@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TypeWhisper.Core.Services.NumberNormalization;
 
 internal static class FrenchNumberWordParser
@@ -40,12 +42,16 @@ internal static class FrenchNumberWordParser
                 return null;
         }
 
-        var integer = ParseInteger(normalizedWords, index, isNegative);
+        var integer = ParseInteger(
+            normalizedWords,
+            index,
+            isNegative || StartsWithOneDecimal(index, normalizedWords));
         if (integer is null)
             return null;
 
         index = integer.Value.NextIndex;
-        var replacement = integer.Value.Value.ToString();
+        var replacement = integer.Value.Value.ToString(CultureInfo.InvariantCulture);
+        long? magnitude = integer.Value.Value;
 
         if (index < normalizedWords.Length && normalizedWords[index] == "virgule")
         {
@@ -54,28 +60,23 @@ internal static class FrenchNumberWordParser
             {
                 replacement += "," + decimalPart.Digits;
                 index = decimalPart.NextIndex;
+                magnitude = null;
             }
         }
 
         if (isNegative)
             replacement = "-" + replacement;
 
-        return new NumberWordNormalizer.ParsedWords(replacement, index);
+        return new NumberWordNormalizer.ParsedWords(replacement, index, magnitude);
     }
 
-    private static (int Value, int NextIndex)? ParseInteger(
+    private static (long Value, int NextIndex)? ParseInteger(
         IReadOnlyList<string> words,
         int startIndex,
         bool allowLeadingArticleOne)
     {
-        if (startIndex >= words.Count)
-            return null;
-
-        var total = 0;
-        var current = 0;
+        var number = new NumberWordAccumulator();
         var index = startIndex;
-        var consumed = false;
-        var lastWasPlainSmallNumber = false;
 
         while (index < words.Count)
         {
@@ -83,48 +84,38 @@ internal static class FrenchNumberWordParser
 
             if (word is "million" or "millions")
             {
-                total += Math.Max(current, 1) * 1_000_000;
-                current = 0;
+                if (!number.ApplyScale(1_000_000))
+                    break;
                 index++;
-                consumed = true;
-                lastWasPlainSmallNumber = false;
-                continue;
             }
-
-            if (word == "mille")
+            else if (word == "mille")
             {
-                total += Math.Max(current, 1) * 1_000;
-                current = 0;
+                if (!number.ApplyScale(1_000))
+                    break;
                 index++;
-                consumed = true;
-                lastWasPlainSmallNumber = false;
-                continue;
             }
-
-            if (word is "cent" or "cents")
+            else if (word is "cent" or "cents")
             {
-                current = Math.Max(current, 1) * 100;
+                if (!number.ApplyHundred())
+                    break;
                 index++;
-                consumed = true;
-                lastWasPlainSmallNumber = false;
-                continue;
+            }
+            else
+            {
+                var allowArticleOne =
+                    (index == startIndex && allowLeadingArticleOne) ||
+                    number.TakesUnit ||
+                    (index + 1 < words.Count &&
+                     words[index + 1] is "cent" or "cents" or "mille" or "million" or "millions");
+                if (ParseUnderHundred(words, index, allowArticleOne) is not { } segment || !number.Add(segment.Value))
+                    break;
+                index = segment.NextIndex;
             }
 
-            var allowArticleOne = AllowsArticleOne(index, words, startIndex, allowLeadingArticleOne, current, total);
-            var segment = ParseUnderHundred(words, index, allowArticleOne);
-            if (segment is null)
-                break;
-
-            if (lastWasPlainSmallNumber && segment.Value.Value < 10)
-                break;
-
-            current += segment.Value.Value;
-            index = segment.Value.NextIndex;
-            consumed = true;
-            lastWasPlainSmallNumber = segment.Value.Value < 10 && !allowArticleOne;
+            number.Advance(index);
         }
 
-        return consumed ? (total + current, index) : null;
+        return number.Result;
     }
 
     private static (int Value, int NextIndex)? ParseUnderHundred(
@@ -189,21 +180,15 @@ internal static class FrenchNumberWordParser
             return (baseValue, startIndex);
         }
 
-        if (baseValue == 60 &&
-            index < words.Count &&
-            TeenValues.TryGetValue(words[index], out var sixtyTeen))
-        {
-            return (baseValue + sixtyTeen, index + 1);
-        }
-
-        if (baseValue == 80 && index < words.Count)
+        // "soixante-dix-sept" and "quatre-vingt-dix-sept" count on from ten.
+        if (baseValue is 60 or 80 && index < words.Count)
         {
             if (words[index] == "dix" &&
                 index + 1 < words.Count &&
                 UnitValue(words[index + 1], true) is { } unit &&
                 unit >= 7)
             {
-                return (90 + unit, index + 2);
+                return (baseValue + 10 + unit, index + 2);
             }
 
             if (TeenValues.TryGetValue(words[index], out var teen))
@@ -245,21 +230,10 @@ internal static class FrenchNumberWordParser
         return value;
     }
 
-    private static bool AllowsArticleOne(
-        int index,
-        IReadOnlyList<string> words,
-        int startIndex,
-        bool allowLeadingArticleOne,
-        int current,
-        int total)
-    {
-        if (index == startIndex && allowLeadingArticleOne)
-            return true;
-
-        if (current >= 100 || total > 0)
-            return true;
-
-        return index + 1 < words.Count &&
-               words[index + 1] is "cent" or "cents" or "mille" or "million" or "millions";
-    }
+    /// <summary>"un virgule cinq" is a number, "une virgule" is not.</summary>
+    private static bool StartsWithOneDecimal(int index, IReadOnlyList<string> words) =>
+        index + 2 < words.Count &&
+        words[index] == "un" &&
+        words[index + 1] == "virgule" &&
+        UnitValue(words[index + 2], true) is not null;
 }

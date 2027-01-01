@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TypeWhisper.Core.Services.NumberNormalization;
 
 internal static class SpanishNumberWordParser
@@ -56,12 +58,16 @@ internal static class SpanishNumberWordParser
                 return null;
         }
 
-        var integer = ParseInteger(normalizedWords, index, isNegative);
+        var integer = ParseInteger(
+            normalizedWords,
+            index,
+            isNegative || StartsWithOneDecimal(index, normalizedWords));
         if (integer is null)
             return null;
 
         index = integer.Value.NextIndex;
-        var replacement = integer.Value.Value.ToString();
+        var replacement = integer.Value.Value.ToString(CultureInfo.InvariantCulture);
+        long? magnitude = integer.Value.Value;
 
         if (index < normalizedWords.Length && normalizedWords[index] == "coma")
         {
@@ -70,28 +76,23 @@ internal static class SpanishNumberWordParser
             {
                 replacement += "," + decimalPart.Digits;
                 index = decimalPart.NextIndex;
+                magnitude = null;
             }
         }
 
         if (isNegative)
             replacement = "-" + replacement;
 
-        return new NumberWordNormalizer.ParsedWords(replacement, index);
+        return new NumberWordNormalizer.ParsedWords(replacement, index, magnitude);
     }
 
-    private static (int Value, int NextIndex)? ParseInteger(
+    private static (long Value, int NextIndex)? ParseInteger(
         IReadOnlyList<string> words,
         int startIndex,
         bool allowLeadingArticleOne)
     {
-        if (startIndex >= words.Count)
-            return null;
-
-        var total = 0;
-        var current = 0;
+        var number = new NumberWordAccumulator();
         var index = startIndex;
-        var consumed = false;
-        var lastWasPlainSmallNumber = false;
 
         while (index < words.Count)
         {
@@ -99,48 +100,37 @@ internal static class SpanishNumberWordParser
 
             if (word is "millon" or "millones")
             {
-                total += Math.Max(current, 1) * 1_000_000;
-                current = 0;
+                if (!number.ApplyScale(1_000_000))
+                    break;
                 index++;
-                consumed = true;
-                lastWasPlainSmallNumber = false;
-                continue;
             }
-
-            if (word == "mil")
+            else if (word == "mil")
             {
-                total += Math.Max(current, 1) * 1_000;
-                current = 0;
+                if (!number.ApplyScale(1_000))
+                    break;
                 index++;
-                consumed = true;
-                lastWasPlainSmallNumber = false;
-                continue;
             }
-
-            if (HundredValues.TryGetValue(word, out var hundred))
+            else if (HundredValues.TryGetValue(word, out var hundred))
             {
-                current += hundred;
+                if (!number.Add(hundred))
+                    break;
                 index++;
-                consumed = true;
-                lastWasPlainSmallNumber = false;
-                continue;
+            }
+            else
+            {
+                var allowArticleOne =
+                    (index == startIndex && allowLeadingArticleOne) ||
+                    number.TakesUnit ||
+                    (index + 1 < words.Count && words[index + 1] is "mil" or "millon" or "millones");
+                if (ParseUnderHundred(words, index, allowArticleOne) is not { } segment || !number.Add(segment.Value))
+                    break;
+                index = segment.NextIndex;
             }
 
-            var allowArticleOne = AllowsArticleOne(index, words, startIndex, allowLeadingArticleOne, current, total);
-            var segment = ParseUnderHundred(words, index, allowArticleOne);
-            if (segment is null)
-                break;
-
-            if (lastWasPlainSmallNumber && segment.Value.Value < 10)
-                break;
-
-            current += segment.Value.Value;
-            index = segment.Value.NextIndex;
-            consumed = true;
-            lastWasPlainSmallNumber = segment.Value.Value < 10 && !allowArticleOne;
+            number.Advance(index);
         }
 
-        return consumed ? (total + current, index) : null;
+        return number.Result;
     }
 
     private static (int Value, int NextIndex)? ParseUnderHundred(
@@ -228,21 +218,10 @@ internal static class SpanishNumberWordParser
         return value;
     }
 
-    private static bool AllowsArticleOne(
-        int index,
-        IReadOnlyList<string> words,
-        int startIndex,
-        bool allowLeadingArticleOne,
-        int current,
-        int total)
-    {
-        if (index == startIndex && allowLeadingArticleOne)
-            return true;
-
-        if (current >= 100 || total > 0)
-            return true;
-
-        return index + 1 < words.Count &&
-               words[index + 1] is "mil" or "millon" or "millones";
-    }
+    /// <summary>"uno coma cinco" is a number, "una coma" is not.</summary>
+    private static bool StartsWithOneDecimal(int index, IReadOnlyList<string> words) =>
+        index + 2 < words.Count &&
+        words[index] is "un" or "uno" &&
+        words[index + 1] == "coma" &&
+        UnitValue(words[index + 2], true) is not null;
 }

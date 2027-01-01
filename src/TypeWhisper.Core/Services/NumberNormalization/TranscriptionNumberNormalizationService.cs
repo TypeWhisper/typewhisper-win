@@ -26,21 +26,15 @@ public static class TranscriptionNumberNormalizationService
         bool globalEnabled = true,
         bool? normalizeNumbersOverride = null)
     {
-        if (!IsEnabled(globalEnabled, normalizeNumbersOverride))
-            return text;
-
-        foreach (var language in NormalizationLanguages(
-                     transcriptionTask,
-                     detectedLanguage,
-                     configuredLanguage,
-                     configuredLanguageCandidates))
-        {
-            var normalized = NumberWordNormalizer.Normalize(text, language);
-            if (!string.Equals(normalized, text, StringComparison.Ordinal))
-                return normalized;
-        }
-
-        return text;
+        return NormalizeText(
+            text,
+            NormalizationLanguages(
+                transcriptionTask,
+                detectedLanguage,
+                configuredLanguage,
+                configuredLanguageCandidates),
+            globalEnabled,
+            normalizeNumbersOverride);
     }
 
     /// <summary>
@@ -123,11 +117,18 @@ public static class TranscriptionNumberNormalizationService
         if (!IsEnabled(globalEnabled, normalizeNumbersOverride))
             return text;
 
+        var earlierLanguageWords = new HashSet<string>(StringComparer.Ordinal);
         foreach (var language in languages)
         {
-            var normalized = NumberWordNormalizer.Normalize(text, language);
+            // A language without a number parser may be the one that was spoken, so a later candidate must not
+            // reinterpret its words: Czech "ten" means "this", Portuguese "dos" means "of the".
+            if (!NumberWordNormalizer.IsSupportedLanguage(language))
+                break;
+
+            var normalized = NumberWordNormalizer.Normalize(text, language, earlierLanguageWords);
             if (!string.Equals(normalized, text, StringComparison.Ordinal))
                 return normalized;
+            earlierLanguageWords.UnionWith(NumberWordContext.OrdinaryWords(language));
         }
 
         return text;
@@ -153,9 +154,7 @@ public static class TranscriptionNumberNormalizationService
         foreach (var rawLanguage in new[] { primary }.Where(static language => language is not null).Select(static language => language!).Concat(candidates))
         {
             var normalized = NumberWordNormalizer.NormalizeLanguageCode(rawLanguage);
-            if (normalized is null ||
-                !NumberWordNormalizer.IsSupportedLanguage(normalized) ||
-                !seen.Add(normalized))
+            if (normalized is null || !seen.Add(normalized))
                 continue;
 
             result.Add(normalized);
