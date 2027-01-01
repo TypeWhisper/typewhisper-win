@@ -25,7 +25,7 @@ internal sealed partial class LocalDictationSession
             if (_disposed) return Loc.T("The application is shutting down.");
             await _transcriptionPlugin.SetEnabledAsync(true);
             progress.Report(new(Loc.T("Preparing dictionary boosting…")));
-            var vocabularyError = await CtcVocabulary.SetEnabledAsync(Models.Enabled && CtcAllowed, ct);
+            var vocabularyError = await FollowPluginWithBoostingAsync(ct);
             LocalPluginError = Models.Error ?? vocabularyError;
             return LocalPluginError;
         }
@@ -38,5 +38,22 @@ internal sealed partial class LocalDictationSession
             SetStatus(IsReady ? ModelReadyStatus() : Loc.T("Choose and download a model to start dictating."), DictationPhase.Idle);
             _gate.Release();
         }
+    }
+
+    // Runs with the gate held, which dictation needs, so the files and the model of the boosting follow beside it.
+    private async Task<string?> FollowPluginWithBoostingAsync(CancellationToken ct = default)
+    {
+        var error = await CtcVocabulary.FollowPluginAsync(Models.Enabled && CtcAllowed, ct);
+        if (!CtcVocabulary.Preparation.IsCompleted) _ = ReportBoostingAsync(CtcVocabulary.Preparation);
+        return error;
+    }
+
+    private async Task ReportBoostingAsync(Task preparation)
+    {
+        await preparation;
+        // Turned off meanwhile, it has nothing to report.
+        if (_disposed || !Models.Enabled || CtcVocabulary.Error is not { } error) return;
+        LocalPluginError ??= error;
+        Changed?.Invoke();
     }
 }

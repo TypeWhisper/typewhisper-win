@@ -60,6 +60,25 @@ public sealed class CtcModelAssetsTests : IDisposable
         Assert.Empty(Directory.GetDirectories(_root, ".ctc-staging-*"));
     }
 
+    // The host lets a dictation finish without the add-on once it reads this word (LocalCtcVocabulary).
+    [Fact]
+    public async Task ADownloadIsAnnouncedBeforeItsFirstRequestAndInstalledFilesAnnounceNone()
+    {
+        var archive = ValidArchive();
+        var messages = new List<string>();
+        var announced = true;
+        using var client = new HttpClient(new Handler((request, _) =>
+        {
+            announced &= messages.Count > 0 && messages[0].StartsWith("Downloading", StringComparison.Ordinal);
+            return Task.FromResult(Response(request.RequestUri!.AbsolutePath == "/model" ? archive : Tokenizer));
+        }));
+        await Create(client, archive).EnsureAsync(Model, CancellationToken.None, messages.Add);
+        Assert.True(announced);
+        messages.Clear();
+        await Create(client, archive).EnsureAsync(Model, CancellationToken.None, messages.Add);
+        Assert.Empty(messages);
+    }
+
     [Fact]
     public async Task HashFailureLeavesPriorDirectoryUntouchedAndCanRetry()
     {
