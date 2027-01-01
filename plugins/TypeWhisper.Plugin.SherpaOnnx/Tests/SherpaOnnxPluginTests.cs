@@ -26,7 +26,7 @@ public class SherpaOnnxPluginTests
         var sut = new SherpaOnnxPlugin();
 
         Assert.NotNull(manifest);
-        Assert.Equal("1.4.4", manifest.Version);
+        Assert.Equal("1.4.5", manifest.Version);
         Assert.Equal(manifest.Version, sut.PluginVersion);
     }
 
@@ -149,22 +149,24 @@ public class SherpaOnnxPluginTests
     }
 
     [Fact]
-    public void ParakeetUltraDownloadsTheExportWithOnlyTheEncoderMatMulsQuantized()
+    public void ParakeetUltraDownloadsTheSmallerEncoderUnderItsOwnName()
     {
         var model = Assert.Single(SherpaOnnxPlugin.DefaultModels, model => model.Id == "parakeet-ultra-0.6b");
 
         Assert.All(model.Files, file => Assert.StartsWith(
-            "https://github.com/TypeWhisper/typewhisper-win/releases/download/model-parakeet-ultra-int8-v2/", file.DownloadUrl));
+            "https://github.com/TypeWhisper/typewhisper-win/releases/download/model-parakeet-ultra-int8-v3/", file.DownloadUrl));
         Assert.Equal(
             [
-                ("encoder.int8.onnx", "04f2c974fddac63b39620d4c834d3a99c4270aec7d16725e9a4081a70b105bc9"),
-                // Byte-identical to model-parakeet-ultra-int8-v1; only the encoder's quantization changed (#781).
+                ("encoder.v3.int8.onnx", "56e6e925decd84d1363d6a1495e17d86cea1b29bbafa720e1c24332fed96b8ca"),
+                // Byte-identical to v1 and v2, so an encoder of those fits them as well.
                 ("decoder.int8.onnx", "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922"),
                 ("joiner.int8.onnx", "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2"),
                 ("tokens.txt", "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d")
             ],
             model.Files.Select(file => (file.FileName, file.Sha256)));
-        Assert.Equal(("~900 MB", 900), (model.SizeDescription, model.EstimatedSizeMB));
+        Assert.EndsWith("/encoder.int8.onnx", model.Files[0].DownloadUrl);
+        Assert.Equal("encoder.int8.onnx", model.Files[0].OlderFileName);
+        Assert.Equal(("~671 MB", 671), (model.SizeDescription, model.EstimatedSizeMB));
     }
 
     [Theory]
@@ -519,6 +521,157 @@ public class SherpaOnnxPluginTests
         Assert.Equal(2, chunks.Count);
         Assert.True(chunks[1].Count >= rate);
     }
+
+    private const string UltraId = "parakeet-ultra-0.6b";
+
+    // An installed Parakeet Ultra from before the v3 encoder, and a server that has only what the test passes as v3.
+    private static async Task WithOlderUltraAsync(byte[]? served, Func<SherpaOnnxPlugin, string, ModelDownloadHandler, Task> test,
+        Func<string, string, global::SherpaOnnx.OfflineRecognizer>? recognizers = null)
+    {
+        var root = Path.Join(Path.GetTempPath(), $"tw-sherpa-older-{Guid.NewGuid():N}");
+        try
+        {
+            var directory = Path.Join(root, "Models", UltraId);
+            Directory.CreateDirectory(directory);
+            foreach (var name in new[] { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt" })
+                await File.WriteAllTextAsync(Path.Join(directory, name), "older");
+            var ultra = SherpaOnnxPlugin.DefaultModels.Single(model => model.Id == UltraId);
+            // Every file is pinned to the same bytes, so the server needs only one answer.
+            var small = ultra with { Files = [.. ultra.Files.Select(file => file with { Sha256 = Sha256Hex(Encoding.ASCII.GetBytes("new encoder")) })] };
+            var handler = new ModelDownloadHandler(_ => served);
+            using var client = new HttpClient(handler);
+            var sut = new SherpaOnnxPlugin(client, [small], recognizers) { AvailableBytes = _ => long.MaxValue };
+            await sut.ActivateAsync(new FakePluginHostServices(root));
+            await test(sut, directory, handler);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
+
+    private static string EncoderInUse(string directory) =>
+        Path.GetFileName(SherpaOnnxPlugin.CreateParakeetConfig(SherpaOnnxPlugin.DefaultModels.Single(model => model.Id == UltraId), directory)
+            .ModelConfig.Transducer.Encoder);
+
+    private static void AssertOnlyTheOlderFiles(string directory)
+    {
+        Assert.Equal("encoder.int8.onnx", EncoderInUse(directory));
+        Assert.Equal(["decoder.int8.onnx", "encoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"], ListModelFiles(directory));
+        Assert.All(Directory.GetFiles(directory), path => Assert.Equal("older", File.ReadAllText(path)));
+    }
+
+    [Fact]
+    public async Task AnInstalledOlderEncoderLoadsWithoutAnyDownload()
+    {
+        var loads = 0;
+        await WithOlderUltraAsync(null, async (sut, directory, handler) =>
+        {
+            Assert.True(sut.IsModelDownloaded(UltraId));
+            await sut.LoadModelAsync(UltraId, CancellationToken.None);
+            Assert.Equal(1, loads);
+            Assert.Empty(handler.RequestedUrls);
+            AssertOnlyTheOlderFiles(directory);
+        }, (_, _) => { loads++; return null!; });
+    }
+
+    [Fact]
+    public async Task AnOlderEncoderIsReplacedOnceTheNewOneIsVerifiedAndNothingElseIsDownloaded()
+    {
+        await WithOlderUltraAsync(Encoding.ASCII.GetBytes("new encoder"), async (sut, directory, handler) =>
+        {
+            await sut.DownloadModelAsync(UltraId, null, CancellationToken.None);
+
+            Assert.EndsWith("model-parakeet-ultra-int8-v3/encoder.int8.onnx", Assert.Single(handler.RequestedUrls));
+            Assert.True(sut.IsModelDownloaded(UltraId));
+            Assert.Equal("encoder.v3.int8.onnx", EncoderInUse(directory));
+            Assert.Equal(["decoder.int8.onnx", "encoder.v3.int8.onnx", "joiner.int8.onnx", "tokens.txt"], ListModelFiles(directory));
+            Assert.Equal("new encoder", await File.ReadAllTextAsync(Path.Join(directory, "encoder.v3.int8.onnx")));
+        });
+    }
+
+    // The older file has one name for both earlier versions of the encoder, so the offer reaches everybody who has one.
+    [Fact]
+    public async Task TheNewerEncoderIsOfferedAndReplacesTheOlderOneOnlyWhenItIsTakenIntoUse()
+    {
+        var loads = 0;
+        await WithOlderUltraAsync(Encoding.ASCII.GetBytes("new encoder"), async (sut, directory, _) =>
+        {
+            Assert.Equal(SherpaOnnxPlugin.DefaultModels.Single(model => model.Id == UltraId).Files
+                .Single(file => file.OlderFileName is not null).EstimatedSizeMB * 1_000_000L, sut.ModelUpdateBytes(UltraId));
+            Assert.NotNull(sut.ModelUpdateSummary(UltraId));
+            await sut.LoadModelAsync(UltraId, CancellationToken.None);
+
+            await sut.DownloadModelUpdateAsync(UltraId, null, CancellationToken.None);
+            Assert.True(File.Exists(Path.Join(directory, "encoder.int8.onnx")));
+            Assert.Null(sut.ModelUpdateBytes(UltraId));
+            Assert.Null(sut.ModelUpdateSummary(UltraId));
+
+            await sut.FinishModelUpdateAsync(UltraId, CancellationToken.None);
+            Assert.False(File.Exists(Path.Join(directory, "encoder.int8.onnx")));
+            Assert.Equal("encoder.v3.int8.onnx", EncoderInUse(directory));
+        }, (_, _) => { loads++; return null!; });
+        Assert.Equal(1, loads);
+    }
+
+    [Theory]
+    [InlineData("offline")]
+    [InlineData("damaged")]
+    [InlineData("canceled")]
+    [InlineData("disk full")]
+    public async Task AFailedReplacementLeavesTheOlderEncoderInUse(string failure)
+    {
+        using var cancellation = new CancellationTokenSource();
+        await WithOlderUltraAsync(failure == "offline" ? null : Encoding.ASCII.GetBytes(failure == "damaged" ? "damaged" : "new encoder"), async (sut, directory, _) =>
+        {
+            if (failure == "disk full") sut.AvailableBytes = _ => 1024 * 1024;
+            // Canceled when the whole file has arrived but is not verified yet.
+            var progress = failure == "canceled" ? new CallbackProgress(_ => cancellation.Cancel()) : null;
+
+            await Assert.ThrowsAnyAsync<Exception>(() => sut.DownloadModelAsync(UltraId, progress, cancellation.Token));
+
+            Assert.True(sut.IsModelDownloaded(UltraId));
+            Assert.Equal("encoder.int8.onnx", EncoderInUse(directory));
+            Assert.Equal("older", await File.ReadAllTextAsync(Path.Join(directory, "encoder.int8.onnx")));
+            Assert.False(File.Exists(Path.Join(directory, "encoder.v3.int8.onnx")));
+
+            // Another attempt clears what the failed one left behind.
+            await Assert.ThrowsAnyAsync<Exception>(() => { sut.AvailableBytes = _ => 1; return sut.DownloadModelAsync(UltraId, null, CancellationToken.None); });
+            AssertOnlyTheOlderFiles(directory);
+        });
+    }
+
+    [Theory]
+    [InlineData("encoder.v3.int8.onnx.unverified.tmp", false)]
+    [InlineData("encoder.v3.int8.onnx.unverified", false)]
+    [InlineData("encoder.v3.int8.onnx", true)]
+    public async Task ARestartInTheMiddleOfTheReplacementUsesACompleteEncoder(string left, bool replaced)
+    {
+        await WithOlderUltraAsync(null, async (sut, directory, handler) =>
+        {
+            await File.WriteAllTextAsync(Path.Join(directory, left), "new");
+
+            await sut.DeactivateAsync();
+            await sut.ActivateAsync(new FakePluginHostServices(Path.GetFullPath(Path.Join(directory, "..", ".."))));
+
+            Assert.True(sut.IsModelDownloaded(UltraId));
+            Assert.Equal(replaced ? "encoder.v3.int8.onnx" : "encoder.int8.onnx", EncoderInUse(directory));
+            // The older encoder goes only when the new one is complete.
+            Assert.Equal(!replaced, File.Exists(Path.Join(directory, "encoder.int8.onnx")));
+            Assert.Empty(handler.RequestedUrls);
+        });
+    }
+
+    [Fact]
+    public async Task LoadingAnIncompleteModelDoesNotReplaceTheOlderEncoder()
+    {
+        await WithOlderUltraAsync(Encoding.ASCII.GetBytes("new encoder"), async (sut, directory, handler) =>
+        {
+            File.Delete(Path.Join(directory, "tokens.txt"));
+            await sut.LoadModelAsync(UltraId, CancellationToken.None);
+            Assert.EndsWith("/tokens.txt", Assert.Single(handler.RequestedUrls));
+            Assert.Equal("encoder.int8.onnx", EncoderInUse(directory));
+        }, (_, _) => null!);
+    }
+
+    private sealed class CallbackProgress(Action<double> report) : IProgress<double> { public void Report(double value) => report(value); }
 
     private static void CreateParakeetModelFiles(string pluginDataDirectory)
     {

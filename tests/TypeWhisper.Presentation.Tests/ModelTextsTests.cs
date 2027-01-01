@@ -309,6 +309,35 @@ public sealed class ModelTextsTests : IDisposable
     public void AFailureKeepsAReasonThatHelps() => Assert.All(["Finish dictation first.", "Free up space on C:\\ and try again."], reason => Assert.Equal(reason, ModelTexts.Failure(reason)));
 
     [Fact]
+    public void ANewerVersionIsOfferedForAModelOnThisPcWhereDownloadsAreAllowed()
+    {
+        const string summary = "A little faster, needs less memory.";
+        foreach (var state in new[] { ModelState.Ready, ModelState.InUse })
+        {
+            Assert.Equal(new ModelNewerVersion(622_000_000, summary), ModelTexts.Newer(state, 622_000_000, summary, null, false, null));
+            Assert.Null(ModelTexts.Newer(state, null, null, null, false, null));
+            Assert.Null(ModelTexts.Newer(state, 622_000_000, summary, "Your organization turned this off.", false, null));
+            Assert.Equal(new ModelNewerVersion(622_000_000, summary, true, .5), ModelTexts.Newer(state, 622_000_000, summary, null, true, .5));
+        }
+        Assert.All(new[] { ModelState.Available, ModelState.Downloading, ModelState.Removing, ModelState.Refused },
+            state => Assert.Null(ModelTexts.Newer(state, 622_000_000, summary, null, false, null)));
+        Loc.Use("de");
+        Assert.Equal("Etwas schneller, braucht weniger Arbeitsspeicher.", ModelTexts.Newer(ModelState.Ready, 1, summary, null, false, null)!.Benefit);
+        Assert.Equal("From another plugin.", ModelTexts.Newer(ModelState.Ready, 1, "From another plugin.", null, false, null)!.Benefit);
+    }
+
+    [Theory]
+    [InlineData("en", null, 652_000_000, "652 MB")]
+    [InlineData("en", .5, 652_000_000, "326 of 652 MB")]
+    [InlineData("en", null, 989_800_000, "990 MB")]
+    [InlineData("en", .999, 989_800_000, "988 of 990 MB")]
+    [InlineData("en", 0.0, 2_409_000_000, "0.0 of 2.4 GB")]
+    [InlineData("en", 1.0, 2_409_000_000, "2.4 of 2.4 GB")]
+    [InlineData("de", .5, 2_409_000_000, "1,2 von 2,4 GB")]
+    public void AnAmountUsesTheUnitOfTheWholeDownload(string language, double? share, long bytes, string expected)
+    { Loc.Use(language); Assert.Equal(expected, ModelTexts.Amount(share, bytes)); }
+
+    [Fact]
     public void EveryStateHasAButtonOrAWord()
     {
         foreach (var state in Enum.GetValues<ModelState>().Where(state => state != ModelState.Refused))

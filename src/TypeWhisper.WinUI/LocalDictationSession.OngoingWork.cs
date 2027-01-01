@@ -18,6 +18,9 @@ internal sealed partial class LocalDictationSession
     {
         Follow(RegistryModelDownload, () => ActiveRegistryModelDownload is { } model
             ? Download(model.PluginId, model.ModelId, SpeechName(provider => provider.PluginId == model.PluginId, model.ModelId, model.DisplayName), true, () => _ = CancelRegistryModelDownloadAsync()) : null);
+        Follow(ModelUpdateDownload, () => UpdatingModel is { } update
+            ? (new(OngoingWorkKind.Download, ModelKey(update.PluginId, update.ModelId), Loc.T("Updating {0}", update.Name), ["Models"])
+                { Stop = () => _ = ModelUpdateDownload.CancelAndDrainAsync(), Retry = () => Began(UpdateModelAsync(update)) }, update.Name) : null);
         Follow(LocalLlmDownload, () => LocalLlmDownloadPluginId is { } plugin && LocalLlmDownloadModelId is { } model
             ? Download(plugin, model, LocalLlmDownloadModelName ?? model, false, () => _ = LocalLlmDownload.CancelAndDrainAsync()) : null);
         Follow(SpeakerModelDownload, () => SpeakerModel is { } speakers

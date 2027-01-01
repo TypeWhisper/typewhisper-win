@@ -112,7 +112,7 @@ internal sealed partial class ModelsView : UserControl
     private void Subscribe()
     {
         _session.Changed += Changed; _session.Models.Changed += Changed;
-        _session.RegistryModelDownload.Changed += Changed; _session.LocalLlmDownload.Changed += TextModelsChanged; _session.LocalLlmLoadChanged += TextModelsChanged;
+        _session.RegistryModelDownload.Changed += Changed; _session.ModelUpdateDownload.Changed += Changed; _session.LocalLlmDownload.Changed += TextModelsChanged; _session.LocalLlmLoadChanged += TextModelsChanged;
         _session.PluginRuntime.Changed += TextModelsChanged;
         WinUIManagedPolicy.Changed += PolicyChanged;
         Refresh();
@@ -122,7 +122,7 @@ internal sealed partial class ModelsView : UserControl
     private void Unsubscribe()
     {
         _session.Changed -= Changed; _session.Models.Changed -= Changed;
-        _session.RegistryModelDownload.Changed -= Changed; _session.LocalLlmDownload.Changed -= TextModelsChanged; _session.LocalLlmLoadChanged -= TextModelsChanged;
+        _session.RegistryModelDownload.Changed -= Changed; _session.ModelUpdateDownload.Changed -= Changed; _session.LocalLlmDownload.Changed -= TextModelsChanged; _session.LocalLlmLoadChanged -= TextModelsChanged;
         _session.PluginRuntime.Changed -= TextModelsChanged;
         WinUIManagedPolicy.Changed -= PolicyChanged;
     }
@@ -274,6 +274,82 @@ internal sealed partial class ModelsView : UserControl
         if (ToolTipService.GetToolTip(block) as string != about) ToolTipService.SetToolTip(block, about);
     }
 
+    /// <summary>Offers the newer version of a model under it, and shows how far its download is.</summary>
+    private sealed partial class NewerVersion : UserControl
+    {
+        private readonly ModelsView _view;
+        private readonly Func<ModelEntry?> _entry;
+        private readonly TextBlock _text = Look.Text("", 13), _size = Look.Text("", 13, "MutedBrush");
+        private readonly Microsoft.UI.Xaml.Documents.Run _title = new() { FontWeight = FontWeights.SemiBold }, _about = new();
+        private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Margin = new Thickness(0, 6, 0, 0) };
+        private readonly StackPanel _right;
+        private readonly HandCursorButton _action;
+        private string? _key;
+
+        internal NewerVersion(ModelsView view, Func<ModelEntry?> entry)
+        {
+            _view = view; _entry = entry;
+            IsTabStop = false; Visibility = Visibility.Collapsed;
+            HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            _text.Inlines.Add(_title); _text.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " " }); _text.Inlines.Add(_about);
+            _size.TextWrapping = TextWrapping.NoWrap; _size.VerticalAlignment = VerticalAlignment.Center;
+            AutomationProperties.SetLiveSetting(_text, AutomationLiveSetting.Polite);
+            _action = Look.Button("", "SecondaryButtonStyle", () => { if (_entry() is { } shown) _view.ActOnNewer(shown); });
+            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _text, _progress } };
+            _right = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Children = { _size, _action } };
+            var layout = new Grid { ColumnSpacing = 14, ColumnDefinitions = { new(), new() { Width = GridLength.Auto } }, RowDefinitions = { new() { Height = GridLength.Auto }, new() { Height = GridLength.Auto } }, Children = { words, _right } };
+            Content = new Border
+            {
+                Child = layout, CornerRadius = Look.TileRadius, Background = Look.Brush("SelectionSurfaceBrush"), Padding = new Thickness(14, 8, 8, 8),
+                BorderBrush = Look.Brush("AccentBrush"), BorderThickness = new Thickness(Look.HighContrast ? 1 : 0)
+            };
+        }
+
+        internal Control Button => _action;
+
+        internal void Show(ModelEntry entry)
+        {
+            if (entry.Newer is not { } newer) { Visibility = Visibility.Collapsed; return; }
+            Visibility = Visibility.Visible;
+            var title = newer.Runs ? Loc.T("Downloading the new version.") : Loc.T("New version.");
+            var about = newer.Runs ? Loc.T("You can keep dictating with the current one.") : newer.Benefit;
+            // The card of the model in use also shows the next one that is chosen.
+            var (changed, other) = (_title.Text.Length > 0 && _title.Text != title, _key != entry.Key);
+            _key = entry.Key;
+            if (_title.Text != title) _title.Text = title;
+            if (_about.Text != about) _about.Text = about;
+            if (changed && !other) Look.Announce(_text);
+            var size = newer.Runs ? ModelTexts.Amount(newer.Progress, newer.Bytes) : ModelTexts.Amount(newer.Bytes);
+            if (_size.Text != size) _size.Text = size;
+            _progress.Visibility = newer.Runs ? Visibility.Visible : Visibility.Collapsed;
+            _progress.IsIndeterminate = newer.Runs && newer.Progress is null;
+            _progress.Value = newer.Progress ?? 0;
+            var action = newer.Runs ? Loc.T("Cancel") : Loc.T("Update");
+            if (_action.Tag as string != action)
+            {
+                _action.Tag = action;
+                _action.Content = newer.Runs ? action : new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = 8,
+                    Children = { new TypeWhisperGlyph { Kind = "download", Width = 16, Height = 16 }, new TextBlock { Text = action } }
+                };
+            }
+            AutomationProperties.SetName(_action, action + ": " + entry.Name);
+            AutomationProperties.SetName(_progress, title);
+            // A button that turns off gives its focus to the next model, where a second press would choose that one. So it
+            // stays on while this model is updated, and a press that comes too early does nothing.
+            _action.IsEnabled = _view.CanUpdate(entry) || _view.Updates(entry.PluginId, entry.ModelId!);
+            // Without room beside the text the button goes below it.
+            Grid.SetRow(_right, _view._narrow ? 1 : 0); Grid.SetColumn(_right, _view._narrow ? 0 : 1);
+            Grid.SetColumnSpan(_right, _view._narrow ? 2 : 1);
+            _right.Margin = new Thickness(0, _view._narrow ? 8 : 0, 0, 0);
+        }
+
+        /// <summary>What a screen reader says about it with the model.</summary>
+        internal static string Spoken(ModelEntry entry) => entry.Newer is not { } newer ? ""
+            : newer.Runs ? Loc.T("Downloading the new version.") : Loc.T("New version.") + " " + newer.Benefit + " " + ModelTexts.Amount(newer.Bytes);
+    }
+
     /// <summary>The model in use, larger than the others, with the language it listens for.</summary>
     private sealed partial class InUseCard : UserControl
     {
@@ -287,6 +363,7 @@ internal sealed partial class ModelsView : UserControl
         private readonly StackPanel _right = new() { Orientation = Orientation.Horizontal, Spacing = 16, VerticalAlignment = VerticalAlignment.Center };
         private readonly Grid _layout = new() { ColumnSpacing = 18 };
         private readonly Border _card;
+        private readonly NewerVersion _newer;
         private string? _plugin;
         private ModelEntry? _entry;
 
@@ -298,6 +375,7 @@ internal sealed partial class ModelsView : UserControl
             _name.FontWeight = FontWeights.SemiBold; _state.FontWeight = FontWeights.SemiBold; _state.TextWrapping = TextWrapping.NoWrap;
             AutomationProperties.SetLiveSetting(_state, AutomationLiveSetting.Polite); AutomationProperties.SetLiveSetting(_note, AutomationLiveSetting.Polite);
             language.UseRowHeight(); language.MinWidth = 130; language.MaxWidth = 220; language.VerticalAlignment = VerticalAlignment.Center;
+            _newer = new(view, () => _entry) { Margin = new Thickness(0, 14, 6, 0) };
             _menu = PluginMarks.More(() => _entry is { } entry ? view.MenuOf(entry) : []);
             _right.Children.Add(_errors); _right.Children.Add(language);
             _right.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center, Children = { _check, _state } });
@@ -307,7 +385,7 @@ internal sealed partial class ModelsView : UserControl
             _layout.RowDefinitions.Add(new() { Height = GridLength.Auto }); _layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
             Grid.SetColumn(words, 1);
             _layout.Children.Add(_logo); _layout.Children.Add(words); _layout.Children.Add(_right);
-            Content = _card = new Border { CornerRadius = Look.CardRadius, Background = Look.Brush("SurfaceBrush"), Padding = new Thickness(20, 18, 14, 18), Child = new Grid { Children = { _layout, _nobody } } };
+            Content = _card = new Border { CornerRadius = Look.CardRadius, Background = Look.Brush("SurfaceBrush"), Padding = new Thickness(20, 18, 14, 18), Child = new StackPanel { Children = { _nobody, _layout, _newer } } };
         }
 
         internal void TakeFocus(FocusState state) => _menu.Focus(state);
@@ -321,7 +399,9 @@ internal sealed partial class ModelsView : UserControl
             _nobody.Visibility = entry is null ? Visibility.Visible : Visibility.Collapsed;
             _layout.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
             _card.BorderBrush = Look.Brush(entry is null ? "HairlineBrush" : "AccentBrush"); _card.BorderThickness = new Thickness(entry is null ? 1 : 2);
-            if (entry is null) return;
+            if (entry?.Newer is null && Look.HasFocus(_newer)) _menu.Focus(FocusState.Programmatic);
+            if (entry is null) { _newer.Visibility = Visibility.Collapsed; return; }
+            _newer.Show(entry);
             if (_plugin != entry.PluginId) { _plugin = entry.PluginId; _logo.Child = Logo(entry.PluginId, 52); }
             _name.Text = entry.Facts.Model ?? entry.Name;
             _detail.Text = ModelTexts.InUse(entry);
@@ -340,7 +420,7 @@ internal sealed partial class ModelsView : UserControl
             Grid.SetRow(_right, _view._narrow ? 1 : 0); Grid.SetColumn(_right, _view._narrow ? 1 : 2);
             _right.Margin = new Thickness(0, _view._narrow ? 12 : 0, 0, 0);
             AutomationProperties.SetName(_menu, Loc.T("More for {0}", _name.Text));
-            AutomationProperties.SetName(this, string.Join(", ", new[] { _name.Text, state, _detail.Text, ModelAccuracy.Text(_view.ErrorsOf(entry)), _note.Text }.Where(text => text.Length > 0)));
+            AutomationProperties.SetName(this, string.Join(", ", new[] { _name.Text, state, _detail.Text, ModelAccuracy.Text(_view.ErrorsOf(entry)), _note.Text, NewerVersion.Spoken(entry) }.Where(text => text.Length > 0)));
         }
     }
 
@@ -423,6 +503,7 @@ internal sealed partial class ModelsView : UserControl
         private readonly TextBlock _errors = ErrorsText();
         private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed };
         private readonly HandCursorButton _action, _menu;
+        private readonly NewerVersion _newer;
         private readonly Border _line = Line();
 
         internal ModelEntry Entry { get; private set; }
@@ -458,12 +539,13 @@ internal sealed partial class ModelsView : UserControl
             foreach (var width in new[] { new GridLength(IconSize), new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto }) layout.ColumnDefinitions.Add(new() { Width = width });
             FrameworkElement[] parts = [Logo(entry.PluginId, IconSize), words, _errors, _size, buttons];
             for (var column = 0; column < parts.Length; column++) { Grid.SetColumn(parts[column], column); layout.Children.Add(parts[column]); }
-            Content = new Grid { Children = { layout, _line } };
+            _newer = new(view, () => Entry);
+            Content = new Grid { Children = { new StackPanel { Children = { layout, _newer } }, _line } };
             EntryActionMenu.Attach(this, () => _view.MenuOf(Entry));
         }
 
         internal bool Divided { set => _line.Visibility = value ? Visibility.Visible : Visibility.Collapsed; }
-        internal bool Holds(Control control) => ReferenceEquals(control, _action) || ReferenceEquals(control, _menu);
+        internal bool Holds(Control control) => ReferenceEquals(control, _action) || ReferenceEquals(control, _menu) || ReferenceEquals(control, _newer.Button);
         internal bool IsMenu(Control control) => ReferenceEquals(control, _menu);
         internal void FocusButton(bool menu) => (menu ? _menu : First).Focus(FocusState.Keyboard);
         // How this row has the focus, so a click shows no focus frame where it goes.
@@ -474,7 +556,10 @@ internal sealed partial class ModelsView : UserControl
 
         internal void Show(ModelEntry entry)
         {
+            if (entry.Newer is null && Look.HasFocus(_newer)) _menu.Focus(_newer.Button.FocusState);
             Entry = entry;
+            _newer.Show(entry);
+            _newer.Margin = new Thickness(_view._narrow ? 0 : IconSize + 14, 0, 8, 12);
             var errors = _view.ErrorsOf(entry);
             var size = ModelTexts.Size(entry.Facts.Size) ?? "";
             Set(_name, entry.Name);
@@ -525,7 +610,7 @@ internal sealed partial class ModelsView : UserControl
             _action.IsEnabled = enabled;
             if (action is not null) Label(_action, action + ": " + entry.Name);
             Label(_menu, Loc.T("More for {0}", entry.Name));
-            Label(this, string.Join(", ", new[] { entry.Name, state, entry.Facts.Recommended ? Loc.T("recommended") : "", detail, size, ModelAccuracy.Text(errors), note }.Where(text => text.Length > 0)));
+            Label(this, string.Join(", ", new[] { entry.Name, state, entry.Facts.Recommended ? Loc.T("recommended") : "", detail, size, ModelAccuracy.Text(errors), note, NewerVersion.Spoken(entry) }.Where(text => text.Length > 0)));
         }
 
         private static void Set(TextBlock block, string text) { if (block.Text != text) block.Text = text; }

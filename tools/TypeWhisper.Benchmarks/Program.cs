@@ -45,9 +45,11 @@ if (mode == "api")
 else
 {
     var config = new OfflineRecognizerConfig();
-    foreach (var name in new[] { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt" })
+    // The plugin keeps the newer encoder of Parakeet Ultra beside the older one under a name of its own.
+    var encoder = File.Exists(Path.Combine(args[1], "encoder.v3.int8.onnx")) ? "encoder.v3.int8.onnx" : "encoder.int8.onnx";
+    foreach (var name in new[] { encoder, "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt" })
         if (!File.Exists(Path.Combine(args[1], name))) throw new FileNotFoundException("Missing model file: " + name);
-    config.ModelConfig.Transducer.Encoder = Path.Combine(args[1], "encoder.int8.onnx");
+    config.ModelConfig.Transducer.Encoder = Path.Combine(args[1], encoder);
     config.ModelConfig.Transducer.Decoder = Path.Combine(args[1], "decoder.int8.onnx");
     config.ModelConfig.Transducer.Joiner = Path.Combine(args[1], "joiner.int8.onnx");
     config.ModelConfig.Tokens = Path.Combine(args[1], "tokens.txt");

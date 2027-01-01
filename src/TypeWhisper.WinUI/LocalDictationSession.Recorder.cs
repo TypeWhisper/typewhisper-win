@@ -59,7 +59,7 @@ internal sealed partial class LocalDictationSession
     /// </summary>
     internal bool RecorderRuns { get; private set; }
     /// <summary>Whether the app can close to start again: nothing records, is processed or changes a plugin.</summary>
-    internal bool CanRestart => CanChangeProvider && !RecorderRuns;
+    internal bool CanRestart => CanChangeProvider && !RecorderRuns && UpdatingModel is null;
     /// <param name="computerSound">Whether the recording takes the sound of this PC.</param>
     internal IDisposable BeginRecording(bool computerSound)
     {

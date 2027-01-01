@@ -32,11 +32,11 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     // tokens.txt, which is not stored in LFS, was hashed from a download of that commit.
     // Commit 2bda32ec of 2025-08-16.
     private const string ParakeetRepo = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/2bda32ec70b097a55adaa07d9a7173915b43cc78";
-    // Our own export of moondream/parakeet-ultra with eng/export_parakeet_sherpa.py; the files are pinned by hash. v2
-    // quantizes only the encoder's MatMuls and keeps its convolutions in float, which lowered the word error rate on
-    // FLEURS from 14.2 % to 10.6 % (#781). Its decoder, joiner and tokens.txt are v1's. Installs that downloaded v1 keep
-    // its encoder, because a file already at its final name is not downloaded again.
-    private const string ParakeetUltraRepo = "https://github.com/TypeWhisper/typewhisper-win/releases/download/model-parakeet-ultra-int8-v2";
+    // moondream/parakeet-ultra; the files are pinned by hash. v3 also quantizes the encoder's pointwise convolutions, which
+    // v2 kept in float, and is smaller with the same word error rate. The decoder, joiner and tokens.txt are v1's and v2's,
+    // byte for byte, so each of the three encoders fits them. The v3 encoder has its own file name: an installed v1 or v2
+    // encoder stays usable until the new one is complete and verified, and no file that may be loaded is overwritten.
+    private const string ParakeetUltraRepo = "https://github.com/TypeWhisper/typewhisper-win/releases/download/model-parakeet-ultra-int8-v3";
     // FluidVoice-Labs/fluid-speech-pro-onnx at commit fa588e9f of 2026-11-13, quantized by TypeWhisper with
     // eng/quantize_fluid_speech_pro.py (its convolutions stay in float, so it is larger); the files are pinned by hash.
     private const string FluidSpeechProRepo = "https://github.com/TypeWhisper/typewhisper-win/releases/download/model-fluid-speech-pro-int8-v1";
@@ -51,9 +51,10 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
         ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"];
     internal static readonly IReadOnlyList<ModelDefinition> DefaultModels =
     [
-        new("parakeet-ultra-0.6b", "Parakeet Ultra 0.6B", "Moondream", "~900 MB", 900, 25, true, false,
+        new("parakeet-ultra-0.6b", "Parakeet Ultra 0.6B", "Moondream", "~671 MB", 671, 25, true, false,
         [
-            new("encoder.int8.onnx", $"{ParakeetUltraRepo}/encoder.int8.onnx", 880, "04f2c974fddac63b39620d4c834d3a99c4270aec7d16725e9a4081a70b105bc9"),
+            new("encoder.v3.int8.onnx", $"{ParakeetUltraRepo}/encoder.int8.onnx", 652, "56e6e925decd84d1363d6a1495e17d86cea1b29bbafa720e1c24332fed96b8ca",
+                OlderFileName: "encoder.int8.onnx"),
             new("decoder.int8.onnx", $"{ParakeetUltraRepo}/decoder.int8.onnx", 12, "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922"),
             new("joiner.int8.onnx", $"{ParakeetUltraRepo}/joiner.int8.onnx", 6, "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2"),
             new("tokens.txt", $"{ParakeetUltraRepo}/tokens.txt", 1, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d")
@@ -149,7 +150,7 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     /// <summary>
     /// Gets the plugin version reported to the host.
     /// </summary>
-    public string PluginVersion => "1.4.4";
+    public string PluginVersion => "1.4.5";
 
     // ITranscriptionEnginePlugin
     /// <summary>
@@ -220,6 +221,7 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
         SherpaOnnxNativeRuntime.RegisterResolver();
         if (host.AllowLegacyDataMigration) MigrateModelFiles();
         RemoveRetiredCudaRuntime(host.PluginAssetDirectory);
+        foreach (var model in _models) RemoveReplacedFiles(model, GetModelDirectory(model.Id));
         return Task.CompletedTask;
     }
 
@@ -285,7 +287,25 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     private bool IsCpuReady(ModelDefinition model)
     {
         var dir = GetModelDirectory(model.Id);
-        return model.Files.All(f => File.Exists(Path.Combine(dir, f.FileName)) && new FileInfo(Path.Combine(dir, f.FileName)).Length > 0);
+        return model.Files.All(f => InstalledFile(f, dir) is not null);
+    }
+
+    private static bool HasFile(string dir, string fileName) => new FileInfo(Path.Join(dir, fileName)) is { Exists: true, Length: > 0 };
+
+    /// <summary>The name of the file to load: the current one, else the older one it replaces, or null without either.</summary>
+    internal static string? InstalledFile(ModelFileDefinition file, string dir) =>
+        HasFile(dir, file.FileName) ? file.FileName
+        : file.OlderFileName is { } older && HasFile(dir, older) ? older : null;
+
+    // Only once the new file is in place. A file that is still loaded may refuse; the next start removes it.
+    private static void RemoveReplacedFiles(ModelDefinition model, string dir)
+    {
+        foreach (var file in model.Files)
+        {
+            if (file.OlderFileName is not { } older || !HasFile(dir, file.FileName)) continue;
+            try { File.Delete(Path.Join(dir, older)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     private bool IsGpuReady(ModelDefinition model) => GpuPlatform && model.Gguf is { } gguf
@@ -296,22 +316,59 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
         GpuPlatform && model.Gguf is not null && _accelerationPreference == TranscriptionAccelerationPreference.AmdVulkan;
 
     /// <summary>
-    /// Downloads the requested model for the current processing device and reports progress when available.
+    /// Downloads the requested model for the current processing device and reports progress when available. An installed
+    /// model with an older file gets the newer one; the older file stays in use until that one is verified.
     /// </summary>
     public async Task DownloadModelAsync(string modelId, IProgress<double>? progress, CancellationToken ct)
     {
         var model = GetModelDefinition(modelId);
         if (DownloadsForGpu(model)) await DownloadGpuFilesAsync(model, progress, ct);
-        else await DownloadCpuFilesAsync(model, progress, ct);
+        else
+        {
+            await DownloadCpuFilesAsync(model, replaceOlder: true, progress, ct);
+            RemoveReplacedFiles(model, GetModelDirectory(modelId));
+        }
     }
 
-    private async Task DownloadCpuFilesAsync(ModelDefinition model, IProgress<double>? progress, CancellationToken ct)
+    /// <summary>
+    /// The size of the newer encoder for a model whose older one is installed, whichever earlier version that is. None for
+    /// a model that runs on the graphics card, which has files of its own.
+    /// </summary>
+    public long? ModelUpdateBytes(string modelId)
+    {
+        var model = GetModelDefinition(modelId);
+        if (!IsCpuReady(model) || _accelerationPreference != TranscriptionAccelerationPreference.Cpu && IsGpuReady(model)) return null;
+        var dir = GetModelDirectory(modelId);
+        var megabytes = model.Files.Where(file => file.OlderFileName is not null && !HasFile(dir, file.FileName)).Sum(file => file.EstimatedSizeMB);
+        return megabytes == 0 ? null : megabytes * 1_000_000L;
+    }
+
+    /// <summary>What the newer version does better.</summary>
+    public string? ModelUpdateSummary(string modelId) => ModelUpdateBytes(modelId) is null ? null : "A little faster, needs less memory.";
+
+    /// <summary>Downloads the newer files beside the older ones, which stay in use.</summary>
+    public Task DownloadModelUpdateAsync(string modelId, IProgress<double>? progress, CancellationToken ct) =>
+        DownloadCpuFilesAsync(GetModelDefinition(modelId), replaceOlder: true, progress, ct);
+
+    /// <summary>Loads the newer files if the model is loaded, and deletes the older ones.</summary>
+    public async Task FinishModelUpdateAsync(string modelId, CancellationToken ct)
+    {
+        var model = GetModelDefinition(modelId);
+        bool loaded;
+        lock (_sync) loaded = _recognizer is not null && _loadedModelId == modelId;
+        if (loaded) await LoadModelAsync(modelId, ct);
+        RemoveReplacedFiles(model, GetModelDirectory(modelId));
+    }
+
+    private async Task DownloadCpuFilesAsync(ModelDefinition model, bool replaceOlder, IProgress<double>? progress, CancellationToken ct)
     {
         var dir = GetModelDirectory(model.Id);
         Directory.CreateDirectory(dir);
 
-        var missing = model.Files.Where(f => !File.Exists(Path.Join(dir, f.FileName)) || new FileInfo(Path.Join(dir, f.FileName)).Length == 0).ToList();
-        foreach (var file in missing)
+        // Files without which the model cannot run come first, then newer versions of files that are there.
+        var wanted = model.Files.Where(f => !HasFile(dir, f.FileName) && (replaceOlder || InstalledFile(f, dir) is null))
+            .OrderBy(f => InstalledFile(f, dir) is null ? 0 : 1).ToList();
+        foreach (var file in wanted)
         {
             // ".tmp" is the downloader's partial file (also what plugin 1.2.0 left behind), ".unverified"
             // a complete download that was never checked; neither counts as the model file.
@@ -319,31 +376,29 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
             foreach (var abandoned in new[] { path + ".tmp", path + UnverifiedSuffix + ".tmp", path + UnverifiedSuffix })
                 ModelStorageSpace.TryRemoveAbandonedFile(abandoned);
         }
-        ModelStorageSpace.EnsureAvailable(dir, missing.Sum(f => f.EstimatedSizeMB * 1024L * 1024), model.DisplayName, AvailableBytes);
+        ModelStorageSpace.EnsureAvailable(dir, wanted.Sum(f => f.EstimatedSizeMB * 1024L * 1024), model.DisplayName, AvailableBytes);
 
-        var total = model.Files.Sum(f => f.EstimatedSizeMB);
+        double total = wanted.Sum(f => f.EstimatedSizeMB);
         double completed = 0;
-        foreach (var file in model.Files)
+        foreach (var file in wanted)
         {
             ct.ThrowIfCancellationRequested();
-            var destination = Path.Combine(dir, file.FileName);
             var start = completed;
-            if (!File.Exists(destination) || new FileInfo(destination).Length == 0)
-            {
-                // Files already at the destination are kept as they are, whichever plugin version
-                // downloaded them; only what is downloaded now is verified. The download lands next
-                // to the destination and is renamed only after its hash matched, so that
-                // IsModelDownloaded and LoadModelAsync, which accept anything at the final name,
-                // never see a file that failed or skipped the check.
-                var unverified = destination + UnverifiedSuffix;
-                await TypeWhisper.PluginSDK.Helpers.ModelFileDownloader.DownloadAsync(_httpClient, file.DownloadUrl, unverified,
-                    new DownloadProgress(value => progress?.Report((start + value * file.EstimatedSizeMB) / total)), ct);
-                await VerifyChecksumAsync(file.FileName, file.Sha256, unverified, ct);
-                File.Move(unverified, destination, overwrite: true);
-            }
+            // Files already at their final name are kept as they are, whichever plugin version
+            // downloaded them; only what is downloaded now is verified. The download lands next
+            // to the destination and is renamed only after its hash matched, so that
+            // IsModelDownloaded and LoadModelAsync, which accept anything at the final name,
+            // never see a file that failed or skipped the check.
+            var destination = Path.Join(dir, file.FileName);
+            var unverified = destination + UnverifiedSuffix;
+            await TypeWhisper.PluginSDK.Helpers.ModelFileDownloader.DownloadAsync(_httpClient, file.DownloadUrl, unverified,
+                new DownloadProgress(value => progress?.Report((start + value * file.EstimatedSizeMB) / total)), ct);
+            await VerifyChecksumAsync(file.FileName, file.Sha256, unverified, ct);
+            File.Move(unverified, destination, overwrite: true);
             completed += file.EstimatedSizeMB;
             progress?.Report(completed / total);
         }
+        if (wanted.Count == 0) progress?.Report(1);
     }
 
     // The Vulkan runtime is shared by every model; each model keeps its GGUF next to its CPU files, so removing the
@@ -433,7 +488,7 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
         if (useGpu && !IsGpuReady(model))
             await DownloadGpuFilesAsync(model, null, ct);
         if (!useGpu && !IsCpuReady(model))
-            await DownloadCpuFilesAsync(model, null, ct);
+            await DownloadCpuFilesAsync(model, replaceOlder: false, null, ct);
 
         await Task.Run(() =>
         {
@@ -715,10 +770,13 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
         _canaryTgtLang = "en";
     }
 
-    internal static OfflineRecognizerConfig CreateParakeetConfig(string modelDir)
+    internal static OfflineRecognizerConfig CreateParakeetConfig(ModelDefinition model, string modelDir) =>
+        CreateParakeetConfig(modelDir, InstalledFile(model.Files.Single(f => f.FileName.StartsWith("encoder.", StringComparison.Ordinal)), modelDir) ?? "encoder.int8.onnx");
+
+    internal static OfflineRecognizerConfig CreateParakeetConfig(string modelDir, string encoder = "encoder.int8.onnx")
     {
         var config = new OfflineRecognizerConfig();
-        config.ModelConfig.Transducer.Encoder = Path.Combine(modelDir, "encoder.int8.onnx");
+        config.ModelConfig.Transducer.Encoder = Path.Combine(modelDir, encoder);
         config.ModelConfig.Transducer.Decoder = Path.Combine(modelDir, "decoder.int8.onnx");
         config.ModelConfig.Transducer.Joiner = Path.Combine(modelDir, "joiner.int8.onnx");
         config.ModelConfig.Tokens = Path.Combine(modelDir, "tokens.txt");
@@ -732,7 +790,7 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     private static OfflineRecognizer CreateRecognizer(ModelDefinition model, string modelDir) =>
         model.SupportsTranslation
             ? CreateCanaryRecognizer(model.DisplayName, modelDir, "en", "en")
-            : SherpaOnnxRecognizers.Create(CreateParakeetConfig(modelDir), model.DisplayName);
+            : SherpaOnnxRecognizers.Create(CreateParakeetConfig(model, modelDir), model.DisplayName);
 
     private OfflineRecognizer CreateRecognizerForLoad(ModelDefinition model, string modelDir) =>
         _recognizerFactory is null
@@ -874,15 +932,16 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
             if (!Directory.Exists(oldDir)) continue;
 
             var newDir = GetModelDirectory(model.Id);
-            if (Directory.Exists(newDir) && model.Files.All(f => File.Exists(Path.Combine(newDir, f.FileName))))
+            if (Directory.Exists(newDir) && model.Files.All(f => InstalledFile(f, newDir) is not null))
                 continue; // Already migrated
 
             Directory.CreateDirectory(newDir);
 
             foreach (var file in model.Files)
             {
-                var oldPath = Path.Combine(oldDir, file.FileName);
-                var newPath = Path.Combine(newDir, file.FileName);
+                var fileName = file.OlderFileName ?? file.FileName;
+                var oldPath = Path.Combine(oldDir, fileName);
+                var newPath = Path.Combine(newDir, fileName);
 
                 if (File.Exists(oldPath) && !File.Exists(newPath))
                 {
@@ -927,5 +986,7 @@ public sealed class SherpaOnnxPlugin : ITypeWhisperPlugin, IPcmTranscriptionEngi
     /// One model file, pinned to an immutable URL and the SHA-256 it must have. The hash is not
     /// optional so that no entry can be added without one.
     /// </summary>
-    internal sealed record ModelFileDefinition(string FileName, string DownloadUrl, int EstimatedSizeMB, string Sha256);
+    // OlderFileName is the name an earlier version of this file was installed under. It fits the model's other
+    // files as well and is used until the current one is there.
+    internal sealed record ModelFileDefinition(string FileName, string DownloadUrl, int EstimatedSizeMB, string Sha256, string? OlderFileName = null);
 }

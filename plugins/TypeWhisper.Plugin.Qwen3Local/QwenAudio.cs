@@ -58,11 +58,21 @@ internal static class QwenAudio
         return peak < 0.01f || peak >= NormalizationTarget ? 1 : NormalizationTarget / peak;
     }
 
+    // The models invent words for a window that is very short or holds no speech ("Mm-hmm.", "ja.").
+    // A rest below this length therefore stays with the window before it, which then lasts just under 11 seconds.
+    internal const int MinimumRestSamples = SampleRate;
+
     internal static int ChunkLength(ReadOnlySpan<float> remaining)
     {
         if (remaining.Length <= ChunkSamples) return remaining.Length;
+        var cut = PauseNearEnd(remaining);
+        return remaining.Length - cut < MinimumRestSamples ? remaining.Length : cut;
+    }
+
+    private static int PauseNearEnd(ReadOnlySpan<float> remaining)
+    {
         // Prefer a pause in the final three seconds of each bounded decoding window.
-        const int window = SampleRate / 50;
+        const int window = Frame;
         var best = ChunkSamples;
         var minimum = double.MaxValue;
         for (var start = ChunkSamples - 3 * SampleRate; start + window <= ChunkSamples; start += window)
@@ -72,5 +82,32 @@ internal static class QwenAudio
             if (energy <= minimum) { minimum = energy; best = start + window / 2; }
         }
         return best;
+    }
+
+    private const int Frame = SampleRate / 50;
+    private const int MinimumSpeechFrames = 10;
+
+    /// <summary>Marks the 20 ms frames that are louder than a tenth of the recording's loud level (90th percentile).</summary>
+    // Relative only: a fixed lower limit would discard whole dictations from a quiet microphone.
+    internal static bool[] SpeechFrames(ReadOnlySpan<float> samples)
+    {
+        var levels = new double[samples.Length / Frame];
+        for (var frame = 0; frame < levels.Length; frame++)
+        {
+            double energy = 0;
+            foreach (var sample in samples.Slice(frame * Frame, Frame)) energy += (double)sample * sample;
+            levels[frame] = Math.Sqrt(energy / Frame);
+        }
+        if (levels.Length == 0) return [];
+        var limit = levels.Order().ElementAt((int)(levels.Length * .9)) * .1;
+        return Array.ConvertAll(levels, level => level > limit);
+    }
+
+    /// <summary>Whether a window contains at least 0.2 seconds of speech, counting only frames that lie fully inside it.</summary>
+    internal static bool HasSpeech(ReadOnlySpan<bool> speechFrames, int offset, int length)
+    {
+        var first = (offset + Frame - 1) / Frame;
+        var end = Math.Min(speechFrames.Length, (offset + length) / Frame);
+        return first < end && speechFrames[first..end].Count(true) >= MinimumSpeechFrames;
     }
 }

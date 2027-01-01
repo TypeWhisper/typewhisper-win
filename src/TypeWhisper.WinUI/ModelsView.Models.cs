@@ -51,7 +51,8 @@ internal sealed partial class ModelsView
                         : !_session.UsesRegistryProvider && models.ActiveModelId == id ? ModelState.InUse
                         : !_session.UsesRegistryProvider && LoadsModel && _working is null && models.SavedModelId == id ? ModelState.Loading : (ModelState?)null;
                     return Speech(provider, ContentLocality.Local, item.Model, item.Downloaded, state, downloading ? models.Progress : null, false, refusal) with
-                    { Downloaded = item.Downloaded, CanRemove = models.SupportsModelRemoval && item.Downloaded && models.CanRemoveModel(id) };
+                    { Downloaded = item.Downloaded, CanRemove = models.SupportsModelRemoval && item.Downloaded && models.CanRemoveModel(id) && models.UpdatingModelId != id }
+                        is var entry ? entry with { Newer = Newer(entry, item.UpdateBytes, item.UpdateSummary, refusal) } : entry;
                 }));
                 continue;
             }
@@ -69,7 +70,8 @@ internal sealed partial class ModelsView
                     var info = registered.Models.FirstOrDefault(item => item.Id == model.ModelId) ?? new PluginModelInfo(model.ModelId, model.DisplayName) { SizeDescription = model.SizeDescription };
                     return Speech(provider, locality, info, model.Downloaded || !model.SupportsDownload, state, busy ? download.Progress : null,
                         model.Requirements.Any(item => item is { IsRequired: true, IsSatisfied: false }), refusal) with
-                    { Downloaded = model.Downloaded || !model.SupportsDownload, CanRemove = model is { SupportsRemoval: true, Downloaded: true, RemovalBlockedReason: null } };
+                    { Downloaded = model.Downloaded || !model.SupportsDownload, CanRemove = model is { SupportsRemoval: true, Downloaded: true, RemovalBlockedReason: null } && !Updates(provider.PluginId, model.ModelId) }
+                        is var entry ? entry with { Newer = Newer(entry, model.UpdateBytes, model.UpdateSummary, refusal) } : entry;
                 }));
                 continue;
             }
@@ -84,6 +86,43 @@ internal sealed partial class ModelsView
             { Note = provider.Refusal ?? _notes.GetValueOrDefault(key), UsedModelId = provider.PreferredModelId });
         }
         return entries;
+    }
+
+    private bool Updates(string pluginId, string modelId) => _session.UpdatingModel is { } update && update.PluginId == pluginId && update.ModelId == modelId;
+
+    private ModelNewerVersion? Newer(ModelEntry entry, long? bytes, string? summary, string? refusal)
+    {
+        var download = _session.ModelUpdateDownload.State;
+        return ModelTexts.Newer(entry.State, bytes, summary, refusal, download.IsBusy && Updates(entry.PluginId, entry.ModelId!), download.Progress);
+    }
+
+    // A newer version is downloaded beside everything else, so a dictation does not stand in its way.
+    private bool CanUpdate(ModelEntry entry) => entry.Newer is { Runs: true } ? !_updateCanceled : _session.UpdatingModel is null;
+
+    // Whether the running download of a newer version was asked to stop.
+    private bool _updateCanceled;
+
+    private async void ActOnNewer(ModelEntry entry)
+    {
+        if (entry.Newer is not { } newer || !CanUpdate(entry)) return;
+        if (newer.Runs)
+        {
+            _updateCanceled = true;
+            Refresh();
+            await _session.ModelUpdateDownload.CancelAndDrainAsync();
+            return;
+        }
+        _notes.Remove(entry.Key);
+        string? error;
+        try { error = await _session.UpdateModelAsync(new(entry.PluginId, entry.ModelId!, entry.Name, newer.Bytes)); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { AppDiagnostics.WriteFailure("models.update.failed", ex); error = ModelTexts.Reason(ex); }
+        finally { _updateCanceled = false; }
+        if (error is not null)
+        {
+            _notes[entry.Key] = ModelTexts.Failure(error);
+            _unseen = !IsLoaded || XamlRoot?.IsHostVisible == false;
+        }
+        if (IsLoaded) Refresh();
     }
 
     private string? PackLanguages(PortableTranscriptionProvider provider) =>

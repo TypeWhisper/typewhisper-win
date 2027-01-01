@@ -8,7 +8,13 @@ using TypeWhisper.Presentation;
 namespace TypeWhisper.WinUI;
 
 internal sealed record LocalTranscriptionLease(IPcmTranscriptionEnginePlugin Engine, IAsyncDisposable Lifetime);
-internal sealed record LocalModelState(PluginModelInfo Model, bool Downloaded);
+internal sealed record LocalModelState(PluginModelInfo Model, bool Downloaded)
+{
+    /// <summary>How many bytes a newer version takes to download, or null when there is none.</summary>
+    internal long? UpdateBytes { get; init; }
+    /// <summary>What the newer version does better, in the plugin's own words.</summary>
+    internal string? UpdateSummary { get; init; }
+}
 
 // The dictation owner drains inference before switching models. Downloads may run
 // alongside inference; this gate prevents package disposal or a competing model operation.
@@ -115,7 +121,8 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         get
         {
             var engine = _lease?.Engine;
-            return engine?.TranscriptionModels.Select(m => new LocalModelState(m, engine.IsModelDownloaded(m.Id))).ToArray() ?? [];
+            return engine?.TranscriptionModels.Select(m => new LocalModelState(m, engine.IsModelDownloaded(m.Id))
+                { UpdateBytes = engine.ModelUpdateBytes(m.Id), UpdateSummary = engine.ModelUpdateSummary(m.Id) }).ToArray() ?? [];
         }
     }
 
@@ -552,13 +559,77 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         finally { _download = null; DownloadingModelId = null; Busy = false; _operations.Release(); Changed?.Invoke(); }
     }
     internal void CancelDownload() => _download?.Cancel();
+
+    private readonly Lock _updateSync = new();
+    private CancellationTokenSource? _updateCancellation;
+    private Task _update = Task.CompletedTask;
+    /// <summary>The model whose newer version is being downloaded.</summary>
+    internal string? UpdatingModelId { get; private set; }
+
+    /// <summary>
+    /// Downloads the newer version of a model without taking the slot for a model operation: dictations, the choice of
+    /// another model and the end of the app do not wait for it. Releasing the engine cancels it and waits until the
+    /// plugin returned. <see cref="FinishUpdateAsync"/> takes the new version into use.
+    /// </summary>
+    internal async Task DownloadUpdateAsync(string modelId, IProgress<double>? progress, CancellationToken ct)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IPcmTranscriptionEnginePlugin engine;
+        lock (_updateSync)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (UpdatingModelId is not null || RemovingModelId == modelId) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
+            // ReleaseAsync takes the engine away before it asks for this download, so one of the two sees the other.
+            engine = _lease?.Engine ?? throw new InvalidOperationException(Loc.T("Enable the local plugin in Plugins first."));
+            (UpdatingModelId, _updateCancellation, _update) = (modelId, cancellation, ended.Task);
+        }
+        try
+        {
+            if ((PackageRefusal?.Invoke() ?? ModelDownloadRefusal?.Invoke()) is { } refused) throw new ManagedPolicyDeniedException("model-download", refused);
+            try { await Task.Run(() => engine.DownloadModelUpdateAsync(modelId, progress, cancellation.Token), cancellation.Token); }
+            // HttpClient reports a timeout as a cancellation nobody asked for.
+            catch (OperationCanceledException ex) when (!cancellation.IsCancellationRequested) { throw new TimeoutException(ex.Message, ex); }
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (engine.ModelUpdateBytes(modelId) is not null) throw new IOException(Loc.T("The download did not produce a complete model."));
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && ModelDownloadRefusal?.Invoke() is { } refused)
+        { throw new ManagedPolicyDeniedException("model-download", refused); }
+        finally
+        {
+            lock (_updateSync) (UpdatingModelId, _updateCancellation) = (null, null);
+            ended.SetResult();
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Loads the newer version if the model is loaded, and deletes the files it replaces.</summary>
+    internal async Task FinishUpdateAsync(string modelId, CancellationToken ct = default)
+    {
+        if (!await EnterAsync(ct)) throw new InvalidOperationException(Loc.T("A model operation is already in progress."));
+        Busy = true; Error = null; Changed?.Invoke();
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_lease?.Engine is { } engine) await engine.FinishModelUpdateAsync(modelId, ct);
+        }
+        finally { Busy = false; _operations.Release(); Changed?.Invoke(); }
+    }
+
+    // Cancellation callbacks are plugin code and may throw.
+    private void CancelUpdate()
+    {
+        lock (_updateSync)
+            try { _updateCancellation?.Cancel(); }
+            catch (AggregateException ex) { _host.Log(PluginLogLevel.Warning, "Could not cancel the download of a newer model cleanly: " + ex.Message); }
+    }
     /// <summary>
     /// Ends what the organization refuses to download now: a model download, and files a running load fetches for its
     /// device. Once downloads are allowed again, a graphics card that had to wait is set up.
     /// </summary>
     internal void ApplyDownloadRule()
     {
-        if (ModelDownloadRefusal?.Invoke() is not null) CancelDownload();
+        if (ModelDownloadRefusal?.Invoke() is not null) { CancelDownload(); CancelUpdate(); }
         if (_lease?.Engine is IsolatedTranscriptionEngine isolated) isolated.ApplyDownloadRule(PackageRefusal?.Invoke() is not null);
     }
     private void OnDeviceChanged() => Changed?.Invoke();
@@ -575,7 +646,12 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
             if (!engine.TranscriptionModels.Any(m => m.Id == modelId)) throw new ArgumentException(Loc.T("Unknown model."), nameof(modelId));
             if (!engine.SupportsModelRemoval) throw new NotSupportedException(Loc.T("This plugin does not support model removal."));
             ct.ThrowIfCancellationRequested();
-            RemovingModelId = modelId; Changed?.Invoke();
+            lock (_updateSync)
+            {
+                if (UpdatingModelId == modelId) throw new InvalidOperationException(Loc.T("Finish or cancel the current model operation first."));
+                RemovingModelId = modelId;
+            }
+            Changed?.Invoke();
             // The engine holds the active model's files open; with nothing active, its selected model would load
             // again on the next dictation.
             if (ActiveModelId == modelId || ActiveModelId is null && engine.SelectedModelId == modelId)
@@ -664,12 +740,15 @@ internal sealed class LocalTranscriptionPlugin : IAsyncDisposable
         Generation++;
         ActiveModelId = null;
         var lease = _lease; _lease = null;
+        CancelUpdate();
+        await _update;
         if (lease is not null) await lease.Lifetime.DisposeAsync();
     }
     public async ValueTask DisposeAsync()
     {
         _disposed = true;
         CancelDownload();
+        CancelUpdate();
         try { _switching?.Cancel(); } catch (ObjectDisposedException) { }
         CancelStartLoad();
         await _operations.WaitAsync();

@@ -95,6 +95,8 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
         internal bool Stopping;
         // A model download of this package is running; the download policy cancels it when it turns off.
         internal bool Downloading;
+        // The model whose newer version is being downloaded beside other calls, and what ends that. Guarded by _sync.
+        internal (string ModelId, CancellationTokenSource Cancellation)? Update;
         internal bool CapabilityError;
         internal bool ApiKeyConfigured;
         internal CancellationTokenSource? Request;
@@ -662,7 +664,12 @@ public sealed partial class PortablePluginRuntimeRegistry(PortablePluginStore st
             CancelRequest(role.Owner);
         // A running model download stops once the download policy refuses it.
         if (policy.ModelDownloadRefusal() is not null)
-            foreach (var slot in _slots.Values.Where(slot => slot.Downloading)) CancelRequest(slot);
+            foreach (var slot in _slots.Values)
+            {
+                if (slot.Downloading) CancelRequest(slot);
+                // Runs beside the package's requests, which go on.
+                if (slot.Update is { } update) _ = ObserveCancellationAsync(update.Cancellation.CancelAsync());
+            }
         // Text reaches processors, actions, speech and memory sources: judged by the activated plugin, since a
         // manifest need not declare categories.
         foreach (var slot in _slots.Values)

@@ -16,6 +16,13 @@ internal sealed record ModelFacts(bool Speech, ContentLocality Locality, int Lan
     internal string? Language { get; init; }
 }
 
+/// <summary>A newer version of a model on this PC.</summary>
+/// <param name="Bytes">How much it takes to download.</param>
+/// <param name="Benefit">What it does better.</param>
+/// <param name="Runs">Whether it is being downloaded.</param>
+/// <param name="Progress">How much of it is downloaded, from 0 to 1, or null while that is unknown.</param>
+internal sealed record ModelNewerVersion(long Bytes, string Benefit, bool Runs = false, double? Progress = null);
+
 /// <summary>A row on the page with the models: one model on this PC, or a service with all of its models.</summary>
 /// <param name="ModelId">The model, or null for a service.</param>
 internal sealed record ModelEntry(string Key, string ProviderId, string PluginId, string? ModelId, string Name, string Provider, ModelFacts Facts, ModelState State)
@@ -25,6 +32,8 @@ internal sealed record ModelEntry(string Key, string ProviderId, string PluginId
     /// <summary>Why it cannot be used.</summary>
     internal string? Note { get; init; }
     internal bool CanRemove { get; init; }
+    /// <summary>The newer version that is offered or being downloaded.</summary>
+    internal ModelNewerVersion? Newer { get; init; }
     /// <summary>Whether it is on this PC. A service needs no download.</summary>
     internal bool Downloaded { get; init; } = true;
     /// <summary>The model that a service uses.</summary>
@@ -260,6 +269,36 @@ internal static partial class ModelTexts
         ModelState.NeedsSetup => Loc.T("Set up"),
         _ => null
     };
+
+    /// <summary>
+    /// The newer version that a row offers, or null. It stays while it is downloaded, and is not offered where the
+    /// organization refuses downloads.
+    /// </summary>
+    internal static ModelNewerVersion? Newer(ModelState state, long? bytes, string? summary, string? refusal, bool runs, double? progress) =>
+        bytes is not { } size || state is ModelState.Removing or ModelState.Refused or ModelState.Available or ModelState.Downloading ? null
+        : runs ? new(size, Benefit(summary), true, progress) : refusal is null ? new(size, Benefit(summary)) : null;
+
+    // The sentences of TypeWhisper's own plugins are translated. Any other stays as it is.
+    private static string Benefit(string? summary) => summary switch
+    {
+        "Makes fewer mistakes, needs a little more memory." => Loc.T("Makes fewer mistakes, needs a little more memory."),
+        "A little faster, needs less memory." => Loc.T("A little faster, needs less memory."),
+        _ => summary ?? ""
+    };
+
+    /// <summary>The size of a download, such as “652 MB” or “2.4 GB”.</summary>
+    internal static string Amount(long bytes) => bytes < Gigabyte ? Loc.T("{0} MB", Megabytes(Whole(bytes, 1e6))) : Loc.T("{0} GB", Gigabytes(Whole(bytes, 1e8)));
+
+    /// <summary>How far a download is, in the unit of its size, such as “1.0 of 2.4 GB”.</summary>
+    internal static string Amount(double? share, long bytes) => share is not { } part ? Amount(bytes)
+        : bytes < Gigabyte ? Loc.T("{0} of {1} MB", Megabytes(part * bytes), Megabytes(Whole(bytes, 1e6))) : Loc.T("{0} of {1} GB", Gigabytes(part * bytes), Gigabytes(Whole(bytes, 1e8)));
+
+    private const double Gigabyte = 1e9;
+    // The size is rounded, as in the model list. What has arrived is rounded down, so it never runs ahead.
+    private static double Whole(long bytes, double unit) => Math.Round(bytes / unit) * unit;
+    private static string Megabytes(double bytes) => Math.Floor(bytes / 1e6).ToString("0", Culture);
+    private static string Gigabytes(double bytes) => (Math.Floor(bytes / 1e8) / 10).ToString("0.0", Culture);
+    private static System.Globalization.CultureInfo Culture => System.Globalization.CultureInfo.GetCultureInfo(Loc.Language);
 
     /// <summary>What a row says instead of a button.</summary>
     internal static string? State(ModelState state) => state switch
