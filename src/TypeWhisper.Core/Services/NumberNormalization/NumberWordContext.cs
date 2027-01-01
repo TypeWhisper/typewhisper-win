@@ -240,6 +240,26 @@ internal static class NumberWordContext
     /// <summary>A word of a day, such as "first" or both words of "twenty-first".</summary>
     public static bool IsDayOfMonth(string word) => DaysOfMonth.Contains(word);
 
+    /// <summary>Whether a word counts hundreds, thousands or more, as "tausend" in "17 tausend".</summary>
+    public static bool IsScale(string word, long? value)
+    {
+        if (Scales.Contains(word))
+            return true;
+        if (value is not >= 100)
+            return false;
+        var rest = value.Value;
+        while (rest % 10 == 0)
+            rest /= 10;
+        return rest == 1;
+    }
+
+    /// <summary>
+    /// Whether a number behind this word belongs to the digits in front of it, as in "3 hundred fifty" and "3 virgule
+    /// cinq".
+    /// </summary>
+    public static bool ContinuesDigits(string word) =>
+        Scales.Contains(word) || word is "point" or "komma" or "virgule" or "coma" or "punto";
+
     /// <summary>Whether an ordinal stays spelled out in this sentence.</summary>
     public static bool KeepsOrdinal(string lastWord, bool isSingleWord, NumberWordSurroundings around)
     {
@@ -461,6 +481,14 @@ internal static class NumberWordContext
         "folge", "staffel", "band", "option", "frage", "tabelle", "abbildung", "folie", "lektion", "runde",
         "zeile", "raum", "zimmer", "gleis", "level", "typ", "klasse", "aufgabe", "ubung", "paragraph", "artikel",
         "anhang", "akt", "szene", "kanal", "formel", "platz", "liga", "tor", "ziffer"
+    };
+
+    private static readonly HashSet<string> Scales = new(StringComparer.Ordinal)
+    {
+        "hundred", "thousand", "million", "billion", "trillion",
+        "hundert", "tausend", "millionen", "milliarde", "milliarden", "billionen",
+        "cent", "cents", "mille", "millions", "milliard", "milliards", "billions",
+        "cien", "ciento", "cientos", "mil", "millon", "millones", "billon", "billones"
     };
 
     private static readonly HashSet<string> EnglishMonths = new(StringComparer.Ordinal)

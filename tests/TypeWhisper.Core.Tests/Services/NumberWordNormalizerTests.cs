@@ -193,6 +193,17 @@ public class NumberWordNormalizerTests
         Assert.Equal("-2.5", NumberWordNormalizer.Normalize("負二点五", "ja"));
     }
 
+    [Theory]
+    [InlineData("17百万个")]
+    [InlineData("2.5亿元")]
+    [InlineData("3万5千个")]
+    [InlineData("三万5千个")]
+    public void Normalize_HanNumberTouchingDigits_IsPreserved(string text)
+    {
+        Assert.Equal(text, NumberWordNormalizer.Normalize(text, "zh"));
+        Assert.Equal(text, NumberWordNormalizer.Normalize(text, "ja"));
+    }
+
     [Fact]
     public void Normalize_JapaneseSingleKanjiInWords_IsPreserved()
     {
