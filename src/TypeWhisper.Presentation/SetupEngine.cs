@@ -15,7 +15,7 @@ public sealed record SetupEngine(string PluginId, string ModelId, string Name, i
     public bool Recognizes(string language) => language == "auto" || Languages.Contains(language, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Parakeet: the best choice for European languages.</summary>
-    public static SetupEngine Parakeet { get; } = new("com.typewhisper.sherpa-onnx", "parakeet-ultra-0.6b", "Parakeet Ultra 0.6B", 900,
+    public static SetupEngine Parakeet { get; } = new("com.typewhisper.sherpa-onnx", "parakeet-ultra-0.6b", "Parakeet Ultra 0.6B", 671,
         ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk"]);
 
     /// <summary>Qwen3-ASR: Asian languages, Arabic, Turkish and more.</summary>

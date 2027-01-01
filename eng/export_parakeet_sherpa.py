@@ -23,7 +23,9 @@ quantization differs in one place: k2-fsa's build quantizes the whole encoder, w
 this script leaves the encoder's convolutions in float and quantizes only its MatMuls
 (#781). The decoder and joiner are quantized as in k2-fsa's build.
 
-With these versions on Linux the output matches the hashes pinned in SherpaOnnxPlugin.cs.
+With these versions on Linux the output matches the release model-parakeet-ultra-int8-v2.
+SherpaOnnxPlugin.cs still pins its decoder, joiner and tokens.txt; the encoder of v3 was
+quantized separately.
 Quantizing the whole encoder of the same export instead reproduces the files of the
 earlier release model-parakeet-ultra-int8-v1 byte for byte.
 """
