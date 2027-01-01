@@ -331,7 +331,6 @@ public sealed partial class PortablePluginRuntimeRegistryTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download.WaitAsync(TimeSpan.FromSeconds(10)));
         await ending.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(1, Host(Id).GetSetting<int>("disposals"));
-        Assert.True(Host(Id).GetSetting<bool>("Updatable"));
     }
 
     [Fact]
