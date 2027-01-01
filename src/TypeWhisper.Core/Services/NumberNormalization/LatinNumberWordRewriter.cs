@@ -257,7 +257,7 @@ internal sealed class LatinNumberWordRewriter
     {
         if (_language != "en" ||
             run is not [{ Words.Magnitude: { } first }, { Words: { IsOrdinal: false, Magnitude: { } second } }] ||
-            run[0].Words.Value.StartsWith('-'))
+            run.Exists(static number => number.Words.Value.StartsWith('-')))
         {
             return null;
         }
@@ -358,14 +358,29 @@ internal sealed class LatinNumberWordRewriter
             !IsWordConnectorInLine(_tokens[index + 1].Text) ||
             !IsWordConnectorInLine(_tokens[index + 3].Text) ||
             NormalizedWord(index + 2) != "uhr" ||
-            (NormalizedWord(index) == "ein" ? 1 : ValueOf(NormalizedWord(index))) is not (>= 0 and <= 23 and var hour) ||
-            ValueOf(NormalizedWord(index + 4)) is not (>= 1 and <= 59 and var minute))
+            (NormalizedWord(index) == "ein" ? 1 : ValueOf(NormalizedWord(index))) is not (>= 0 and <= 23 and var hour))
         {
             return null;
         }
 
-        // "acht Uhr dreißig Leute", "acht Uhr zwanzig hungrige Gäste", "acht Uhr dreißig 5 Leute"
         var end = index + 5;
+        var minute = ValueOf(NormalizedWord(index + 4));
+
+        // "acht Uhr fünf und zwanzig"
+        if (end + 3 < _tokens.Count &&
+            _tokens[end + 1].IsWord && _tokens[end + 3].IsWord &&
+            IsWordConnectorInLine(_tokens[end].Text) && IsWordConnectorInLine(_tokens[end + 2].Text) &&
+            NormalizedWord(end + 1) == "und" &&
+            Parse([NormalizedWord(index + 4), "und", NormalizedWord(end + 3)]) is { ConsumedWords: 3 } number)
+        {
+            minute = number.Magnitude;
+            end += 4;
+        }
+
+        if (minute is not (>= 1 and <= 59))
+            return null;
+
+        // "acht Uhr dreißig Leute", "acht Uhr zwanzig hungrige Gäste", "acht Uhr dreißig 5 Leute"
         if (end + 1 < _tokens.Count &&
             IsWordConnectorInLine(_tokens[end].Text) &&
             (_tokens[end + 1].IsDigit ||

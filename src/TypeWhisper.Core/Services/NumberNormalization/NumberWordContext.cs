@@ -159,18 +159,17 @@ internal static class NumberWordContext
             return false;
         if (around.EndsRangeFromHour)
             return true;
+
+        // "at one thirty or two fifteen", "from nine thirty until eleven fifteen"
+        if (around is { BeforePreviousIsClockTime: true, Previous: "and" or "or" or "to" or "until" or "till" })
+            return true;
         if (around.Previous is "at" or "by" or "until" or "till")
             return !around.BeforePreviousIsNumber;
 
         // "we arrived around nine twenty", but not "he weighs around two thirty"
-        if (around.Previous is "around")
-        {
-            return around.BeforePrevious is "arrive" or "arrives" or "arrived" or "arriving" or
-                "meet" or "meets" or "met" or "wake" or "woke";
-        }
-
-        // "at one thirty or two fifteen"
-        return around is { BeforePreviousIsClockTime: true, Previous: "and" or "or" or "to" };
+        return around.Previous is "around" &&
+               around.BeforePrevious is "arrive" or "arrives" or "arrived" or "arriving" or
+                   "meet" or "meets" or "met" or "wake" or "woke";
     }
 
     /// <summary>"from one thirty to …"</summary>
