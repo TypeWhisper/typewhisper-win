@@ -75,17 +75,14 @@ public sealed partial class MainWindow
         }
         if (ManualWorkflowStore.IsDictationShortcut(workflow))
         {
-            var error = workflow.Template == TypeWhisper.Core.Models.WorkflowTemplate.Dictation ? null : ManualWorkflowRunner.ConfigurationError(workflow.Behavior.ProviderOverride, workflow.Behavior.ModelOverride,
-                (provider, model) => _dictation.LlmProviders.Any(p => p.SelectionId == provider && p.Ready && p.Models.Any(m => m.Id == model)));
-            if (error is not null)
+            var snapshot = AutomaticWorkflowSnapshot.ForDictationShortcut(workflow);
+            // Without a model, a dictation that is only tidied up still gives its text. Any other one would be in vain.
+            if (!snapshot.OnlyTidiesUp && _dictation.ModelProblem(workflow.Template, workflow.Behavior.ProviderOverride, workflow.Behavior.ModelOverride) is { } problem)
             {
-                ShowActivationNotice(workflow.Name + "\n" + (usesDefault
-                    ? Loc.T("The default LLM is missing or unavailable. Open Default LLM in Workflows, or choose a provider and model for this workflow.")
-                    : error), workflow.Id);
+                ShowModelNotice(new AppNotice(workflow.Name + "\n" + problem.Message, Loc.T("Workflow could not start")), new(workflow.Id, _dictation.CanChooseTextModel));
                 _noticeUsesDefault = usesDefault;
                 return;
             }
-            var snapshot = AutomaticWorkflowSnapshot.ForDictationShortcut(workflow);
             _ = _dictationInput?.SubmitAsync(DictationInputAction.Start, async () =>
             {
                 await LeaveFlyoutForDictationAsync();

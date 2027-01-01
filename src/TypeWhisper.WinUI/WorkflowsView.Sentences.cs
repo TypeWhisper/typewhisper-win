@@ -48,7 +48,7 @@ public sealed partial class WorkflowsView
                     if (!string.IsNullOrWhiteSpace(record.AppProcessName) && !string.IsNullOrWhiteSpace(record.AppName)) known.TryAdd(record.AppProcessName, record.AppName);
                 foreach (var (process, name) in windows) known.TryAdd(process, name);
                 return (known, windows.Select(window => window.Process).ToArray(), records
-                    .Where(record => record is { WorkflowId.Length: > 0, Status: TranscriptionRecordStatus.Succeeded } && record.RawText.Length > 0 && record.DisplayText.Length > 0)
+                    .Where(record => record is { WorkflowId.Length: > 0, Status: TranscriptionRecordStatus.Succeeded, WorkflowFailureMessage: null } && record.RawText.Length > 0 && record.DisplayText.Length > 0)
                     .GroupBy(record => record.WorkflowId!).ToDictionary(group => group.Key, group => group.First()));
             });
             if (_closing) return;
@@ -138,7 +138,7 @@ public sealed partial class WorkflowsView
         if (selected) FillDetail(detail, workflow);
     }
 
-    /// <summary>Says at each workflow which of its shortcuts another app uses.</summary>
+    /// <summary>Says at each workflow which of its shortcuts another app uses, and whether it lacks a language model.</summary>
     internal void ShowShortcutProblems()
     {
         foreach (var workflow in FilteredWorkflows)
@@ -148,7 +148,9 @@ public sealed partial class WorkflowsView
     private void ShowProblem(ListViewItem row, Grid content, WorkflowDraft workflow)
     {
         var reason = Shortcuts?.ProblemOf(workflow.Id)?.Reason ?? "";
-        AutomationProperties.SetName(row, string.Join(" ", new[] { workflow.Title + ": " + SentenceText(workflow), reason }.Where(text => text.Length > 0)));
+        var model = ModelProblemText(workflow);
+        AutomationProperties.SetName(row, string.Join(" ", new[] { workflow.Title + ": " + SentenceText(workflow), reason, model }.Where(text => text.Length > 0)));
+        ShowModelProblem(content, workflow, model);
         if (content.FindName("RowProblem") is not TextBlock problem) return;
         problem.Text = reason;
         problem.Visibility = reason.Length == 0 ? Visibility.Collapsed : Visibility.Visible;

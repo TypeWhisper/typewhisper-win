@@ -172,8 +172,11 @@ internal sealed partial class LocalDictationSession
     {
         var snapshot = _workflowAtStart;
         var memory = _workflowMemoryAtStart;
-        return snapshot is null ? null : (text, ct) => snapshot.ProcessAsync(text, configuredLanguage, detectedLanguage,
-            LlmAvailableForWorkflow, usage is null ? ProcessLlmAsync : usage.Wrap(ProcessLlmAsync), ct,
+        if (snapshot is null) return null;
+        Task<string> Process(string provider, string prompt, string text, string model, CancellationToken ct) =>
+            ProcessLlmAsync(provider, prompt, text, model, ct, WorkflowTimeLimit.For(snapshot.OnlyTidiesUp, text));
+        return (text, ct) => snapshot.ProcessAsync(text, configuredLanguage, detectedLanguage,
+            LlmAvailableForWorkflow, usage is null ? Process : usage.Wrap(Process), ct,
             (id, query, token) => RecallMemoryAsync(memory, id, query, token));
     }
 
@@ -188,9 +191,9 @@ internal sealed partial class LocalDictationSession
     // reason instead of reading as merely unavailable.
     private bool LlmAvailableForWorkflow(string provider, string model)
     {
-        if (LlmProviders.Any(item => item.SelectionId == provider && item.Ready && item.Models.Any(candidate => candidate.Id == model))) return true;
-        if ((PluginRuntime.LlmRefusal(provider) ?? PluginRuntime.SelectionPackageRefusal(provider)) is { } refused)
+        // A provider the organization turned off can still be listed as ready.
+        if ((PluginRuntime.LlmRefusal(provider, model) ?? PluginRuntime.SelectionPackageRefusal(provider)) is { } refused)
             throw new TypeWhisper.Core.Models.ManagedPolicyDeniedException("llm", refused);
-        return false;
+        return LlmProviders.Any(item => item.SelectionId == provider && item.Ready && item.Models.Any(candidate => candidate.Id == model));
     }
 }
