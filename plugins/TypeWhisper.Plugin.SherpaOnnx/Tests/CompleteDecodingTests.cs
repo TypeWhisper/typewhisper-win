@@ -164,6 +164,24 @@ public sealed class CompleteDecodingTests
         Assert.Empty(texts);
     }
 
+    // Both passes hear the word after the gap again.
+    [Theory]
+    [InlineData(true, "Hello ghost world")]
+    [InlineData(false, "Hello world")]
+    public void WordNextToTheGapDoesNotConfirmANewOne(bool heardTwice, string expected)
+    {
+        var samples = Enumerable.Range(0, 4 * Rate).Select(at => at * 10 / Rate is < 3 or (>= 10 and < 25) or >= 36 ? .5f : 0f).ToArray();
+        VocabularyTokenTiming ghost = new("▁ghost", 1, 1.4), known = new("▁world", 3.52, 3.6);
+        var passes = new Queue<VocabularyTokenTiming[]>([[new("▁Hello", 0, .3), new("▁world", 3.6, 4)], [ghost, known], heardTwice ? [ghost, known] : [known]]);
+        var decoded = CompleteDecoding.Transcribe(samples, _ =>
+        {
+            var tokens = passes.Dequeue();
+            return new(string.Concat(tokens.Select(token => token.Text.Replace('▁', ' '))).Trim(), tokens);
+        }, SherpaOnnxPlugin.AppendTranscript, default);
+        Assert.Equal(expected, decoded.Text);
+        Assert.Empty(passes);
+    }
+
     // Seconds 10 to 16 are spoken at a hundredth of the loud level.
     [Fact]
     public void QuietSpeechBetweenLoudSpeechIsDecodedAgain()

@@ -105,34 +105,39 @@ internal static class CompleteDecoding
             var begin = after + TokenSeconds ?? 0;
             if (Spoken((int)(begin / FrameSeconds), (int)(before / FrameSeconds)) < MinimumSpeechFrames) return [];
             var offset = Math.Max(0, (int)((begin - .2) * SampleRate));
-            var found = new List<Decoded>();
-            foreach (var heard in Again(offset, Math.Min(samples.Length, (int)((before + .1) * SampleRate)) - offset))
+            var found = Again(offset, Math.Min(samples.Length, (int)((before + .1) * SampleRate)) - offset, Unwritten)
+                .Select(heard => Slice(heard, 0, heard.Count)).ToList();
+            return found.Any(piece => piece.Text.Any(char.IsLetterOrDigit)) ? found : [];
+
+            // Without what the passes before have written already.
+            List<VocabularyTokenTiming> Unwritten(IReadOnlyList<VocabularyTokenTiming> heard)
             {
                 var tokens = heard.Where(token => !(token.StartSeconds <= after + .1) && token.StartSeconds < before - .05).ToList();
-                // The rest of the word before the gap has been written already. Further on, a first token without a word mark is
-                // a word of its own, since the graphics card path returns it that way.
-                while (found.Count == 0 && tokens.Count > 0 && !StartsWord(tokens[0]) && tokens[0].StartSeconds < after + TokenSeconds * 2) tokens.RemoveAt(0);
-                if (tokens.Count > 0) found.Add(Slice(tokens, 0, tokens.Count));
+                // The rest of the word before the gap. Further on, a first token without a word mark is a word of its own, since
+                // the graphics card path returns it that way.
+                while (tokens.Count > 0 && !StartsWord(tokens[0]) && tokens[0].StartSeconds < after + TokenSeconds * 2) tokens.RemoveAt(0);
+                return tokens;
             }
-            return found.Any(piece => piece.Text.Any(char.IsLetterOrDigit)) ? found : [];
         }
 
         // Decodes a stretch that left no text. A part that stays silent again is decoded in shorter ones, since the same
         // samples would only give the same silence.
-        IEnumerable<IReadOnlyList<VocabularyTokenTiming>> Again(int offset, int count)
+        IEnumerable<IReadOnlyList<VocabularyTokenTiming>> Again(int offset, int count,
+            Func<IReadOnlyList<VocabularyTokenTiming>, List<VocabularyTokenTiming>> unwritten)
         {
             foreach (var part in PartsOf(offset, count, LongestAgain))
             {
-                if (Certain(part.Offset, part.Count) is { } heard) yield return heard;
+                if (Certain(part.Offset, part.Count, unwritten) is { } heard) yield return heard;
                 else if (part.Count > LongestAfterSilence)
                     foreach (var shorter in PartsOf(part.Offset, part.Count, LongestAfterSilence))
-                        if (Certain(shorter.Offset, shorter.Count) is { } again) yield return again;
+                        if (Certain(shorter.Offset, shorter.Count, unwritten) is { } again) yield return again;
             }
         }
 
         // What the decoder hears in a part that left no text before, or null when it may have made that up: in knocks, barks
         // or hiss it finds words as well. Those are few for the length of the sound, or others once the part begins earlier.
-        IReadOnlyList<VocabularyTokenTiming>? Certain(int offset, int count)
+        IReadOnlyList<VocabularyTokenTiming>? Certain(int offset, int count,
+            Func<IReadOnlyList<VocabularyTokenTiming>, List<VocabularyTokenTiming>> unwritten)
         {
             var spoken = Spoken(offset / Frame, (offset + count) / Frame);
             if (spoken < MinimumSpeechFrames) return null;
@@ -140,22 +145,24 @@ internal static class CompleteDecoding
             // People say two or three words a second. One word more leaves room for a long one. The graphics card path does not
             // mark the first word.
             if ((heard.Where((token, index) => index == 0 || StartsWord(token)).Count() + 1) * FramesPerSecond < spoken) return null;
+            // Words written already must not vouch for the new ones.
+            heard = unwritten(heard);
             var words = Words(heard);
             var different = words.Distinct().Count();
             // Laughter and barking come out as one word again and again, "ha ha ha", in every pass.
             if (different == 0 || different == 1 && words.Length > 1) return null;
-            var others = WordsAround(offset, count, Shift);
+            var others = WordsAround(Shift);
             // The decoder may have stayed silent for speech this time, so a sentence gets one more try.
-            if (others.Length == 0 && different >= SentenceWords) others = WordsAround(offset, count, Shift * 2);
+            if (others.Length == 0 && different >= SentenceWords) others = WordsAround(Shift * 2);
             return InCommon(words, others) * 2 >= words.Length ? heard : null;
-        }
 
-        // The words heard when a part begins earlier, or ends later at the beginning of the recording.
-        string[] WordsAround(int offset, int count, int shift)
-        {
-            var from = Math.Max(0, offset - shift);
-            var to = Math.Min(samples.Length, offset + count + (offset == 0 ? shift : 0));
-            return Words(At(from, to - from).Tokens);
+            // The words heard when the part begins earlier, or ends later at the beginning of the recording.
+            string[] WordsAround(int shift)
+            {
+                var from = Math.Max(0, offset - shift);
+                var to = Math.Min(samples.Length, offset + count + (offset == 0 ? shift : 0));
+                return Words(unwritten(At(from, to - from).Tokens));
+            }
         }
 
         IEnumerable<(int Offset, int Count)> PartsOf(int offset, int count, int longest) =>
