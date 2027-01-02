@@ -140,16 +140,21 @@ public sealed class CompleteDecodingTests
             : new("Yeah.", [new("▁Yeah.", 2, 2.4)]), SherpaOnnxPlugin.AppendTranscript, default).Text);
     }
 
-    // In knocks the decoder hears words too, but others with every beginning.
+    // In knocks the decoder hears words too, but others with every beginning. Laughter is the same word in every pass. A
+    // sentence gets one more try when the decoder stays silent.
     [Theory]
     [InlineData("one two three four", "one two three four", "one two three four")]
     [InlineData("one two three four", "zero one two free four", "one two three four")]
     [InlineData("one two three four", "five six seven four", "")]
-    [InlineData("one two three four", "", "")]
-    public void WordsCountOnlyWhenAPassFromALittleEarlierHearsThemToo(string heard, string earlier, string expected)
+    [InlineData("one two three four", "|one two three four", "one two three four")]
+    [InlineData("one two three four", "|five six seven four", "")]
+    [InlineData("one two three four", "|", "")]
+    [InlineData("one two three two", "", "")]
+    [InlineData("Ha ha ha ha.", null, "")]
+    public void WordsCountOnlyWhenAPassFromALittleEarlierHearsThemToo(string heard, string? earlier, string expected)
     {
         var samples = Enumerable.Range(0, 7 * Rate).Select(at => at is > Rate and < 4 * Rate ? .5f : 0f).ToArray();
-        var texts = new Queue<string>(["", heard, earlier]);
+        var texts = new Queue<string>(["", heard, .. earlier?.Split('|') ?? []]);
         var decoded = CompleteDecoding.Transcribe(samples, _ =>
         {
             var words = texts.Dequeue().Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -165,10 +170,10 @@ public sealed class CompleteDecodingTests
     {
         var samples = Enumerable.Range(0, 28 * Rate).Select(at => at % Rate >= Rate * 3 / 4 ? 0f : at / Rate is >= 10 and < 16 ? .001f : .1f).ToArray();
         var loud = Enumerable.Range(0, 28).Where(second => second is < 10 or >= 16).Select(second => new VocabularyTokenTiming("▁loud", second, second + .7)).ToArray();
-        var quiet = Enumerable.Range(1, 5).Select(second => new VocabularyTokenTiming("▁quiet", second, second + .7)).ToArray();
+        var quiet = Enumerable.Range(1, 5).Select(second => new VocabularyTokenTiming("▁quiet" + second, second, second + .7)).ToArray();
         var decoded = CompleteDecoding.Transcribe(samples, part => part.Length == samples.Length ? new("loud", loud) : new("quiet", quiet),
             SherpaOnnxPlugin.AppendTranscript, default);
-        Assert.Equal(string.Join(' ', [.. Enumerable.Repeat("loud", 10), .. Enumerable.Repeat("quiet", 5), .. Enumerable.Repeat("loud", 12)]), decoded.Text);
+        Assert.Equal(string.Join(' ', [.. Enumerable.Repeat("loud", 10), .. Enumerable.Range(1, 5).Select(second => "quiet" + second), .. Enumerable.Repeat("loud", 12)]), decoded.Text);
     }
 
     [Theory]

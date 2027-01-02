@@ -18,6 +18,8 @@ internal static class CompleteDecoding
     private const int LongestAgain = LongestPart / 2, LongestAfterSilence = LongestPart / 4;
     /// <summary>How much earlier the pass begins that has to hear the same words, 400 ms.</summary>
     private const int Shift = SampleRate * 2 / 5;
+    /// <summary>Different words that make a sentence. Noise rarely gives that many.</summary>
+    private const int SentenceWords = 4;
     private const int Frame = SampleRate / 50;
     private const double FrameSeconds = 1.0 / 50;
     /// <summary>Time between the starts of two tokens from which speech may be missing between them.</summary>
@@ -138,10 +140,22 @@ internal static class CompleteDecoding
             // People say two or three words a second. One word more leaves room for a long one. The graphics card path does not
             // mark the first word.
             if ((heard.Where((token, index) => index == 0 || StartsWord(token)).Count() + 1) * FramesPerSecond < spoken) return null;
-            var from = Math.Max(0, offset - Shift);
-            var to = Math.Min(samples.Length, offset + count + (from == offset ? Shift : 0));
             var words = Words(heard);
-            return words.Length > 0 && InCommon(words, Words(At(from, to - from).Tokens)) * 2 >= words.Length ? heard : null;
+            var different = words.Distinct().Count();
+            // Laughter and barking come out as one word again and again, "ha ha ha", in every pass.
+            if (different == 0 || different == 1 && words.Length > 1) return null;
+            var others = WordsAround(offset, count, Shift);
+            // The decoder may have stayed silent for speech this time, so a sentence gets one more try.
+            if (others.Length == 0 && different >= SentenceWords) others = WordsAround(offset, count, Shift * 2);
+            return InCommon(words, others) * 2 >= words.Length ? heard : null;
+        }
+
+        // The words heard when a part begins earlier, or ends later at the beginning of the recording.
+        string[] WordsAround(int offset, int count, int shift)
+        {
+            var from = Math.Max(0, offset - shift);
+            var to = Math.Min(samples.Length, offset + count + (offset == 0 ? shift : 0));
+            return Words(At(from, to - from).Tokens);
         }
 
         IEnumerable<(int Offset, int Count)> PartsOf(int offset, int count, int longest) =>
